@@ -51,6 +51,7 @@
       "description": "Take back a check-in. The day defaults to today.",
       "version": 1,
       "sideEffect": "destructive",
+      "deprecated": { "replacement": "undo_check_in@2", "note": "The check-in stays, marked undone, so taking it back is a write and the widget's tick unchecks at once." },
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -64,6 +65,68 @@
         "type": "object",
         "required": ["undone"],
         "properties": { "undone": { "type": "boolean" } }
+      }
+    },
+    {
+      "name": "undo_check_in",
+      "description": "Take back a check-in. The day defaults to today. Checking in again puts it back.",
+      "version": 2,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["habitId"],
+        "properties": {
+          "habitId": { "type": "string" },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["undone"],
+        "properties": { "undone": { "type": "boolean" } }
+      }
+    },
+    {
+      "name": "rename_habit",
+      "description": "Rename a habit. Its check-ins and streak stay.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["habitId", "name"],
+        "properties": {
+          "habitId": { "type": "string" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 60 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["habitId", "name"],
+        "properties": { "habitId": { "type": "string" }, "name": { "type": "string" } }
+      }
+    },
+    {
+      "name": "delete_habit",
+      "description": "Delete a habit and every check-in it has.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["habitId"],
+        "properties": { "habitId": { "type": "string" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "habitId", "name", "checkIns"],
+        "properties": {
+          "deleted": { "type": "boolean" },
+          "habitId": { "type": "string" },
+          "name": { "type": "string" },
+          "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
+        }
       }
     },
     {
@@ -99,7 +162,7 @@
     },
     {
       "name": "get_history",
-      "description": "See each habit's check-ins over the last weeks, with its streak and its best run. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
+      "description": "See each habit's check-ins over the last weeks, with its current streak and its best one. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -127,7 +190,8 @@
                 "since": { "type": "string", "description": "First day tracked: the day it was added, or its earliest check-in if earlier." },
                 "days": { "type": "array", "items": { "type": "string" }, "description": "Days checked in within from..to, ascending." },
                 "streak": { "type": "integer" },
-                "best": { "type": "integer", "description": "Longest run of consecutive days ever." }
+                "best": { "type": "integer", "description": "Its longest streak ever, in days." },
+                "checkIns": { "type": "integer", "description": "Every check-in it has, on any day." }
               }
             }
           }
