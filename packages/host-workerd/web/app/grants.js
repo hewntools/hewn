@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
@@ -127,10 +127,10 @@ const kindPill = (i) =>
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
-/** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
+/** Under a model's row: the tier asked for and about what a call costs ("Asked for Light, about $0.002 a call"). */
 const modelSub = (m, req) => {
   const cost = perCall(tierModel(m, req.tier)?.price);
-  return `Asked for ${titleCase(req.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+  return `Asked for ${titleCase(req.tier)}${cost ? `, about ${usd(cost)} a call` : ""}`;
 };
 /** About what one call costs on a model: a typical 1,500 tokens in and 500 out. */
 const perCall = (price) => price && price.input * 1500 + price.output * 500;
@@ -175,7 +175,7 @@ function providerKeyBlock(m, onReady) {
     h("div", { class: "small" }, "Apps call a model directly with an API key, not through an agent, so your Claude Code or Codex login doesn't cover it."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
-    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "For all apps; calls stop once it's spent")), h("span", { class: "small faint" }, "$"), budget),
+    !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "For all apps. Calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
   );
   el.saveBudget = async () => {
     if (m.provider || Number(budget.value) === m.monthlyCapUsd || budget.value === "") return;
@@ -221,8 +221,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !withSteps ? i.description : null,
-    mono: i.kind === "capability",
+    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
@@ -368,7 +367,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const secretCount = items.filter((i) => i.kind === "secret").length;
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
         secrets.set(name, input);
         return input;
       };
@@ -501,7 +500,7 @@ async function signInDialog(capId) {
                 put(
                   body,
                   sheetSteps(labels, labels.length),
-                  h("div", { class: "signed-in" }, h("span", { class: "check-mark", "aria-hidden": "true" }, "✓"), h("div", { class: "col" }, h("span", { class: "strong" }, `Signed in to ${c.name}`), h("span", { class: "small muted row tight" }, h("span", { class: `dot ${dot}` }), word, health?.detail ? ` · ${health.detail}` : ""))),
+                  h("div", { class: "signed-in" }, h("span", { class: "check-mark", "aria-hidden": "true" }, "✓"), h("div", { class: "col" }, h("span", { class: "strong" }, `Signed in to ${c.name}`), h("span", { class: "small muted row tight" }, h("span", { class: `dot ${dot}` }), word, health?.detail ? `, ${health.detail}` : ""))),
                   sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done")),
                 );
               } catch (err) {
@@ -513,7 +512,7 @@ async function signInDialog(capId) {
           sheetSteps(labels, at),
           message && h("div", { class: "notice" }, h("span", {}, message)),
           fields.map((f) => f.el),
-          h("div", { class: "small faint" }, `Your password goes only to ${c.name}; Hewn keeps the token.`),
+          h("div", { class: "small faint" }, `Your password goes only to ${c.name}, and only the secret it sends back is kept.`),
           sheetActions(at > 0 ? h("button", { type: "button", onclick: () => ((labels.length = 1), step(op.inputSchema, undefined, undefined, 0)) }, "Back") : h("button", { type: "button", onclick: () => close(false) }, "Cancel"), submit),
         );
         put(body, form);
