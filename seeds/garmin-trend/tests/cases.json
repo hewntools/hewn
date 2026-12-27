@@ -89,7 +89,7 @@
   "expect": {
    "error": null,
    "refreshed_at": null,
-   "headline": "More training than the 3 weeks before. Recovery is down.",
+   "headline": "More training than the 3 weeks before, and recovery is down.",
    "measures": [
     {
      "id": "training",
@@ -201,7 +201,7 @@
      "arrow": ""
     }
    ],
-   "text": "More training than the 3 weeks before. Recovery is down. (From days saved here, not read from Garmin.)"
+   "text": "More training than the 3 weeks before, and recovery is down. (From days saved here, not read from Garmin.)"
   }
  },
  {

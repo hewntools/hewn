@@ -2169,7 +2169,7 @@ describe("seeds", () => {
         try {
           const r = await call("garmin-trend", "refresh");
           assert.equal(r.error, null);
-          assert.equal(r.headline, "More training than the 3 weeks before. Recovery is down.");
+          assert.equal(r.headline, "More training than the 3 weeks before, and recovery is down.");
           const m = (id: string) => r.measures.find((x: { id: string }) => x.id === id);
           assert.deepEqual([m("training").now, m("training").before, m("training").direction], [120, 60, "up"]);
           assert.deepEqual([m("hrv").now, m("hrv").before, m("hrv").direction, m("hrv").better], [50, 60, "down", false]);
