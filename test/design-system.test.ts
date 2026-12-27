@@ -802,7 +802,7 @@ test("a dark panel on the page fades under an open sheet, and a sheet's quiet te
   const [lightWorst, darkWorst] = [worstOf(light), worstOf(darkTheme)];
   assert.ok(lightWorst >= 4.5 && darkWorst >= 4.5, `quiet text on a sheet at ${lightWorst.toFixed(2)}:1 light and ${darkWorst.toFixed(2)}:1 dark`);
   const glassLine = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"))!;
-  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode and ${darkWorst.toFixed(1)}:1 in dark`;
+  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode (a sheet, under its scrim, over a faded log) and ${darkWorst.toFixed(1)}:1 in dark`;
   assert.ok(glassLine.includes(`They read at 4.5:1 on every glass surface over Hewn's own ground (its pages, and Home's wallpaper and cards), light and dark, ${fig}`), `the page gives the quiet text ${fig}`);
   // Unfaded, a dark panel is no ground for a light sheet's quiet text: why it fades.
   assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < 4.5, "unfaded, a dark panel is under 4.5:1 for a light sheet's quiet text");
