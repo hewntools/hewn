@@ -183,7 +183,7 @@ const SERVICES = [
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
     key: "the GitHub secret",
-    reaches: "api.github.com",
+    reaches: ["api.github.com", "github.com"],
     access: "Issues in the repositories you follow are read.",
     data: "Your repositories",
     keeps: "Your notes and priorities",
@@ -456,7 +456,7 @@ const SCREENS = {
             { class: "svc", "aria-pressed": String(x === pick), onclick: () => ((pick = x), drawCards()) },
             el("div", { class: "svc-head" }, tile(x.glyph, x.hue, 36, x.s), el("div", { class: "col" }, el("b", {}, x.name), el("span", { class: "small muted" }, x.toolId ? ref(x.toolGlyph, x.toolHue, x.tool) : "In Connections"))),
             el("p", {}, x.toolId ? x.shows : "Connect it, then build an app on it."),
-            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", el("span", { class: "host", title: x.reaches }, x.reaches))),
+            el("span", { class: "asks" }, el("span", {}, `asks for ${x.key}`), el("span", {}, "reaches ", ...[].concat(x.reaches).flatMap((r, i) => [...(i ? [" and "] : []), el("span", { class: "host", title: r }, r)]))),
           ),
         ),
       );

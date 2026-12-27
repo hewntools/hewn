@@ -734,7 +734,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return platform.approveConfirmations(owner, ids);
     }
     if (id && method === "POST") return platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
-    return platform.confirmations(owner);
+    return confirmationsOf(platform, owner);
   }
 
   if (resource === "activity") {
@@ -1445,6 +1445,9 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
+  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. */
+  operation?: string;
+  schedule?: { capabilityId: string; cadence: string };
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
   /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
@@ -1734,6 +1737,16 @@ async function inboxEtag(answer: unknown): Promise<string> {
   return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The calls waiting for the owner, each one a schedule made with that schedule's app and cadence (for its words). */
+function confirmationsOf(platform: Platform, owner: Agent): (ReturnType<Platform["confirmations"]>[number] & { schedule?: { capabilityId: string; cadence: string } })[] {
+  const waiting = platform.confirmations(owner);
+  const schedules = waiting.some((c) => c.agentId.startsWith("schedule:")) ? platform.listSchedules(owner) : [];
+  return waiting.map((c) => {
+    const s = c.agentId.startsWith("schedule:") ? schedules.find((x) => x.id === c.agentId.slice(9)) : undefined;
+    return s ? { ...c, schedule: { capabilityId: s.capabilityId, cadence: s.cadence } } : c;
+  });
+}
+
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
 async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, builds: ReturnType<typeof recentBuilds>): Promise<InboxItem[]> {
   const needs: InboxItem[] = [];
@@ -1744,9 +1757,17 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent.
-  for (const c of platform.confirmations(owner))
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, from a page
+  // (for when its page closed before Hewn's sheet there was answered), from the owner's own Run, or from a schedule.
+  // An agent asks itself. Anything else is no actor: the call is the subject, with where it came from, never "You"
+  // (the owner hasn't said yes to it yet). The web client names the app with its glyph from `agentId` and `schedule`;
+  // `detail` says the same in words (`inbox_list`).
+  const from = (id: string, schedule?: { capabilityId: string; cadence: string }) =>
+    id.startsWith("ui:") ? `from the ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "from an app you ran" : schedule ? `from a schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "from a schedule" : null;
+  for (const c of confirmationsOf(platform, owner)) {
+    const operation = c.operation.split("@")[0];
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: from(c.agentId, c.schedule) ? `${operation[0].toUpperCase()}${operation.slice(1).replace(/_/g, " ")} ${from(c.agentId, c.schedule)} waits for you` : `${who(c.agentId)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
+  }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
@@ -1822,10 +1843,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
-    // what the service said, else Refused; a sign-in that ran out is Expired.
-    const refused = x.health.status === "expired" && !x.signIn;
+    // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
+    // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
+    const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

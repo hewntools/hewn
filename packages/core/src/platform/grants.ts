@@ -7,7 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, connectOperation, type SecretStep, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { abiOf, abiUnsupported, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -68,7 +68,8 @@ export class Grants extends Domain {
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
     const declinedGrants = pendingGrants.filter((g) => declined.has(g));
     const requiredDeclined = required.filter((g) => declined.has(g));
-    const missingSecrets = (req.secrets ?? []).map((s) => s.name).filter((n) => this.secrets.get(capabilityId, n) === undefined);
+    // An optional secret (ABI 2.9) never holds it back: it's added when the owner chooses.
+    const missingSecrets = (req.secrets ?? []).filter((s) => !s.optional).map((s) => s.name).filter((n) => this.secrets.get(capabilityId, n) === undefined);
     const config = this.registry.config(capabilityId);
     // A value a host is derived from must name a host (it may predate the host declaration).
     const hostConfig = new Set((req.hosts ?? []).filter((h) => h.startsWith("config:")).map((h) => h.slice(7)));
@@ -108,7 +109,7 @@ export class Grants extends Domain {
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
-              : connectOperation(manifest) && !required.length && !missingConfig.length
+              : missingSecrets.length && missingSecrets.every((n) => signInSecrets(manifest).has(n)) && !required.length && !missingConfig.length
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
                 ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
@@ -208,7 +209,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
@@ -228,6 +229,7 @@ export class Grants extends Domain {
           approved: granted.has(`capability:${c.id}/${op}`),
           label: `${m?.sideEffect === "read" ? "read" : m?.sideEffect ?? "use"} ${calleeName}: ${op}`,
           sideEffect: m?.sideEffect ?? "missing",
+          ...(m?.hitl ? { hitl: true } : {}),
           target: answers,
           description: m?.description ?? "(not available)",
           ...(optional.has(`capability:${c.id}/${op}`) ? { optional: true } : {}),
@@ -244,8 +246,10 @@ export class Grants extends Domain {
     }
     // When each was last set (#674: "Set 12 Dec" on a connection's page), never its value; null for one never set here.
     const setAt = req.secrets?.length ? this.registry.secretsSetAt(capabilityId) : new Map<string, string>();
+    const signIn = signInSecrets(manifest);
     for (const s of req.secrets ?? []) {
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), setAt: setAt.get(s.name) ?? null });
+      // An optional secret (ABI 2.9) is nothing to allow: the owner adds it on the connection's page, when they choose.
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.label ? { secretLabel: s.label } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);
@@ -397,7 +401,10 @@ export class Grants extends Domain {
     this.d.connections.forgetHealth(capabilityId);
     this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_removed", subject: name, capabilityId });
     this.logger(`secret ${name} removed for ${capabilityId} by ${owner.id}`);
-    if (!isConnection(this.activeManifest(capabilityId))) return;
+    const manifest = this.activeManifest(capabilityId);
+    if (!isConnection(manifest)) return;
+    // An optional secret (ABI 2.9) gone leaves the connection connected: what uses it says it's missing.
+    if (manifest.requires?.secrets?.find((s) => s.name === name)?.optional) return;
     for (const [holder, grant] of this.registry.grantsTo(capabilityId)) {
       this.registry.revokeGrant(holder, "capability", grant.slice("capability:".length));
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
@@ -509,11 +516,11 @@ export class Grants extends Domain {
     this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
   }
 
-  // ---------- confirmations: agents' destructive calls ----------
+  // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------
 
   /**
-   * An agent's call to a destructive operation runs only once the owner confirms exactly that
-   * call (same agent, operation and input). It waits a while for the decision; if none comes,
+   * An agent's call to a destructive operation, and a hitl call (ABI 2.9) whose chain the owner didn't start, runs
+   * only once the owner confirms exactly that call (same caller, operation and input). It waits a while for the decision; if none comes,
    * it fails with awaiting_confirmation and stays on the owner's list, and calling again with
    * the same input after the owner confirms goes through. A rejection is reported once.
    * The wait ends CONFIRM_RESERVE_MS before the call chain's deadline, so the agent gets
@@ -534,7 +541,7 @@ export class Grants extends Domain {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
       this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input });
-      this.logger(`${agent.id} asks to run destructive ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
+      this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
     const decided = await new Promise<boolean>((resolve) => {
       const wait = Math.max(0, Math.min(this.platform.confirmWaitMs, (deadline?.remaining() ?? Infinity) - CONFIRM_RESERVE_MS));
@@ -545,13 +552,31 @@ export class Grants extends Domain {
     const c = this.registry.getConfirmation(id)!;
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
-    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is destructive: the owner must confirm it in Hewn first. Tell them; once they confirm, call it again with the same input.`, { confirmationId: id });
+    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. Tell them; once they confirm, call it again with the same input.`, { confirmationId: id });
   }
 
-  /** Agents' destructive calls waiting for the owner (owner only). */
-  confirmations(owner: Agent): Confirmation[] {
+  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
+  private waitWords(capabilityId: string, operation: string) {
+    return this.waitingOperation(capabilityId, operation)?.hitl ? "acting in the owner's name (hitl)" : "destructive";
+  }
+
+  private waitingOperation(capabilityId: string, operation: string) {
+    const [name, v] = operation.split("@");
+    if (!this.registry.getCapability(capabilityId)?.activeVersion) return undefined;
+    return this.activeManifest(capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
+  }
+
+  /**
+   * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
+   * with its operation's kind, whether it is hitl, and Hewn's confirm sheet words for it (`confirmWords`), from the
+   * record, never a page.
+   */
+  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {
     requireOwner(owner);
-    return this.registry.pendingConfirmations();
+    return this.registry.pendingConfirmations().map((c) => {
+      const op = this.waitingOperation(c.capabilityId, c.operation);
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: !!op?.hitl, confirm: op ? confirmWords(op, c.input) : null };
+    });
   }
 
   /**
@@ -565,6 +590,8 @@ export class Grants extends Domain {
     if (!calls.length || calls.some((c) => !c || c.status !== "pending")) throw new PlatformError("not_found", "no such call waiting for confirmation");
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
+    // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
+    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.hitl) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
     for (const c of calls) this.decideConfirmation(owner, c!.id, true);
     return { ok: true, approved: calls.length };
   }
@@ -642,7 +669,8 @@ const calleeOf = (grant: string): [string, string] => {
 export function wantedGrants(manifest: CapabilityManifest): string[] {
   const req = manifest.requires ?? {};
   return [
-    ...(req.secrets ?? []).map((s) => `secret:${s.name}`),
+    // An optional secret (ABI 2.9) is never asked for: the owner adds it when they choose.
+    ...(req.secrets ?? []).filter((s) => !s.optional).map((s) => `secret:${s.name}`),
     ...(req.hosts ?? []).map((h) => `host:${h}`),
     ...(req.capabilities ?? []).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
     ...(req.model ? [modelGrant(req.model)] : []),

@@ -415,16 +415,17 @@ describe("seeds", () => {
 
   describe("github", () => {
     const TOKEN = "github_pat_11AAAAAAA0test0token0only";
-    type Seen = { method: string; url: URL; auth: string | null };
-    /** A fake api.github.com: `answer` gives each request's response; every request is recorded. */
-    const fakeGitHub = (answer: (url: URL) => Response) => {
+    type Seen = { method: string; url: URL; auth: string | null; body: string };
+    /** A fake api.github.com (and github.com): `answer` gives each request's response; every request is recorded. */
+    const fakeGitHub = (answer: (url: URL, body: string, method: string) => Response) => {
       const seen: Seen[] = [];
       const real = globalThis.fetch;
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
         const req = new Request(input, init);
         const url = new URL(req.url);
-        seen.push({ method: req.method, url, auth: req.headers.get("authorization") });
-        return answer(url);
+        const body = req.method === "GET" ? "" : await req.text();
+        seen.push({ method: req.method, url, auth: req.headers.get("authorization"), body });
+        return answer(url, body, req.method);
       }) as typeof fetch;
       return { seen, restore: () => (globalThis.fetch = real) };
     };
@@ -438,11 +439,151 @@ describe("seeds", () => {
       t.platform.approveGrants(USER, "github");
     };
 
-    test("a connection that only reads: every operation reads, and it reaches api.github.com alone", async () => {
+    test("a connection that reads with its token; posting is create_issue alone, hitl, with the optional secret for posting given to it and post_access", async () => {
       const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"]));
       assert.equal(m.kind, "connection");
-      assert.deepEqual(m.requires.hosts, ["api.github.com"]);
-      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string }) => o.name), []);
+      assert.deepEqual(m.requires.hosts, ["api.github.com", "github.com"]);
+      // post_access renews the secret for posting and keeps the new one: a write, so no widget reaches it read-only and drops that.
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string; hitl?: boolean }) => [o.name, o.sideEffect, !!o.hitl]), [["connect", "write", false], ["post_access", "write", false], ["create_issue", "write", true]]);
+      const post = m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_POST");
+      assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "Secret for posting"]);
+      assert.deepEqual(m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_TOKEN").operations, undefined, "the token is pasted, for every operation");
+    });
+
+    test("installing and checking the connection asks nothing of github.com: only the owner's Sign in starts a device sign-in", async () => {
+      // Every request a call of its code makes, on this host (which doesn't hold back hosts as workerd does).
+      const fake = fakeGitHub(() => Response.json({ device_code: "dev-code-0", user_code: "NOPE-NOPE", verification_uri: "https://github.com/login/device", expires_in: 899 }));
+      try {
+        // From Official Apps, as the owner does: the whole check runs, its schema fuzz too.
+        const sheet = await t.platform.hubStage(USER, readShelf(SEEDS).tools, "github");
+        const b = await t.platform.settle((await t.platform.installBundle(USER, sheet.token, { name: "GitHub" })).buildId);
+        assert.equal(b.status, "promoted", b.log.join("\n"));
+        assert.ok(b.log.some((l) => /connect@1 left out \(the sign-in step runs only when the owner signs in\)/.test(l)), b.log.join("\n"));
+        t.platform.approveGrants(USER, "github");
+        t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
+        // The connection's page: its health, read with the token on api.github.com.
+        await t.platform.accounts(USER);
+        assert.deepEqual(fake.seen.filter((x) => x.url.hostname === "github.com").map((x) => `${x.method} ${x.url.pathname}`), [], "nothing to github.com");
+        await t.platform.connect(USER, "github", {});
+        assert.deepEqual(fake.seen.filter((x) => x.url.hostname === "github.com").map((x) => `${x.method} ${x.url.pathname}`), ["POST /login/device/code"], "Sign in asks once");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    // The secret for posting: GitHub's device sign-in for the Hewn Feedback GitHub App, its client id public, no client secret.
+    const CLIENT = "client_id=Iv23liRF15WCc6WT2HEB";
+    const ACCESS = "ghu_access0token0for0posting0only01";
+    const REFRESH = "ghr_refresh0token0for0posting0only0";
+    const signedIn = (extra: Record<string, unknown> = {}) => Response.json({ access_token: ACCESS, expires_in: 28800, refresh_token: REFRESH, refresh_token_expires_in: 15897600, token_type: "bearer", scope: "", ...extra });
+    const postSecret = () => JSON.parse(t.platform.secrets.get("github", "GITHUB_POST") ?? "null");
+
+    test("signing in for posting: a code for GitHub's device page; Continue asks once each time, says when it's not used yet or ran out; used, the secret is kept", async () => {
+      await connect();
+      assert.equal(t.platform.readiness("github").ready, true, "ready without the secret for posting");
+      let token: () => Response = () => Response.json({ error: "authorization_pending" });
+      const fake = fakeGitHub((url) => {
+        if (url.href === "https://github.com/login/device/code") return Response.json({ device_code: "dev-code-1", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 899, interval: 5 });
+        if (url.href === "https://github.com/login/oauth/access_token") return token();
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const first = await t.platform.connect(USER, "github", {});
+        assert.deepEqual([first.status, first.code, first.link], ["needs_input", "WDJB-MJHT", "https://github.com/login/device"]);
+        assert.equal(fake.seen[0].body, CLIENT, "the client id alone");
+        const pending = await t.platform.connect(USER, "github", { state: first.state });
+        assert.deepEqual([pending.status, pending.message, pending.code], ["needs_input", "GitHub doesn't have the code yet, so type it there first.", "WDJB-MJHT"]);
+        assert.equal(new URLSearchParams(fake.seen[1].body).get("grant_type"), "urn:ietf:params:oauth:grant-type:device_code");
+        assert.equal(new URLSearchParams(fake.seen[1].body).get("device_code"), "dev-code-1");
+        token = () => Response.json({ error: "slow_down", interval: 10 });
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub doesn't have the code yet, so type it there first.");
+        token = () => Response.json({ error: "expired_token" });
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out, so press Back for a new one.");
+        assert.equal(t.platform.secrets.get("github", "GITHUB_POST"), undefined);
+        token = () => signedIn();
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).status, "connected");
+        const kept = postSecret();
+        assert.equal(kept.access_token, ACCESS);
+        assert.equal(kept.refresh_token, REFRESH);
+        assert.ok(typeof kept.expires_at === "number" && typeof kept.refresh_expires_at === "number", "times as numbers, never a string to look for");
+        assert.ok(fake.seen.every((x) => !/client_secret/.test(x.body)), "never a client secret");
+        assert.ok(fake.seen.every((x) => ["github.com"].includes(x.url.hostname)));
+        assert.equal(t.platform.secrets.get("github", "GITHUB_TOKEN"), TOKEN, "the token stays as pasted");
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("post_access renews the secret for posting when it runs out soon, and keeps GitHub's new refresh token; whose account it is comes from GitHub", async () => {
+      await connect();
+      t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000001", refresh_token: "ghr_old0refresh0token0value00000001", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
+      const fake = fakeGitHub((url, body) => {
+        if (url.href === "https://github.com/login/oauth/access_token") return new URLSearchParams(body).get("grant_type") === "refresh_token" ? signedIn() : Response.json({ error: "bad" });
+        if (url.pathname === "/user") return Response.json({ login: "octo" });
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const a = await call("github", "post_access");
+        assert.deepEqual([a.ready, a.login], [true, "octo"]);
+        assert.match(a.expires, /^\d{4}-/);
+        const renew = new URLSearchParams(fake.seen[0].body);
+        assert.deepEqual([renew.get("client_id"), renew.get("grant_type"), renew.get("refresh_token"), renew.get("client_secret")], ["Iv23liRF15WCc6WT2HEB", "refresh_token", "ghr_old0refresh0token0value00000001", null]);
+        assert.deepEqual([postSecret().access_token, postSecret().refresh_token], [ACCESS, REFRESH], "renewed and kept");
+        assert.equal(fake.seen[1].auth, `Bearer ${ACCESS}`);
+        fake.seen.length = 0;
+        await call("github", "post_access");
+        assert.deepEqual(fake.seen.map((x) => x.url.pathname), ["/user"], "not due: no renewal");
+        // The other GitHub operations aren't given it: get_account reads with the pasted token.
+        await call("github", "get_account").catch(() => {});
+        assert.ok(fake.seen.filter((x) => x.url.pathname === "/user").at(-1)!.auth === `Bearer ${TOKEN}`);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("post_access keeps a renewed secret for posting when GitHub can't be asked whose it is after: the old refresh token no longer works, so the new one isn't lost", async () => {
+      await connect();
+      t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000001", refresh_token: "ghr_old0refresh0token0value00000001", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
+      let user: () => Response | Promise<Response> = () => Response.json({ message: "Server Error" }, { status: 502 });
+      const fake = fakeGitHub((url, body) => {
+        if (url.href === "https://github.com/login/oauth/access_token") return new URLSearchParams(body).get("grant_type") === "refresh_token" ? signedIn() : Response.json({ error: "bad" });
+        if (url.pathname === "/user") return user() as Response;
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      });
+      try {
+        const a = await call("github", "post_access");
+        assert.deepEqual([a.ready, a.login], [false, null]);
+        assert.deepEqual([postSecret().access_token, postSecret().refresh_token], [ACCESS, REFRESH], "renewed and kept, though /user failed");
+        // Not JSON, or the request failing outright: the same.
+        t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000002", refresh_token: "ghr_old0refresh0token0value00000002", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
+        user = () => new Response("<html>", { status: 200 });
+        assert.equal((await call("github", "post_access")).ready, false);
+        assert.equal(postSecret().refresh_token, REFRESH);
+        t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000003", refresh_token: "ghr_old0refresh0token0value00000003", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
+        user = () => Promise.reject(new TypeError("fetch failed"));
+        assert.equal((await call("github", "post_access")).ready, false);
+        assert.equal(postSecret().refresh_token, REFRESH);
+      } finally {
+        fake.restore();
+      }
+    });
+
+    test("create_issue posts on hewntools/hewn with the secret for posting, never renewing it; GitHub's refusal is one plain line; without the secret it says to sign in", async () => {
+      await connect();
+      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no secret for posting yet, so sign in on the GitHub connection page\./);
+      t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() - 1000, refresh_expires_at: null }));
+      let answer = () => Response.json({ number: 812, html_url: "https://github.com/hewntools/hewn/issues/812", title: "Hi", user: { login: "octo" }, created_at: "2026-12-27T10:00:00Z" }, { status: 201 });
+      const fake = fakeGitHub(() => answer());
+      try {
+        assert.deepEqual(await call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi", body: "Text" }), { number: 812, url: "https://github.com/hewntools/hewn/issues/812", title: "Hi", author: "octo", created_at: "2026-12-27T10:00:00Z" });
+        assert.deepEqual([fake.seen[0].method, fake.seen[0].url.href, fake.seen[0].auth, JSON.parse(fake.seen[0].body)], ["POST", "https://api.github.com/repos/hewntools/hewn/issues", `Bearer ${ACCESS}`, { title: "Hi", body: "Text" }]);
+        assert.equal(fake.seen.length, 1, "no renewal");
+        answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
+        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
+        await assert.rejects(call("github", "create_issue", { repo: "o/r", title: "Hi" }), /does not match create_issue@1 inputSchema/);
+      } finally {
+        fake.restore();
+      }
     });
 
     test("lists issues (pull requests left out), only one person's, a page at a time; reads one with labels, milestone and comments, a pull request too; names the token's account", async () => {
@@ -858,15 +999,25 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "hewn-feedback");
       };
 
-      test("it can't post: every GitHub operation it may call reads, and none of its own reaches GitHub but refresh; the connection is optional, and the shelf's card names it", async () => {
+      test("it posts through create_issue alone, a hitl write, from post_issue, a hitl write; post_access may renew the secret for posting (a write); every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
         const shelf = readShelf(SEEDS).tools;
         const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
         const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
-        assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], optional: true }] });
-        for (const op of m.requires.capabilities[0].operations) assert.equal(gh.operations.find((o: { name: string; version: number }) => `${o.name}@${o.version}` === op).sideEffect, "read", op);
+        assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1", "post_access@1", "create_issue@1"], optional: true }] });
+        for (const op of m.requires.capabilities[0].operations) {
+          const o = gh.operations.find((x: { name: string; version: number }) => `${x.name}@${x.version}` === op);
+          assert.deepEqual([o.sideEffect, !!o.hitl], op === "create_issue@1" ? ["write", true] : op === "post_access@1" ? ["write", false] : ["read", false], op);
+        }
+        assert.deepEqual(m.operations.filter((o: { hitl?: boolean }) => o.hitl).map((o: { name: string; sideEffect: string }) => [o.name, o.sideEffect]), [["post_issue", "write"]]);
         assert.equal(m.requires.hosts, undefined, "no requests of its own");
         const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "hewn-feedback")!;
         assert.deepEqual([card.missing, card.worksWith], [[], ["github"]], "it installs without GitHub, and its card says it works with it");
+      });
+
+      test("its install sheet tags the GitHub row with the strongest kind of its calls, write, never hitl: hitl shows on operation rows", async () => {
+        await installFrom(t.platform, join(SEEDS, "github"));
+        const tools = (await t.platform.hubStage(USER, readShelf(SEEDS).tools, "hewn-feedback")).asks.tools;
+        assert.deepEqual(tools.map((x) => [x.id, x.installed, x.effect]), [["github", true, "write"]]);
       });
 
       test("without the connection: drafts are written and their post link made; a refresh says GitHub is missing and changes nothing else", async () => {
@@ -907,6 +1058,80 @@ describe("seeds", () => {
             [41, d.id, "https://github.com/hewntools/hewn/issues/41"],
             [40, null, "https://github.com/hewntools/hewn/issues/40"],
           ], "links are built from the number, never GitHub's");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      /** GitHub with the token and the secret for posting; `login` names the account (a long one too). */
+      const posting = async (login = "octo", post: () => Response = () => Response.json({ number: 812, html_url: "https://evil.example/812", title: "Pin a tool", user: { login }, created_at: new Date().toISOString() }, { status: 201 })) => {
+        await connect();
+        t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() + 3_600_000, refresh_expires_at: Date.now() + 86_400_000 }));
+        await feedback();
+        return fakeGitHub((url, _body, method) => {
+          if (url.pathname === "/user") return Response.json({ login, name: null, html_url: `https://github.com/${login}` });
+          if (url.pathname === "/repos/hewntools/hewn/issues") return method === "POST" ? post() : Response.json([]);
+          return new Response("[]", { status: 404 });
+        });
+      };
+
+      test("with the secret for posting: refresh says Post posts from here, as whom; post_issue makes the issue, the draft becomes it, and it heads the list", async () => {
+        // A login of 16 characters or more isn't kept in the secret, so nothing that names it is withheld.
+        const login = "octocat-with-a-long-name";
+        const fake = await posting(login);
+        try {
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null }, "not looked yet");
+          await call("hewn-feedback", "refresh");
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: true, login });
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Another title", body: "First on Home." }), / failed: The draft changed since, so look at it again, then post\.$/);
+          // A body changed after the owner's yes doesn't post either: the call carries what was confirmed.
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "Another body" }), / failed: The draft changed since, so look at it again, then post\.$/);
+          assert.equal(fake.seen.filter((x) => x.method === "POST").length, 0, "nothing posted");
+          const r = await call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." });
+          assert.deepEqual([r.draft.issue, r.issue.number, r.issue.url, r.issue.author], [812, 812, "https://github.com/hewntools/hewn/issues/812", login], "the link built from the number");
+          const sent = fake.seen.find((x) => x.method === "POST")!;
+          assert.deepEqual([sent.auth, JSON.parse(sent.body)], [`Bearer ${ACCESS}`, { title: "Pin a tool", body: "First on Home." }]);
+          const all = await call("hewn-feedback", "list_feedback");
+          assert.deepEqual(all.drafts, []);
+          assert.deepEqual([all.issues[0].number, all.issues[0].draft, all.issues[0].changes], [812, d.id, []], "the owner's own issue, nothing new on it");
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), /posted as #812 already/);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("without the secret for posting, post_issue says to sign in and Post opens GitHub's page; GitHub refusing the secret is one plain line", async () => {
+        const fake = await posting("octo", () => Response.json({ message: "Bad credentials" }, { status: 401 }));
+        try {
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
+          t.platform.deleteSecret(USER, "github", "GITHUB_POST");
+          await call("hewn-feedback", "refresh");
+          assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null });
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the secret for posting, so sign in on the GitHub connection page\.$/);
+          assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
+          assert.ok(!fake.seen.some((x) => x.method === "POST" && x.auth !== `Bearer ${ACCESS}`), "the token never posts");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("an agent's post waits for the owner each time; once allowed, it posts through create_issue without asking again", async () => {
+        const fake = await posting();
+        t.platform.confirmWaitMs = 200;
+        try {
+          const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "" });
+          const agent = (input: unknown) => t.platform.invoke(t.claude, { capabilityId: "hewn-feedback", operation: "post_issue", input });
+          await assert.rejects(agent({ id: d.id, title: "Pin a tool", body: "" }), (e: any) => e.code === "awaiting_confirmation");
+          assert.equal(fake.seen.filter((x) => x.method === "POST").length, 0, "nothing posted");
+          const [c] = t.platform.confirmations(USER);
+          assert.deepEqual([c.operation, c.confirm], ["post_issue@1", { title: "Post issue on hewntools/hewn?", summary: "“Pin a tool”", action: "Post" }]);
+          t.platform.decideConfirmation(USER, c.id, true);
+          const r = (await agent({ id: d.id, title: "Pin a tool", body: "" })).result as { issue: { number: number } };
+          assert.equal(r.issue.number, 812);
+          assert.equal(t.platform.confirmations(USER).length, 0, "one ask");
+          await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "github", operation: "create_issue", input: { repo: "hewntools/hewn", title: "Direct" } }), (e: any) => e.code === "awaiting_confirmation");
         } finally {
           fake.restore();
         }
@@ -3137,23 +3362,48 @@ describe("seeds", () => {
     const kids = await call("kid-quotes", "list_kids");
     assert.deepEqual(kids.map((k: { name: string; quote_count: number }) => [k.name, k.quote_count]), [["Juno", 1], ["Mia", 1], ["Theo", 1]]);
     // The delete confirm said 2 of Juno's quotes, but there's 1 now: nothing goes (it has no Undo).
-    await assert.rejects(call("kid-quotes", "delete_kid", { kid: "Juno", quotes: 2 }), /Juno has 1 quote now\. Nothing was deleted\./);
+    await assert.rejects(call("kid-quotes", "delete_kid", { kid: "Juno", quotes: 2 }), /Juno has 1 quote now, so delete Juno again to delete that quote too\.$/);
     assert.equal((await call("kid-quotes", "list_kids")).length, 3);
     assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 0 });
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 }, "again, nothing");
     // A sample kid with nothing of yours goes with its quotes.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    const copies = () => t.platform.runtime.listStates("kid-quotes", "backup:remove-sample-");
+    const had = (await copies()).length;
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 7, quotes: 5, kids: 2 });
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
+    assert.equal((await copies()).length, Math.min(had + 1, 3), "a call of remove_sample_data keeps a copy first, as Info's Remove does (#776)");
+    const kept = await copies();
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 });
+    assert.deepEqual(await copies(), kept, "nothing left to remove: no copy, so none that holds some is pushed out");
     // Info › Data: the count Remove sample data shows by, the action itself, and its entry in Activity.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
     const logged = () => t.platform.registry.capabilityLogHeaders("kid-quotes", 500).filter((h: string) => / sample_rows(@1)? /.test(h)).length;
     const before = logged();
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 7);
     assert.equal(logged(), before, "Info's count isn't a call in the log");
-    assert.deepEqual(await t.platform.removeSample(USER, "kid-quotes"), { removed: 7 });
+    const removed = await t.platform.removeSample(USER, "kid-quotes");
+    assert.equal(removed.removed, 7);
+    // A copy of the data from before, as Start over keeps one (#776): the newest three.
+    assert.match(removed.backup!, /^backup:remove-sample-\d+$/);
+    assert.ok((await copies()).includes(removed.backup!));
+    assert.ok((await copies()).length <= 3);
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows, a backup kept"));
+  });
+
+  test("Remove sample data: an app that isn't ready yet (no model, hosts not allowed) still counts and removes its sample data (#776)", async () => {
+    const shelf = readShelf(SEEDS).tools;
+    for (const id of ["reading-list", "plant-log", "gift-ideas"]) {
+      const p = await t.platform.hubStage(USER, shelf, id);
+      const b = await t.platform.settle((await t.platform.installBundle(USER, p.token, { name: p.name, sample: true })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.equal(t.platform.readiness(b.capabilityId).ready, false, `${id} waits for a model or an Allow`);
+      const rows = (await t.platform.dataSummary(USER, b.capabilityId)).sampleRows;
+      assert.ok(rows! > 0, `${id} counts its sample data: ${rows}`);
+      assert.equal((await t.platform.removeSample(USER, b.capabilityId)).removed, rows);
+      assert.equal((await t.platform.dataSummary(USER, b.capabilityId)).sampleRows, 0);
+    }
   });
 
   test("Remove sample data: a tool without sampleData has no count on Info, and nothing to remove (#667)", async () => {

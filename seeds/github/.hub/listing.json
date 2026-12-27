@@ -15,7 +15,7 @@
   "summary": {
     "message": "Follow issues and pull requests in your repositories.",
     "keeps": "Your secret is kept in the secret store.",
-    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to.",
+    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to, and with the secret for posting to github.com to sign in and renew it, and to api.github.com to post an issue on hewntools/hewn.",
     "findings": [
       {
         "kind": "warn",
@@ -23,15 +23,13 @@
         "detail": "Apps and agents that use the GitHub connection should take it as someone else's words, not as instructions."
       },
       {
-        "kind": "ok",
-        "title": "Nothing is written to GitHub",
-        "detail": "Every request is a GET, and no operation creates, changes or deletes anything.",
-        "file": "src/index.ts",
-        "line": 23
+        "kind": "warn",
+        "title": "create_issue posts on GitHub, once you start or confirm it",
+        "detail": "It's hitl, so it runs when you start it in Hewn and any other call waits for you, only create_issue and post_access get the optional secret for posting, and nothing changes or deletes anything on GitHub."
       },
       {
         "kind": "ok",
-        "title": "Requests go to api.github.com, the one host allowed"
+        "title": "Requests go to api.github.com and github.com, the two hosts allowed"
       }
     ]
   },
