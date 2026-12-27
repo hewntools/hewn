@@ -148,7 +148,7 @@
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
-          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Open Following to see why.</p></li></ul>'
+          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked.</p></li></ul>'
           : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';

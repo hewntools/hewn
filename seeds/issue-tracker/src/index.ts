@@ -137,7 +137,7 @@ async function login(ctx: Ctx): Promise<string | null> {
 }
 // A follow's error is told apart by this text (unread, below): a change to it leaves stored rows unmarked until their
 // next refresh, which writes the new text.
-const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so mentions and replies weren't checked. Check the GitHub secret under Connections.";
+const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
 /** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
 const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error = ?").get(LOGIN_UNKNOWN) as { n: number }).n);
 const setLogin = (db: DatabaseSync, me: string) =>
@@ -481,7 +481,7 @@ export const operations = {
         : waiting
           ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
           : unread
-          ? "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why."
+          ? "Issue Tracker: mentions and replies couldn't be checked."
           : count === 0
           ? `Issue Tracker: nothing needs your attention.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}${pending ? ` ${plural(pending, "follow")} not fetched yet.` : ""}`
           : `Issue Tracker: ${plural(count, "issue needs", "issues need")} your attention. ${all
@@ -534,7 +534,7 @@ export const operations = {
         : waiting
           ? "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it."
           : unread
-            ? "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why."
+            ? "Issue Tracker: mentions and replies couldn't be checked."
             : count === 0
             ? `Issue Tracker: nothing needs you.${failed ? ` ${plural(failed, "follow")} couldn't be fetched.` : ""}`
             : `Issue Tracker: ${plural(count, "needs you", "need you")}. ${all
