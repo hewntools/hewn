@@ -1798,7 +1798,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    // As its page words it (accounts.js healthWords): a secret the service turned down is Refused, in red, as a broken
+    // one is; a sign-in that ran out is Expired.
+    const refused = x.health.status === "expired" && !x.signIn;
+    const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

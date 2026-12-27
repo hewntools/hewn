@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, perCall, providerKeyBlock, secretLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -170,7 +170,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
       const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
-      parts.main = h("span", {}, "Use ", h("span", { class: "mono" }, key));
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames.length)}`);
       keyUse.push(parts);
     }
   }

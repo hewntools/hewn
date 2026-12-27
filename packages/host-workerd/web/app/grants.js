@@ -9,7 +9,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, grantRow, grantsSheet, grantText, hostOf, keyName, kindPill, setUpText, perCall, providerKeyBlock, reachText, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -67,6 +67,9 @@ function keyName(name, tool = "") {
   }
   return said.join(" ") || name;
 }
+
+/** A secret as its box is named: "<app> secret" (the ruling, 2026-12-26), or by its own name when its app has two or more. */
+const secretLabel = (name, app, count = 1) => (count > 1 ? keyName(name, app) : `${app} secret`);
 
 /**
  * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
@@ -368,7 +371,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const secretCount = items.filter((i) => i.kind === "secret").length;
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretLabel(name, c.name, secretCount), oninput: check });
         secrets.set(name, input);
         return input;
       };
@@ -417,7 +420,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`Replaced ${i.grant.slice(7)}`);
+                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").length)} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);

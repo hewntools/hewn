@@ -39,7 +39,9 @@ const linkIn = (text) => {
  * Save keeps it and approves the connection's grants, then asks the service: a key it refuses (health "expired", a
  * 401 or 403 there) says why under the field, which is empty for the next paste. When the service can't be reached
  * (another answer, a 5xx, a timeout, offline), the key stays in the field and saved, and Save asks again. The sheet
- * stays either way. True once the service takes it. `steps`: the path's steps over the sheet, this one marked.
+ * stays either way. When something else waits first (health "needs_setup": a site to allow, another secret), the
+ * service isn't asked: a replaced secret's sheet closes, saved, and a first set-up's says so. True once the service
+ * takes it, or a replaced secret is saved. `steps`: the path's steps over the sheet, this one marked.
  * `secret`: the one to set by its name (a connection's page, Replace…, #674); else the first missing, or the first.
  */
 function keySheet(cap, { steps, tile, secret: named } = {}) {
@@ -75,8 +77,16 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             toast([capRef(tile ?? cap, cap.id), " is connected"], { dot: "ok" });
             return close(true);
           }
+          // Saved, but not asked: something else waits first (a site to allow, another secret), which its page shows. A
+          // replaced secret's sheet is done; a first set-up's says so and stays.
+          if (health.status === "needs_setup" && named) {
+            waited(false);
+            toast("Secret saved", { dot: "ok" });
+            return close(true);
+          }
           waited();
-          if (health.status === "expired") {
+          if (health.status === "needs_setup") said.textContent = "Secret saved. It's checked once the rest is set up.";
+          else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
             input.value = "";
@@ -99,7 +109,8 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
           h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
-        hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
+        // On a first set-up, where Save approves what the connection asks for: Replace… approves the secret only (#743).
+        !named && hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),
         keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), save),
       ];

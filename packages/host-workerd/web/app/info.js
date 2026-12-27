@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, secretLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -302,7 +302,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`Replaced ${i.grant.slice(7)}`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, cap.requires?.secrets?.length)} replaced`);
         refresh();
       } catch (e) {
         fail(e);
