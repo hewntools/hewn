@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Habits</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -55,8 +56,8 @@
           <p class="weeks-sub" id="weeks-sub"></p>
         </div>
         <ul class="legend" aria-label="Legend">
-          <li><svg width="26" height="12" aria-hidden="true"><rect class="run live" x="1" y="1" width="24" height="10" rx="5"/></svg>Current run</li>
-          <li><svg width="26" height="12" aria-hidden="true"><rect class="run past" x="1" y="1" width="24" height="10" rx="5"/></svg>Earlier run</li>
+          <li><svg width="26" height="12" aria-hidden="true"><rect class="run live" x="1" y="1" width="24" height="10" rx="5"/></svg>Current streak</li>
+          <li><svg width="26" height="12" aria-hidden="true"><rect class="run past" x="1" y="1" width="24" height="10" rx="5"/></svg>Earlier streak</li>
           <li><svg width="10" height="12" aria-hidden="true"><rect class="gap" x="1" y="1" width="8" height="10" rx="3"/></svg>Missed</li>
           <li><svg width="12" height="12" aria-hidden="true"><rect class="due" x="1" y="1" width="10" height="10" rx="3.5"/></svg>Today, not yet</li>
         </ul>
@@ -70,6 +71,14 @@
       </div>
     </section>
   </main>
+  <dialog id="confirm">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="muted"></p>
+    <div class="actions">
+      <button type="button" class="ghost" data-answer="no">Cancel</button>
+      <button type="button" class="danger solid" data-answer="yes">Delete</button>
+    </div>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

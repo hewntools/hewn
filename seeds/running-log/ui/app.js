@@ -6,8 +6,13 @@
   const state = {
     runs: [], week: null, month: null, lastMonth: null,
     range: "3m", showAll: false, fresh: null, loaded: false,
+    garmin: null, // garmin_status: whether runs can come in from Garmin (null until known)
   };
   const LIST_LIMIT = 8;
+  // Garmin named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on the button, the
+  // Connect line, a run's chip and the toasts.
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  const garminRef = (size) => (window.hewnCapRef ? window.hewnCapRef("Garmin", { ...GARMIN, size }) : "Garmin");
 
   /* ---------- dates and numbers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -92,7 +97,8 @@
     try { out = await window.hewn.call(op, input || {}); }
     catch (e) { throw new Error("Couldn't connect."); }
     if (!out) throw new Error("Something went wrong.");
-    if (out.error) throw new Error(out.message || "Something went wrong.");
+    // The app's own line, without the "import_runs@1 failed: " Hewn puts before it.
+    if (out.error) throw new Error((out.message || "Something went wrong.").replace(/^[\w-]+@\d+ failed: /, ""));
     return out.result;
   }
 
@@ -276,15 +282,13 @@
     let upto = t.getDate();
     for (let d = D; d > upto; d--) if (cur[d] !== cur[d - 1]) { upto = d; break; }
 
-    let line1, line2 = "";
+    // One comparison: against last month at the same day, the fair one mid-month.
+    let line1;
     if (lkm > 0) {
       const same = Math.min(t.getDate(), LD);
       const diff = cur[t.getDate()] - prev[same];
       if (Math.abs(diff) < 0.05) line1 = `Level with ${esc(lastName)} at this point`;
       else line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${diff > 0 ? "ahead of" : "behind"} ${esc(lastName)} at this point`;
-      line2 = km >= lkm
-        ? `Past ${esc(lastName)}'s ${esc(fmtKm(lkm))} km by ${esc(fmtKm(km - lkm))} km`
-        : `${esc(fmtKm(lkm - km))} km to go to match ${esc(lastName)}'s ${esc(fmtKm(lkm))} km`;
     } else {
       line1 = `No runs logged in ${esc(lastName)}`;
     }
@@ -296,7 +300,7 @@
       <div class="p-total"><span class="big">${esc(fmtKm(km))}</span><span class="u">km</span></div>
       <figure class="race-wrap" role="img" aria-label="${esc(aria)}">
         ${raceSvg(cur, prev, upto, D, LD, lastShort, monthStart)}
-        <figcaption class="vs-cap"><span>${line1}</span>${line2 ? `<span class="sub">${line2}</span>` : ""}</figcaption>
+        <figcaption class="vs-cap"><span>${line1}</span></figcaption>
       </figure>
       ${facts(s)}`;
   }
@@ -569,7 +573,7 @@
   function renderLedger() {
     const list = $("#ledger");
     const runs = state.runs.slice().reverse();
-    $("#runs-count").textContent = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}` : "";
+    $("#runs-count").textContent = runs.length ? String(runs.length) : "";
     // No runs: the trend above says so, and the list shows nothing.
     $("#runs").hidden = !runs.length;
     if (!runs.length) {
@@ -600,6 +604,7 @@
       const tags = [];
       if (isLong) tags.push(`<span class="tag">${STAR}Longest run</span>`);
       if (isFast) tags.push(`<span class="tag">${STAR}Fastest pace</span>`);
+      if (r.fromGarmin) { const g = garminRef(14); tags.push(`<span class="from-garmin">${typeof g === "string" ? g : g.outerHTML}</span>`); }
       const pace = fmtPace(r.durationSeconds / r.distanceKm);
       html.push(`<li class="run${r.runId === state.fresh ? " fresh" : ""}" data-id="${esc(r.runId)}">
         <div class="r-date${r.date === today ? " today" : ""}" title="${esc(dfFull.format(d))}">
@@ -716,12 +721,18 @@
     await load();
   });
 
-  function toast(msg, action) {
+  /** A short line, with the warn dot when something didn't work; with an action (Undo), a button beside it. */
+  function toast(msg, action, dot) {
     const region = $("#toasts");
     const t = document.createElement("div");
     t.className = "toast";
+    if (dot) {
+      const d = document.createElement("span");
+      d.className = `dot ${dot}`;
+      t.appendChild(d);
+    }
     const words = document.createElement("span");
-    words.textContent = msg;
+    words.append(...[].concat(msg)); // words, or words with a name drawn by capRef
     t.appendChild(words);
     if (action) {
       const b = document.createElement("button");
@@ -735,37 +746,81 @@
     setTimeout(() => t.remove(), action ? 7000 : 3200);
   }
 
-  /* ---------- delete: a run goes at once, with Undo in a toast that records it again as it was ---------- */
+  /* ---------- delete: a run goes at once, with Undo in a toast that puts it back as it was ---------- */
   $("#ledger").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-del]");
     if (!btn) return;
     const run = state.runs.find((r) => r.runId === btn.dataset.del);
     if (!run) return;
     btn.disabled = true;
+    let res;
     try {
-      await call("delete_run", { runId: run.runId });
+      res = await call("delete_run", { runId: run.runId });
     } catch (err) {
       btn.disabled = false;
-      toast(err.message);
+      toast(err.message, null, "warn");
       return;
     }
     await load();
     toast("Run deleted", {
       label: "Undo",
       run: async () => {
-        const back = { distanceKm: run.distanceKm, durationSeconds: run.durationSeconds, date: run.date };
-        if (run.notes) back.notes = run.notes;
         try {
-          const res = await call("record_run", back);
-          state.fresh = res && res.runId;
+          await call("restore_run", { run: res.run });
+          state.fresh = res.run.runId;
         } catch (err) {
-          toast(err.message);
+          toast(err.message, null, "warn");
           return;
         }
         await load();
       },
     });
   });
+
+  /* ---------- runs from Garmin: a button when the Garmin connection is there, else a line with a link to Connections ---------- */
+  function renderGarmin() {
+    const box = $("#garmin");
+    box.hidden = !state.garmin;
+    if (!state.garmin) return;
+    if (state.garmin.connected) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sm";
+      b.id = "garmin-get";
+      b.append("Get runs from ", garminRef());
+      b.addEventListener("click", getFromGarmin);
+      box.replaceChildren(b);
+    } else {
+      const p = document.createElement("p");
+      p.className = "garmin-off";
+      const a = document.createElement("a");
+      a.href = "/#/connections";
+      a.append("Connect ", garminRef());
+      p.append(a, " to bring in your runs.");
+      box.replaceChildren(p);
+    }
+  }
+
+  async function getFromGarmin() {
+    const b = $("#garmin-get");
+    if (b) { b.disabled = true; b.textContent = "Getting runs…"; }
+    try {
+      const res = await call("import_runs", {});
+      const n = res ? res.added : 0;
+      // Garmin not connected, its secret refused or out of reach: the owner's to fix, said in its own line.
+      if (res && res.problem) toast(res.problem, null, "warn");
+      else toast([n ? `${n} ${n === 1 ? "run" : "runs"} from ` : "No new runs from ", garminRef()]);
+    } catch (err) {
+      toast(err.message, null, "warn");
+    }
+    await Promise.all([load(), garminStatus()]);
+  }
+
+  /** Whether runs can come in from Garmin: asked when the page opens and after each import, not on every load. */
+  async function garminStatus() {
+    state.garmin = await call("garmin_status", {}).catch(() => null);
+    renderGarmin();
+  }
 
   /* ---------- range, list toggles ---------- */
   function setRange(r) {
@@ -785,6 +840,7 @@
     renderChart();
     renderLedger();
     renderRepeat();
+    renderGarmin();
   }
 
   async function load() {
@@ -827,4 +883,5 @@
   resetDate();
   updatePreview();
   load();
+  garminStatus();
 })();
