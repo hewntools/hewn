@@ -159,7 +159,7 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
 - **Agents:** a switch for each connected agent: whether it can use this app. Off keeps an agent that sees every app away from this one, and on gives it to an agent limited to some apps ([Connecting agents](agents.md#what-agents-can-do))
 - **Data:** how many rows it keeps, when it last wrote, **Export**, and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
-- **Schedules:** a switch each, **+ Add schedule**, and **Try again** on a failed run (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
+- **Schedules:** a switch each, **+ Add schedule**, and **Why** under a failed run, which opens to the reason, **Try again** (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
 - **Widgets:** the widgets themselves, at the size they have on Home (else their largest, and **S M L**, with **XS** for a strip, shows the others), and **Add to Home**
 - **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-tools.md#instructions))
 - **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-tools.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
