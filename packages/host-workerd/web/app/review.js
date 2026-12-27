@@ -169,7 +169,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     const k = a.keys.find((x) => x.name === key);
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
-      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
+      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
       parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames)}`);
       keyUse.push(parts);
     }
@@ -186,7 +186,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
         m = models;
         if (modelSub && a.model.tier) {
           const cost = perCall(tierModel(m, a.model.tier)?.price);
-          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? `, about ${usd(cost)} a call` : ""}`;
         }
         const needsKey = !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
         modelReady = !needsKey && !a.modelProblem;

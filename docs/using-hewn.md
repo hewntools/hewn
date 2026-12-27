@@ -10,7 +10,7 @@ What you change in a page's sheet shows on the page once the sheet closes. If yo
 
 An action that ends on another page, such as a build it starts, a version restored or an app deleted, takes you there only if you're still where you started it.
 
-The back button at the top left goes to the page you came from, and says where when that's the page above it, such as an app's name on its Versions. A page you opened from a link, with nothing before it in the tab, goes to the page above it.
+The back button at the top left goes to the page you came from, and says where when that's the page above it, such as an app's name on its Versions. Versions and a version's own page also start with the app's name, which goes to its Info. A page you opened from a link, with nothing before it in the tab, goes to the page above it.
 
 Another page opens at its top, wherever the one before it was scrolled to. While a sheet is open on a phone, a drag over it scrolls the sheet, never the page behind it.
 

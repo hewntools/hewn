@@ -92,6 +92,8 @@ async function versionsPage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "760px" } },
+      // The app on top, as the way back to its Info, as a version's own page has.
+      backRef(c, id),
       h("h1", { class: "title-lg" }, "Versions"),
       h("div", { class: "card info-section" }, h("ul", { class: "list" }, cap.versions.map((v) => versionRow(c, v, active, all)))),
     ),
