@@ -5,9 +5,9 @@
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
-  const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-  const fmtDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" });
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  const fmtWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long" });
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /** Read Todoist again when the screen opens on a list older than this. */
   const STALE_MS = 2 * 60 * 1000;

@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   /** Read Garmin again when the screen opens on days older than this. */
   const STALE_MS = 30 * 60 * 1000;
   /** Each measure's numbers in `days`, for its line. */

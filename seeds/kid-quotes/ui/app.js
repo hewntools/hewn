@@ -69,8 +69,8 @@ function localToday() {
 const day = (iso) => new Date(iso + "T12:00:00");
 const DAY = 86400000;
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const monthFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
+const monthFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long", year: "numeric" });
 function formatDate(iso) {
   const days = Math.round((day(localToday()) - day(iso)) / DAY);
   if (days === 0) return "Today";
@@ -82,7 +82,7 @@ function formatDate(iso) {
 // A date box: the day in your own words over the date input, which opens the picker. Reached by the keyboard (Tab), or
 // typed in, the input itself shows (.typing, the page's CSS), so the keyboard can type a date; a tap or a click doesn't
 // show it, as the browser's own date format isn't yours. Not :focus-visible: Chrome matches it on a click into an input.
-const fieldDateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+const fieldDateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric" });
 let byKeyboard = false;
 addEventListener("keydown", (e) => e.key === "Tab" && (byKeyboard = true), true);
 addEventListener("pointerdown", () => (byKeyboard = false), true);

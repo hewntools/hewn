@@ -7,8 +7,9 @@
   const STALE_MS = 30 * 60_000;
   const RATING_WORD = { none: "Too light", low: "Low", possible: "Possible", good: "Good" };
   const RANK = { none: 0, low: 1, possible: 2, good: 3 };
+  // The owner's zone (Settings › General), else the browser's.
   const BROWSER_TZ = (() => {
-    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+    try { return globalThis.hewn?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
   })();
   const PICKS = [
     { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" },
@@ -57,8 +58,8 @@
     const key = JSON.stringify([opts, tz]);
     let f = fmts.get(key);
     if (!f) {
-      try { f = new Intl.DateTimeFormat(opts.locale ?? undefined, { ...opts, locale: undefined, timeZone: tz }); }
-      catch { f = new Intl.DateTimeFormat(undefined, { ...opts, locale: undefined, timeZone: "UTC" }); }
+      try { f = new Intl.DateTimeFormat(opts.locale ?? globalThis.hewn?.locale, { ...opts, locale: undefined, timeZone: tz }); }
+      catch { f = new Intl.DateTimeFormat(globalThis.hewn?.locale, { ...opts, locale: undefined, timeZone: "UTC" }); }
       fmts.set(key, f);
     }
     return f;
