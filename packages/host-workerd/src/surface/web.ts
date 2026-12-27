@@ -14,6 +14,7 @@ import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform
 import { nextLabel } from "@hewntools/core/platform/context.ts";
 import { type HubCard, secretOwnPart } from "@hewntools/core/platform/sharing.ts";
 import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
+import { localOf } from "@hewntools/core/local.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -1664,7 +1665,8 @@ const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, 
 async function allowanceNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
   const a = host.allowance && platform.hostModels ? await host.allowance().catch(() => null) : null;
   if (!a || !a.of || a.used < 0.8 * a.of) return [];
-  const on = a.resetsAt && new Intl.DateTimeFormat("en-GB", { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
+  // In the owner's way of writing dates ("30 Nov", "Nov 30"), as every other date.
+  const on = a.resetsAt && new Intl.DateTimeFormat(localOf({ locale: platform.locale() }).locale, { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
   if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `All ${a.of} used, and they renew on ${on}` : `All ${a.of} used`, severity: "danger", action: "Open" }];
   return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used, and ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
 }
@@ -1944,7 +1946,8 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
 
   // A model key the owner said stops working: a week before, and once it has.
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
-    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    // A day, not a moment (UTC midnight of it), in the owner's way of writing dates.
+    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString(localOf({ locale: platform.locale() }).locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
     needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }

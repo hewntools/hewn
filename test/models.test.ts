@@ -429,7 +429,7 @@ describe("model port: the platform", () => {
       t.platform.setModelKeyExpiry(USER, "anthropic", day(5));
       const soon = await notice();
       assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic secret", "warn", "Replace…"]);
-      assert.match(soon.detail, /^The Anthropic secret expires on \d+ \w+ \d{4}, in 5 days\.$/);
+      assert.match(soon.detail, /^The Anthropic secret expires on \w+ \d+, \d{4}, in 5 days\.$/);
       t.platform.setModelKeyExpiry(USER, "anthropic", day(-1));
       assert.match((await notice()).detail, /^The .+ secret expired on .+, so apps can't call models until you replace it\.$/);
       assert.equal((await notice()).severity, "danger");
