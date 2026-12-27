@@ -3,7 +3,9 @@
 // words of the web client and the Official Apps: the strings of their scripts, and the text and the words of their pages
 // (aria-label, title, placeholder, alt). What a script compares, or a one-word string it hands to code (a class, an id,
 // a time zone), isn't copy. Where a pattern is right (code, a prompt to a model, mono text), the line says why:
-// `// copy-ok: <why>` (in a page, `<!-- copy-ok: <why> -->`) on the line or the one above.
+// `// copy-ok: <why>` (in a page, `<!-- copy-ok: <why> -->`) on the line or the one above. Where only the one-sentence
+// rule doesn't apply (a fold body, a tooltip), `// copy-ok-sentences: <why>` lifts that rule alone, and every other
+// rule still holds.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -58,7 +60,7 @@ export const RULES: { name: string; re: RegExp }[] = [
   // confirm's text, a toast. A sentence ends at . ! or ? before a capital. An abbreviation (e.g., i.e., etc.), a list
   // number at the start ("1. Open") and an ellipsis don't end one. Text across elements in an HTML template string is
   // read as one line (a line and its button), so such a pair takes copy-ok. A fold body and a tooltip are where details
-  // go, so they take copy-ok too.
+  // go, so they take copy-ok-sentences, which lifts this rule alone.
   { name: "two sentences (one per line, details behind a fold or cut)", re: TWO_SENTENCES },
 ];
 
@@ -109,8 +111,9 @@ type Broken = { file: string; line: number; rule: string; text: string };
 /** Strings that break a copy rule: where, the rule, and the string (trimmed, its first 100 characters). */
 export function brokenRules(file: string, code: string): Broken[] {
   const lines = code.split("\n");
-  const ok = (n: number) => /copy-ok: \S/.test(lines[n - 1] ?? "") || /copy-ok: \S/.test(lines[n - 2] ?? "");
-  return strings(file, code).flatMap((s) => RULES.filter((r) => r.re.test(s.text) && !ok(s.line)).map((r) => ({ file, line: s.line, rule: r.name, text: s.text.trim().slice(0, 100) })));
+  const marked = (n: number, re: RegExp) => re.test(lines[n - 1] ?? "") || re.test(lines[n - 2] ?? "");
+  const ok = (n: number, r: (typeof RULES)[number]) => marked(n, /copy-ok: \S/) || (r.re === TWO_SENTENCES && marked(n, /copy-ok-sentences: \S/));
+  return strings(file, code).flatMap((s) => RULES.filter((r) => r.re.test(s.text) && !ok(s.line, r)).map((r) => ({ file, line: s.line, rule: r.name, text: s.text.trim().slice(0, 100) })));
 }
 /** The first sentence of an operation description, as Info shows it (kit.js summaryOf, #652). */
 const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
@@ -289,6 +292,10 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   ]) assert.deepEqual(caught(code), [], code);
   assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
   assert.deepEqual(caught(`<!-- copy-ok: an example of the old words -->\n<p>Done · 2</p>`, "x.html"), []);
+  // copy-ok-sentences lifts the one-sentence rule alone: a fold body with a semicolon still fails.
+  assert.deepEqual(caught(`// copy-ok-sentences: a fold body\nh("p", {}, "It runs at night. It stops at dawn.")`), []);
+  assert.deepEqual(caught(`<!-- copy-ok-sentences: a tooltip -->\n<span title="Since May. Added in April."></span>`, "x.html"), []);
+  assert.match(caught(`// copy-ok-sentences: a fold body\nh("p", {}, "It runs at night; it stops at dawn. Then more.")`).join("\n"), /^a semicolon/);
 });
 
 test("what Hewn shows from an Official App beside its page is checked: Info, the listing, the secret and the errors", () => {

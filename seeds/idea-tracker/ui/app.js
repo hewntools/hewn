@@ -734,7 +734,7 @@ function renderDetail(d) {
       h("div", { class: "d-sub" },
         at < 0 ? statusPill(cur) : "",
         h("span", {
-          // copy-ok: a tooltip, where details go
+          // copy-ok-sentences: a tooltip, where details go
           title: `Since ${fullDate(detail.data.status_changed_at)}. Added ${fullDate(detail.data.created_at)}.`,
         },
           `${LABEL[cur]} since ${ago(detail.data.status_changed_at)}, added ${ago(detail.data.created_at)}.`),
