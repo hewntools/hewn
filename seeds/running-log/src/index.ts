@@ -60,7 +60,7 @@ const MATCH = 0.1;
 
 const CONNECT = "Connect Garmin to bring in your runs.";
 const REFUSED = "Garmin refused the secret. Replace it in Connections.";
-const UNREAD = "Garmin couldn't be read. Try again in a while.";
+const UNREAD = "Garmin couldn't be read.";
 
 /** What the Garmin connection said, without the "list_activities@1 failed: " Hewn puts before it. */
 const said = (e: unknown) => String((e as { message?: unknown })?.message ?? e).replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "").slice(0, 300);

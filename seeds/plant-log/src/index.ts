@@ -622,13 +622,13 @@ export const operations = {
     } catch (e) {
       const message = String((e && (e as Error).message) || e || "").toLowerCase();
       if (/busy|overload|overloaded|heavy load|high load|capacity|throttl|rate.?limit|too many|timeout|timed out|unavailable/.test(message)) {
-        throw new Error("The plant recognizer is busy right now. Try again in a moment.");
+        throw new Error("The plant recognizer is busy right now.");
       }
       if (/budget|quota|credit|spend/.test(message)) {
-        throw new Error("The plant recognizer isn't available right now (the model budget is used up). Try again later.");
+        throw new Error("The plant recognizer isn't available while the model budget is used up.");
       }
       if (/cut off|too long/.test(message)) {
-        throw new Error("The plant recognizer's answer was cut off. Try again in a moment.");
+        throw new Error("The answer from the plant recognizer was cut off.");
       }
       if (/image|media|decode|encode|format|unsupported/.test(message)) {
         throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
