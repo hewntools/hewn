@@ -128,7 +128,7 @@ Garmin Trend, in Official Apps, shows how training and recovery are trending, fr
 - **On Home:** its widget's small size shows last night's HRV, with Garmin's status and time asleep. The medium size adds each measure's direction over the last 7 days. The large size shows the sentence that sums it up, each measure's direction and the four weeks' training time.
 - **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the page draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
-- **Your day:** the four weeks end on today in your time zone, the one your browser sends when the page opens.
+- **Your day:** the four weeks end on today in your time zone (Settings › General).
 
 It writes nothing to Garmin.
 
@@ -167,7 +167,7 @@ Todoist Today, in Official Apps, shows today's and overdue tasks from Todoist th
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
 - **Refresh:** the page reads Todoist again when you open it. Its install sheet suggests an hourly schedule for `refresh`, so the widget keeps up without the page being opened. The last list read stays in the app, with when it was read; when Todoist can't be read, the page and the widget say so and show that list. Daily Brief uses that list only if it was read the same day; otherwise its line says Todoist couldn't be read, and when the last list is from.
 - **Your agents and Daily Brief:** `list_today`, `complete` and `add` for agents you allow, and two lines for [Daily Brief](#daily-brief): overdue tasks, and what's due today.
-- **Your day:** today and overdue are counted in your time zone, the one your browser sends when the page opens. Until the page has been opened once, they're counted in UTC.
+- **Your day:** today and overdue are counted in your time zone (Settings › General).
 
 Todoist stays where your tasks live: nothing is edited or deleted there, and a task is only ticked off or added when you or an agent you allowed does it.
 
