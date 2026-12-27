@@ -81,7 +81,9 @@ body { font-family: var(--body); }
   .card.top::before { inset: 11px 9px auto; height: 27px; }
   .card.top::after { left: 9px; top: 9px; width: 20px; }
   #count { font-size: 46px; }
+  /* Open in Ghost goes under the text, at the right. */
   .draft { flex-wrap: wrap; }
+  .d-body { flex: 1 1 100%; }
   .out { margin-left: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
