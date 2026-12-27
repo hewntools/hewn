@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A failure's reason, folded under its line, is in the tool's own words: no error code, no operation and version.
 import { test } from "node:test";
 import assert from "node:assert/strict";

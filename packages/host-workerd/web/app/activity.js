@@ -66,7 +66,8 @@ const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) ===
 const buildFailed = (why) => (!why ? "Build failed: see log" : /^The build /.test(why) ? why : `Build failed: ${why}`);
 
 /** An app and one of its operations, as the rest of Activity names them: "◇ Set Counter: Reset". */
-const appOp = (ref, op = "") => (ref ? h("span", {}, ref, op ? `: ${opWords(op)}` : "") : opWords(op));
+// The app and its operation side by side, so a long app name gives way (its icon stays) and the operation stays whole.
+const appOp = (ref, op = "") => (ref ? [ref, op && h("span", { class: "app-op" }, `: ${opWords(op)}`)] : opWords(op));
 
 /** A line in an opened row: a name and whether it failed, more after them, then its time (where it isn't the row's) and its figure, under the row's time. */
 const detailLine = ({ name, mono = false, failed, more, at, rowAt, figure }) =>
