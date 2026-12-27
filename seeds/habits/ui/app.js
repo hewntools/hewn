@@ -107,7 +107,7 @@
     const status = h.done
       ? "Done today"
       : atRisk
-        ? `Keep the ${h.streak}-day run going`
+        ? `Keep the ${h.streak}-day streak going`
         : "";
     const label = `${h.name}: ${h.done ? "done today" : "not done yet"}, ${h.streak}-day streak`;
     const cls = ["habit", atRisk ? "at-risk" : "", h.streak > 0 ? "" : "no-run"].join(" ").replace(/\s+/g, " ").trim();
@@ -228,7 +228,7 @@
     const record = habits
       .filter((h) => h.done && h.streak >= 3 && lanes.get(h.habitId) && lanes.get(h.habitId).best <= h.streak)
       .sort((a, b) => b.streak - a.streak)[0];
-    // Only what the meter doesn't say already: a run at risk, or a new best.
+    // Only what the meter doesn't say already: a streak at risk, or a new best.
     if (risk) {
       text = `Check off ${q(risk.name)} today to keep the ${risk.streak}-day streak.`;
     } else if (record) {
@@ -518,10 +518,10 @@
         const of = Math.min(elapsedFrom(h), state.span);
         const summary = `${h.name}: checked off on ${n} of the last ${of} ${plural(of, "day", "days")}`;
         const best = h.best
-          ? `Best run <b>${h.best}</b> ${plural(h.best, "day", "days")}`
+          ? `Best streak <b>${h.best}</b> ${plural(h.best, "day", "days")}`
           : h.since >= state.today
             ? "Started today"
-            : "No runs yet";
+            : "No streaks yet";
         return `<li class="lane board-row" data-id="${esc(h.habitId)}">
           <div class="lane-label"><span class="lane-name">${esc(h.name)}</span><span class="lane-best">${best}</span></div>
           <div class="chain" role="img" aria-label="${esc(summary)}"></div>
