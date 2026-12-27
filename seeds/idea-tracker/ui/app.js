@@ -337,9 +337,10 @@ async function refresh() {
 function renderBoardError(res) {
   $("#off").replaceChildren();
   $("#off-list").replaceChildren();
-  boardWrap.replaceChildren(h("div", { class: "notice danger stack" },
-    h("span", {}, res.message),
-    h("div", {}, h("button", { type: "button", class: "sm", onclick: refresh }, "Try again")),
+  // One line and its Try again beside it, as the other apps' load notices.
+  boardWrap.replaceChildren(h("div", { class: "notice danger" },
+    h("span", { class: "grow" }, res.message),
+    h("button", { type: "button", class: "sm", onclick: refresh }, "Try again"),
   ));
 }
 

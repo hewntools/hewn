@@ -5,7 +5,9 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
-  const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  // A time as the browser writes one: "00:31" on a 24-hour clock, "12:31 AM" on a 12-hour one.
+  const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
+  const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: H24 ? "2-digit" : "numeric", minute: "2-digit" });
   const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
   const state = { preview: null, sent: [], busy: false };
