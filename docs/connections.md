@@ -55,6 +55,7 @@ Issue Tracker, in Official Apps, follows issues on GitHub through this connectio
   - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
   - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
+  - When the account can't be read, mentions and replies aren't checked. The page, the widget and Daily Brief's line say so instead of "nothing needs you", and **Following** says to check the GitHub secret under **Connections**.
 - **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
 - **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
@@ -178,7 +179,7 @@ Hewn's own Notion connection reads your databases, ticks items off and adds item
 - **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
 - **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
-- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status back to the option it had before, else to the first option in its **To-do** group
+- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the option you give it (the one **mark_done** said it had before), else to the first option in its **To-do** group
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.

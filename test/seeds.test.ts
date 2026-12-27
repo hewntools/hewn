@@ -797,6 +797,8 @@ describe("seeds", () => {
           const w = await call("issue-tracker", "widget_attention");
           assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
           assert.equal(w.text, "Issue Tracker: mentions and replies couldn't be checked. Open the app to see why.");
+          assert.equal((await call("issue-tracker", "list_follows")).follows[0].unread, true, "the page can tell it apart from a fetch that failed");
+          assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: mentions and replies couldn't be checked.", "Daily Brief's line says so too");
         } finally {
           fake.restore();
         }

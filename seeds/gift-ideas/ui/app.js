@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gift ideas UI: the gift year ring, what's coming up, quick "Save idea", people and a person sheet.
 import { linkHtml } from "./link.js";
+import { birthdayValue, priceText } from "./birthday.js";
 
 const WINDOW_DAYS = 90;
 const YEAR_DAYS = 366;
@@ -51,9 +52,6 @@ function noteDate(iso) {
   return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
 }
 
-// A price as a plain number: prices are kept without a currency, and the browser's region is no guide to the one the
-// owner meant (450 kr isn't $450).
-const moneyFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
@@ -172,21 +170,7 @@ function birthdayFields(container, value) {
 
 /** "" when left empty, "MM-DD" or "YYYY-MM-DD"; throws when half filled in. */
 function readBirthday(form) {
-  const m = form.elements.b_month.value;
-  const d = form.elements.b_day.value.trim();
-  const y = form.elements.b_year.value.trim();
-  if (!m && !d && !y) return "";
-  if (!m || !d) throw new Error("Pick both a month and a day for the birthday, or leave it empty.");
-  const p = (n) => String(n).padStart(2, "0");
-  const md = `${p(Number(m))}-${p(Number(d))}`;
-  if (y && !/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
-  // A day the month doesn't have (April 31, or February 29 in a year that isn't a leap year) says so: saving it
-  // again wouldn't help.
-  const days = new Date(Date.UTC(y ? Number(y) : 2000, Number(m), 0)).getUTCDate();
-  if (!Number.isInteger(Number(d)) || Number(d) < 1 || Number(d) > days) {
-    throw new Error(y && Number(m) === 2 && Number(d) === 29 ? `${MONTHS[1]} 29 doesn't exist in ${y}.` : `${MONTHS[Number(m) - 1]} ${Number(d)} doesn't exist.`);
-  }
-  return y ? `${y}-${md}` : md;
+  return birthdayValue(form.elements.b_month.value, form.elements.b_day.value, form.elements.b_year.value);
 }
 
 // ---------------------------------------------------------------- state and rendering
@@ -697,7 +681,7 @@ async function renderPerson(id) {
     return `<li>
       ${box(state)}
       <div class="grow"><span>${esc(g.idea)}${link}</span>${sub.length ? `<span class="sub">${esc(sub.join(" "))}</span>` : ""}</div>
-      ${g.price !== null && g.price !== undefined ? `<span class="price">${moneyFmt.format(g.price)}</span>` : ""}
+      ${g.price !== null && g.price !== undefined ? `<span class="price">${priceText(g.price)}</span>` : ""}
       <div class="actions-inline">${buttons}</div>
     </li>`;
   };

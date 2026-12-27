@@ -67,17 +67,24 @@
   /** Something is followed, and none of it was fetched or failed yet. */
   const unfetched = () => state.follows.length > 0 && state.follows.every((x) => !x.refreshed_at && !x.error);
   const find = (key) => state.issues.find((i) => i.key === key);
+  /** Nothing needs you as far as was read, but mentions and replies weren't checked (the GitHub account couldn't be read). */
+  const unchecked = () => state.needs.length === 0 && state.follows.some((x) => x.unread);
 
   // ---------- Drawing ----------
   function renderTop() {
     const n = state.needs.length;
-    $("count").textContent = unfetched() ? "–" : String(n);
+    // Mentions and replies not checked: no 0, and not "Nothing needs you".
+    const unread = unchecked();
+    $("count").textContent = unfetched() || unread ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
-    $("hero").classList.toggle("calm", n === 0);
-    const failed = state.follows.filter((x) => x.error).length;
+    $("hero").classList.toggle("calm", n === 0 && !unread);
+    const failed = state.follows.filter((x) => x.error && !x.unread).length;
     $("refresh").hidden = state.follows.length === 0;
-    $("fetched").hidden = !failed;
-    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
+    $("fetched").hidden = !failed && !unread;
+    $("fetched").textContent = [
+      unread ? "Mentions and replies couldn't be checked: see Following." : "",
+      failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "",
+    ].filter(Boolean).join(" ");
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
@@ -141,7 +148,9 @@
       html += '<h2 class="sec">Needs you</h2>';
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
-        : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
+        : unchecked()
+          ? '<ul class="list"><li><p class="empty-line">Mentions and replies couldn\'t be checked. Following says why.</p></li></ul>'
+          : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
     }

@@ -135,6 +135,8 @@ async function login(ctx: Ctx): Promise<string | null> {
     return null;
   }
 }
+// A follow's error is told apart by this text (unread, below): a change to it leaves stored rows unmarked until their
+// next refresh, which writes the new text.
 const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so mentions and replies weren't checked. Check the GitHub secret under Connections.";
 /** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
 const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error = ?").get(LOGIN_UNKNOWN) as { n: number }).n);
@@ -416,6 +418,7 @@ export const operations = {
       follows: follows.map((f) => ({
         ...f,
         number: f.number || null,
+        unread: f.error === LOGIN_UNKNOWN,
         issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),
       })),
     };
@@ -448,7 +451,9 @@ export const operations = {
       ? `Issues: ${plural(all.length, "needs you", "need you")}. First: ${top.repo.split("/")[1]}#${top.number} ${top.title} (${top.why}).`
       : unfetched(db)
         ? "Issues: not fetched from GitHub yet."
-        : "Issues: nothing needs you.";
+        : unreadCount(db) > 0
+          ? "Issues: mentions and replies couldn't be checked."
+          : "Issues: nothing needs you.";
     return { lines: [{ id: "attention", label: "Issues that need you", text: text.slice(0, 300) }] };
   },
 

@@ -371,14 +371,14 @@
             state.renameFailed = null;
             state.renameDraft = null;
           }
-          toast(`Couldn't rename "${h.name}": it was deleted.`);
+          toast(`Couldn't rename “${h.name}”: it was deleted.`);
           return load();
         }
         if (mine) {
           state.renameFailed = { value };
           state.renameDraft = null;
           renderToday();
-        } else toast(`Couldn't rename "${h.name}".`);
+        } else toast(`Couldn't rename “${h.name}”.`);
         return;
       }
       h.name = res.result.name;
@@ -391,7 +391,9 @@
       // Enter (or Try again) puts focus back on the tile. A box left by Tab or a click keeps focus where it went, drawn again.
       const went = document.activeElement;
       render();
-      if (toTile) {
+      // The owner moved on while it saved (a click outside the list): focus stays there.
+      const away = went && went !== document.body && !$("habits").contains(went) && went.isConnected;
+      if (toTile && !away) {
         const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
         if (tile) tile.focus();
       } else refocus(went);
@@ -437,8 +439,8 @@
     const at = state.day.habits.findIndex((x) => x.habitId === id);
     if (res.error) {
       // Gone meanwhile (deleted by an agent, or on another page): what the owner asked for is done.
-      if (!/no habit with id/.test(res.error)) return toast(`Couldn't delete "${h.name}". Try again.`);
-      toast(`"${h.name}" was deleted already.`);
+      if (!/no habit with id/.test(res.error)) return toast(`Couldn't delete “${h.name}”. Try again.`);
+      toast(`“${h.name}” was deleted already.`);
     } else toast(`Deleted ${h.name}`);
     await load();
     // Focus goes on to the habit after it (or before it, at the end), or to Add a habit when none are left.
