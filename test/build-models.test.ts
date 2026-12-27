@@ -550,6 +550,11 @@ describe("web: models for building", () => {
     assert.ok(need, "the Inbox names it");
     assert.equal(need.severity, "danger");
     assert.match(need.detail, /stopped running daily 12:30: it failed 3 times in a row/);
+    // What the Inbox needs to say it in words (schedule-words.js): the operation, the cadence and how many failures.
+    assert.match(need.operation, /^list_runs(@\d+)?$/);
+    assert.equal(need.cadence, "daily 12:30");
+    assert.equal(need.failures, 3);
+    assert.equal(need.stopped, true);
     platform.schedules.update(sch.id, { failures: 0, pausedReason: null });
     assert.ok(!(await api("/inbox")).json.needs.some((n: { id: string }) => n.id === sch.id), "paused by the owner: not news");
   });

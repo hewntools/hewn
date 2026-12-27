@@ -129,7 +129,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "screen-gate", "secret-steps", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -1425,6 +1425,12 @@ export interface InboxItem {
   id: string;
   capabilityId?: string;
   agentId?: string;
+  /** "schedule": when it runs (and `operation`, what), for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it (`stopped`). */
+  cadence?: string;
+  by?: string;
+  failures?: number;
+  /** "schedule": it stopped itself after failing (else an agent proposes it). */
+  stopped?: true;
   /** "key-lock": the agent's name, for the dialog. */
   agentName?: string;
   buildId?: string;
@@ -1438,7 +1444,7 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
-  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. */
+  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. "schedule": the operation it runs. */
   operation?: string;
   schedule?: { capabilityId: string; cadence: string };
   /** "updates": the tools that have one, for the row's icons. */
@@ -1772,10 +1778,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const b of unresolvedFailures(builds))
     needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused: ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: failureReason(b.failure).replace(/^./, (x) => x.toUpperCase()) || "The build didn't pass", severity: "danger" as const, action: "Show" }), at: b.updatedAt });
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "proposed"))
-    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, severity: "warn", action: "Review", at: x.createdAt });
+    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, by: who(x.createdBy), operation: x.operation, cadence: x.cadence, severity: "warn", action: "Review", at: x.createdAt });
   // A schedule that stopped itself after failing in a row: whatever it keeps fresh goes stale quietly otherwise.
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "paused" && s.pausedReason))
-    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
+    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, operation: x.operation, cadence: x.cadence, stopped: true, failures: x.failures, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
 
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
