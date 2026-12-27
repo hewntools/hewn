@@ -4,7 +4,7 @@
     "Code",
     "Work"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "One page, and a line for the daily brief with what needs you: an issue where someone mentions you or replies after your last comment",
       "date": "2026-12-22"
+    },
+    {
+      "version": 3,
+      "line": "Follows pull requests too, and shows what needs you on one page",
+      "date": "2026-12-27"
     }
   ],
   "summary": {

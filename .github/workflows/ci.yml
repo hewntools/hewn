@@ -91,6 +91,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        # Every tag and the history: seed-versions.test.ts compares Official Apps with the last release.
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v7
         with:
           node-version: 24

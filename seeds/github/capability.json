@@ -178,6 +178,64 @@
       }
     },
     {
+      "name": "get_issue",
+      "description": "Read one issue or pull request, with the comments on it. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "number"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "number", "title", "state", "state_reason", "pull_request", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "title": { "type": "string" },
+          "state": { "type": "string" },
+          "state_reason": { "type": ["string", "null"] },
+          "pull_request": { "type": "boolean" },
+          "author": { "type": ["string", "null"] },
+          "body": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "milestone": {
+            "type": ["object", "null"],
+            "required": ["number", "title", "state", "due_on"],
+            "properties": {
+              "number": { "type": "integer" },
+              "title": { "type": "string" },
+              "state": { "type": "string" },
+              "due_on": { "type": ["string", "null"] }
+            }
+          },
+          "comment_count": { "type": "integer" },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["author", "body", "created_at", "url"],
+              "properties": {
+                "author": { "type": ["string", "null"] },
+                "body": { "type": "string" },
+                "created_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "closed_at": { "type": ["string", "null"] },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    {
       "name": "connect",
       "description": "Sign in for the secret for posting, with GitHub's device sign-in for the Hewn Feedback GitHub App: the first call gives a code to type on GitHub's device page, and each next call (with state) asks GitHub whether it was used. Only the owner runs it, in Hewn.",
       "version": 1,

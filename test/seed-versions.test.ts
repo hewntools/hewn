@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// An Official App that changed gets a higher listing version, or no Hewn offers the update: Official Apps offer one
+// only when the listing's `version` is past the installed one (sharing.ts updateOf). Each seed whose files (outside
+// .hub/, and outside what a version leaves out: artefacts, builder config, workspace-only files) differ from a base
+// must list a higher version than it had there, with a versions[] line for it. The bases: the newest release tag
+// (vX.Y.Z) in this commit's history, and the candidates of the release in the making that a Hewn may run
+// (CANDIDATES). A seed new since a base is skipped for it.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { isArtefact, isBuilderConfig, isWorkspaceOnly } from "@hewntools/core/files.ts";
+
+const ROOT = join(import.meta.dirname, "..");
+const git = (...args: string[]) => {
+  const r = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
+  return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
+};
+
+// 0.5.0's release candidates before its tag: afea1279 was the candidate Hewns ran before rc1, and an Official App
+// changed since it must still offer the update there. Drop an entry once a release tag follows it.
+const CANDIDATES = ["afea1279"];
+
+const seeds = readdirSync(join(ROOT, "seeds")).filter((s) => existsSync(join(ROOT, "seeds", s, ".hub", "listing.json")));
+const listing = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, ".hub", "listing.json"), "utf8"));
+// A release, not a try (v0.4.15-try.1) or a candidate tag: the newest one this commit contains.
+const tag = git("tag", "-l", "v*", "--merged", "HEAD", "--sort=-v:refname").out.split("\n").find((t) => /^v\d+\.\d+\.\d+$/.test(t));
+const bases = [...(tag ? [tag] : []), ...CANDIDATES].filter((b) => git("cat-file", "-e", `${b}^{commit}`).ok);
+// What counts as the app: a path inside the seed that a version keeps.
+const counts = (s: string) => (path: string) => {
+  const inSeed = path.slice(`seeds/${s}/`.length);
+  return !inSeed.startsWith(".hub/") && !isArtefact(inSeed) && !isBuilderConfig(inSeed) && !isWorkspaceOnly(inSeed);
+};
+
+describe("an Official App that changed lists a higher version", () => {
+  // A shallow clone has no tags or candidates: CI checks out the whole history so the check runs there.
+  test("the bases are in this clone", { skip: !process.env.CI && bases.length === 0 && "no release tag or candidate in this clone (shallow?)" }, () => {
+    assert.ok(tag, "no release tag before HEAD: CI's checkout needs fetch-depth: 0");
+    assert.deepEqual(bases, [tag, ...CANDIDATES], "a base is missing from this clone");
+  });
+
+  test("each listing has a versions[] line for its version", () => {
+    const missing = seeds.filter((s) => listing(s).versions?.at(-1)?.version !== listing(s).version);
+    assert.deepEqual(missing, [], "add a versions[] entry (version, line, date) for the listing's version");
+  });
+
+  for (const base of bases)
+    test(`since ${base}`, () => {
+      const stale = seeds.flatMap((s) => {
+        const then = git("show", `${base}:seeds/${s}/.hub/listing.json`);
+        if (!then.ok) return [];
+        // Changed since the base, and new files not added yet (so a local run sees them as CI will).
+        const changed = [...git("diff", "--name-only", base, "--", `seeds/${s}`).out.split("\n"), ...git("ls-files", "--others", "--exclude-standard", `seeds/${s}`).out.split("\n")].filter(Boolean).filter(counts(s));
+        const was = JSON.parse(then.out).version as number;
+        return changed.length && listing(s).version <= was ? [`${s}: ${was} at ${base}, ${listing(s).version} now (${changed.length} files changed)`] : [];
+      });
+      assert.deepEqual(stale, [], "bump each one's .hub/listing.json version, with a versions[] line saying what's new");
+    });
+});

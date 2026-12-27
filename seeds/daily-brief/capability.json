@@ -19,7 +19,7 @@
       {
         "id": "telegram",
         "operations": [
-          "send_message@1"
+          "send_message@2"
         ]
       },
       {

@@ -202,6 +202,12 @@ export const operations = {
     return { repo: input.repo, issues, next_page: nextPage(r) };
   },
 
+  // @2 is @1 known to read a pull request: an app that reads them requires @2, so a Hewn with a GitHub from before
+  // (whose @1 refuses one) offers this update first, rather than the app missing them.
+  "get_issue@2"(input: { repo: string; number: number }, ctx: Ctx) {
+    return operations["get_issue@1"](input, ctx);
+  },
+
   async "get_issue@1"(input: { repo: string; number: number }, ctx: Ctx) {
     const what = `#${input.number} in ${input.repo}`;
     // GitHub's issues API reads a pull request as an issue too, with `pull_request` set: it is read the same way.

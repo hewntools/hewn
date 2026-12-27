@@ -133,7 +133,7 @@
         ],
         "next_page": null
       },
-      "github/get_issue@1": {
+      "github/get_issue@2": {
         "number": 1,
         "title": "First",
         "state": "closed",

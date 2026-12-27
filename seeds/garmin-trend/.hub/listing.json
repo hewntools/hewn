@@ -4,12 +4,17 @@
     "Health",
     "Training"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "Dates in your language and time zone, and a read that fails says which part of Garmin failed",
+      "date": "2026-12-27"
     }
   ],
   "summary": {
