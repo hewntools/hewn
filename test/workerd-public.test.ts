@@ -93,7 +93,7 @@ describe("workerd: the public socket", () => {
     const got = parse(await client.callTool({ name: "inbox_list", arguments: {} }));
     await client.close();
     const asking = got.items.find((n: { kind: string; title: string }) => n.kind === "agent" && n.title === "Asking Agent");
-    assert.deepEqual({ ...asking, at: undefined }, { kind: "agent", title: "Asking Agent", detail: "wants to connect", severity: "warn", at: undefined, link: "https://hewn.example.com/#/agents" });
+    assert.deepEqual({ ...asking, at: undefined }, { kind: "agent", title: "Asking Agent", detail: "Wants to connect", severity: "warn", at: undefined, link: "https://hewn.example.com/#/agents" });
     assert.equal(got.counts.agent, 1);
     assert.equal(got.total, got.items.length);
   });

@@ -1813,7 +1813,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
     needs.push(keyLockNeed(agentId, l));
   for (const p of platform.pendingAgents(owner))
-    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
+    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `Wants to connect again as ${p.reconnects}` : "Wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))
     needs.push({ kind: "review", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: nameOf(b.capabilityId), detail: `${who(b.requestedBy)} ${b.kind === "create" ? "made it" : "changed it"}: it waits for you`, severity: "warn", action: "Review", at: b.updatedAt });
   for (const b of unresolvedFailures(builds))
@@ -1826,6 +1826,22 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
 
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
+  // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
+  // Tally secret (Webhook token)"), and one with a label by the label ("the GitHub secret for posting").
+  const secretInWords = (capId: string, name: string) => {
+    const app = nameOf(capId);
+    const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
+    const label = all.find((x) => x.name === name)?.label;
+    if (label) {
+      // Lower case as grants.js inSentence has it: a plain first word, never a name or a word of the app name.
+      const first = label.split(/\s/)[0];
+      const said = /^\p{Lu}[\p{Ll}']*$/u.test(first) && !app.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
+      return label.includes(app) ? `the ${said}` : `the ${app} ${said}`;
+    }
+    return `the ${app} secret${all.filter((x) => !x.label).length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
+  };
+  // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
+  const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   for (const c of caps) {
     const m = platform.activeManifest(c.id);
     if (m.requires?.model) modelUsers = true;
@@ -1846,14 +1862,6 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
     const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
-    // A secret as #781 names it: "the Tally secret", or one of two or more by its key in words, "the Tally secret
-    // (Webhook token)"; one with a name of its own by it.
-    const secretInWords = (first: ReturnType<typeof unasked>[number]) => {
-      if (first.secretLabel) return first.secretLabel.charAt(0).toLowerCase() + first.secretLabel.slice(1);
-      const plain = (platform.activeManifest(c.id)?.requires?.secrets ?? []).filter((s) => !s.label);
-      const name = first.grant.slice(7);
-      return `the ${nameOf(c.id)} secret${plain.length > 1 ? ` (${secretOwnPart(name, nameOf(c.id))})` : ""}`;
-    };
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
@@ -1861,7 +1869,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
-            ? `Needs ${secretInWords(first)}`
+            ? `Needs ${secretInWords(c.id, first.grant.slice(7))}`
             : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
@@ -1874,9 +1882,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "Needs setting up" : "Needs your authorization";
       needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "The pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "Needs a model", severity: "warn", action: "Set up" });
     } else if (asking.length && !(connection && st.missingSecrets.length)) {
       // Only an optional ask left: this says what it would add. A connection that still has to sign in gets its sign-in
       // row (below) instead: that's what it needs first. Ready, it runs without it: told (info). Not ready for another
@@ -1896,7 +1904,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
     const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
+    const keys = setup && x.health.detail?.startsWith("needs ") ? x.health.detail.slice(6).split(", ") : [];
+    const named = keys.length && keys.every((k) => x.secrets.some((s) => s.name === k)) ? `Needs ${andList(keys.map((k) => secretInWords(x.id, k)))}` : null;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

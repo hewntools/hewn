@@ -1282,20 +1282,22 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
     });
 
-    test("a secret an app asks for is named as on its page: the app's secret, or one of two by its key in words", async () => {
-      for (const [id, name, two] of [["tally", "Tally", false], ["tally-forms", "Tally Forms", true]] as const) {
+    test("a secret an app asks for is named as on the app page: the app secret, one of two by its key in words, or by its label", async () => {
+      for (const [id, name, two, label] of [["tally", "Tally", false, ""], ["tally-forms", "Tally Forms", true, ""], ["tally-post", "Tally Post", true, "Secret for posting"]] as const) {
         const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
         try {
           cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
           editJson(join(dir, "capability.json"), (m) => {
             m.id = id;
             m.name = name;
-            if (two) m.requires.secrets = [{ name: "TALLY_FORMS_WEBHOOK_TOKEN", description: "Webhook" }, ...m.requires.secrets];
+            if (label) m.abi = "2.9";
+            if (two) m.requires.secrets = [{ name: `${id.toUpperCase().replace("-", "_")}_WEBHOOK_TOKEN`, description: "Webhook", ...(label ? { label } : {}) }, ...m.requires.secrets];
           });
-          if (two) editJson(join(dir, "tests", "cases.json"), (c) => c.forEach((x: any) => (x.secrets = { TALLY_FORMS_WEBHOOK_TOKEN: "w", ...x.secrets }, x.expect.secretNames && (x.expect.secretNames = "$any"))));
+          if (two) editJson(join(dir, "tests", "cases.json"), (c) => c.forEach((x: any) => (x.secrets = { [`${id.toUpperCase().replace("-", "_")}_WEBHOOK_TOKEN`]: "w", ...x.secrets }, x.expect.secretNames && (x.expect.secretNames = "$any"))));
           await installFrom(platform, dir);
           const row = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id);
-          assert.equal(row?.detail, two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
+          // A secret with a label of its own is named by it, inside the sentence.
+          assert.equal(row?.detail, label ? "Needs the Tally Post secret for posting" : two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
@@ -1347,7 +1349,7 @@ describe("web client (owner surface)", () => {
         await api("/capabilities/maybe-model/grants/approve", { method: "POST", body: { grant: st.pendingGrants.find((g) => g.startsWith("model:")) } });
         // Left: the optional ask and a model to set up. The model's row, not the optional ask.
         assert.deepEqual(platform.readiness("maybe-model").pendingGrants, ["capability:running-log/list_runs@1"]);
-        assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "needs a model"]);
+        assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "Needs a model"]);
 
         // Left: the optional ask and a setting. The setting, by name.
         editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.capabilities }, config: [{ name: "GREETING", description: "What it says first" }] }));
@@ -1400,7 +1402,7 @@ describe("web client (owner surface)", () => {
         const said = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "refused-said");
         assert.deepEqual(said.map((n: any) => [n.detail, n.severity]), [["The service refused the secret.", "danger"]]);
         // One that still needs its key: its row is a setup, as before (the Grant sheet).
-        const { connection } = { connection: { kind: "connection", id: "x", capabilityId: "x", title: "X", detail: "needs API_TOKEN", severity: "warn", action: "Set up" } as const };
+        const { connection } = { connection: { kind: "connection", id: "x", capabilityId: "x", title: "X", detail: "Needs the X secret", severity: "warn", action: "Set up" } as const };
         assert.equal(inboxLink(connection), "/#/c/x");
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -1419,7 +1421,7 @@ describe("web client (owner surface)", () => {
         const st = platform.readiness("maybe-key");
         assert.deepEqual([st.missingSecrets, st.pendingGrants], [["API_TOKEN"], ["capability:running-log/list_runs@1"]]);
         // The key it needs: one row, the connection's own, with nothing about the optional ask.
-        assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "needs API_TOKEN", "Set up"]]);
+        assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "Needs the Maybe Key secret", "Set up"]]);
         // Its key given: only the optional ask is left, told and not warned.
         assert.equal((await api("/capabilities/maybe-key/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
         assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(", and can do without"), n.severity]), [[true, "info"]]);
