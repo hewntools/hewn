@@ -161,7 +161,7 @@ describe("one Allow", () => {
     }, "secret-echo");
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.deepEqual(held.review!.allow?.keys, [{ name: "API_KEY", description: "The API_KEY" }]);
-    // Both, in order, for the card to number the one it asks for ("Secret Echo secret 2").
+    // Both, in order, for the card to name the one it asks for ("Secret Echo secret (API key)").
     assert.deepEqual(held.review!.allow?.secretNames, ["API_TOKEN", "API_KEY"]);
     await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { settings: { CITY: 42 }, keys: { API_KEY: "k" } }), code("invalid_request", /fill in CITY to/));
     await assert.rejects(t.platform.approveBuild(WEB_USER, held.buildId, { settings: "CITY", keys: ["k"] } as never), code("invalid_request", /fill in CITY, API_KEY/));
