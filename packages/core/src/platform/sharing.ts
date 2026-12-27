@@ -373,17 +373,18 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    const line = this.shareLine(capabilityId, check.version, "link", check.license.id);
+    const line = this.shareLine(capabilityId, check.version, `link ${days === null ? "until revoked" : `for ${days} ${days === 1 ? "day" : "days"}`}`, check.license.id);
     this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
   }
 
   /**
-   * A share's line in Activity (the steward on #804): "v1 from a file as a download, under Apache 2.0", the version as
+   * A share's line in Activity (the steward on #804): "v1 from a file as a download, under Apache 2.0", or "v1 as a link
+   * for 7 days, under MIT" ("until revoked"), the version as
    * the owner sees it (one installed from somewhere says from where), and the license as the Share sheet writes it.
    * `version` in its data is that number, for the chip Activity draws in place of "v1".
    */
-  private shareLine(capabilityId: string, version: number, as: "download" | "link", license: string): { detail: string; data: { version: number } } {
+  private shareLine(capabilityId: string, version: number, as: string, license: string): { detail: string; data: { version: number } } {
     const shown = this.platform.shownNumber(capabilityId, version);
     const from = this.platform.shownWords(capabilityId, version).replace(/^v\d+ ?/, "");
     const under = license === NO_LICENSE ? ", all rights reserved" : `, under ${LICENSE_CHOICES.find((l) => l.id === license)?.label ?? license}`;

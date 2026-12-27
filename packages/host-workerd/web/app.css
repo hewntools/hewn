@@ -374,7 +374,7 @@ body.app-mode #app { height: 100vh; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
 .share-eyebrow { padding-bottom: 4px; }
 .share-ways.off { opacity: .45; }
-.share-version { width: 90px; }
+.share-version { width: auto; flex: none; }
 /* On a phone the version picker has a row of its own under the title, so "v1 from a file" shows whole (the steward, #804). */
 @media (max-width: 640px) { .sheet-head:has(> .share-version) { flex-wrap: wrap; } .sheet-head > .share-version { width: 100%; flex-basis: 100%; } }
 .license-select { width: 190px; flex: none; }
