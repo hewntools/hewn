@@ -2143,7 +2143,7 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);
       await band.getByText("v3 depends on", { exact: false }).waitFor();
-      await band.getByRole("link", { name: "Install it first" }).waitFor();
+      await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
       offered = offer;
       await page.goto(`${web}/#/`);

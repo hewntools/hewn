@@ -284,7 +284,10 @@ async function infoPage(id) {
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
-    const sub = [i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "", isPending && denied(i) && "You said no.", isPending && i.optional && "Optional."].filter(Boolean).join(" ") || null;
+    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
+    const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "")?.replace(/\.$/, "") ?? "";
+    const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
+    const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
   };
@@ -440,7 +443,7 @@ async function infoPage(id) {
   const tableCount = data ? Object.keys(data.tables).length : 0;
   // The last write comes from the latest calls in the log (up to 500): when none of them wrote, it says how many it looked at.
   const lastWrite = (d) =>
-    !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? "Nothing written yet" : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
+    !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? null : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
   const hasSample = !!data?.sample;
   const dataSection = section(
     "Data",
@@ -450,13 +453,13 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} in ${plural(tableCount, "table")}` : "The data"), h("span", { class: "sub" }, lastWrite(data))),
+        h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} in ${plural(tableCount, "table")}` : "The data"), lastWrite(data) && h("span", { class: "sub" }, lastWrite(data))),
         h("button", { class: "sm", onclick: () => download(`/api/capabilities/${enc(id)}/export`) }, "Export"),
       ),
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty it and keep the app, with a backup kept.")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty the app, with a backup kept.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),

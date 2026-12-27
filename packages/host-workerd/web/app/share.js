@@ -143,7 +143,7 @@ async function shareSheet(c, { version } = {}) {
               "div",
               { class: "notice danger info-notice" },
               h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}, so remove it and share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}, so remove it and share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own secrets are" : "secrets are"} in it (below), so remove them and share again.`),
-              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}. ${where.length > 1 ? "They" : "It"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a secret the app asks for instead.` })) }, "Change…"),
+              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Move the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")} into a setting or a secret the app asks for.` })) }, "Change…"),
             ),
           h(
             "div",

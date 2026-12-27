@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
@@ -47,11 +47,10 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
  * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, modelReady, names) {
-  const list = (xs) => xs.flatMap((x, i) => [i > 0 && (i === xs.length - 1 ? " and " : ", "), x]);
   const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
   // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
-  const line = uses.length > 0 ? ["Uses ", list(uses), works.length > 0 ? [", and works with ", list(works)] : null, "."] : works.length > 0 ? ["Works with ", list(works), "."] : null;
+  const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
   return [line && h("div", { class: "small hub-needs" }, line), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
 }
 

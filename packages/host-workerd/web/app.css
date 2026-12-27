@@ -32,6 +32,8 @@ body > .wallpaper { position: fixed; }
 .notice > span .cap-ref > span:last-child { white-space: normal; }
 /* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
 .pill .cap-ref { font-weight: inherit; }
+/* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
+.cap-ref-with { white-space: nowrap; }
 /* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
 :is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */

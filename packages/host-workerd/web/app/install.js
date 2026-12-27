@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, refList, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -227,7 +227,9 @@ function refusal(e) {
 
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
-  const row = (tag, main, sub) => h("li", {}, kindTag(tag, tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
+  // Tagged as Info and the Allow sheet tag them, in sentence case: a host is a Site.
+  const tagWord = (tag) => (tag === "host" ? "Site" : tag[0].toUpperCase() + tag.slice(1));
+  const row = (tag, main, sub) => h("li", {}, kindTag(tagWord(tag), tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
@@ -289,14 +291,12 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       return h("span", {}, ...words);
     };
     const one = ids.length === 1;
-    const list = ids.map((id) => named(id, !one)).flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
     if (!subject) {
       // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
       const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
-      const words = linked.flatMap((w, i) => (i === 0 ? [w] : [i === ids.length - 1 ? " and " : ", ", w]));
-      return put(box, h("span", { class: "grow" }, "Depends on ", words, `, install ${one ? "it" : "them"} first.`));
+      return put(box, h("span", { class: "grow" }, "Depends on ", refList(linked, ","), ` install ${one ? "it" : "them"} first.`));
     }
-    put(box, h("span", { class: "grow" }, subject, " depends on ", list, ". ", one ? link(ids[0], "Install it first") : "Install them first", "."));
+    put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
   said([]);
   api("/hub").then((r) => said(r.tools ?? []), () => {});
