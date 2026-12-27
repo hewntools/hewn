@@ -339,8 +339,10 @@ async function deleteKid(k, more) {
   const r = await call("delete_kid", { kid: k.id, quotes: n });
   if (r.error === "network") return toast(`Couldn't delete ${name}.`);
   if (r.error) {
-    toast(r.message || `Couldn't delete ${name}.`);
     await Promise.all([loadKids(), refreshQuotes()]);
+    // Why, when the guard stopped it: a quote added (or deleted) since the owner was asked.
+    const now = state.kids.find((x) => x.id === k.id)?.quote_count;
+    toast(now !== undefined && now !== n ? `${name} has ${now === 1 ? `1 quote now, so delete ${name} again to delete that quote too.` : `${now} quotes now, so delete ${name} again to delete those quotes too.`}` : `Couldn't delete ${name}.`);
     return renderAll(state.kids.length > 0);
   }
   if (state.filterKid === k.id) state.filterKid = null;

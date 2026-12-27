@@ -167,6 +167,28 @@ export const operations = {
     assert.deepEqual(await invoke("post-counter", "drafts"), { total: 31 });
   });
 
+  test("Ghost Deck keeps a plain line when Ghost can't be read, never the connection's words: a refused key says where to replace it, anything else that Ghost couldn't be read", async () => {
+    await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost-deck"));
+    t.platform.approveGrants(USER, "ghost-deck");
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
+    try {
+      const r = await invoke("ghost-deck", "refresh");
+      assert.equal(r.error, "Ghost refused the secret, so replace it in Connections.");
+      assert.equal((await invoke("ghost-deck", "widget_deck")).failed, true);
+    } finally {
+      t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
+    }
+    // Ghost breaks (a 500): the plain line, not what the connection said.
+    const before = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
+    try {
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't be read.");
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
+
   test("a site's address and a key are checked before anything is sent", async () => {
     assert.equal(siteUrl("https://blog.example.com/"), "https://blog.example.com");
     assert.equal(siteUrl("https://x.ghost.io/ghost/"), "https://x.ghost.io", "Ghost Admin's address is its site's");

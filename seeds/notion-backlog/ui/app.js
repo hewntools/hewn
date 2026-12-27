@@ -257,8 +257,8 @@
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
 
-  // The eyebrow names Notion with its glyph, as Hewn names a connection.
-  if (window.hewnCapRef) $("from").replaceChildren("From ", window.hewnCapRef("Notion", { ...NOTION, size: 16 }));
+  // The eyebrow names the service, so it carries Notion's own mark (the one on the head's link), not the connection glyph.
+  $("from").replaceChildren("From ", $("db-out").querySelector(".mark").cloneNode(true), "Notion");
 
   (async () => {
     const r = await call("backlog", {});
