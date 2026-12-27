@@ -41,7 +41,9 @@
 .top-wrap { grid-area: top; display: flex; flex-direction: column; gap: 14px; }
 .load-error p { margin: 0; }
 .board { grid-area: board; }
-.entry { grid-area: log; }
+/* The New run card stays in view while the left column scrolls, and stops at the end of that column: its column is
+   the sticky card's box, so it never slides over the runs below. */
+.entry-col { grid-area: log; align-self: stretch; }
 .trace { grid-area: trace; }
 .runs { grid-area: runs; }
 .garmin { grid-area: garmin; }
@@ -270,6 +272,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 /* Runs from Garmin: the word in a quiet chip on its row, and under the runs the button or the line to connect it */
 .from-garmin { font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--text-3); border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
 .garmin { display: flex; align-items: center; gap: 12px; margin-top: -10px; }
+.garmin button .cap-ref { font-weight: inherit; }
 .garmin-off { margin: 0; font-size: 14px; color: var(--text-2); }
 .garmin-off a { color: var(--accent-ink); font-weight: 600; }
 

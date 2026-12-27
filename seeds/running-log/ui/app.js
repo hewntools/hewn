@@ -776,6 +776,9 @@
   });
 
   /* ---------- runs from Garmin: a button when the Garmin connection is there, else a line with a link to Connections ---------- */
+  // Garmin named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection.
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  const garminRef = () => (window.hewnCapRef ? window.hewnCapRef("Garmin", GARMIN) : "Garmin");
   function renderGarmin() {
     const box = $("#garmin");
     box.hidden = !state.garmin;
@@ -785,7 +788,7 @@
       b.type = "button";
       b.className = "sm";
       b.id = "garmin-get";
-      b.textContent = "Get runs from Garmin";
+      b.append("Get runs from ", garminRef());
       b.addEventListener("click", getFromGarmin);
       box.replaceChildren(b);
     } else {
@@ -793,7 +796,7 @@
       p.className = "garmin-off";
       const a = document.createElement("a");
       a.href = "/#/connections";
-      a.textContent = "Connect Garmin";
+      a.append("Connect ", garminRef());
       p.append(a, " to bring in your runs.");
       box.replaceChildren(p);
     }
