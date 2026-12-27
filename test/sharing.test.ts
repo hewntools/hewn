@@ -141,7 +141,7 @@ describe("bundles: the zip and the scan", () => {
     const started = Date.now();
     const found = scanFiles({ "src/min.js": bytes(line) });
     assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
-    assert.deepEqual(found.filter((f) => f.label === "Looks like an API key").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
+    assert.deepEqual(found.filter((f) => f.label === "Looks like a secret").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
     const digits = scanFiles({ "src/n.js": bytes("1".repeat(300_000) + ".") });
     assert.deepEqual(digits.filter((f) => f.kind === "pii"), []);
   });
@@ -265,7 +265,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.ok(done.log.some((l) => /sample data stopped at call 1 \(add\): .*not for people/.test(l)), done.log.join("\n"));
     assert.equal(t.platform.registry.getCapability("picky")!.activeVersion, 1, "installed all the same");
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /0 of 1 calls; add failed: .*not for people/.test(e.detail)));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /^Sample data stopped after 0 of 1 call\nAdd didn't run: .*not for people/s.test(e.detail)));
   });
 
   test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {

@@ -40,7 +40,7 @@ async function paletteItems() {
   return [
     ...tools.map((c) => [c.name, "Apps", () => openCapability(c).catch(fail), appIcon(c, { size: 24 }), `${c.purpose ?? ""} ${c.id} open ${folderOf.get(c.id) ?? ""}${offHome.has(c.id) ? " hidden" : ""}`, false, notOnHome(c) || inFolder(c)]),
     ...tools.map((c) => [`Change ${c.name}…`, "Apps", () => openChange(c), appIcon(c, { size: 24 }), `${c.id} modify edit`, true]),
-    ...tools.map((c) => [`${c.name} · Info`, "Apps", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} details grants schedules widgets versions`, true]),
+    ...tools.map((c) => [`Info for ${c.name}`, "Apps", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} details grants schedules widgets versions`, true]),
     ...all.filter((c) => c.kind === "connection").map((c) => [c.name, "Connections", () => go(`#/c/${enc(c.id)}`), appIcon(c, { size: 24 }), `${c.id} account sign in`]),
     act("New app", () => go("#/new"), "make create build", "plus"),
     act("Install from a file or link…", () => installFromFileOrLink().catch(fail), "install share zip bundle import tool app link url", "install"),
@@ -50,7 +50,7 @@ async function paletteItems() {
     act("Add a connection", () => addConnectionSheet(), "account service", "link"),
     // Hosted: the host builds; the model is under Settings › AI.
     !settings?.hosted && act("Who builds apps…", () => jobPicker({ thenModel: true }), "builder intake job model", "hammer"),
-    act("Back up now", () => api("/backups", { method: "POST" }).then((b) => toast(`Backed up · ${Math.round(b.bytes / 1024)} KB`), fail), "backup", "backup"),
+    act("Back up now", () => api("/backups", { method: "POST" }).then((b) => toast(`Backed up, ${Math.round(b.bytes / 1024)} KB`), fail), "backup", "backup"),
     act(`Switch to ${isDark() ? "light" : "dark"} appearance`, () => {
       const t = isDark() ? "light" : "dark";
       localStorage.setItem(THEME_KEY, t);

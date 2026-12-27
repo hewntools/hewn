@@ -217,6 +217,12 @@ describe("model port: the platform", () => {
     assert.equal(net.calls.length, 0);
     t.platform.setModelSettings(USER, { monthlyCapUsd: 5, capabilityCapsUsd: { "word-explainer": 0 } });
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /word-explainer has spent/);
+    // Activity's row: the provider and the cap in words, each tier's model on its own line behind the fold.
+    const set = t.platform.registry.authorityEvents().filter((e) => e.action === "models_set").at(-1)!;
+    const [first, ...tiers] = set.detail!.split("\n");
+    assert.equal(first, "Anthropic, a $5.00 monthly cap");
+    assert.ok(tiers.length > 0 && tiers.every((l) => /^[A-Z][a-z]+: \S/.test(l)), tiers.join(" | "));
+    assert.doesNotMatch(set.detail!, /[=;]/);
   });
 
   test("a reply cut off at maxTokens fails the call, says how to fix it, and is still paid for", async () => {
@@ -232,7 +238,7 @@ describe("model port: the platform", () => {
   test("a provider error fails the call and spends nothing", async () => {
     await setUp({ status: 401 });
     await configure();
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /the API key was refused/);
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "word-explainer", operation: "explain", input: { word: "x" } }), /the secret was refused/);
     assert.equal(t.platform.modelSpend(USER).totalUsd, 0);
   });
 
@@ -422,7 +428,7 @@ describe("model port: the platform", () => {
       assert.equal(await notice(), undefined, "a month away: nothing yet");
       t.platform.setModelKeyExpiry(USER, "anthropic", day(5));
       const soon = await notice();
-      assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic API key", "warn", "Replace…"]);
+      assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic secret", "warn", "Replace…"]);
       assert.match(soon.detail, /^expires on \d+ \w+ \d{4}, in 5 days$/);
       t.platform.setModelKeyExpiry(USER, "anthropic", day(-1));
       assert.match((await notice()).detail, /^expired on .*: apps that use it can't think$/);
@@ -443,7 +449,7 @@ describe("model port: the platform", () => {
     await setUp();
     assert.throws(() => t.platform.setModelSettings(USER, { tiers: { acme: { light: "x" } } }), /unknown provider/);
     assert.throws(() => t.platform.setModelSettings(USER, { tiers: { anthropic: { light: "anthropic/claude-haiku-5-5" } } }), /without "anthropic\/"/);
-    assert.throws(() => t.platform.setModelSettings(USER, { provider: "openai" }), /set the OpenAI API key first/);
+    assert.throws(() => t.platform.setModelSettings(USER, { provider: "openai" }), /set the OpenAI secret first/);
     assert.throws(() => t.platform.setModelSettings(USER, { monthlyCapUsd: -1 }), /USD/);
     await assert.rejects(t.platform.setModelKey(USER, "acme", "sk-123456789"), /unknown provider/);
     assert.throws(() => t.platform.setModelSettings(t.claude, { monthlyCapUsd: 1 }), /owner/);

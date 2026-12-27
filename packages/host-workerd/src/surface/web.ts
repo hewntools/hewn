@@ -1805,7 +1805,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
     const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} API key`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `expired on ${when}: apps that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1913,7 +1913,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
       buildId: b.buildId,
       buildKind: b.kind,
       builder: b.builder,
-      // An install: "from a file", "from <host>", "from Official Tools" (Activity says "Installed from a file · v1").
+      // An install: "from a file", "from <host>", "from Official Apps" (Activity says "Installed from Official Apps, version 3").
       ...(b.builder === "bundle" && b.request?.source ? { installed: sourceWords(b.request.source as ToolSource) } : {}),
       // A client's submission: "submitted by Claude Code".
       ...(b.submittedBy ? { submittedBy: b.submittedBy } : {}),

@@ -2,7 +2,7 @@
   "id": "issue-tracker",
   "name": "Issue Tracker",
   "purpose": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
-  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the app. A single pull request can be followed like an issue. What needs attention: anything changed since you looked; your priority orders it.",
+  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the app. A single pull request can be followed like an issue. What needs you: an open issue or pull request where someone mentioned you, or replied after your last comment, read from its comments; your priority orders it.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 205,
@@ -19,6 +19,7 @@
       {
         "id": "github",
         "operations": [
+          "get_account@1",
           "list_issues@1",
           "get_issue@1"
         ]
@@ -265,7 +266,7 @@
     },
     {
       "name": "save_issues",
-      "description": "Keep issues read from GitHub some other way, such as by an agent or from an export. Each one comes as the GitHub connection's list_issues gives it. The repository is followed if it isn't. The first time a repository's issues are saved, they don't count as new.",
+      "description": "Keep issues read from GitHub some other way, such as by an agent or from an export. Each one comes as the GitHub connection's list_issues gives it. The repository is followed if it isn't. The first time a repository's issues are saved, they don't count as new. Give an issue's comments as the connection's get_issue gives them (a list, with its body and whether it's a pull request), and your login in `me`, and Issue Tracker tells from them whether it needs you. Comments given count even the first time a repository's issues are saved.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -339,8 +340,49 @@
                   "maxLength": 200
                 },
                 "comments": {
-                  "type": "integer",
-                  "minimum": 0
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "array",
+                      "maxItems": 300,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "author": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 39
+                          },
+                          "body": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 65536
+                          },
+                          "created_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "How many comments, or the comments themselves (author, body, created_at)."
                 },
                 "created_at": {
                   "type": [
@@ -366,10 +408,25 @@
                     "null"
                   ],
                   "maxLength": 300,
-                  "description": "Kept, but not linked to: the link on the screen is always https://github.com/<repo>/issues/<number>."
+                  "description": "Kept, but not linked to: the link on its page is always https://github.com/<repo>/issues/<number>."
+                },
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 65536
+                },
+                "pull_request": {
+                  "type": "boolean"
                 }
               }
             }
+          },
+          "me": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}$",
+            "description": "Your GitHub login: whose mentions and replies count. Kept for later saves and refreshes."
           }
         }
       },
@@ -556,7 +613,7 @@
     },
     {
       "name": "mark_seen",
-      "description": "Mark issues as looked at, so what changed in them no longer counts. One issue (repo and number), one repository's (repo), or every one (nothing).",
+      "description": "Mark issues as looked at, so what changed in them no longer counts, and they come off Needs you until someone mentions you or replies again. One issue (repo and number), one repository's (repo), or every one (nothing).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -802,6 +859,34 @@
                     }
                   },
                   "description": "What changed since the owner last looked. Empty when nothing did."
+                },
+                "pull_request": {
+                  "type": "boolean",
+                  "description": "A pull request, not an issue."
+                },
+                "needs": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "why",
+                    "at"
+                  ],
+                  "properties": {
+                    "why": {
+                      "type": "string",
+                      "description": "Who mentioned you (\"Mira mentioned you\"), or \"Replied after you\"."
+                    },
+                    "at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When that comment came."
+                    }
+                  },
+                  "description": "Why it needs you: open, and someone mentioned you or replied after your last comment. Null when it doesn't."
                 }
               }
             }
@@ -953,6 +1038,34 @@
               }
             },
             "description": "What changed since the owner last looked. Empty when nothing did."
+          },
+          "pull_request": {
+            "type": "boolean",
+            "description": "A pull request, not an issue."
+          },
+          "needs": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "why",
+              "at"
+            ],
+            "properties": {
+              "why": {
+                "type": "string",
+                "description": "Who mentioned you (\"Mira mentioned you\"), or \"Replied after you\"."
+              },
+              "at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When that comment came."
+              }
+            },
+            "description": "Why it needs you: open, and someone mentioned you or replied after your last comment. Null when it doesn't."
           }
         }
       }
@@ -1106,6 +1219,216 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "pull_request": {
+                  "type": "boolean",
+                  "description": "A pull request, not an issue."
+                },
+                "needs": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "why",
+                    "at"
+                  ],
+                  "properties": {
+                    "why": {
+                      "type": "string",
+                      "description": "Who mentioned you (\"Mira mentioned you\"), or \"Replied after you\"."
+                    },
+                    "at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When that comment came."
+                    }
+                  },
+                  "description": "Why it needs you: open, and someone mentioned you or replied after your last comment. Null when it doesn't."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "needs_attention",
+      "description": "See what needs you. It is the list the app and the widget show: every open issue or pull request where someone mentioned you, or replied after your last comment (opening it counts as one). Only what came after your last comment counts, after it was followed, and after mark_seen took it off. Your login is the GitHub connection's account. Only the conversation's comments are read, the first 300, and a pull request's reviews aren't. Ones you marked urgent come first, then high, then the newest. `why` says which.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "count",
+          "issues"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "repo",
+                "number",
+                "title",
+                "state",
+                "author",
+                "labels",
+                "milestone",
+                "comments",
+                "updated_at",
+                "url",
+                "priority",
+                "note",
+                "changes",
+                "why",
+                "needs"
+              ],
+              "properties": {
+                "key": {
+                  "type": "integer",
+                  "description": "This tool's own id for the issue."
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "labels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "comments": {
+                  "type": "integer"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "normal",
+                    "low",
+                    null
+                  ]
+                },
+                "note": {
+                  "type": "string"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "text"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "closed",
+                          "reopened",
+                          "comments",
+                          "labels",
+                          "title"
+                        ]
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "description": "What changed since the owner last looked. Empty when nothing did."
+                },
+                "pull_request": {
+                  "type": "boolean",
+                  "description": "A pull request, not an issue."
+                },
+                "needs": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "why",
+                    "at"
+                  ],
+                  "properties": {
+                    "why": {
+                      "type": "string",
+                      "description": "Who mentioned you (\"Mira mentioned you\"), or \"Replied after you\"."
+                    },
+                    "at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "When that comment came."
+                    }
+                  },
+                  "description": "Why it needs you: open, and someone mentioned you or replied after your last comment. Null when it doesn't."
+                },
+                "why": {
+                  "type": "string"
                 }
               }
             }
@@ -1115,7 +1438,7 @@
     },
     {
       "name": "brief_lines",
-      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention, and the first of them with why. None while nothing is followed. The line comes from what the last refresh stored.",
+      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention@2, and the first of them with why.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -1174,6 +1497,20 @@
       "outputSchema": {
         "type": "object"
       }
+    },
+    {
+      "name": "widget_attention",
+      "description": "Get what the Needs you widget shows: how many issues need you (a mention, or a reply after your last comment), and each with why it's there. Returns what its layout (ui/widgets/attention.html) is filled with, and its plain words as text.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object"
+      }
     }
   ],
   "widgets": [
@@ -1181,7 +1518,7 @@
       "name": "attention",
       "version": 1,
       "title": "Needs you",
-      "operation": "widget_attention@1",
+      "operation": "widget_attention@2",
       "layout": "ui/widgets/attention.html",
       "sizes": [
         "small",

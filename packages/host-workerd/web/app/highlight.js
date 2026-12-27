@@ -12,6 +12,7 @@ const JS_KEYWORDS = new Set(
 );
 const LITERALS = new Set(["true", "false", "null", "undefined", "NaN", "Infinity"]);
 const SQL_KEYWORDS = new Set(
+  // copy-ok: SQL's own keywords, for the highlighter
   "add alter and as asc autoincrement begin between by case cascade check collate column commit constraint create default delete desc distinct drop else end exists foreign from group having if in index inner insert integer into is join key left like limit not null numeric offset on or order primary real references rename replace returning select set table text then transaction trigger union unique update using values view when where blob without rowid".split(" "),
 );
 

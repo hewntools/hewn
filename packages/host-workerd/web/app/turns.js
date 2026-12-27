@@ -13,6 +13,7 @@ const turnOf = (reply) => ({
     : reply.kind === "answer"
       ? reply.message
     : reply.kind === "widgets"
+      // copy-ok: what the intake reads back, never shown
       ? [reply.message, ...reply.proposals.map((p, i) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${p.sizes.join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)].filter(Boolean).join("\n")
     : reply.kind === "ideas"
       ? [reply.message, `IDEAS\n${reply.ideas.map((d, i) => `${i + 1}. ${draftText(d)}`).join("\n\n")}`].filter(Boolean).join("\n\n")
