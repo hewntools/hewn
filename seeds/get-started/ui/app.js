@@ -837,8 +837,11 @@ function terminalCommand(key, state) {
 /** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
 const WATCH_MS = 10 * 60_000;
 
-/** A command to copy, and where it runs. */
-function commandBlock(command, docker) {
+/**
+ * A command to copy, and where it runs. `stopFirst`: Hewn in the terminal stops before it (the service's Hewn can't
+ * start beside it on its port, and `hewn service install` refuses while it runs).
+ */
+function commandBlock(command, docker, stopFirst = false) {
   const copy = el("button", { class: "ghost copy", type: "button" }, "Copy");
   copy.addEventListener("click", async () => {
     const ok = await navigator.clipboard?.writeText(command).then(() => true, () => false);
@@ -848,7 +851,7 @@ function commandBlock(command, docker) {
   return el(
     "div",
     { class: "terminal" },
-    el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with the compose file:" : "Run this in a terminal on the machine Hewn runs on:"),
+    el("span", { class: "small muted" }, docker ? "Run this in a terminal, in the folder with the compose file:" : stopFirst ? "In the terminal where Hewn runs, press Ctrl-C, then run:" : "Run this in a terminal on the machine Hewn runs on:"),
     el("div", { class: "command" }, el("code", {}, command), copy),
   );
 }
@@ -884,7 +887,7 @@ function setupList() {
                 "li",
                 { class: "terminal-step", "data-step": key },
                 el("span", { class: "dot", "aria-hidden": "true" }),
-                el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker)),
+                el("div", { class: "col" }, el("span", {}, label), commandBlock(command, setup.docker, key === "background")),
                 // Hewn kept in the foreground on purpose: the owner leaves the step out of what's left.
                 key === "background" && el("button", { class: "btn sm ghost", "aria-label": `Skip: ${label}`, onclick: () => skip(key, true) }, "Skip"),
               )

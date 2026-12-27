@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { type FirstSetup, runFirstSetup } from "@hewntools/cli/setup/first.ts";
 
 /** A first setup whose steps only record what was done; `answers` are typed in order, and running out is a failure. */
-function fake(o: { answers?: string[]; terminal?: boolean; background?: boolean; builder?: boolean; running?: boolean[]; ok?: boolean } = {}) {
+function fake(o: { answers?: string[]; terminal?: boolean; background?: boolean; blocked?: string; builder?: boolean; running?: boolean[]; ok?: boolean } = {}) {
   const asked: string[] = [];
   const printed: string[] = [];
   const did: string[] = [];
@@ -22,7 +22,7 @@ function fake(o: { answers?: string[]; terminal?: boolean; background?: boolean;
       print: (l) => printed.push(l),
     },
     terminal: o.terminal ?? true,
-    background: { done: () => o.background ?? false, run: async () => (did.push("background"), o.ok ?? true) },
+    background: { done: () => o.background ?? false, blocked: async () => o.blocked, run: async () => (did.push("background"), o.ok ?? true) },
     agents: { run: async () => (did.push("agents"), o.ok ?? true) },
     builder: { done: () => o.builder ?? false, run: async () => (did.push("builder"), o.ok ?? true) },
     running: async () => (running.length > 1 ? running.shift()! : running[0]),
@@ -78,4 +78,13 @@ test("without a terminal nothing is asked: the commands are printed", async () =
   assert.deepEqual(f.did, []);
   const out = f.printed.join("\n");
   for (const c of ["hewn service install", "hewn setup", "hewn open"]) assert.ok(out.includes(c), c);
+});
+
+test("a Hewn running in a terminal: the background step says why before anything is asked, and is skipped; the rest goes on", async () => {
+  const why = "Hewn is running for /home/me/.hewn (pid 42), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn setup again.";
+  const f = fake({ answers: ["", ""], blocked: why });
+  assert.deepEqual((await runFirstSetup(f.setup)).skipped, ["background"]);
+  assert.ok(f.printed.includes(`✖ ${why}`));
+  assert.ok(!f.asked.some((q) => q.startsWith("Run Hewn in the background?")), "not asked");
+  assert.deepEqual(f.did, ["agents", "builder", "open"]);
 });
