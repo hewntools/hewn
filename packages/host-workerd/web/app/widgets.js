@@ -830,7 +830,7 @@ async function toolWidgetsSheet(c) {
   const onHome = (w) => layout.filter((e) => e.type === "widget" && e.id === c.id && e.widget === w.name).length;
   return modal(
     (close) => [
-      sheetHead(appIcon(c, { size: 44 }), `Widgets · ${c.name}`),
+      sheetHead(appIcon(c, { size: 44 }), "Widgets", capRef(c, c.id)),
       offered.length
         ? h(
             "ul",
@@ -849,7 +849,7 @@ async function toolWidgetsSheet(c) {
                     class: "ghost sm danger",
                     onclick: async () => {
                       const goOn = goAfter({ ignoreQuery: true });
-                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The app and its data stay.`, confirm: "Delete widget", danger: true }))) return;
+                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: ["It's removed from ", capRef(c, c.id), " and from Home."], confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();
@@ -864,7 +864,7 @@ async function toolWidgetsSheet(c) {
               ),
             ),
           )
-        : h("p", { class: "muted" }, `${c.name} has no widgets yet.`),
+        : h("p", { class: "muted" }, "No widgets yet."),
       h("div", { class: "row between" }, detail.kind !== "connection" ? h("button", { class: "link", onclick: () => (close(), openChange(c, { widget: "new" })) }, "Describe a new one ›") : h("span", {}), h("button", { onclick: () => close() }, "Done")),
     ],
     { width: 520 },

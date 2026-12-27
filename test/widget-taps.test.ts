@@ -440,20 +440,20 @@ describe("taps in a tool's own widget: the check's sheet, in a real browser", ()
     assert.deepEqual(read.errors, [], name);
     return { name, title: name, sizes: ["small"], view: ownViews(read.layout!, { name: "Water the fern", id: 1 }, ["small"]), layout: `ui/widgets/${name}.html` };
   };
-  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name} · `)).map((e) => e.replace(/^console\.error: widget /, ""));
+  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name}, `)).map((e) => e.replace(/^console\.error: widget /, ""));
 
   test("a tap target under 36 px either way fails, with its words and its size; one with no words fails; one of 36 px with words passes", { skip }, async () => {
     const box = ".t { padding: 50px 10px 0; } .t * { display: block; box-sizing: border-box; }";
     const cases: [name: string, css: string, html: string, found: string[]][] = [
       ["fine", `${box} b { width: 36px; height: 36px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}' aria-label="Tick {{name}}">○</b></div>`, []],
-      ["low", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}'>Tick {{name}} now</b></div>`, [`low · small: the tap target "Tick Water the fern now" is 120 × 20 px. Make it at least 36 × 36 px.`]],
-      ["narrow", `${box} i { width: 24px; height: 40px; }`, `<div class="t"><i data-open="ui#item-{{id}}" title="Open">›</i></div>`, [`narrow · small: the tap target "›" is 24 × 40 px. Make it at least 36 × 36 px.`]],
-      ["mute", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more"></s><p id="more" hidden>x</p></div>`, ["mute · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      ["low", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-run="toggle@1" data-input='{"id": {{id}}}'>Tick {{name}} now</b></div>`, [`low, small: the tap target "Tick Water the fern now" is 120 × 20 px. Make it at least 36 × 36 px.`]],
+      ["narrow", `${box} i { width: 24px; height: 40px; }`, `<div class="t"><i data-open="ui#item-{{id}}" title="Open">›</i></div>`, [`narrow, small: the tap target "›" is 24 × 40 px. Make it at least 36 × 36 px.`]],
+      ["mute", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more"></s><p id="more" hidden>x</p></div>`, ["mute, small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
       // A label of spaces is no words, as Home reads it (it puts no button there): written so, or left so by the data.
-      ["blank", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" "></s><p id="more" hidden>x</p></div>`, ["blank · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
-      ["unfilled", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" {{nothing}} " title="  "></s><p id="more" hidden>x</p></div>`, ["unfilled · small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      ["blank", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" "></s><p id="more" hidden>x</p></div>`, ["blank, small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
+      ["unfilled", `${box} s { width: 40px; height: 40px; }`, `<div class="t"><s data-show="more" aria-label=" {{nothing}} " title="  "></s><p id="more" hidden>x</p></div>`, ["unfilled, small: a tap target has no words. Give it text, an aria-label or a title: Home names its button by them."]],
       // Past a blank label the target's text names it.
-      ["texted", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-show="more" aria-label=" ">More  of it</b><p id="more" hidden>x</p></div>`, [`texted · small: the tap target "More of it" is 120 × 20 px. Make it at least 36 × 36 px.`]],
+      ["texted", `${box} b { width: 120px; height: 20px; }`, `<div class="t"><b data-show="more" aria-label=" ">More  of it</b><p id="more" hidden>x</p></div>`, [`texted, small: the tap target "More of it" is 120 × 20 px. Make it at least 36 × 36 px.`]],
       // One that doesn't show takes no tap, so its size is nobody's trouble.
       ["hidden", `${box} b { width: 10px; height: 10px; }`, `<div class="t"><p hidden><b data-run="toggle@1">x</b></p></div>`, []],
     ];
@@ -503,15 +503,15 @@ ${at}`);
     const widgets = [own("peeks", css, rows(`<b data-run="toggle@1" aria-label="Four">4</b>`)), own("sunk", css, rows(`<b data-run="toggle@1"></b>`))];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets } as any);
     const third = `the tap target "Three" shows only 120 × 28 px of itself: the rest is cut off. Let at least 36 × 36 px of it show.`;
-    assert.deepEqual(about(r.errors, "peeks"), [`peeks · small: ${third}`]);
+    assert.deepEqual(about(r.errors, "peeks"), [`peeks, small: ${third}`]);
     // The fourth has no words, which would fail a target that shows.
-    assert.deepEqual(about(r.errors, "sunk"), [`sunk · small: ${third}`]);
+    assert.deepEqual(about(r.errors, "sunk"), [`sunk, small: ${third}`]);
   });
 
   test("a tap target in the corner Hewn keeps for the tool's icon fails, though it paints nothing: Home's button over it would cover the icon", { skip }, async () => {
     const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
     const cases: [name: string, css: string, html: string, found: string[]][] = [
-      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare · small: a tap target (<s>) is under the tool's icon. ${keep}`]],
+      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare, small: a tap target (<s>) is under the tool's icon. ${keep}`]],
       ["clear", ".t { height: 100%; position: relative; } s { position: absolute; top: 50px; left: 10px; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, []],
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);
@@ -522,16 +522,16 @@ ${at}`);
     const css = ".t { padding: 50px 10px 0; } .t s { display: block; width: 40px; height: 40px; } .t p { margin: 0; } .t b { display: block; width: 10px; height: 10px; } #tall { height: 200px; }";
     const more = (part: string, id = "more") => `<div class="t"><s data-show="${id}" aria-label="More">+</s>${part}</div>`;
     const cases: [name: string, html: string, found: string[]][] = [
-      ["inside", more(`<p id="more" hidden><b data-run="toggle@1">x</b></p>`), [`inside · small, with "more" shown: the tap target "x" is 10 × 10 px. Make it at least 36 × 36 px.`]],
-      ["spills", more(`<p id="tall" hidden>More about it</p>`, "tall"), [`spills · small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`]],
-      ["lost", more("", "nope"), [`lost · small: a tap shows "nope", and no part of the widget has that id at this size. Give the part id="nope".`]],
+      ["inside", more(`<p id="more" hidden><b data-run="toggle@1">x</b></p>`), [`inside, small, with "more" shown: the tap target "x" is 10 × 10 px. Make it at least 36 × 36 px.`]],
+      ["spills", more(`<p id="tall" hidden>More about it</p>`, "tall"), [`spills, small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`]],
+      ["lost", more("", "nope"), [`lost, small: a tap shows "nope", and no part of the widget has that id at this size. Give the part id="nope".`]],
       ["fits", more(`<p id="more" hidden>More about it</p>`), []],
       // The same line from two places is said for each: a part that spills doesn't hide that the dark drawing does too.
       // Said of the drawing as it first shows, it isn't said again of that drawing with a part shown.
       [
         "twice",
         more(`<p id="tall" hidden>More about it</p><p class="night">after dark</p>`, "tall"),
-        [`twice · small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`, "twice · small, in dark: the content doesn't fit. Show less at this size, or don't offer it."],
+        [`twice, small, with "tall" shown: the content doesn't fit. Show less at this size, or don't offer it.`, "twice, small, in dark: the content doesn't fit. Show less at this size, or don't offer it."],
       ],
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, html]) => own(name, `${css} .night { display: none; height: 200px; } [data-theme=dark] .night { display: block; }`, html)) } as any);
@@ -553,8 +553,8 @@ ${at}`);
       own("roomy", `${css} .t { overflow-y: auto; }`, `<div class="t"><p>a</p></div>`),
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets } as any);
-    assert.deepEqual(about(r.errors, "field"), ["field · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/field.html: <input>, <select>, contenteditable on <p>"]);
-    assert.deepEqual(about(r.errors, "scroller"), [`scroller · small: <div class="t"> holds more than it shows, and a widget doesn't scroll. Show less at this size.`]);
+    assert.deepEqual(about(r.errors, "field"), ["field, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/field.html: <input>, <select>, contenteditable on <p>"]);
+    assert.deepEqual(about(r.errors, "scroller"), [`scroller, small: <div class="t"> holds more than it shows, and a widget doesn't scroll. Show less at this size.`]);
     assert.deepEqual([about(r.errors, "clipped"), about(r.errors, "roomy")], [[], []]);
   });
 
@@ -566,6 +566,6 @@ ${at}`);
       m.name = "Widget Taps Two";
       layoutIn(dir, (s) => s.replace(".tl .tick { flex: none; width: 36px; height: 36px;", ".tl .tick { flex: none; width: 24px; height: 24px;"));
     });
-    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:[\s\S]*widget list · small: the tap target "Tick Water the fern" is 24 × 24 px\. Make it at least 36 × 36 px\./).finally(copy.remove);
+    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:[\s\S]*widget List, small: the tap target "Tick Water the fern" is 24 × 24 px\. Make it at least 36 × 36 px\./).finally(copy.remove);
   });
 });

@@ -354,7 +354,7 @@ describe("passes after a new tool's build", () => {
       await page.goto(`${web}/#/b/${started.buildId}`);
       const rows = () => page.eval<[string, string, string][]>(`[...document.querySelectorAll("ol.steps li")].map((li) => [li.className.replace("step ", ""), (li.children[0].querySelector("summary") ?? li.children[0]).textContent.trim(), li.querySelector(".meta").textContent])`);
       const during = await rows();
-      assert.deepEqual(during.map(([state, label]) => [state, label]), [["done", "Spec agreed"], ["done", "Writing code"], ["done", "Running tests"], ["live", "Reviewing the design"], ["todo", "Fixing details"], ["todo", "Your authorization"]]);
+      assert.deepEqual(during.map(([state, label]) => [state, label]), [["done", "Spec agreed"], ["done", "Writing code"], ["done", "Running tests"], ["live", "Reviewing the design"], ["todo", "Fixing details"], ["todo", "Your approval"]]);
       for (const [, label, meta] of during.slice(0, 4)) assert.match(meta, /^\d+:\d\d$/, `${label} is timed`);
       // The running step counts up between the states Hewn sends.
       const secs = (m: string) => Number(m.split(":")[0]) * 60 + Number(m.split(":")[1]);
@@ -363,9 +363,9 @@ describe("passes after a new tool's build", () => {
       release();
       await t.platform.settle(started.buildId);
       // Built; it needs a host approved: the page shows your step, the passes and their times still there.
-      for (let i = 0; i < 100 && !(await rows()).some(([state, label]) => state === "live" && label === "Your authorization"); i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 100 && !(await rows()).some(([state, label]) => state === "live" && label === "Your approval"); i++) await new Promise((r) => setTimeout(r, 100));
       const after = await rows();
-      assert.deepEqual(after.map(([state, label]) => [state, label]), [["done", "Spec agreed"], ["done", "Writing code"], ["done", "Running tests"], ["done", "Reviewing the design"], ["done", "Fixing details"], ["live", "Your authorization"]]);
+      assert.deepEqual(after.map(([state, label]) => [state, label]), [["done", "Spec agreed"], ["done", "Writing code"], ["done", "Running tests"], ["done", "Reviewing the design"], ["done", "Fixing details"], ["live", "Your approval"]]);
       for (const [, label, meta] of after.slice(1, 5)) assert.ok(meta, `${label} keeps its time`);
     } finally {
       await b.close();

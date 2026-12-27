@@ -6,7 +6,7 @@ They have a page of their own: **Connections** in the top bar.
 
 ## Getting one
 
-Five ship with Hewn, under **+ New** › **Or install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
+Five ship with Hewn, under **+ New** › **Install** › **Official Apps**: [GitHub](#hewns-github-connection), [Telegram](#hewns-telegram-connection), [Todoist](#hewns-todoist-connection), [Garmin](#hewns-garmin-connection) and [Notion](#hewns-notion-connection).
 
 To let an app use your account with a service, mention the service when you ask for the app:
 
