@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -251,7 +251,7 @@ async function infoPage(id) {
   if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${opWords(x.operation)} paused after ${x.failures} failures in a row.`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
   const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
@@ -783,7 +783,7 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.sub.textContent = `Refused by ${cap.name}`;
           row.btn.className = "sm primary";
         }
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.status === "needs_setup" ? titleCase(hl.detail) : hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
