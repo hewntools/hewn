@@ -23,6 +23,7 @@ import {
   switchLine,
   toast,
   verChip,
+  verOf,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
@@ -242,12 +243,32 @@ const download = (href) => {
   a.remove();
 };
 
-/** Roll a tool back to `version` (Undo rolls forward again). */
-async function rollbackTo(c, version) {
+/**
+ * Why a rollback to `words` (the version as the owner sees it: "v3", "the change from 27 Dec") was refused, in one
+ * sentence of words: the server's reasons say which migration and what older code would do, with the app's own
+ * numbers, which a changed Official App never shows (#731).
+ */
+const refusedWords = (c, words, problems) => {
+  const reasons = problems.map((p) => {
+    const m = /^[^:]+: (.+?) \((.+)\)$/.exec(p);
+    return m ? `a newer version ${m[1]}, so ${m[2]}` : p.replace(/\bv\d+\b/g, words);
+  });
+  return `${c.name} can't go back to ${words}: ${reasons.join(", and ")}.`;
+};
+
+/**
+ * Roll a tool back to `version` (Undo rolls forward again). `words`: that version as the page names it ("the change
+ * from 27 Dec"), for the toast and for a refusal; else its chip.
+ */
+async function rollbackTo(c, version, { words } = {}) {
   const id = enc(c.id);
-  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
+  const named = words ?? `v${verOf(c, version)}`;
+  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } }).catch((e) => {
+    const problems = e.data?.details?.problems;
+    throw Array.isArray(problems) && problems.length ? Object.assign(new Error(refusedWords(c, named, problems)), { data: e.data, status: e.status }) : e;
+  });
   invalidateCaps();
-  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
+  toast([capRef(c, c.id), " is back on ", words ?? verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {

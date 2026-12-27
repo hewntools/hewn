@@ -178,13 +178,11 @@ async function versionPage(id, n, q) {
           const goOn = goAfter({ ignoreQuery: true });
           const ok = await confirmDialog({
             title: ["Restore ", versionWords(v), "?"],
-            // A change's in one sentence (the owner's rule for new lines); a numbered version's as it was approved.
-            body: v.changed
-              ? [capRef(c, c.id, { size: 18 }), ` goes back to the code of ${versionWords(v)} and keeps the data, unless a newer version changed the data in a way older code can't read.`]
-              : [capRef(c, c.id, { size: 18 }), " goes back to ", verChip(v.label ?? v.version), "'s code. The data stays as it is. Restoring is refused if a newer version changed the data in a way older code can't read."],
+            // One sentence (the steward, #784 round 1); a refusal says why in words (rollbackTo).
+            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", versionWords(v), ", and the data stays as it is."],
             confirm: "Restore",
           });
-          if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
+          if (ok) rollbackTo(c, v.version, v.changed ? { words: versionWords(v) } : {}).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
