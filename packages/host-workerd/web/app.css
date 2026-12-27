@@ -375,6 +375,8 @@ body.app-mode #app { height: 100vh; }
 .share-eyebrow { padding-bottom: 4px; }
 .share-ways.off { opacity: .45; }
 .share-version { width: 90px; }
+/* On a phone the version picker has a row of its own under the title, so "v1 from a file" shows whole (the steward, #804). */
+@media (max-width: 640px) { .sheet-head:has(> .share-version) { flex-wrap: wrap; } .sheet-head > .share-version { width: 100%; flex-basis: 100%; } }
 .license-select { width: 190px; flex: none; }
 /* Source code ›, with its code glyph before the words (#675). */
 .install-source { padding: 0; display: inline-flex; align-items: center; gap: 6px; }

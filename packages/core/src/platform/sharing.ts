@@ -32,11 +32,6 @@ const isLinkExpiry = (e: string): e is LinkExpiry => Object.hasOwn(LINK_DAYS, e)
 /** The license the owner chose for a tool's shares (platform_kv), and the name for its copyright line (one, Hewn-wide). */
 export const licenseKey = (capabilityId: string) => `share:license:${capabilityId}`;
 const HOLDER_KEY = "share:copyright-holder";
-/** ", MIT" for Activity; ", all rights reserved". */
-const licenseWords = (id: string) => (id === NO_LICENSE ? ", all rights reserved" : `, ${id}`);
-/** A version in a share line (#791): one named by where it came from takes a comma before "as a file" or "as a link". */
-const shareWords = (words: string) => (words.includes(" ") ? `${words},` : words);
-
 /** A share link's token: Hewn makes 24 random bytes as base64url (32 characters); a token of another shape is no link. */
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
@@ -337,7 +332,8 @@ export class Sharing extends Domain {
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `${shareWords(this.platform.shownWords(capabilityId, check.version))} as a file${licenseWords(check.license.id)}`, owner.id);
+    const line = this.shareLine(capabilityId, check.version, "download", check.license.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return this.packShare(capabilityId, check.version);
   }
 
@@ -377,8 +373,21 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `${shareWords(this.platform.shownWords(capabilityId, check.version))} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
+    const line = this.shareLine(capabilityId, check.version, "link", check.license.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
+  }
+
+  /**
+   * A share's line in Activity (the steward on #804): "v1 from a file as a download, under Apache 2.0", the version as
+   * the owner sees it (one installed from somewhere says from where), and the license as the Share sheet writes it.
+   * `version` in its data is that number, for the chip Activity draws in place of "v1".
+   */
+  private shareLine(capabilityId: string, version: number, as: "download" | "link", license: string): { detail: string; data: { version: number } } {
+    const shown = this.platform.shownNumber(capabilityId, version);
+    const from = this.platform.shownWords(capabilityId, version).replace(/^v\d+ ?/, "");
+    const under = license === NO_LICENSE ? ", all rights reserved" : `, under ${LICENSE_CHOICES.find((l) => l.id === license)?.label ?? license}`;
+    return { detail: `v${shown}${from ? ` ${from}` : ""} as a ${as}${under}`, data: { version: shown } };
   }
 
   /** A tool's links that still work, newest first: version, expiry and the download count. */
