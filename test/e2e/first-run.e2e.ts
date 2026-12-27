@@ -2554,7 +2554,7 @@ try {
     await sheet.getByRole("button", { name: "Add schedule" }).click();
     // Info shows it in its Schedules section, a switch per schedule.
     const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op });
-    await row.getByText(/Daily 07:30 · next /).waitFor();
+    await row.getByText(/Daily at (07:30|7:30\sAM) · next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
     await page.screenshot({ path: shot("schedules") });
@@ -9151,6 +9151,14 @@ export const operations = {
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
+          // The mark says only "It couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
+          // with no room on either side, so each gets a long text, and the window's resize measures them again.
+          await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
+          await t.evaluate(() => new Promise((done) => {
+            for (const tip of document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")) tip.textContent = "It couldn't refresh, and this text is long enough to need the room on both sides of its mark.";
+            window.dispatchEvent(new Event("resize"));
+            requestAnimationFrame(() => requestAnimationFrame(done));
+          }));
           await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
           const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
           const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
