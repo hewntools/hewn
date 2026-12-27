@@ -693,6 +693,7 @@ const SCREENS = {
         "details",
         { class: "fine" },
         el("summary", {}, "What the stops mean"),
+        // copy-ok: a fold body, where details go
         el("p", { class: "small muted" }, "Say you ask Claude Code to ", el("q", {}, "add a weekly chart to my issue tracker"), ". Claude Code writes the change, then it's checked: its tests must pass and none of your data may be lost."),
         el("ul", { class: "small muted" }, ...STYLES.map((s) => meaning(s.name, s.line))),
         el("ul", { class: "small muted" }, meaning("Code read", "Your builder reads the change and says what it does with your data."), meaning("Second look", "For a new app, its page gets a critique, then the details.")),

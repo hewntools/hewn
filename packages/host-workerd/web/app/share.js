@@ -330,6 +330,7 @@ async function samplePage(id) {
         "Calls to its operations, in order, for an install with sample data and for its screenshots. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
+      // copy-ok: a fold body, where details go
       h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app with no data of its own. No secrets, settings, network, other apps or model.")),
       h(
         "div",
