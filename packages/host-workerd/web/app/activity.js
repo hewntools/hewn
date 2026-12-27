@@ -62,6 +62,9 @@ const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, ite
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
 const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) === dayLabel(rowAt) ? null : h("span", { class: "mono faint small" }, clock(at)));
 
+/** A failed build in words, saying it once: "Build failed: a test didn't pass", or "The build didn't pass" as it is. */
+const buildFailed = (why) => (!why ? "Build failed: see log" : /^The build /.test(why) ? why : `Build failed: ${why}`);
+
 /** An app and one of its operations, as the rest of Activity names them: "◇ Set Counter: Reset". */
 const appOp = (ref, op = "") => (ref ? h("span", {}, ref, op ? `: ${opWords(op)}` : "") : opWords(op));
 
@@ -143,7 +146,7 @@ function activityRow(g, all, showCap) {
     if (g.outcome === "promoted") text = on(g.installed ? installedWords(g, all.get(g.capabilityId)) : [what, verChip(g.version, { of: all.get(g.capabilityId) })], ref, g.submittedBy ? h("span", { class: "faint" }, `submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, ran));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your approval", ref));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref, g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
-    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, `Build failed: ${g.reason || g.failure?.title || "see log"}`), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
+    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, buildFailed(g.reason || g.failure?.title)), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
     else if (g.outcome === "cancelled") text = on("Build cancelled", ref);
     else (dot = "live"), (text = on("Building…", ref));
   } else if (g.kind === "lifecycle") {

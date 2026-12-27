@@ -2116,7 +2116,7 @@ try {
       // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
         const r = await (await sendOn(route)).json();
-        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
     try {
@@ -2148,7 +2148,7 @@ try {
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
-      const updRow = page.locator(".inbox-row", { hasText: "Updates · 1" });
+      const updRow = page.locator(".inbox-row", { hasText: "1 update" });
       await updRow.getByRole("button", { name: "Not now" }).waitFor();
       await updRow.click();
       const sheet = page.locator("dialog.upd-sheet");
