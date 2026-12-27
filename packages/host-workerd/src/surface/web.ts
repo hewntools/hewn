@@ -11,6 +11,7 @@ import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
@@ -1331,7 +1332,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
       forked: (row?.activeVersion && labels?.get(row.activeVersion)?.forked) ?? false,
       labels: labels ? Object.fromEntries([...labels].map(([n, l]) => [n, l.number])) : null,
       forks: labels ? [...labels].filter(([, l]) => l.forked).map(([n]) => n) : null,
-      next: platform.nextLabel(c.id),
+      next: nextLabel(labels, row?.activeVersion),
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,

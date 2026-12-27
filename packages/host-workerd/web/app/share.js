@@ -171,7 +171,7 @@ async function shareSheet(c, { version } = {}) {
               "div",
               {},
               h("div", { class: "eyebrow share-eyebrow" }, "Links", h("span", { class: "count" }, String(check.links.length))),
-              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, verChip(l.version, { of: c })), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)}, ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
+              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "row tight" }, verChip(l.version, { of: c }), forkOf(c, l.version) && forkedPill()), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)}, ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
             ),
         );
       };

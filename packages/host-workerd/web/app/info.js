@@ -71,7 +71,7 @@ function statusPills(c, cap, all) {
     // where it was forked from and the number it came with ("Forked from Official App [v4]", "Forked from a file [v3]",
     // "Forked from example.com [v3]"; the steward, #784). Any other: its number, and its origin pill below.
     cap.forkedFrom
-      ? [forkedPill(), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
+      ? [verChip(cap.shown ?? c.version), forkedPill(), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
       : cap.official
         ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
         : latest && verChip(cap.shown ?? c.version ?? latest.version),

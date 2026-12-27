@@ -2,7 +2,7 @@
 // A tool's versions (U3) and one version (U4): what led to it, kept for the tool's life (the
 // conversation with the intake, the spec the builder worked from, the builder's log), its files
 // in the code browser, Continue from here and Restore, under Info's top bar.
-import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
+import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, forkedPill, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom, updated } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
@@ -40,11 +40,21 @@ function fromOfficial(v) {
  * ("Installed from Official Apps"). The owner's changes since are a fork's, each with the fork's own chip ("[v2] Adds a
  * pace chart", #731). Restore works on the app's own numbers behind the chips.
  */
+/**
+ * #784 A version's chip, with Forked after a fork's, so the fork's [v1] and the install's [v1] can be told apart: as one
+ * item for a row, or inline in a sentence (`inline`), as the Restore dialog's title and body are.
+ */
+const forkChip = (v, opts = {}, inline = false) => {
+  const chip = verChip(v.label ?? v.version, opts);
+  if (!v.forked) return chip;
+  return inline ? [chip, " ", forkedPill()] : h("span", { class: "row tight" }, chip, forkedPill());
+};
+
 function versionRow(c, v, active, all) {
   const from = fromOfficial(v);
   const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
   const live = v.version === active;
-  const chip = verChip(v.label ?? v.version, { live });
+  const chip = forkChip(v, { live });
   // One from Official Apps says how in a whole line of its own that wraps, with when at the right, so a phone shows
   // all of it (the steward, #731).
   if (from) return h("li", {}, chip, h("div", { class: "grow" }, h("span", {}, from)), h("span", { class: "sub version-when" }, ago(v.createdAt)), details);
@@ -159,9 +169,9 @@ async function versionPage(id, n, q) {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
           const ok = await confirmDialog({
-            title: ["Restore ", verChip(v.label ?? v.version), "?"],
+            title: ["Restore ", forkChip(v, {}, true), "?"],
             // One sentence (the steward, #784 round 1); a refusal says why in words (rollbackTo).
-            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", verChip(v.label ?? v.version), ", and the data stays as it is."],
+            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", forkChip(v, {}, true), ", and the data stays as it is."],
             confirm: "Restore",
           });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
@@ -174,7 +184,7 @@ async function versionPage(id, n, q) {
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
   const text = changed(v) || cap.name;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, forkChip(v, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(
