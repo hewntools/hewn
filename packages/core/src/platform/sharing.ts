@@ -820,7 +820,7 @@ export class Sharing extends Domain {
           await this.d.validation.replayCall(v.row.manifest, target, c);
         } catch (e) {
           const failed = { index: i, operation: c.operation, error: (e as Error).message };
-          this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data: ${i} of ${calls.length} calls; ${c.operation} failed: ${failed.error}`, actor);
+          this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data stopped after ${i} of ${calls.length} ${calls.length === 1 ? "call" : "calls"}\n${opName(c.operation)} didn't run: ${failed.error}`, actor);
           return { calls: i, of: calls.length, failed };
         }
       }
@@ -976,4 +976,10 @@ function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
 /** Its operations as a person reads them: the newest version of each (deprecated ones left out), in the manifest's order. */
 function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string }[] {
   return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect }));
+}
+
+/** An operation in words, for the owner: "add_item@1" → "Add item". */
+function opName(op: string): string {
+  const w = op.split("@")[0].replaceAll("_", " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
 }
