@@ -3002,7 +3002,10 @@ describe("seeds", () => {
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
     // Info › Data: the count Remove sample data shows by, the action itself, and its entry in Activity.
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    const logged = () => t.platform.registry.capabilityLogHeaders("kid-quotes", 500).filter((h: string) => / sample_rows(@1)? /.test(h)).length;
+    const before = logged();
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 7);
+    assert.equal(logged(), before, "Info's count isn't a call in the log");
     assert.deepEqual(await t.platform.removeSample(USER, "kid-quotes"), { removed: 7 });
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));

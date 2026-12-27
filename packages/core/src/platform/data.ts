@@ -183,7 +183,7 @@ export class Data extends Domain {
       }
     }
     const m = active.row.manifest;
-    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") ? await this.sampleOp(owner, capabilityId, m.sampleData.count).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
+    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") ? await this.sampleOp(owner, capabilityId, m.sampleData.count, { record: false, readOnly: true }).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
     return {
       tables,
       rows: Object.values(tables).reduce((n, x) => n + x, 0),
@@ -209,10 +209,13 @@ export class Data extends Domain {
     return { removed };
   }
 
-  /** One of the tool's `sampleData` operations ("name@N"), called as the owner: its result. */
-  private async sampleOp(owner: Agent, capabilityId: string, key: string): Promise<unknown> {
+  /**
+   * One of the tool's `sampleData` operations ("name@N"), called as the owner: its result. Info's count isn't recorded
+   * (every look at Info would be a call in the log) and may only read; the removal is, as the owner's own action.
+   */
+  private async sampleOp(owner: Agent, capabilityId: string, key: string, opts?: { record?: boolean; readOnly?: boolean }): Promise<unknown> {
     const [operation, version] = key.split("@");
-    return (await this.platform.invoke(owner, { capabilityId, operation, operationVersion: Number(version), input: {} })).result;
+    return (await this.platform.invoke(owner, { capabilityId, operation, operationVersion: Number(version), input: {} }, undefined, undefined, opts)).result;
   }
 
   /**
