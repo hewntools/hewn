@@ -598,7 +598,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: `${who} wants to ${words}`,
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("hitl", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",

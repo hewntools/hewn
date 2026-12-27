@@ -41,7 +41,7 @@ function reviewOp(o, { full }) {
   return h(
     "div",
     { class: "stack-sm" },
-    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), o.hitl && h("span", { class: "pill warn" }, "hitl"), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
+    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), o.hitl && h("span", { class: "pill warn" }, "HITL"), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
     // Descriptions are written for agents, often a long paragraph: the first sentence above, the rest folded.
     restOf(o.description) && h("details", { class: "small review-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line" }, withCode(restOf(o.description)))),
     h("div", { class: "small faint mono" }, [o.key, takes].filter(Boolean).join(" · ")),
