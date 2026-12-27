@@ -135,6 +135,28 @@
       }
     },
     {
+      "name": "delete_kid",
+      "version": 1,
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id.",
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "kid": { "type": ["string", "integer"], "description": "Name or id" } },
+        "required": ["kid"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": { "const": true },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
+        },
+        "required": ["deleted", "id", "name", "quotes"]
+      }
+    },
+    {
       "name": "list_quotes",
       "version": 1,
       "description": "See your quotes, newest first, by kid, by year or by words in them. Filter by kid (name or id), q (substring of the text or context, case-insensitive) and year. total is the count before paging.",
