@@ -212,7 +212,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
 }
 
 /** What post_issue says when the secret for posting isn't there or doesn't work. */
-const NOT_SIGNED_IN = "Posting from here needs the secret for posting. Sign in on the GitHub connection page.";
+const NOT_SIGNED_IN = "Posting from here needs the secret for posting, so sign in on the GitHub connection page.";
 
 /**
  * Why posting through the GitHub connection failed, as one plain line of this app's own (the connection's words go to
@@ -222,15 +222,15 @@ function postFailure(e: unknown): string {
   const code = (e as { code?: unknown })?.code;
   if (code === "not_allowed" || code === "not_installed") return "Posting from here needs the GitHub connection, and your yes for it to post.";
   const message = String((e as { message?: unknown })?.message ?? e).slice(0, 500);
-  if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet. Set it up in Connections.";
+  if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet, so set it up in Connections.";
   console.log(`GitHub couldn't post: ${message}`);
-  if (/refused the secret for posting/.test(message)) return "GitHub refused the secret for posting. Sign in again on the GitHub connection page.";
+  if (/refused the secret for posting/.test(message)) return "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
   if (/no secret for posting/.test(message)) return NOT_SIGNED_IN;
-  if (/didn't let the secret for posting/.test(message)) return "GitHub didn't let the secret for posting create the issue. Sign in again on the GitHub connection page.";
+  if (/didn't let the secret for posting/.test(message)) return "GitHub didn't let the secret for posting create the issue, so sign in again on the GitHub connection page.";
   if (/wait a while/.test(message)) return "GitHub is asking to wait a while before posting again.";
   if (/Issues are turned off/.test(message)) return `Issues are turned off on ${REPO}.`;
-  if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue. Check the subject and text, then try again.";
-  return "GitHub couldn't be reached to post. Try again.";
+  if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue, so check the subject and text, then try again.";
+  return "GitHub couldn't be reached to post, so try again.";
 }
 
 /** Whether the secret for posting works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
@@ -322,7 +322,7 @@ export const operations = {
     const { db } = ctx;
     const d = draftRow(db, input.id);
     if (d.issue !== null) throw new Error(`This draft is posted as #${d.issue} already.`);
-    if (d.title !== input.title || d.body !== input.body) throw new Error("The draft changed since. Look at it again, then post.");
+    if (d.title !== input.title || d.body !== input.body) throw new Error("The draft changed since, so look at it again, then post.");
     let access: { ready: boolean; login: string | null };
     try {
       access = (await ctx.call(GITHUB, "post_access@1", {})) as { ready: boolean; login: string | null };

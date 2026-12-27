@@ -85,9 +85,9 @@ const UA = "hewn-github/1 (+https://github.com/hewntools/hewn)";
 /** A secret for posting that runs out within this long is renewed first (post_access). */
 const RENEW_MS = 5 * 60_000;
 const PENDING = "GitHub doesn't have the code yet, so type it there first.";
-const RAN_OUT = "The code ran out. Press Back for a new one.";
-const DENIED = "GitHub didn't let the sign-in through. Press Back for a new code.";
-const SIGN_IN_AGAIN = "GitHub refused the secret for posting. Sign in again on the GitHub connection page.";
+const RAN_OUT = "The code ran out, so press Back for a new one.";
+const DENIED = "GitHub didn't let the sign-in through, so press Back for a new code.";
+const SIGN_IN_AGAIN = "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
 
 /**
  * The secret for posting, as kept: GitHub's user token and its refresh token, and when each runs out (milliseconds
@@ -122,7 +122,7 @@ async function signInPost(path: string, params: Record<string, string>): Promise
   } catch {
     // not JSON
   }
-  if (!r.ok || !data || typeof data !== "object") throw new Error(`GitHub answered ${r.status} to the sign-in. Try again.`);
+  if (!r.ok || !data || typeof data !== "object") throw new Error(`GitHub answered ${r.status} to the sign-in, so try again.`);
   return data as Record<string, unknown>;
 }
 
@@ -243,7 +243,7 @@ export const operations = {
     const started = startedOf(input.state);
     if (!started) {
       const d = await signInPost("/login/device/code", { client_id: CLIENT_ID });
-      if (typeof d.device_code !== "string" || typeof d.user_code !== "string") throw new Error("GitHub didn't give a code. Try again.");
+      if (typeof d.device_code !== "string" || typeof d.user_code !== "string") throw new Error("GitHub didn't give a code, so try again.");
       const s: Started = { d: d.device_code, c: d.user_code.slice(0, 32), l: devicePage(d.verification_uri), e: Date.now() + (typeof d.expires_in === "number" ? d.expires_in : 900) * 1000 };
       return waiting(JSON.stringify(s), s);
     }
@@ -288,7 +288,7 @@ export const operations = {
   /** An issue on hewntools/hewn, posted with the secret for posting. Never renews it: post_access does. */
   async "create_issue@1"(input: { repo: string; title: string; body?: string }, ctx: Ctx) {
     const post = readPost(ctx);
-    if (!post) throw new Error("There's no secret for posting yet. Sign in on the GitHub connection page.");
+    if (!post) throw new Error("There's no secret for posting yet, so sign in on the GitHub connection page.");
     const r = await fetch(`${API}/repos/${repoPath(input.repo)}/issues`, {
       method: "POST",
       headers: { accept: "application/vnd.github+json", "content-type": "application/json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA },

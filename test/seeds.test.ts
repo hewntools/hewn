@@ -498,7 +498,7 @@ describe("seeds", () => {
         token = () => Response.json({ error: "slow_down", interval: 10 });
         assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub doesn't have the code yet, so type it there first.");
         token = () => Response.json({ error: "expired_token" });
-        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out. Press Back for a new one.");
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out, so press Back for a new one.");
         assert.equal(t.platform.secrets.get("github", "GITHUB_POST"), undefined);
         token = () => signedIn();
         assert.equal((await t.platform.connect(USER, "github", { state: first.state })).status, "connected");
@@ -570,7 +570,7 @@ describe("seeds", () => {
 
     test("create_issue posts on hewntools/hewn with the secret for posting, never renewing it; GitHub's refusal is one plain line; without the secret it says to sign in", async () => {
       await connect();
-      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no secret for posting yet\. Sign in on the GitHub connection page\./);
+      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no secret for posting yet, so sign in on the GitHub connection page\./);
       t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() - 1000, refresh_expires_at: null }));
       let answer = () => Response.json({ number: 812, html_url: "https://github.com/hewntools/hewn/issues/812", title: "Hi", user: { login: "octo" }, created_at: "2026-12-27T10:00:00Z" }, { status: 201 });
       const fake = fakeGitHub(() => answer());
@@ -579,7 +579,7 @@ describe("seeds", () => {
         assert.deepEqual([fake.seen[0].method, fake.seen[0].url.href, fake.seen[0].auth, JSON.parse(fake.seen[0].body)], ["POST", "https://api.github.com/repos/hewntools/hewn/issues", `Bearer ${ACCESS}`, { title: "Hi", body: "Text" }]);
         assert.equal(fake.seen.length, 1, "no renewal");
         answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the secret for posting\. Sign in again on the GitHub connection page\.$/);
+        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
         await assert.rejects(call("github", "create_issue", { repo: "o/r", title: "Hi" }), /does not match create_issue@1 inputSchema/);
       } finally {
         fake.restore();
@@ -1084,9 +1084,9 @@ describe("seeds", () => {
           assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null }, "not looked yet");
           await call("hewn-feedback", "refresh");
           assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: true, login });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Another title", body: "First on Home." }), / failed: The draft changed since\. Look at it again, then post\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Another title", body: "First on Home." }), / failed: The draft changed since, so look at it again, then post\.$/);
           // A body changed after the owner's yes doesn't post either: the call carries what was confirmed.
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "Another body" }), / failed: The draft changed since\. Look at it again, then post\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "Another body" }), / failed: The draft changed since, so look at it again, then post\.$/);
           assert.equal(fake.seen.filter((x) => x.method === "POST").length, 0, "nothing posted");
           const r = await call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." });
           assert.deepEqual([r.draft.issue, r.issue.number, r.issue.url, r.issue.author], [812, 812, "https://github.com/hewntools/hewn/issues/812", login], "the link built from the number");
@@ -1105,11 +1105,11 @@ describe("seeds", () => {
         const fake = await posting("octo", () => Response.json({ message: "Bad credentials" }, { status: 401 }));
         try {
           const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the secret for posting\. Sign in again on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
           t.platform.deleteSecret(USER, "github", "GITHUB_POST");
           await call("hewn-feedback", "refresh");
           assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the secret for posting\. Sign in on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the secret for posting, so sign in on the GitHub connection page\.$/);
           assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
           assert.ok(!fake.seen.some((x) => x.method === "POST" && x.auth !== `Bearer ${ACCESS}`), "the token never posts");
         } finally {

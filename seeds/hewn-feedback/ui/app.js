@@ -274,7 +274,7 @@
       console.warn("post_issue", out.message);
       // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
       if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
-      if (out.error === "awaiting_confirmation") return void toast("Not posted yet. Press Post again to answer.");
+      if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
       // This app's own line, after the platform's words.
       const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
       return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);

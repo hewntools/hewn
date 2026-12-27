@@ -15,7 +15,7 @@
   "summary": {
     "message": "Follow issues and pull requests in your repositories.",
     "keeps": "Your secret is kept in the secret store.",
-    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to. With the secret for posting, they also go to github.com to sign in and renew it, and to api.github.com to post an issue on hewntools/hewn.",
+    "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to, and with the secret for posting to github.com to sign in and renew it, and to api.github.com to post an issue on hewntools/hewn.",
     "findings": [
       {
         "kind": "warn",
@@ -25,7 +25,7 @@
       {
         "kind": "warn",
         "title": "create_issue posts on GitHub, once you start or confirm it",
-        "detail": "It is hitl: it runs when you start it in Hewn, and any other call waits for you. Only create_issue and post_access get the secret for posting, which is optional. Nothing changes or deletes anything on GitHub."
+        "detail": "It's hitl, so it runs when you start it in Hewn and any other call waits for you, only create_issue and post_access get the optional secret for posting, and nothing changes or deletes anything on GitHub."
       },
       {
         "kind": "ok",
