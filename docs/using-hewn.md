@@ -93,6 +93,16 @@ There, **Install** opens the install sheet ([Sharing apps](sharing.md#official-t
 
 ![Official Apps: search, Install from a file or link, the Official and tag filters, and eight Official Apps, each with a screenshot, what it needs and the Official mark (Running Log is Installed)](images/hewns-tools.png)
 
+### Deleting what an app holds
+
+Everything an Official App keeps for you can be deleted, on its page and by an agent through its operations.
+
+- A row, such as a run, a quote or a gift, has its ✕. It goes at once, and **Undo** in the message that follows puts it back.
+- Something that holds more, such as a plant with its history or a kid with their quotes, has **Delete…** in its ⋯ menu. It asks first and says what goes with it.
+  - In Kid Quotes, open **Add a kid** to see your kids, each with its ⋯ menu.
+  - In Gift Ideas, an occasion of your own has its ✕ in **Coming up**, and in its person's sheet. One that isn't anyone's, such as an anniversary, is under **Shared occasions**, below People.
+- To empty an app, sample data and all, use [Start over](sharing.md#start-over).
+
 ### Updates
 
 A newer Hewn can bring a later version of an Official App you have. When you installed it from Official Apps and haven't changed it since, its page shows "v2 is available", with what the new version brings, and **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every app that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
@@ -139,9 +149,11 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
 ## Info
 
 **Info** (in the app's menu) is one page about the app: what it's for, its status, and each part of it as a section you act on right there:
-- **Operations:** each with **Run**, which opens it as a form and shows the result. The first five show, then **Show all**
+- **Operations:** the first five, then **Show all**.
+  - Each shows the first sentence of its description. The rest opens under **Full description**.
+  - **Run** opens it as a form and shows the result.
 - **Allowed to:** the hosts, secrets, other apps and model it may use: its [grants](concepts.md#grants).
-  - **Authorize** or **Deny** a host, another app or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers). The app can't run without it, so **Ask builder to work without it** is there too. An app it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the app needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the app runs without it.
+  - **Allow** or **Deny** a host, another app or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers). The app can't run without it, so **Ask builder to work without it** is there too. An app it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the app needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the app runs without it.
   - **Set…** a secret it asks for, **Revoke** what it has.
   - A site the app tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it · 3 times today". **Allow…** saves a new version of the app that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the app, as for any host it declares, so go back a version instead. Later versions keep the site like any host the app declares. **Ignore** puts the row away (an app keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the app should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))

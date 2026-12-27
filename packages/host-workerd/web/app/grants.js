@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, requestRows, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
-import { put } from "./frame.js";
+import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
+import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
 import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -32,6 +33,28 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
  * everywhere). The service's own words ("Admin API key") are for the steps. Without the app's name, its name in words.
  */
 const secretLabel = (name, tool = "") => (tool ? `${tool} secret` : keyName(name));
+
+/** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
+const keyLink = (href) => h("a", { class: "link self-start", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${href.replace(/^https:\/\//, "").replace(/\/$/, "")} ↗`);
+
+/**
+ * A step's sentence, its link on its own words and the link's host after them, muted: "Open BotFather ↗ t.me, and press
+ * Start." Every link shows where it goes, an Official app's too.
+ */
+const stepText = (s) => {
+  const p = stepParts(s);
+  // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
+  if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
+  const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
+  return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
+};
+
+/**
+ * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
+ * the value it offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
+ */
+const secretStepItems = (steps) =>
+  steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
 
 const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
 /**
@@ -227,8 +250,10 @@ function settingRow(x, onInput) {
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
+  const field = secretName ? keyField(secretName) : null;
+  const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
   const switchable = !secretName && !i.approved && (i.kind !== "model" || modelSwitch);
   let sw = null;
   if (switchable) {
@@ -244,11 +269,38 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     pill: kindPill(i),
     main: grantText(i, all, { tool }),
     // An optional tool's operation (one it works with but doesn't need) says so, as on its page and in the install sheet.
-    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" ? i.description : null,
+    // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
+    // missing and has a field (one stored, or a sign-in, has its description instead).
+    sub: i.kind === "capability" ? `${i.grant.split("/").at(-1).split("@")[0]}${i.optional ? " · optional" : ""}` : i.kind === "secret" && !withSteps ? i.description : null,
     mono: i.kind === "capability",
-    extra: secretName ? keyField(secretName) : null,
+    extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
+}
+
+/**
+ * A secret's field with its steps (ABI 2.9) numbered above it, "Paste the token here." as the last, and what's left
+ * once it's saved (`afterSave`) quietly under the field.
+ */
+const keyStepsAnd = (steps, field, name, afterSave) =>
+  h("ol", { class: "numbered-steps key-numbered" }, secretStepItems(steps), h("li", {}, h("div", {}, h("span", {}, pasteStep(name)), field, afterSave && h("span", { class: "small faint" }, afterSave))));
+
+/**
+ * "Secrets go to your Keychain.", only where they do: a Hewn on a Mac that keeps its secrets' key in the Keychain
+ * (/status). Empty until it knows, and on a hosted Hewn or any other store.
+ */
+let storeStatus = null;
+function keychainLine() {
+  const line = h("div", { class: "small faint", hidden: true });
+  if (settings?.hosted) return line;
+  // One that fails isn't kept: the next sheet asks again (Hewn restarting, say).
+  storeStatus ??= api("/status").catch(() => ((storeStatus = null), {}));
+  storeStatus.then((s) => {
+    if (s?.secretsKey !== "keychain") return;
+    line.textContent = "Secrets go to your Keychain.";
+    line.hidden = false;
+  });
+  return line;
 }
 
 /**
@@ -358,15 +410,17 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
+      // Its box is named for its app ("Telegram secret"), or by its own name when it has two.
+      const secretCount = items.filter((i) => i.kind === "secret").length;
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretCount > 1 ? keyName(name, c.name) : `${c.name} secret`, oninput: check });
         secrets.set(name, input);
         return input;
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, model: modelReq, m, tierSelect, tool: c.name });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -378,11 +432,9 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
         keyBlock,
-        h(
-          "div",
-          { class: "small faint" },
-          signIn ? "Next, you sign in to the service here in Hewn. Agents never see your password or tokens." : pending.some((i) => i.kind === "secret") ? "Secrets go to your Keychain." : null,
-        ),
+        signIn
+          ? h("div", { class: "small faint" }, "Next, you sign in to the service here in Hewn. Agents never see your password or tokens.")
+          : pending.some((i) => i.kind === "secret") && keychainLine(),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), authorize),
       ];
     },

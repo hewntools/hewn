@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Real-browser E2E on a fresh workerd host (not part of npm test): Get started, an agent's
 // approval (from the Inbox), choosing who builds, a first build, Official Tools under + New, schedules, Info's own
-// actions (Run, a rule, Deny then Authorize, Restore… cancelled), a version's Files, a destructive
+// actions (Run, a rule, Deny then Allow, Restore… cancelled), a version's Files, a destructive
 // call confirmed from the banner, Share… on a tool installed from a file (a file, a link served on the
 // public listener, Revoke), and the authority trail on
 // Activity. The builder is scripted (copies the Running Log seed; a change adds a line);
@@ -1034,9 +1034,19 @@ try {
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      const key = page.locator("dialog[open]", { hasText: "GitHub secret" });
       await key.waitFor({ timeout: 60_000 });
-      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
+      if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      await key.getByText("Paste the token here.", { exact: true }).waitFor();
+      await key.getByLabel("GitHub secret").waitFor();
+      if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
+      // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
+      const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
+      if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
+      else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
+      if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
@@ -1134,7 +1144,7 @@ try {
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "How agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      await sheet.locator(".allow-from", { hasText: "about how agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
@@ -1931,7 +1941,7 @@ try {
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
     // What it keeps sits behind the fold, closed until it's opened.
-    await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
+    await page.locator(".hub-what").getByText("Data", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code v" });
@@ -2171,10 +2181,10 @@ try {
       await p.goto(`${web}/#/new/tools/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
-      const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
+      const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, named as the Add schedule form names it.
       const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
-      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
+      await row.getByText(`Daily 18:00 (${zone}), so tonight is ready when you look`, { exact: true }).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -2195,7 +2205,7 @@ try {
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
-    await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
+    await row.getByRole("checkbox", { name: "Fetch tonight, Daily 18:00", exact: true }).waitFor();
     const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
@@ -2225,17 +2235,17 @@ try {
     if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
     release();
-    await page.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+    await page.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await page.unroute(toolUrl);
     if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
-    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "Fetch tonight" });
     // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
     // with where to give it (follow-up to #541).
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
-      await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+      await info.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
       await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -2244,7 +2254,7 @@ try {
             await ctx.addCookies(await page.context().cookies());
             const p = await ctx.newPage();
             await p.goto(`${web}/#/c/aurora-watch`);
-            const waits = p.getByText("Daily 18:00 · waits for your approval", { exact: true });
+            const waits = p.getByText("Daily 18:00, waits for your approval", { exact: true });
             await waits.waitFor();
             await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
             await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
@@ -2260,7 +2270,7 @@ try {
       if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
       await page.reload();
     }
-    await info.getByText(/Daily 18:00 · next /).waitFor();
+    await info.getByText(/Daily 18:00, next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
@@ -2454,6 +2464,35 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Telegram's Allow sheet shows its secret's steps: each link on its words with its host after them, a bot username to copy, \"Paste the token here.\", the box named for the app, and what's left after Save (#732)", async () => {
+    await page.goto(`${web}/#/new/tools/telegram`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Telegram" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Telegram" });
+      await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
+      const steps = sheet.locator("ol.key-numbered > li");
+      // The link is on its words, and its host follows it in the same step: the owner sees where it goes.
+      const botFather = steps.filter({ has: page.getByRole("link", { name: "BotFather ↗" }) });
+      if (!(await botFather.innerText()).includes("BotFather ↗ t.me")) throw new Error(`BotFather's step: "${await botFather.innerText()}"`);
+      if ((await sheet.getByRole("link", { name: "BotFather ↗" }).getAttribute("href")) !== "https://t.me/BotFather") throw new Error("BotFather's link");
+      const name = (await sheet.locator(".command-block > span").first().innerText()).trim();
+      if (!/^hewn_[a-z]+_[a-z0-9]{5}_bot$/.test(name)) throw new Error(`the bot username offered: "${name}"`);
+      const last = steps.last();
+      await last.getByText("Paste the token here.", { exact: true }).waitFor();
+      await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
+      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
+      if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["telegram"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["telegram", "telegram"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
@@ -2524,7 +2563,7 @@ try {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     const what = page.locator(".hub-what");
-    const fold = what.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    const fold = what.locator("details", { has: page.getByText("Data", { exact: true }) });
     await fold.waitFor();
     if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the page's fold starts open");
     if (await what.getByText(keeps, { exact: true }).isVisible()) throw new Error("the page shows what's kept before the fold is opened");
@@ -2533,7 +2572,7 @@ try {
     await what.getByText(keeps, { exact: true }).waitFor();
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
-    const sheetFold = sheet.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    const sheetFold = sheet.locator("details", { has: page.getByText("Data", { exact: true }) });
     await sheetFold.waitFor();
     if (await sheetFold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the sheet's fold starts open");
     await sheetFold.locator("summary").focus();
@@ -2547,7 +2586,7 @@ try {
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Schedules" }).getByRole("button", { name: "+ Add schedule" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "New schedule · Reading List" });
+    const sheet = page.locator("dialog[open]", { hasText: "New schedule" });
     // A read operation (list…/get…) needs no input; others may require some.
     const ops = await sheet.getByLabel("Operation", { exact: true }).locator("option").evaluateAll((els: HTMLOptionElement[]) => els.map((e) => e.value));
     const op = ops.find((o: string) => /^(list|get)/.test(o)) ?? ops[0];
@@ -2555,15 +2594,25 @@ try {
     await sheet.getByLabel("At", { exact: true }).fill("07:30");
     await sheet.getByRole("button", { name: "Add schedule" }).click();
     // Info shows it in its Schedules section, a switch per schedule.
-    const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op });
-    await row.getByText(/Daily 07:30 · next /).waitFor();
+    const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op!.replace(/_/g, " ") });
+    await row.getByText(/Daily 07:30, next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
     await page.screenshot({ path: shot("schedules") });
   });
 
-  await step("Info: Run on an operation opens the Run view on that operation", async () => {
+  await step("Info: an operation shows its description's first sentence, the rest behind a fold that opens (#652); Run on an operation opens the Run view on that operation", async () => {
     await page.goto(`${web}/#/c/reading-list`);
+    // The fake builder's Reading List is the Running Log seed, renamed: record_run's description is known.
+    if (!real) {
+      const record = page.locator(".info-section", { hasText: "Operations" }).locator("li", { has: page.locator(".mono", { hasText: /^record_run$/ }) });
+      await record.locator(".op-first").getByText("Record one run.", { exact: true }).waitFor();
+      const fold = record.locator("details.op-more");
+      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the rest of record_run's description is open before it's asked for");
+      if (await record.getByText("date defaults to today.", { exact: true }).isVisible()) throw new Error("the rest of record_run's description shows before the fold opens");
+      await fold.getByText("Full description", { exact: true }).click();
+      await record.getByText("date defaults to today.", { exact: true }).waitFor();
+    }
     const second = page.locator(".info-section", { hasText: "Operations" }).locator("li").nth(1);
     const op = (await second.locator(".mono").textContent())!.trim();
     await second.getByRole("button", { name: "Run" }).click();
@@ -2596,7 +2645,7 @@ try {
     await rule.waitFor({ state: "detached" });
   });
 
-  await step("Info: Deny a host a tool asks for, it says you said no, then Authorize it", async () => {
+  await step("Info: Deny a host a tool asks for, it says you said no, then Allow it", async () => {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
@@ -2610,7 +2659,7 @@ try {
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
     await page.screenshot({ path: shot("said-no") });
-    await saidNo.getByRole("button", { name: "Authorize" }).click();
+    await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
     const ready = page.locator(".pill.ok", { hasText: /^ready$/ });
     await ready.waitFor();
@@ -2635,7 +2684,7 @@ try {
       const p = await ctx.newPage();
       await p.goto(`${web}/#/c/long-host-counter`);
       for (const host of ["services.swpc.noaa.gov", "api.met.no"]) {
-        // Not allowed yet: its row under Allowed to has Deny and Authorize beside the words.
+        // Not allowed yet: its row under Allowed to has Deny and Allow beside the words.
         const row = p.locator(".info-section .list > li", { hasText: `Reach ${host}` });
         await row.getByRole("button").first().waitFor();
         // Where the words are drawn (the text itself, not its box, which a long word overflows), and on how many lines the host.
@@ -2853,7 +2902,7 @@ try {
     }
     await page.goto(`${web}/#/`);
     await page.locator(".tile", { hasText: "Runaway" }).click();
-    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Its calls, schedules and widgets are refused until you resume it\./ });
+    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Calls, schedules and widgets are refused until you resume it\./ });
     await sheet.waitFor();
     if (await page.locator("dialog", { hasText: "is allowed to" }).count()) throw new Error("the grants sheet came up instead");
     await sheet.getByRole("button", { name: "Ask builder to fix" }).waitFor();
@@ -3994,8 +4043,8 @@ export const operations = {
       await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
       await ask.press("Enter");
       const card = (text: string) => page.locator(".memory-notice", { hasText: text });
-      await card("Press Keep to save this as a rule for every app: Swedish copy in every screen").waitFor();
-      await card("Press Remove to remove this rule for every app: Dark screens only").waitFor();
+      await card("Keep as a rule for every app: Swedish copy in every screen").waitFor();
+      await card("Remove this rule for every app: Dark screens only").waitFor();
       if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
       for (const colorScheme of ["light", "dark"] as const)
         for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {

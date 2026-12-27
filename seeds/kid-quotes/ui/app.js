@@ -212,6 +212,119 @@ function renderKidCard(open) {
   card.hidden = !open;
   $("kids-intro").hidden = hasKids;
   $("kid-done").hidden = !hasKids;
+  renderKidList();
+}
+
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+function moreGlyph() {
+  return svgEl(
+    "svg",
+    { class: "btn-glyph", viewBox: "0 0 5 5", "shape-rendering": "crispEdges", "aria-hidden": "true" },
+    ...[0, 2, 4].map((x) => svgEl("rect", { x, y: 2, width: 1, height: 1 })),
+  );
+}
+
+const quotesWord = (n) => (n === 1 ? "1 quote" : `${n} quotes`);
+
+// The kids, above the form that adds one: each with its ⋯ menu and Delete…, which asks first and says what goes.
+function renderKidList() {
+  const list = $("kid-list");
+  list.hidden = state.kids.length === 0;
+  list.replaceChildren(
+    ...state.kids.map((k) => {
+      const menu = el(
+        "div",
+        { class: "menu more-menu", role: "menu", hidden: true },
+        el(
+          "button",
+          { type: "button", class: "menu-item danger named", role: "menuitem", onclick: () => deleteKid(k, more) },
+          el("span", { text: "Delete\u00a0" }),
+          el("span", { class: "cut", text: k.name }),
+          el("span", { text: "…" }),
+        ),
+      );
+      const more = el(
+        "button",
+        { type: "button", class: "ghost sm icon-only", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": `More for ${k.name}` },
+        moreGlyph(),
+      );
+      const open = (on) => {
+        menu.hidden = !on;
+        more.setAttribute("aria-expanded", String(on));
+      };
+      more.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const on = menu.hidden;
+        closeKidMenus();
+        open(on);
+        if (on) menu.querySelector("button").focus();
+      });
+      menu.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          open(false);
+          more.focus();
+        }
+      });
+      menu.addEventListener("click", () => open(false));
+      return el(
+        "li",
+        {},
+        avatar(k.id, k.name),
+        el("span", { class: "who" }, el("b", { text: k.name }), el("span", { text: quotesWord(k.quote_count ?? 0) })),
+        more,
+        menu,
+      );
+    }),
+  );
+}
+
+function closeKidMenus() {
+  for (const m of $("kid-list").querySelectorAll(".more-menu")) m.hidden = true;
+  for (const b of $("kid-list").querySelectorAll("[aria-expanded]")) b.setAttribute("aria-expanded", "false");
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.(".more-menu")) closeKidMenus();
+});
+
+function confirmDelete(title, text) {
+  const dialog = $("confirm");
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-text").hidden = !text;
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      dialog.removeEventListener("close", onClose);
+      dialog.removeEventListener("click", onClick);
+      if (dialog.open) dialog.close();
+      resolve(answer);
+    };
+    const onClose = () => done(false);
+    const onClick = (e) => {
+      const b = e.target.closest("[data-answer]");
+      if (b) done(b.dataset.answer === "yes");
+    };
+    dialog.addEventListener("close", onClose);
+    dialog.addEventListener("click", onClick);
+    dialog.showModal();
+  });
+}
+
+// A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back.
+async function deleteKid(k, more) {
+  const n = k.quote_count ?? 0;
+  const name = k.name.length > 40 ? `${k.name.slice(0, 39)}…` : k.name;
+  const ok = await confirmDelete(`Delete “${name}”?`, n === 1 ? `${name}'s 1 quote is deleted too.` : n ? `${name}'s ${n} quotes are deleted too.` : "");
+  if (!ok) return more.focus();
+  const r = await call("delete_kid", { kid: k.id });
+  if (r.error) return toast(`Couldn't delete ${name}. Try again.`);
+  if (state.filterKid === k.id) state.filterKid = null;
+  if (state.lastKidId === k.id) state.lastKidId = null;
+  await loadKids();
+  toast(`${name} deleted`);
+  renderAll(state.kids.length > 0);
+  await refreshQuotes();
+  $("kid-name").focus();
 }
 
 $("kid-form").addEventListener("submit", async (e) => {
@@ -364,7 +477,7 @@ function saveOnLeave(field, { read, save }) {
   const fail = (message, retry) => {
     if (!field.isConnected) return toast("A change didn't save. Try again.");
     field.classList.add("failed");
-    line.replaceChildren(el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null);
+    line.replaceChildren(...[el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null].filter(Boolean));
     field.append(line);
   };
   async function run() {
@@ -579,11 +692,14 @@ function renderSpot(animate = false) {
   card.setAttribute("style", kidVars(s.q.kid_id));
   $("spot-label").textContent = spotLabel(s);
   $("spot-text").textContent = s.q.text;
+  // replaceChildren writes a null as the text "null": a quote with no context leaves it out.
   $("spot-by").replaceChildren(
-    avatar(s.q.kid_id, s.q.kid, true),
-    el("span", { class: "name" }, s.q.kid, s.q.age_at_time ? el("span", { class: "when", text: ` at ${s.q.age_at_time}` }) : null),
-    el("span", { class: "when", text: formatDate(s.q.said_on) }),
-    s.q.context ? el("span", { class: "when", text: s.q.context }) : null,
+    ...[
+      avatar(s.q.kid_id, s.q.kid, true),
+      el("span", { class: "name" }, s.q.kid, s.q.age_at_time ? el("span", { class: "when", text: ` at ${s.q.age_at_time}` }) : null),
+      el("span", { class: "when", text: formatDate(s.q.said_on) }),
+      s.q.context ? el("span", { class: "when", text: s.q.context }) : null,
+    ].filter(Boolean),
   );
   $("spot-next").hidden = state.all.length < 2 && state.otd.length < 2;
   if (animate && !reducedMotion) {

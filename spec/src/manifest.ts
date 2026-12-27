@@ -45,6 +45,18 @@ export interface ToolSource {
   host?: string;
 }
 
+/** One step of getting a connection's secret (ABI 2.9): a sentence, a link to where it's done, a value to copy there. */
+export interface SecretStep {
+  /** One sentence. With a `link`, the words in [ ] carry it ("Open [BotFather], and press Start."); none marked, all of it. */
+  text: string;
+  /** An https address the step opens. */
+  link?: string;
+  /** What the sheet offers to copy at this step. */
+  suggest?: SecretSuggestion;
+}
+export const SECRET_SUGGESTIONS = ["bot_username"] as const;
+export type SecretSuggestion = (typeof SECRET_SUGGESTIONS)[number];
+
 export interface CapabilityManifest {
   id: string;
   name: string;
@@ -77,6 +89,11 @@ export interface CapabilityManifest {
    */
   license?: string;
   /**
+   * The service's own site (ABI 2.9), an https address such as "https://telegram.org": a connection's page links to it
+   * under its name, for the owner to manage their account or make a new key there.
+   */
+  link?: string;
+  /**
    * Non-secret settings the owner fills in (ABI 2.1), e.g. a site URL. Code reads them as
    * `ctx.config.NAME`; `requires.hosts` may name one as `config:NAME` (its host). `suggested`
    * (ABI 2.6): the value the setup form opens with, for a setting with an obvious answer. The
@@ -85,7 +102,14 @@ export interface CapabilityManifest {
   config?: { name: string; description: string; suggested?: string }[];
   /** Authority the implementation needs. Usable only once the user grants it. */
   requires?: {
-    secrets?: { name: string; description: string }[];
+    /**
+     * A connection's credentials. `steps` (ABI 2.9): how to get one, as short numbered steps the setup sheets show above
+     * the paste box, each a sentence with an optional `link` (https). A step's `suggest` makes the sheet offer a value
+     * to copy at that step: `bot_username`, a fresh, likely-free Telegram bot username such as `hewn_family_k7q2m_bot`.
+     * `afterSave` (ABI 2.9): one sentence under the paste box, for what's left to do once it's saved ("Once it's saved,
+     * open its page to pair your chat.").
+     */
+    secrets?: { name: string; description: string; steps?: SecretStep[]; afterSave?: string }[];
     /** Hostnames reachable over HTTPS (443) or HTTP; "*.example.com" allowed; "config:NAME" = the host in that config value. */
     hosts?: string[];
     /**

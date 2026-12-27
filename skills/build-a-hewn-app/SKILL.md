@@ -278,11 +278,19 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 
 ```json
 {
-  "abi": "2.1",
+  "abi": "2.9",
   "kind": "connection",
   "config": [{ "name": "SERVER_URL", "description": "Your Nextcloud server, e.g. https://cloud.example.com" }],
   "requires": {
-    "secrets": [{ "name": "APP_PASSWORD", "description": "An app password from Nextcloud's security settings" }],
+    "secrets": [{
+      "name": "APP_PASSWORD",
+      "description": "An app password from Nextcloud's security settings",
+      "steps": [
+        { "text": "In Nextcloud, open Settings › Security, under your picture." },
+        { "text": "Under Devices & sessions, name a new app password Hewn, and choose Create new app password." },
+        { "text": "Copy the password it shows." }
+      ]
+    }],
     "hosts": ["config:SERVER_URL"]
   }
 }
@@ -290,12 +298,14 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 
 - **Generic API operations only** (`list_files`, `upload_file`, `create_issue`…). Use-case logic (a weekly digest) belongs in the capability calling the connection. Leave operations out to restrict it (no `delete_file`: nothing can delete).
 - **`health@1` is required:** a `read` operation with no required input, returning `{ "status": "connected" | "expired" | "broken", "detail"?: string }` for the owner's Connections page. Keep it cheap: one authenticated request, or none without credentials.
+- **Setup steps for each secret (ABI 2.9: set `"abi": "2.9"`):** `steps` is how the owner gets the secret, one to eight short sentences, which the setup sheets show numbered above the paste box. Hewn adds the last step, "Paste the key here." (or "the token"). A step's `link` (`https://`) goes on the words in `[ ]`, and the sheet shows its host after them. `"suggest": "bot_username"` offers a fresh Telegram bot username to copy at that step. `afterSave` is one sentence under the paste box for what's left once it's saved. Keep `description` to what the secret is: agents read it, and a sheet shows it when there are no steps.
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
 - **Config (any app, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
 - **Sign-in step (optional):** for a login rather than a pasted key, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
   `{ "status": "needs_input", "message": "Enter the code from the email", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
   No OAuth: Hewn can't open a service's "Allow access" page or take its redirect, so OAuth-only services (Google Calendar, Spotify…) can't connect yet.
+- **Its site (optional, ABI 2.9):** `"link": "https://telegram.org"`, the service's own site, https only. Its page in Connections links to it under its name. Set `"abi": "2.9"`.
 - No UI or widgets; the owner sees it under Connections.
 
 ### Deprecating and removing operations (ABI 2.1)

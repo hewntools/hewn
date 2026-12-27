@@ -8,7 +8,7 @@
   "versions": [
     {
       "version": 1,
-      "line": "Reads sleep, activities, steps and recovery",
+      "line": "Reads sleep, activities, steps and recovery, and shows how to get its secret",
       "date": "2026-12-22"
     }
   ],

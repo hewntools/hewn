@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// #674 A connection's page: the service's site (`link`, ABI 2.9) under its name, and when its key was set.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { USER } from "@hewntools/core/auth.ts";
+import { type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
+import { findBrowser, launchBrowser } from "@hewntools/cli/visual.ts";
+import { FIXTURES, installFrom, serve, setup } from "./helpers.ts";
+
+const op = (name: string, extra: Record<string, unknown> = {}) => ({ name, description: "d", version: 1, inputSchema: { type: "object" }, outputSchema: { type: "object" }, sideEffect: "read", ...extra });
+const healthOp = op("health", { outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "expired", "broken"] } } } });
+const connection = (extra: Record<string, unknown> = {}): CapabilityManifest =>
+  ({ id: "x", name: "X", purpose: "p", abi: "2.9", kind: "connection", requires: { secrets: [{ name: "API_TOKEN", description: "t" }] }, operations: [healthOp, op("get")], ...extra }) as CapabilityManifest;
+
+describe("a connection's link", () => {
+  test("an https address is taken from ABI 2.9", () => {
+    assert.deepEqual(validateManifest(connection({ link: "https://telegram.org" }), "x"), []);
+  });
+
+  test("an older ABI is told to declare 2.9", () => {
+    assert.match(validateManifest(connection({ abi: "2.8", link: "https://telegram.org" }), "x").join("\n"), /"link".*2\.9/);
+  });
+
+  test("anything but an https address is refused", () => {
+    for (const link of ["http://telegram.org", "telegram.org", "javascript:alert(1)", "https://a b.org"]) assert.notDeepEqual(validateManifest(connection({ link }), "x"), [], link);
+  });
+
+  test("each Official connection names its service's site", () => {
+    const seeds = join(import.meta.dirname, "..", "seeds");
+    for (const dir of readdirSync(seeds)) {
+      let m: CapabilityManifest;
+      try {
+        m = JSON.parse(readFileSync(join(seeds, dir, "capability.json"), "utf8"));
+      } catch {
+        continue;
+      }
+      if (m.kind !== "connection") continue;
+      assert.match(m.link ?? "", /^https:\/\/\S+$/, dir);
+    }
+  });
+});
+
+describe("when a connection's key was set", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.cleanup());
+
+  const keyItem = () => t.platform.authorization("secret-echo").items.find((i) => i.kind === "secret")!;
+
+  test("never set: null; set: the time of the last time, never the value", async () => {
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    assert.equal(keyItem().setAt, null);
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok-12345678");
+    const first = keyItem().setAt;
+    assert.ok(first && !Number.isNaN(Date.parse(first)), String(first));
+    await new Promise((r) => setTimeout(r, 5));
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "tok-87654321");
+    const second = keyItem().setAt!;
+    assert.ok(second > first, `${second} after ${first}`);
+    assert.ok(!JSON.stringify(t.platform.authorization("secret-echo")).includes("tok-8765"));
+  });
+});
+
+const browser = process.platform === "darwin" ? findBrowser() : undefined;
+
+describe("a connection's page in a browser", { skip: !browser && "no Chromium-based browser on this machine" }, () => {
+  let t: ReturnType<typeof setup>;
+  let server: Awaited<ReturnType<typeof serve>>;
+  let dir: string;
+  before(async () => {
+    t = setup();
+    server = await serve(t.platform, t.home);
+    // Site Connection, naming its service's site.
+    dir = mkdtempSync(join(tmpdir(), "hewn-site-connection-"));
+    cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, abi: "2.9", link: "https://www.example.com/account?ref=Sign%20in%20here" }));
+    await installFrom(t.platform, dir);
+    t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "site-connection");
+  });
+  after(async () => {
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** What the page shows, once its health line has been drawn. */
+  const read = `new Promise((done) => {
+    const look = () => {
+      const line = document.querySelector(".info-head .col > .row.tight");
+      if (!line || line.querySelector(".skeleton")) return setTimeout(look, 50);
+      const cols = [...document.querySelectorAll(".info-sections > .info-col")].map((c) => [...c.querySelectorAll(":scope > section .info-section-head .eyebrow")].map((e) => e.textContent));
+      const allowed = [...document.querySelectorAll(".info-section")].find((s) => s.querySelector(".eyebrow")?.textContent === "Allowed to");
+      const key = allowed?.querySelector(".list > li");
+      const settings = [...document.querySelectorAll(".info-section")].find((s) => s.querySelector(".eyebrow")?.textContent === "Settings");
+      done({
+        cols,
+        head: line.innerText,
+        link: document.querySelector(".info-head .connection-link")?.textContent ?? null,
+        key: key && { name: key.querySelector(".grow > :first-child")?.textContent, sub: key.querySelector(".sub")?.textContent, button: key.querySelector("button")?.textContent, primary: !!key.querySelector("button.primary") },
+        site: allowed?.querySelector(".list > li:nth-child(2) .grow")?.innerText ?? null,
+        boxes: [...(settings?.querySelectorAll(".form-grid > label.field") ?? [])].map((f) => [f.querySelector(".label")?.textContent, f.querySelector("input")?.value]),
+        buttons: [...(settings?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+      });
+    };
+    look();
+  })`;
+
+  test("in an app's Info order; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+
+      t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      const ok = await page.eval<any>(read);
+      assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Agents", "Settings"], ["Used by", "Recent calls"]]);
+      // Its host, whatever else the address says.
+      assert.equal(ok.link, "example.com ↗");
+      assert.match(ok.head, /^Connected/);
+      assert.equal(ok.key.name, "Site Connection secret");
+      assert.match(ok.key.sub, /^Set \d{1,2} \w+|^Set \w+ \d{1,2}/);
+      assert.deepEqual([ok.key.button, ok.key.primary], ["Replace…", false]);
+      assert.equal(ok.site, "example.com");
+      assert.deepEqual(ok.boxes, [["The site's base URL", "https://example.com"]], "named by its description, not its variable");
+      assert.deepEqual(ok.buttons, []);
+
+      // A box saves when it's left: no Save.
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.org"; i.dispatchEvent(new Event("change")); })()`);
+      for (let i = 0; i < 40 && t.platform.registry.config("site-connection").SITE_URL !== "https://example.org"; i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(t.platform.registry.config("site-connection").SITE_URL, "https://example.org");
+
+      // The service refuses the key: Refused under the name, who refused it on the key's row, and Replace… its main button.
+      t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
+      await page.goto(`http://hewn.localhost:${port}/#/`, 500);
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      const refused = await page.eval<any>(read);
+      assert.equal(refused.head, "Refused");
+      assert.equal(await page.eval<string>(`[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.startsWith("health"))?.querySelector(".pill").textContent`), "refused");
+      assert.equal(refused.key.sub, "Refused by Site Connection");
+      assert.deepEqual([refused.key.button, refused.key.primary], ["Replace…", true]);
+      assert.deepEqual(page.errors, []);
+      // Connections says it in the same word.
+      await page.goto(`http://hewn.localhost:${port}/#/connections`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => { const p = [...document.querySelectorAll(".account-row")].find((r) => r.textContent.includes("Site Connection"))?.querySelector(".account-state"); p ? done(true) : setTimeout(look, 50); }; look(); })`);
+      assert.equal(await page.eval<string>(`[...document.querySelectorAll(".account-row")].find((r) => r.textContent.includes("Site Connection")).querySelector(".account-state").textContent`), "Refused");
+      // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
+      t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
+    } finally {
+      await b.close();
+    }
+  });
+
+  /** Waits in the page until an expression is true (or throws after a few seconds). */
+  const until = (expr: string) => `new Promise((done, fail) => { const end = Date.now() + 8000; const look = () => { if (${expr}) return done(true); if (Date.now() > end) return fail(new Error("waited for: " + ${JSON.stringify(expr)})); setTimeout(look, 50); }; look(); })`;
+  const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
+  const press = (within: string, name: string) => `[...(${within})?.querySelectorAll("button") ?? []].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
+
+  test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it in Info's order", async () => {
+    const two = mkdtempSync(join(tmpdir(), "hewn-two-sites-"));
+    cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
+    const m = JSON.parse(readFileSync(join(two, "capability.json"), "utf8"));
+    writeFileSync(join(two, "capability.json"), JSON.stringify({ ...m, id: "two-sites", name: "Two Sites", requires: { ...m.requires, hosts: [...m.requires.hosts, "api.example.net"] } }));
+    await installFrom(t.platform, two);
+    rmSync(two, { recursive: true, force: true });
+    t.platform.setConfig(USER, "two-sites", "SITE_URL", "https://example.com");
+    t.platform.approveGrant(USER, "two-sites", "host:config:SITE_URL");
+    t.platform.setSecret(USER, "two-sites", "API_KEY", "good-key-1");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
+      const site = rowWith("api.example.net");
+
+      // Deny: the row says so, and nothing is allowed.
+      await page.eval(press(site, "Deny"));
+      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
+
+      // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
+      await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
+      await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
+      await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
+      // Not ready while a site it asks for is refused, so its health can't check the key: the sheet says the key is saved.
+      await page.eval(until(`document.querySelector("dialog[open] [role=alert]")?.textContent.includes("It's saved")`));
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
+      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"), "replacing the key allowed a site the owner said no to");
+
+      // Allow, from the row.
+      await page.eval(press(site, "Allow"));
+      for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(t.platform.granted("two-sites").has("host:api.example.net"));
+
+      // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`));
+      const said = await page.eval<string[]>(`[document.querySelector(".field-error > span").textContent, ...[...document.querySelectorAll(".field-error button")].map((b) => b.textContent)]`);
+      assert.match(said[0], /^Couldn't save/);
+      assert.deepEqual(said.slice(1), ["Try again"]);
+      assert.equal(t.platform.registry.config("two-sites").SITE_URL, "https://example.com");
+      assert.deepEqual(page.errors, []);
+
+      // A phone: one column, in Info's order.
+      const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
+      await phone.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
+      const order = await phone.eval<string[]>(`[...document.querySelectorAll(".info-section")].map((s) => [s.getBoundingClientRect().top, s.querySelector(".eyebrow").textContent]).sort((a, b) => a[0] - b[0]).map((x) => x[1])`);
+      assert.deepEqual(order, ["Operations", "Allowed to", "Agents", "Settings", "Used by", "Recent calls"]);
+    } finally {
+      await b.close();
+    }
+  });
+});

@@ -62,7 +62,7 @@ function versionRow(c, v, active, all) {
     "li",
     {},
     chip,
-    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(", "))),
     details,
   );
 }
@@ -118,7 +118,7 @@ async function versionPage(id, n, q) {
   frame(backBar("Info", `#/c/${enc(id)}`), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
   const { cap, all, c, active } = await load(id);
   const v = cap.versions.find((x) => x.version === n);
-  if (!v) throw new Error(`${cap.name} has no version ${n}`);
+  if (!v) throw new Error(`No version ${n}`);
   const build = v.buildId ? await api(`/builds/${enc(v.buildId)}`).catch(() => null) : null;
   if (!here()) return;
   const spec = String(v.request?.requirements ?? v.request?.request ?? "").trim();
@@ -129,7 +129,7 @@ async function versionPage(id, n, q) {
       const ctx = v.buildId ? await api(`/builds/${enc(v.buildId)}/context`) : null;
       return ctx?.conversation?.length
         ? conversationThread(ctx.conversation, { mode: v.kind === "create" ? "create" : "modify", cap: c, all, version: v.version })
-        : h("div", { class: "muted" }, who && who !== "You" ? `${who} asked for it; there was no conversation.` : "No conversation was kept.");
+        : h("div", { class: "muted" }, who && who !== "You" ? `${who} asked for it, with no conversation.` : "No conversation was kept.");
     },
     spec: async () => (spec ? h("pre", { class: "spec-text" }, spec) : h("div", { class: "muted" }, "No spec was kept.")),
     log: async () => {
@@ -167,16 +167,16 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
-          const ok = await confirmDialog({ title: ["Restore ", verChip(v.label ?? v.version), "?"], body: [`${cap.name} goes back to `, verChip(v.label ?? v.version), `'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`], confirm: "Restore" });
+          const ok = await confirmDialog({ title: ["Restore ", verChip(v.label ?? v.version), "?"], body: [capRef(c, c.id, { size: 18 }), " goes back to ", verChip(v.label ?? v.version), "'s code. The data stays as it is. Restoring is refused if a newer version changed the data in a way older code can't read."], confirm: "Restore" });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
     );
   const resume = v.conversation && h("button", { onclick: () => go(changeHref(c, { from: v.buildId })) }, "Continue from here");
-  const made = [capital(fromOfficial(v)?.installed ?? fromOfficial(v)?.how ?? madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
+  const made = [capital(fromOfficial(v)?.installed ?? fromOfficial(v)?.how ?? madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(", ");
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
-  const text = changed(v) || `${cap.name}, version ${v.label ?? v.version}`;
+  const text = changed(v) || cap.name;
   const long = text.length > 220;
   const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));

@@ -3,8 +3,9 @@
   "name": "Telegram",
   "purpose": "Get messages from your own bot on Telegram, in your own chat. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
   "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
+  "link": "https://telegram.org",
   "kind": "connection",
   "hue": 237,
   "tags": [
@@ -19,7 +20,15 @@
     "secrets": [
       {
         "name": "TELEGRAM_BOT_TOKEN",
-        "description": "Your bot's token. In Telegram, write /newbot to @BotFather, pick a name and a username for the bot, and paste the token it gives you (it looks like 123456789:AA…). The connection's health then shows a link with a pairing code: open it and press Start, and your chat is the one it sends to."
+        "description": "Your bot's token, from Telegram's BotFather. Once it's saved, the connection's page shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
+        "steps": [
+          {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
+          {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
+          {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
+          {"text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username"},
+          {"text": "BotFather answers with your bot's token, a long line with a colon in it. Copy it."}
+        ],
+        "afterSave": "Once it's saved, open its page to pair your chat."
       }
     ]
   },
