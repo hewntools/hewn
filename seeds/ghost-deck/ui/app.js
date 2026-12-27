@@ -46,10 +46,10 @@
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input ?? {});
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) return { error: (out && out.message) || "The call didn't go through." };
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Hewn couldn't be reached." };
     }
   }
 

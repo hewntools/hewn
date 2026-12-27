@@ -18,12 +18,12 @@ class GhostError extends Error {
 /** The site's API address from the setting, without a trailing slash; an error that says what to set when it's missing or odd. */
 export function siteUrl(raw: string | undefined): string {
   const s = (raw ?? "").trim();
-  if (!s) throw new GhostError(0, "No Ghost site yet. Set the site address on the connection page.");
+  if (!s) throw new GhostError(0, "No Ghost site yet, so set the site address on the connection page.");
   let u: URL;
   try {
     u = new URL(s);
   } catch {
-    throw new GhostError(0, `"${s}" isn't a web address. Use your site address, e.g. https://example.ghost.io.`);
+    throw new GhostError(0, `"${s}" isn't a web address, so use the address of your site, e.g. https://example.ghost.io.`);
   }
   if (u.protocol !== "https:") throw new GhostError(0, "The site address needs https://.");
   // Ghost Admin's own address (".../ghost/") pasted for the site address is the site it belongs to.
@@ -66,7 +66,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret, so replace it in Connections.");
   // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
   if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
-  if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down. Try again in a minute.");
+  if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down for a minute.");
   const message = (() => {
     try {
       return String((JSON.parse(said) as { errors?: { message?: string }[] }).errors?.[0]?.message ?? "");

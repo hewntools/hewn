@@ -1,7 +1,7 @@
 {
   "id": "telegram",
   "name": "Telegram",
-  "purpose": "Get messages from your own bot on Telegram, in your own chat. Messages go to that one chat and nowhere else, and once the chat is set, no messages are read.",
+  "purpose": "Get messages from your own bot on Telegram in the one chat you pair, with no messages read once the chat is set.",
   "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -25,7 +25,7 @@
           {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
           {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
           {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
-          {"text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username"},
+          {"text": "Give it a username that ends in bot, such as this one, which is likely free:", "suggest": "bot_username"},
           {"text": "BotFather answers with the token for your bot, a long line with a colon in it, so copy it."}
         ],
         "afterSave": "Once it's saved, open the page of the connection to pair your chat."

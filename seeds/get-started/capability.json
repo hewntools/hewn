@@ -1,7 +1,7 @@
 {
   "id": "get-started",
   "name": "Get started",
-  "purpose": "Set up Hewn and start using your first app. It keeps where the owner is, so they can leave and pick up again. Agents can't call it.",
+  "purpose": "Set up Hewn and start using your first app, picking up where you left off (agents can't call it).",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,
