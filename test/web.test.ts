@@ -1358,6 +1358,24 @@ describe("web client (owner surface)", () => {
         const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "unwell-link");
         assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.action, n.health]), [["connection", "The service didn't answer (HTTP 504).", "Open Connections", true]]);
         assert.equal(inboxLink(rows[0]), "/#/connections?c=unwell-link");
+        assert.equal(rows[0].severity, "danger");
+        // A secret the service turned down, saying nothing more: Refused, in red, as its page says it.
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`, `{ status: "expired" }`));
+        writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "broken"`, `"status": "expired"`));
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
+        await installFrom(platform, dir);
+        await api("/capabilities/refused-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        await api("/capabilities/refused-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
+        const refused = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "refused-link");
+        assert.deepEqual(refused.map((n: any) => [n.detail, n.severity, n.action]), [["Refused", "danger", "Open Connections"]]);
+        // What the service said, when it said something: in red too.
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the secret." }`));
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
+        await installFrom(platform, dir);
+        await api("/capabilities/refused-said/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        await api("/capabilities/refused-said/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
+        const said = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "refused-said");
+        assert.deepEqual(said.map((n: any) => [n.detail, n.severity]), [["The service refused the secret.", "danger"]]);
         // One that still needs its key: its row is a setup, as before (the Grant sheet).
         const { connection } = { connection: { kind: "connection", id: "x", capabilityId: "x", title: "X", detail: "needs API_TOKEN", severity: "warn", action: "Set up" } as const };
         assert.equal(inboxLink(connection), "/#/c/x");

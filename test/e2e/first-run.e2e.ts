@@ -1077,8 +1077,36 @@ try {
           await page.unroute("**/api/capabilities/github/health");
         }
       }
+      // Saved, but something else waits first: GitHub isn't asked, and the sheet says so quietly, not as an alert.
+      await page.route("**/api/capabilities/github/health", (r: any) => r.fulfill({ json: { status: "needs_setup", detail: "waiting for your approval", checkedAt: new Date().toISOString() } }));
+      try {
+        await field.fill("github_pat_e2e");
+        await key.getByRole("button", { name: "Save" }).click();
+        await key.locator(".small.muted", { hasText: "GitHub secret saved, and the GitHub page in Connections shows what's left." }).waitFor();
+        if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
+        // Saved: what Save allows is said no more.
+        if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
+      } finally {
+        await page.unroute("**/api/capabilities/github/health");
+      }
       await key.getByRole("button", { name: "Not now" }).click();
       await key.waitFor({ state: "detached" });
+      // Replace… on the connection's page: Save there allows the secret only, so the sheet names no sites. With a site
+      // still waiting, the new secret is saved and the sheet closes, saying so (#752, #743).
+      await page.goto(`${web}/#/c/github`);
+      await page.getByRole("button", { name: "Replace…" }).click();
+      const replacing = page.locator("dialog[open]", { hasText: "GitHub secret" });
+      await replacing.waitFor();
+      if (await replacing.getByText(/After Save, the/).count()) throw new Error("Replace… names the sites the connection can reach");
+      await page.route("**/api/capabilities/github/health", (r: any) => r.fulfill({ json: { status: "needs_setup", detail: "waiting for your approval", checkedAt: new Date().toISOString() } }));
+      try {
+        await replacing.locator('input[type="password"]').fill("github_pat_e2e_2");
+        await replacing.getByRole("button", { name: "Save" }).click();
+        await page.locator(".toast", { hasText: "GitHub secret saved" }).waitFor();
+        await replacing.waitFor({ state: "detached" });
+      } finally {
+        await page.unroute("**/api/capabilities/github/health");
+      }
       // Open Connections, and back in Get started the path goes on at its next step.
       await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
       await page.goto(`${web}/#/app/get-started`);
@@ -3717,7 +3745,7 @@ export const operations = {
         const other = await tab.newPage();
         await other.goto(`${web}/#/b/${second}`);
         const theirs = other.locator(".card", { hasText: "goes live only if you allow it." });
-        await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
+        await theirs.getByLabel("Secret Echo secret").fill("tok-e2e");
         await theirs.getByRole("button", { name: "Allow", exact: true }).click();
         await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
       } finally {

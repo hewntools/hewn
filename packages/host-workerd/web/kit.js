@@ -285,12 +285,24 @@ export const opWords = (op = "") => {
   const w = String(op).split("@")[0].replace(/_/g, " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
+/** A field's value in words: a list's items, an object as JSON. */
+const valueWords = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v);
 /** An operation's input in words: "place: Kiruna, days: 3". Empty fields are left out ("" for none). */
 export const inputWords = (input) =>
   input && typeof input === "object"
     ? Object.entries(input)
         .filter(([, v]) => v !== null && v !== undefined && v !== "")
-        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v}`)
+        .map(([k, v]) => `${k}: ${valueWords(v)}`)
+        .join(", ")
+    : "";
+/**
+ * What a call sends, every field of it, for the owner to allow or stop: "id: 42, note: empty" (a field sent empty, or
+ * with no value, says "empty"). "" when it sends none.
+ */
+export const sentWords = (input) =>
+  input && typeof input === "object"
+    ? Object.entries(input)
+        .map(([k, v]) => `${k}: ${v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) ? "empty" : valueWords(v)}`)
         .join(", ")
     : "";
 
@@ -745,9 +757,10 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
 /**
  * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
  * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
- * on its own (a long address) wraps anywhere in it.
+ * on its own (a long address) wraps anywhere in it. Nothing when there's no text (an address not there yet).
  */
 export const commandBlock = (text, what = "Command") =>
+  text &&
   h(
     "div",
     { class: "command-block" },

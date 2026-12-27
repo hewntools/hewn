@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -302,7 +302,7 @@ async function infoPage(id) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -325,7 +325,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`Replaced ${i.grant.slice(7)}`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -686,8 +686,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
-  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
-  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
   // one does, every row keeps that dot's room, so the tags and the names line up.
   const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
