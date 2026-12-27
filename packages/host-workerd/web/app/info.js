@@ -279,7 +279,7 @@ async function infoPage(id) {
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {

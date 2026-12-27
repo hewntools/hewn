@@ -1082,7 +1082,7 @@ try {
       try {
         await field.fill("github_pat_e2e");
         await key.getByRole("button", { name: "Save" }).click();
-        await key.locator(".small.muted", { hasText: "GitHub secret saved. The GitHub page in Connections shows what's left." }).waitFor();
+        await key.locator(".small.muted", { hasText: "GitHub secret saved, and the GitHub page in Connections shows what's left." }).waitFor();
         if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
         // Saved: what Save allows is said no more.
         if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
@@ -2478,7 +2478,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub token.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub secret.", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();

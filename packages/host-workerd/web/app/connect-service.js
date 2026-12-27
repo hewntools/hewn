@@ -4,7 +4,7 @@
 // "not-now", never a value.
 import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -53,7 +53,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
     (close) => {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
       // value" in its box, no label.
-      const label = `${cap.name} secret`;
+      const label = secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).map((s) => s.name));
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       // Saved, nothing wrong: said quietly, not as an alert.
@@ -89,7 +89,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             return close(true);
           }
           waited();
-          if (health.status === "needs_setup") (saved.textContent = `${label} saved. The ${cap.name} page in Connections shows what's left.`), reach?.remove();
+          if (health.status === "needs_setup") (saved.textContent = `${label} saved, and the ${cap.name} page in Connections shows what's left.`), reach?.remove();
           else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;

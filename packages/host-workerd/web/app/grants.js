@@ -13,8 +13,11 @@ export { botUsername, keychainLine, keyLink, pasteStep, secretLabel, secretStepI
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
-/** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
-function grantText(i, all, { inSentence = false, tool = "" } = {}) {
+/**
+ * Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", a secret as its app names it
+ * ("GitHub secret", numbered among `secrets`, its app's secret names; by its own name when the app isn't given).
+ */
+function grantText(i, all, { inSentence = false, tool = "", secrets } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
@@ -23,7 +26,7 @@ function grantText(i, all, { inSentence = false, tool = "" } = {}) {
   }
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, keyName(i.grant.slice(7), tool));
+  return h("span", {}, tool ? secretLabel(i.grant.slice(7), tool, secrets) : keyName(i.grant.slice(7)));
 }
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
@@ -84,7 +87,7 @@ function setUpText(name, { wants = [], secrets = [], settings = [], model = fals
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    secrets.length && `add the ${andList(secrets.map((s) => keyName(s, name)))}`,
+    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, secrets)))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -210,7 +213,7 @@ function settingRow(x, onInput) {
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -227,7 +230,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   return {
     pill: kindPill(i),
-    main: grantText(i, all, { tool }),
+    main: grantText(i, all, { tool, secrets }),
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
@@ -383,7 +386,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -417,7 +420,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
