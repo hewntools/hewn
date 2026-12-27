@@ -763,6 +763,43 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.ok(line.includes("`.jw-own`") && !line.includes("whatever the tool paints never comes into it"), "the page records a tool-drawn widget under the panel on Home");
 });
 
+test("a sheet's quiet text reads at 4.5:1 over Hewn's own ground, and the build log under an open sheet fades to it", () => {
+  const ui = read(UI_CSS);
+  const app = read(LAYOUT_FILES[0]);
+  // The build log's panel (--log-bg, dark in both themes) is no ground of Hewn's for a sheet's quiet text: under an open
+  // sheet it fades to 10 %, and the page behind it (--bg) shows through. A log inside the sheet is left as it is.
+  const fade = "body:has(dialog[open]) .log:not(dialog *)";
+  assert.equal(declared(app, fade, "opacity"), ".1", "the log under an open sheet fades to 10 %");
+  // It eases in, and under reduced motion it doesn't (the media rule reads as a second rule of the same selector).
+  assert.deepEqual(rules(app).filter((r) => r.selector === fade).flatMap((r) => r.declarations).filter((d) => d.startsWith("transition:")), ["transition: opacity var(--dur) var(--ease)", "transition: none"]);
+  const faded = Number(declared(app, fade, "opacity"));
+  const light = ':root, [data-theme=""]';
+  const dark = '[data-theme=""]';
+  // A sheet is on --surface-overlay. In dark mode what is behind it is dimmed (--glass-dim), under the sheen's brightest
+  // stop; in light mode the sheen (white) only helps, so it is left out.
+  const glass = (theme: string, ground: number[]) => {
+    if (theme === light) return over(tint(declared(ui, theme, "--surface-overlay")), ground);
+    const dim = Number(declared(ui, theme, "--glass-dim"));
+    const sheenTop = /^linear-gradient\((oklch\([^)]+\)),/.exec(declared(ui, theme, "--sheen"))![1];
+    return over(tint(sheenTop), over(tint(declared(ui, theme, "--surface-overlay")), ground.map((c) => c * dim)));
+  };
+  const quiet = ["--text-2", "--text-3", "--accent-ink"];
+  const worst = (theme: string, ground: number[]) => Math.min(...quiet.map((t) => contrast(srgb(declared(ui, theme, t)), glass(theme, ground))));
+  for (const theme of [light, dark]) {
+    const page = srgb(declared(ui, theme, "--bg"));
+    const log = srgb(declared(ui, theme, "--log-bg"));
+    const onPage = worst(theme, page);
+    const onFadedLog = worst(theme, over({ rgb: log, alpha: faded }, page));
+    assert.ok(onPage >= 4.5, `${theme}: quiet text over the page at ${onPage.toFixed(2)}:1`);
+    assert.ok(onFadedLog >= 4.5, `${theme}: quiet text over the faded log at ${onFadedLog.toFixed(2)}:1`);
+  }
+  // Unfaded, the log's dark panel is under 4.5:1 for a light sheet's quiet text: why it fades. A future dark panel on a
+  // page gets the same treatment, or this figure tells.
+  assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < 4.5, "the log's own panel is no ground for a light sheet's quiet text");
+  // The page says so, under Glass.
+  assert.ok(read(DOC).includes("Under an open sheet the build log fades to 10 %, so the sheet keeps its glass over Hewn's own ground."), "the Glass entry says the log fades");
+});
+
 /** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */
 const SHEEN_LOST: readonly string[] = [];
 
