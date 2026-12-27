@@ -824,7 +824,7 @@ export class Sharing extends Domain {
       for (const [i, c] of calls.entries()) {
         await breathe();
         try {
-          await this.d.validation.replayCall(v.row.manifest, target, c);
+          await this.d.validation.replayCall(v.row.manifest, target, c, undefined, true);
         } catch (e) {
           const failed = { index: i, operation: c.operation, error: (e as Error).message };
           this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data stopped after ${i} of ${calls.length} ${calls.length === 1 ? "call" : "calls"}\n${opName(c.operation)} didn't run: ${failed.error}`, actor);

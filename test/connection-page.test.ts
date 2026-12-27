@@ -190,9 +190,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
       await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
       await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
-      // Not ready while a site it asks for is refused, so its health can't check the key: the sheet says the key is saved.
-      await page.eval(until(`document.querySelector("dialog[open] [role=alert]")?.textContent.includes("It's saved")`));
-      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      // Not ready while a site it asks for is refused, so its health can't check the secret: it's saved, the toast says
+      // so, and the sheet closes.
+      await page.eval(until(`[...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Two Sites secret saved"))`));
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
       await page.eval(until(`${site}?.textContent.includes("You said no")`));

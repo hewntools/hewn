@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -142,13 +142,15 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   });
   let m = null;
   let modelSub = null;
-  const keyField = (name) => {
-    if (a.signIn || !a.keys.some((k) => k.name === name)) return null;
-    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": name, oninput: change });
-    fields.set(name, { input, key: true });
+  const keyField = (key) => {
+    if (a.signIn || !a.keys.some((k) => k.name === key)) return null;
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, keyNames), oninput: change });
+    fields.set(key, { input, key: true });
     return input;
   };
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true };
+  // Its secrets, each named as its app names it ("GitHub secret", numbered when there are more).
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: keyNames };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
@@ -168,7 +170,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     });
   // Its keys: the ones it needs a value for have a field (under Fill in); the others it asks to use are stored already,
   // or, for a connection that signs in, come from signing in after Allow.
-  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
   const keyFill = [];
   const keyUse = [];
   for (const key of keyNames) {
@@ -176,7 +177,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
       const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
-      parts.main = h("span", {}, "Use ", h("span", { class: "mono" }, key));
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames)}`);
       keyUse.push(parts);
     }
   }

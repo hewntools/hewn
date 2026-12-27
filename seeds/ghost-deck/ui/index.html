@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost Deck</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="deck" id="deck" aria-hidden="true"></div>
+      <div class="hero-text">
+        <p class="count"><span id="count">–</span> <span class="count-word" id="count-word">drafts waiting</span></p>
+        <p class="fact" id="since"></p>
+        <p class="fact next" id="next" hidden></p>
+      </div>
+    </header>
+
+    <div class="notice danger" id="fetch-error" role="alert" hidden>
+      <p id="fetch-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <section class="group" aria-labelledby="drafts-title">
+      <h2 id="drafts-title">Drafts</h2>
+      <ul class="drafts" id="drafts"></ul>
+      <p class="calm" id="calm" hidden>No drafts waiting.</p>
+      <p class="unread" id="unread" hidden>Set up Ghost in Connections, then press Refresh.</p>
+      <p class="more" id="more" hidden></p>
+    </section>
+
+    <footer class="foot">
+      <p class="fetched" id="fetched"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

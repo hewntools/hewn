@@ -132,6 +132,10 @@ const LIVED: Record<string, () => Promise<void>> = {
   "garmin-trend": async () => {
     await call("garmin-trend", "refresh", {});
   },
+  // Read from the stand-in Ghost site (BEFORE), as a first look at Ghost would.
+  "ghost-deck": async () => {
+    await call("ghost-deck", "refresh", {});
+  },
   // Hewn Feedback has no sample data (its issues are the owner's own on GitHub): the picture is a few weeks of use,
   // read from the stand-in GitHub (BEFORE). Two drafts; a first look, then a second after GitHub changed (a new comment
   // on #712, #655 closed), so Changes has something in it. Its page is shot with a draft open in the editor.
@@ -336,6 +340,40 @@ const BEFORE: Record<string, () => Promise<void>> = {
     }) as typeof fetch;
     await installShelf("notion");
     t.platform.setSecret(USER, "notion", "NOTION_TOKEN", "ntn_placeholder0for0screenshots0only");
+  },
+  // Ghost Deck reads through the Ghost connection: a stand-in Ghost site answers here, as Ghost's Admin API does, with
+  // the posts of .hub/shots.json (times counted from now); nothing goes to a real site.
+  "ghost-deck": async () => {
+    const SITE = "https://blog.example.com";
+    const saved = (JSON.parse(readFileSync(join(SEEDS, "ghost-deck", ".hub", "shots.json"), "utf8")) as { input: { posts: any[] } }[])[0]!.input.posts;
+    const at = (x: any) => new Date(Date.now() + ((x.days ?? 0) * 24 + (x.hours ?? 0)) * 3_600_000).toISOString();
+    const posts = saved.map((x, i) => ({
+      id: (i + 1).toString(16).padStart(24, "0"),
+      title: x.title,
+      slug: x.id,
+      status: x.status,
+      url: `${SITE}/${x.id}/`,
+      custom_excerpt: x.excerpt ?? null,
+      tags: (x.tags ?? []).map((name: string) => ({ name })),
+      updated_at: x.status === "draft" ? at(x) : at({ days: Math.min(0, x.days ?? 0) }),
+      published_at: x.status === "draft" ? null : at(x),
+    }));
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(new Request(input, init).url);
+      if (url.host !== "blog.example.com") return real(input, init);
+      if (url.pathname === "/ghost/api/admin/site/") return Response.json({ site: { title: "Notes" } });
+      if (url.pathname === "/ghost/api/admin/posts/") {
+        const status = /status:(\w+)/.exec(url.searchParams.get("filter") ?? "")?.[1];
+        const list = posts.filter((p) => !status || p.status === status).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+        return Response.json({ posts: list, meta: { pagination: { page: 1, pages: 1, total: list.length } } });
+      }
+      return Response.json({ errors: [{ message: "Not found" }] }, { status: 404 });
+    }) as typeof fetch;
+    await installShelf("ghost");
+    t.platform.setConfig(USER, "ghost", "GHOST_API_URL", SITE);
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
+    t.platform.approveGrants(USER, "ghost");
   },
 };
 const AFTER: Record<string, () => Promise<void>> = {
