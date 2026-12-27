@@ -12,7 +12,7 @@ import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
-import type { HubCard } from "@hewntools/core/platform/sharing.ts";
+import { type HubCard, secretOwnPart } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -1846,14 +1846,23 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
     const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
     const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
+    // A secret as #781 names it: "the Tally secret", or one of two or more by its key in words, "the Tally secret
+    // (Webhook token)"; one with a name of its own by it.
+    const secretInWords = (first: ReturnType<typeof unasked>[number]) => {
+      if (first.secretLabel) return first.secretLabel.charAt(0).toLowerCase() + first.secretLabel.slice(1);
+      const plain = (platform.activeManifest(c.id)?.requires?.secrets ?? []).filter((s) => !s.label);
+      const name = first.grant.slice(7);
+      return `the ${nameOf(c.id)} secret${plain.length > 1 ? ` (${secretOwnPart(name, nameOf(c.id))})` : ""}`;
+    };
+    // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
         : first.kind === "host"
-          ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
+          ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
-            ? `needs ${first.grant.slice(7)}`
-            : "wants to use a model";
+            ? `Needs ${secretInWords(first)}`
+            : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
       first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }) } } : {};
@@ -1862,7 +1871,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
       const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
-      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "needs setting up" : "needs your authorization";
+      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "Needs setting up" : "Needs your authorization";
       needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
       needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
@@ -1874,7 +1883,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       // reason no row here names (a needed tool's operation gone, a version Hewn can't run, a connection without a
       // model), it doesn't run either way: warned.
       const first = unasked(asking)[0];
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "Needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {

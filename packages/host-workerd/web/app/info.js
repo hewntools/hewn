@@ -720,7 +720,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);
     const waiting = !i.approved;
-    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
+    // A site wraps on a phone, never cut: the whole address is what the owner allows.
+    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };

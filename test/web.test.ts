@@ -1282,6 +1282,25 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
     });
 
+    test("a secret an app asks for is named as on its page: the app's secret, or one of two by its key in words", async () => {
+      for (const [id, name, two] of [["tally", "Tally", false], ["tally-forms", "Tally Forms", true]] as const) {
+        const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
+        try {
+          cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+          editJson(join(dir, "capability.json"), (m) => {
+            m.id = id;
+            m.name = name;
+            if (two) m.requires.secrets = [{ name: "TALLY_FORMS_WEBHOOK_TOKEN", description: "Webhook" }, ...m.requires.secrets];
+          });
+          if (two) editJson(join(dir, "tests", "cases.json"), (c) => c.forEach((x: any) => (x.secrets = { TALLY_FORMS_WEBHOOK_TOKEN: "w", ...x.secrets }, x.expect.secretNames && (x.expect.secretNames = "$any"))));
+          await installFrom(platform, dir);
+          const row = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id);
+          assert.equal(row?.detail, two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+    });
     test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
       // Names UI Counter first, optional; Running Log second, needed.
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
@@ -1296,7 +1315,7 @@ describe("web client (owner surface)", () => {
         await installFrom(platform, dir);
         const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
         // Running Log's ask (a write; UI Counter's is a read), by whatever name an earlier test gave it.
-        assert.match((await row()).detail, /^wants to write to [^·]+$/);
+        assert.match((await row()).detail, /^Wants to write to [^·]+$/);
         for (const grant of ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]) await api("/capabilities/optional-feeder/grants/approve", { method: "POST", body: { grant } });
         // Ready now: only the optional ask is left, and it says so wherever it's listed.
         assert.equal((await api("/capabilities/optional-feeder")).json.status.ready, true);
@@ -1338,7 +1357,7 @@ describe("web client (owner surface)", () => {
         // The optional ask alone: it holds nothing back, and the row says it's optional.
         await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
         assert.equal(platform.readiness("maybe-setting").ready, true);
-        assert.match((await row("maybe-setting")).detail, /^wants to read .+, and can do without$/);
+        assert.match((await row("maybe-setting")).detail, /^Wants to read .+, and can do without$/);
         // It runs without it: told, not warned.
         assert.equal((await row("maybe-setting")).severity, "info");
       } finally {

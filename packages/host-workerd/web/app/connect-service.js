@@ -2,7 +2,7 @@
 // Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
 // for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
 // "not-now", never a value.
-import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, failFold, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
 import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
@@ -96,7 +96,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
             input.value = "";
             save.disabled = true;
-          } else said.textContent = `${cap.name} couldn't be reached, so the secret is saved without a check, and Save tries the check again.${health.detail ? ` ${health.detail}` : ""}`;
+          } else said.replaceChildren(failFold(`${cap.name} couldn't be reached, so the secret is saved without a check, and Save tries the check again.`, health.detail));
           input.focus();
         } catch (e) {
           waited();
