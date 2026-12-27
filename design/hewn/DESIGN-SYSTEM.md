@@ -364,7 +364,7 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
   - Versions lists each change as a row with no chip: its date and what it changed ("Changed 27 Dec: Adds a pace chart"). Under them is "Installed from Official Apps" plus the chip. Restore works per row, on the app's own numbers behind the rows, which are never shown.
   - Toasts and the drawer say "Change ready" in place of "vN is ready".
   - A changed app gets no offer of a newer version from Official Apps, so no "[v4] is available" shows for it. Carrying the changes onto a new Official version is future work.
-  - An install or a share of a changed app shows the same: the chip, "Changed", and "From Official App" plus the chip.
+  - The Share sheet shows the chip and "Changed". The install sheet of a shared changed app heads it "Changed" and "From Official App" plus the chip, in place of "Official App" plus the chip, so nobody takes it for the app from Official Apps.
 
 ### Colours and glyphs of the Official Apps (#678)
 - **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:
