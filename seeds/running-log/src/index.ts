@@ -12,7 +12,8 @@ type Db = {
   };
   transaction<T>(fn: () => T): T;
 };
-type Ctx = { db: Db; call?: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** `sample`: a call from a sample replay (ABI 2.9), whose runs are marked for Remove sample data. */
+type Ctx = { db: Db; sample?: boolean; call?: (capability: string, operation: string, input: unknown) => Promise<unknown> };
 type Range = { from?: string; to?: string };
 type RunRow = { id: string; date: string; distance_km: number; duration_seconds: number; notes: string | null; garmin_id: number | null; recorded_at: string };
 /** A run as delete_run gives it back and restore_run takes it. */
@@ -119,11 +120,11 @@ function runOf(r: RunRow): Run {
 }
 
 export const operations = {
-  "record_run@1"(input: { distanceKm: number; durationSeconds: number; date?: string; notes?: string }, { db }: Ctx) {
+  "record_run@1"(input: { distanceKm: number; durationSeconds: number; date?: string; notes?: string }, { db, sample }: Ctx) {
     const runId = randomUUID();
     db.prepare(
-      "INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).run(runId, input.date ?? today(), input.distanceKm, input.durationSeconds, input.notes ?? null, new Date().toISOString());
+      "INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).run(runId, input.date ?? today(), input.distanceKm, input.durationSeconds, input.notes ?? null, new Date().toISOString(), sample ? 1 : 0);
     return { runId };
   },
 
@@ -167,6 +168,15 @@ export const operations = {
       if (row.garmin_id !== null) db.prepare("INSERT OR IGNORE INTO garmin_skipped (garmin_id) VALUES (?)").run(row.garmin_id);
       return { deleted: true, runId: input.runId, run: runOf(row) };
     });
+  },
+
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { rows: (db.prepare("SELECT COUNT(*) AS n FROM runs WHERE sample = 1").get() as { n: number }).n };
+  },
+
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    const runs = Number(db.prepare("DELETE FROM runs WHERE sample = 1").run().changes);
+    return { removed: runs, runs };
   },
 
   "restore_run@1"(input: { run: Run }, { db }: Ctx) {
@@ -262,7 +272,8 @@ export const operations = {
         const hand = twinOf.get(g.id);
         if (hand) {
           // The same run, typed by hand: it becomes Garmin's, and the week's km doesn't count it twice.
-          db.prepare("UPDATE runs SET garmin_id = ? WHERE id = ?").run(g.id, hand);
+          // A sample run Garmin has too is a real one: Remove sample data leaves it.
+          db.prepare("UPDATE runs SET garmin_id = ?, sample = 0 WHERE id = ?").run(g.id, hand);
           matched++;
         } else {
           db.prepare("INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at, garmin_id) VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), g.date, g.km, g.seconds, g.name, now, g.id);

@@ -17,6 +17,8 @@ import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
+/** A Hewn that reaches model providers (an empty model list): enough for a tool that needs a model to be ready. */
+const reachesModels = () => setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
 
 describe("seeds", () => {
   let t: ReturnType<typeof setup>;
@@ -2995,12 +2997,26 @@ describe("seeds", () => {
     await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
     assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 7, quotes: 5, kids: 2 });
     assert.deepEqual(await call("kid-quotes", "list_kids"), []);
+    // Info › Data: the count Remove sample data shows by, the action itself, and its entry in Activity.
+    await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 7);
+    assert.deepEqual(await t.platform.removeSample(USER, "kid-quotes"), { removed: 7 });
+    assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));
+  });
+
+  test("Remove sample data: a tool without sampleData has no count on Info, and nothing to remove (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "get-started"));
+    assert.equal((await t.platform.dataSummary(USER, "get-started")).sampleRows, null);
+    await assert.rejects(t.platform.removeSample(USER, "get-started"), /get-started has no sample data to remove/);
   });
 
   test("gift ideas: Remove sample data takes the sample's people, gifts, notes and occasion and keeps yours (#667)", async () => {
     // Ready: a model set up and its grant allowed (its suggestions use one; nothing here calls it).
+    t.cleanup();
+    t = reachesModels();
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
-    t.platform.setModelSettings(USER, { provider: "anthropic" });
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { standard: "test-standard" } }, prices: { "anthropic/test-standard": { input: 1, output: 5 } } });
     await installFrom(t.platform, join(SEEDS, "gift-ideas"));
     t.platform.approveGrants(USER, "gift-ideas");
     await t.platform.startOver(USER, "gift-ideas", { confirm: "gift-ideas", sample: true });
@@ -3041,7 +3057,13 @@ describe("seeds", () => {
   });
 
   test("plant log: Remove sample data takes the sample's plants and history and keeps yours (#667)", async () => {
+    // Ready: a model set up and its grant allowed (it names a plant from a photo; nothing here calls it).
+    t.cleanup();
+    t = reachesModels();
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
     await installFrom(t.platform, join(SEEDS, "plant-log"));
+    t.platform.approveGrants(USER, "plant-log");
     await t.platform.startOver(USER, "plant-log", { confirm: "plant-log", sample: true });
     assert.deepEqual(await call("plant-log", "sample_rows"), { rows: 10 }, "5 plants, 3 waterings and 2 entries");
     await t.platform.startOver(USER, "plant-log", { confirm: "plant-log", sample: true });
@@ -3058,6 +3080,7 @@ describe("seeds", () => {
 
   test("reading list: Remove sample data takes the sample's books and keeps yours (#667)", async () => {
     await installFrom(t.platform, join(SEEDS, "reading-list"));
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers
     await t.platform.startOver(USER, "reading-list", { confirm: "reading-list", sample: true });
     assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 12 });
     await t.platform.startOver(USER, "reading-list", { confirm: "reading-list", sample: true });
@@ -3069,6 +3092,18 @@ describe("seeds", () => {
     const books = (await call("reading-list", "list_books", {})).books.map((b: { bookId: string }) => b.bookId).sort();
     assert.deepEqual(books, [mine, "piranesi"].sort());
     assert.deepEqual(await call("reading-list", "sample_rows"), { rows: 0 });
+  });
+
+  test("running log: Remove sample data takes the sample's runs and keeps yours (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "running-log"));
+    await t.platform.startOver(USER, "running-log", { confirm: "running-log", sample: true });
+    assert.deepEqual(await call("running-log", "sample_rows"), { rows: 16 });
+    await t.platform.startOver(USER, "running-log", { confirm: "running-log", sample: true });
+    assert.deepEqual(await call("running-log", "sample_rows"), { rows: 16 }, "Start over with it again: emptied first, not doubled");
+    const mine = (await call("running-log", "record_run", { distanceKm: 3, durationSeconds: 1000, date: "2026-12-01" })).runId;
+    assert.deepEqual(await call("running-log", "remove_sample_data"), { removed: 16, runs: 16 });
+    assert.deepEqual((await call("running-log", "list_runs", {})).runs.map((r: { runId: string }) => r.runId), [mine]);
+    assert.deepEqual(await call("running-log", "sample_rows"), { rows: 0 });
   });
 
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {

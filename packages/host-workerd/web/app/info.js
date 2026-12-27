@@ -435,6 +435,27 @@ async function infoPage(id) {
   const lastWrite = (d) =>
     !d ? "Couldn't count it right now" : d.lastWriteAt ? `Last write ${ago(d.lastWriteAt)}` : !d.rows ? "Nothing written yet" : d.callsChecked ? `No writes in the last ${d.callsChecked === 1 ? "call" : `${d.callsChecked} calls`}` : "No recent writes";
   const hasSample = !!data?.sample;
+  // Remove sample data (#667, ABI 2.9): while rows the sample data wrote are left, one action takes them, and only them.
+  const sampleRows = data?.sampleRows ?? 0;
+  const removeSample = async (btn) => {
+    const ok = await confirmDialog({
+      title: "Remove sample data?",
+      body: `${plural(sampleRows, "row")} from the sample data ${sampleRows === 1 ? "is" : "are"} deleted. What you added stays.`,
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    const waited = buttonWaits(btn, "Removing…");
+    try {
+      await api(`/capabilities/${enc(id)}/remove-sample`, { method: "POST" });
+      waited(false);
+      toast("Sample data removed");
+      again();
+    } catch (e) {
+      waited();
+      fail(e);
+    }
+  };
   const dataSection = section(
     "Data",
     h(
@@ -446,6 +467,13 @@ async function infoPage(id) {
         h("div", { class: "grow" }, h("span", {}, data ? `${plural(data.rows, "row")} · ${plural(tableCount, "table")}` : "Its data"), h("span", { class: "sub" }, lastWrite(data))),
         h("button", { class: "sm", onclick: () => download(`/api/capabilities/${enc(id)}/export`) }, "Export"),
       ),
+      sampleRows > 0 &&
+        h(
+          "li",
+          {},
+          h("div", { class: "grow" }, h("span", {}, "Remove sample data"), h("span", { class: "sub" }, `${plural(sampleRows, "sample row")} · what you added stays`)),
+          h("button", { class: "sm danger", onclick: (e) => removeSample(e.currentTarget) }, "Remove…"),
+        ),
       h(
         "li",
         {},

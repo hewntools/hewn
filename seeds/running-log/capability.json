@@ -8,6 +8,7 @@
   "hue": 42,
   "tags": ["running", "exercise", "training", "fitness"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": {
     "capabilities": [{ "id": "garmin", "operations": ["list_activities@1"], "optional": true }]
   },
@@ -126,6 +127,26 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many runs from the sample data are left.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample runs left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the runs the sample data added, and nothing you added or brought in from Garmin.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "runs"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Runs deleted" }, "runs": { "type": "integer", "minimum": 0 } }
       }
     },
     {
