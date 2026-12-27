@@ -232,7 +232,7 @@ async function aiSection() {
   const looking = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "A critique of a new app's design against what you asked for, then a pass on its details. Each is another run.")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Second look for new apps"), h("span", { class: "sub" }, "A critique of the design of a new app against what you asked for, then a pass on the details, each as another run.")),
     segmented(
       [["both", "Critique and craft"], ["critique", "Critique only"], ...(secondLook === "craft" ? [["craft", "Craft only"]] : []), ["off", "Off"]],
       secondLook,
@@ -375,7 +375,7 @@ async function dataSection() {
         typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.name));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
-          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed. This can't be undone. Backups are the only way back."),
+          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed for good, and only a backup brings them back."),
           h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.name), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];
@@ -418,7 +418,7 @@ async function dataSection() {
     "data",
     h("h1", { class: "flush" }, "Data"),
     // Hosted: the host keeps backups off the machine; the folder is its business.
-    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data. If the disk fails, both are lost.")),
+    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data, so a failed disk loses both.")),
     settingsCard(
       backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
@@ -497,7 +497,7 @@ async function aboutSection() {
         // Hosted: the host moves this Hewn to new releases.
         settings?.hosted
           ? h("div", { class: "small muted" }, "Upgrades happen for you.")
-          : [h("div", { class: "small muted" }, "Upgrade from a terminal. A backup runs first."), commandBlock(`${CLI} upgrade`)],
+          : [h("div", { class: "small muted" }, "Upgrade from a terminal, and a backup runs first."), commandBlock(`${CLI} upgrade`)],
         h("a", { class: "small", href: CHANGELOG_URL, target: "_blank", rel: "noopener" }, "What's new ›"),
       ),
     bigger &&
@@ -526,7 +526,7 @@ async function aboutSection() {
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
       // Hosted: never asked, never sent.
       !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
-      setting("License", "AGPL-3.0-or-later. The spec and UI kit: Apache-2.0."),
+      setting("License", "AGPL-3.0-or-later, with the spec and UI kit under Apache-2.0."),
     ),
   );
 }
