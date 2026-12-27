@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -18,12 +18,13 @@ export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepI
 export const opSummary = (i) => (i.description && i.description !== "(not available)" ? summaryOf(i.description).replaceAll("`", "") : "");
 
 /** Capability-ref text for an authorization item: "Write to <Running Log>", "Reach host", "SECRET". */
-function grantText(i, all, { inSentence = false, tool = "", secrets = [] } = {}) {
+function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf } = {}) {
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
-    return h("span", { class: "row tight wrap" }, `${w(verb)} `, capRef(all.get(i.target), i.target));
+    // `refOf`: how the app is named when it isn't installed ("Telegram connection", #653).
+    return h("span", { class: "row tight wrap" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
@@ -401,7 +402,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
           if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
           else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
-          if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `. Set ${andList(stillUnset)} before it runs.` : ""}`]);
+          if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
           invalidateCaps();
@@ -411,11 +412,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
-          const wontRun = !needed.length ? [] : [" ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`];
-          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}.`, ...wontRun] : left.length ? `Allowed. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Allowed" : "Saved";
+          const wontRun = !needed.length ? [] : [", so ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}`];
+          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
-          const rest = stillUnset.length && !(saidNo && needed.length) ? `${[said].flat().at(-1).endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest].flat(), { dot: yes ? "ok" : "" });
+          const rest = !stillUnset.length || (saidNo && needed.length) ? "" : saidNo || left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
+          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, saidNo || left.length || rest ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);
@@ -449,8 +450,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         // Who asked, when it wasn't the owner: an agent, or another tool.
         sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name}`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
-        cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
-        cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
+        dependencyNotice(cap, c, close),
+        cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)),
         rows,
         allOptional && h("div", { class: "small faint" }, capRef(c, c.id, { size: 14 }), ` runs without ${toolRows.length === 1 ? "this" : "these"}.`),
         keyBlock,
@@ -602,6 +603,18 @@ async function signInDialog(capId, secretName) {
     },
     { width: 440 },
   ).then(Boolean);
+}
+
+/**
+ * Another app it needs that isn't installed is restored or installed (#653), one that lost what it calls is changed.
+ * Restored, the sheet closes, so what it asks of that app is asked anew.
+ */
+function dependencyNotice(cap, c, close) {
+  if (!(cap.status.missingDependencies?.length > 0)) return null;
+  const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
+  return line.act === "fix"
+    ? h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))
+    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
 }
 
 /**

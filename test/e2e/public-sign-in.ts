@@ -156,7 +156,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
         // link's, so a reload opens Home.
         loads.length = 0;
         await follow(`${PUBLIC}/?signed-in#/run/a-tool?op=delete`);
-        await page.getByText("this browser held Hewn's cookie back").waitFor();
+        await page.getByText("Reload to open Hewn, and if this comes back, allow cookies for this site.").waitFor();
         await settle(1);
         expectLoads(loads, ["/?signed-in without"]);
         if (page.url() !== `${PUBLIC}/`) throw new Error(`at ${page.url()}`);
@@ -223,7 +223,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
           await held.follow(`${PUBLIC}/#/activity`);
           const button = held.page.getByRole("button", { name: "Sign in with a passkey" });
           await button.click();
-          await held.page.getByText("this browser held Hewn's cookie back").waitFor();
+          await held.page.getByText("Reload to open Hewn, and if this comes back, allow cookies for this site.").waitFor();
           await held.settle(3);
           expectLoads(held.loads, ["/ without", "/?signed-in without"]);
           if (held.page.url() !== `${PUBLIC}/`) throw new Error(`at ${held.page.url()}`);
@@ -231,13 +231,13 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
           held.loads.length = 0;
           await button.click();
           await held.settle(1);
-          await held.page.getByText("this browser held Hewn's cookie back").waitFor();
+          await held.page.getByText("Reload to open Hewn, and if this comes back, allow cookies for this site.").waitFor();
           expectLoads(held.loads, ["/?signed-in without"]);
           if (!(await button.isEnabled())) throw new Error("the button stayed off");
           // Signed in now, a link from another site: Home once, then told.
           held.loads.length = 0;
           await held.follow(`${PUBLIC}/#/activity`);
-          await held.page.getByText("this browser held Hewn's cookie back").waitFor();
+          await held.page.getByText("Reload to open Hewn, and if this comes back, allow cookies for this site.").waitFor();
           await held.settle(3);
           expectLoads(held.loads, ["/ without", "/?signed-in without"]);
         } finally {
@@ -248,7 +248,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
       try {
         await none.follow(`${PUBLIC}/#/activity`);
         await none.page.getByRole("button", { name: "Sign in with a passkey" }).click();
-        await none.page.getByText("this browser didn't keep Hewn's cookie").waitFor();
+        await none.page.getByText("this browser didn't keep the Hewn cookie").waitFor();
         expectLoads(none.loads, ["/ without"]);
       } finally {
         await none.ctx.close();

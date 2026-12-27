@@ -53,7 +53,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
     (close) => {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
       // value" in its box, no label.
-      // One with a name of its own (ABI 2.9 `label`) is called that, and the others are numbered without it.
+      // One with a name of its own (ABI 2.9 `label`) is called that, and the others are named without it.
       const label = secret.label ?? secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name));
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });

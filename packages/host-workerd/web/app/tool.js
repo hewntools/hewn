@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -14,7 +14,7 @@ import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { screenGate } from "./screen-gate.js";
 import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
-import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
+import { askFix, changeHref, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
 export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
@@ -882,10 +882,12 @@ function runForm(id, cap, op) {
     const again = routeAgain({ once: true });
     grantsSheet(id).then((ok) => ok && again());
   };
+  // Why it can't run yet, one line for each reason (#653), and what helps: Review where the owner gives what it needs.
+  const line = notReadyLine(cap.status, cap);
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, oneStop(`Suspended: ${cap.status.suspended.reason}`)), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !requiredGrants(cap.status).length ? "Needs a model." : "Waits for your approval."), h("button", { class: "sm", onclick: review }, "Review")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

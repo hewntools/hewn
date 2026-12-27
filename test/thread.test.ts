@@ -294,7 +294,7 @@ describe("a tool's thread", () => {
   test("Start over sets the conversation aside: it stays in the thread, and the next intake doesn't read it", async () => {
     await say("Add a mood field");
     await say("with five faces");
-    const STARTED = "Started over. What's above doesn't go with your next message.";
+    const STARTED = "Started over, and what's above doesn't go with your next message.";
     assert.equal((await api("/capabilities/running-log/thread", { method: "POST", body: { note: STARTED } })).status, 200);
     await say("Show pace per km");
     assert.deepEqual(asked.at(-1)!.messages.map((m) => m.content), ["Show pace per km"], "the set-aside turns don't go with the next message");

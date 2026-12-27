@@ -68,7 +68,7 @@
   <div class="gt l">
     <div class="head"><p class="k">Last 7 days</p></div>
     <p class="headline">Not read yet</p><p class="hint">Set up Garmin in Connections, then open the app.</p>
-    {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
+    {{#failed}}<p class="warn">Garmin couldn't be read, so open the app to see why.</p>{{/failed}}
   </div>
   {{/unread}}
   {{^unread}}
@@ -81,7 +81,7 @@
     </div>
     <div class="right">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
-      {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
+      {{#failed}}<p class="warn">Garmin couldn't be read, so open the app to see why.</p>{{/failed}}
     </div>
   </div>
   {{/unread}}
@@ -96,7 +96,7 @@
     <div class="rows">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
     </div>
-    {{#failed}}<p class="warn">Garmin couldn't be read. Open the app to see why.</p>{{/failed}}
+    {{#failed}}<p class="warn">Garmin couldn't be read, so open the app to see why.</p>{{/failed}}
     <div class="bars">
       {{#bars}}<div class="bar{{#now}} now{{/now}}"><i style="height:{{ht}}%"></i><b>{{min}}</b></div>{{/bars}}
     </div>

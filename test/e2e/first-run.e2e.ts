@@ -500,7 +500,7 @@ try {
     await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await picker.waitFor({ state: "detached" });
-    await getStarted().getByText("Your builder is chosen.").waitFor();
+    await getStarted().getByText("Your builder is chosen, and you can change it here or later in Settings.").waitFor();
     // Chosen: its row offers another (Next goes on either way, none forced).
     await getStarted().getByRole("button", { name: "Choose another…" }).waitFor();
     await page.screenshot({ path: shot("agents") });
@@ -1264,7 +1264,7 @@ try {
       await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
-      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since, so press Set it up again.").waitFor({ timeout: 15_000 });
       if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
       // Its pictures, light and dark, on a desktop and a phone.
       for (const colorScheme of ["light", "dark"] as const)
@@ -1499,7 +1499,7 @@ try {
       // Allow sets the answers, and a sentence says where to change them, with links.
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
-      const said = getStarted().getByText(/^These are set\. Change them later in Settings › AI, and each agent in Agents\.$/);
+      const said = getStarted().getByText(/^These are set, and you change them in Settings › AI and each agent in Agents\.$/);
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
@@ -2109,7 +2109,7 @@ try {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const r1 = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    await r1.getByLabel("A link to an app's file").fill("http://example.com/plant-log.hewn.zip");
+    await r1.getByLabel("A link to an app file").fill("http://example.com/plant-log.hewn.zip");
     await r1.getByRole("button", { name: "Fetch" }).click();
     await r1.getByText("The link isn't https. Hewn fetches only https links.").waitFor();
     await r1.getByRole("button", { name: "Cancel" }).click();
@@ -2991,6 +2991,42 @@ try {
     }
   });
 
+  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore it brings it back (#653)", async () => {
+    // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
+    const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
+    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
+    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    try {
+      for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
+        const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
+        if (r.status !== "promoted") throw new Error(r.log?.join("\n"));
+      }
+      await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
+      await page.goto(`${web}/#/c/telegram-streaks`);
+      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
+      // allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
+      await needs.waitFor();
+      await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
+      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
+      // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
+      await tile.waitFor();
+      await tile.getByRole("button", { name: "Restore it", exact: true }).click();
+      await page.locator(".toast", { hasText: "Restored" }).waitFor();
+      await page.locator(".tile-widget", { hasText: "Waits for your approval." }).waitFor();
+      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore it left the connection deleted");
+    } finally {
+      for (const id of ["telegram-streaks", "e2e-telegram"]) await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id }).catch(() => {});
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
@@ -3151,7 +3187,7 @@ try {
     const save = page.getByRole("button", { name: "Save" });
     await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set who reviews before it runs.").waitFor();
+    await page.getByText("Saved, so set who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");
@@ -3185,7 +3221,7 @@ try {
     if (await page.locator("dialog").getByText(/UPSTREAM_REPO|before it runs/).count()) throw new Error("the sheet names a setting by its variable, or what's unset");
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Allowed. Set the upstream repository and who maintains it before it runs.").waitFor();
+    await page.getByText("Allowed, so set the upstream repository and who maintains it before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
@@ -3206,7 +3242,7 @@ try {
     await deny.waitFor();
     if (await page.locator("dialog").getByText("before it runs").count()) throw new Error("a Deny of everything asks for the settings");
     await deny.click();
-    const said = page.locator(".toast", { hasText: "Said no to 2 things." });
+    const said = page.locator(".toast", { hasText: /Said no to 2 things, so .*won't run until you allow them\./ });
     await said.waitFor();
     if ((await said.innerText()).includes("before it runs")) throw new Error(`the toast asks for the settings: ${await said.innerText()}`);
     const declined = await inboxNeed("declined-counter");
@@ -4409,7 +4445,7 @@ export const operations = {
       await page.waitForFunction(() => /Fix what made the last build fail/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
       if (!/test cases failed|didn't pass/.test(text)) throw new Error(`the box: ${text}`);
-      await page.locator(".drawer .held-context", { hasText: "it failed" }).waitFor();
+      await page.locator(".drawer .held-context", { hasText: "failed change to" }).waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: shot("failed-fix") });
       if (sent) throw new Error(`${sent} request(s) to the intake or the build before Send`);
@@ -6492,7 +6528,7 @@ export const operations = {
     }
     await page.goto(`${web}/#/`);
     await page.locator(".tile", { hasText: "Runaway" }).click();
-    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Calls, schedules and widgets are refused until you resume it\./ });
+    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\), and calls, schedules and widgets are refused until you resume it\./ });
     await sheet.waitFor();
     if (await page.locator("dialog", { hasText: "is allowed to" }).count()) throw new Error("the grants sheet came up instead");
     await sheet.getByRole("button", { name: "Ask builder to fix" }).waitFor();
@@ -6720,7 +6756,7 @@ export const operations = {
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("A file or a link someone shared").click();
     const links = page.locator("dialog[open]", { hasText: "Install from a file or link" });
-    const box = links.getByLabel("A link to an app's file");
+    const box = links.getByLabel("A link to an app file");
     const fetchIt = links.locator("form button");
     let asked = 0;
     let refuse = () => {};
@@ -9013,7 +9049,8 @@ export const operations = {
           const r = t?.getBoundingClientRect();
           const cs = t && getComputedStyle(t);
           return {
-            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? t.textContent : null,
+            // Each line on its own: the line, then why under it.
+            tip: t?.matches('.tip[role="tooltip"]') && t.id === m.getAttribute("aria-describedby") ? [...t.childNodes].map((n) => n.textContent).join("\n") : null,
             title: m.getAttribute("title"),
             description: m.getAttribute("aria-description"),
             shows: cs?.visibility === "visible" && cs.opacity === "1",
@@ -9023,11 +9060,15 @@ export const operations = {
         const before = await told();
         const why = before.tip;
         // The line, then why on its own line, in words: no error code or operation name (the owner's "yes folded").
-        if (!/^The widget couldn't refresh\../.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.\n\S/.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
-        const said = await menu.evaluate((m: Element) => ({ described: document.getElementById(m.getAttribute("aria-describedby") ?? "")?.textContent, first: m.querySelector(":scope > :not(.menu-title)")?.textContent, items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) }));
+        // The note's lines as the tooltip's, each on its own (a phone's menu once ran them together, "refresh.the").
+        const said = await menu.evaluate((m: Element) => {
+          const parts = (el: Element | null) => (el ? [...el.childNodes].map((n) => n.textContent).join("\n") : null);
+          return { described: parts(document.getElementById(m.getAttribute("aria-describedby") ?? "")), first: parts(m.querySelector(":scope > :not(.menu-title)")), items: [...m.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent) };
+        });
         if (said.described !== why || said.first !== why) throw new Error(`the mark's menu doesn't lead with why: ${JSON.stringify(said)}`);
         // "Move earlier" and "Move later" (#272) depend on where the widget stands: the touch step checks them.
         const lines = said.items.filter((line: string | null) => !/^(← Earlier|Later →)$/.test(line ?? ""));
@@ -10442,13 +10483,13 @@ export const operations = {
       await startOver.waitFor({ state: "visible", timeout: 10_000 });
       const ask = page.locator("dialog.dialog", { hasText: "Start over?" });
       await startOver.click();
-      await ask.getByText("The conversation stays in the thread. Your next message starts a new one.").waitFor();
+      await ask.getByText("The conversation stays in the thread, and your next message starts a new one.").waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
-      if (await page.locator(".drawer .thr-note", { hasText: "Started over." }).count()) throw new Error("Cancel started over");
+      if (await page.locator(".drawer .thr-note", { hasText: "Started over," }).count()) throw new Error("Cancel started over");
       await startOver.click();
       await ask.getByRole("button", { name: "Start over" }).click();
-      await page.locator(".drawer .thr-note", { hasText: "Started over." }).waitFor();
+      await page.locator(".drawer .thr-note", { hasText: "Started over," }).waitFor();
       if (await startOver.isVisible()) throw new Error("Start over is still shown after it");
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
     } finally {
@@ -11081,12 +11122,12 @@ export const operations = {
       await page.route("**/api/capabilities", withWeather({ building: true }));
       try {
         await page.goto(`${web}/#/run/reading-list?change=1`);
-        await drawer.locator(".new-tool-note", { hasText: /is being built\. Come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+        await drawer.locator(".new-tool-note", { hasText: /is being built, so come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
         if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather being built offered to start another");
         await page.unroute("**/api/capabilities");
         await page.route("**/api/capabilities", withWeather({}));
         await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        await drawer.locator(".new-tool-note", { hasText: /isn't live yet\. Come back once it is\./ }).waitFor();
+        await drawer.locator(".new-tool-note", { hasText: /isn't live yet, so come back once it is\./ }).waitFor();
         if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather not live yet offered to start another");
       } finally {
         await page.unroute("**/api/capabilities");
@@ -11099,7 +11140,7 @@ export const operations = {
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
       await page.goto(`${web}/#/run/reading-list?change=1`);
-      await drawer.locator(".new-tool-note.ok", { hasText: /is built\. Send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      await drawer.locator(".new-tool-note.ok", { hasText: /is built, so send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("the note still offered to start Weather");
       // The change, built: its conversation on the build's page keeps the note as a record, with no lookup or button.
       await box.fill("Weather is built, go on");
@@ -11392,10 +11433,10 @@ export const operations = {
       await deny.waitFor();
       await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
-      const said = page.locator(".toast", { hasText: "Said no to it." });
+      const said = page.locator(".toast", { hasText: /Said no to it, and .*runs once you set what it says first\./ });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("Set what it says first before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (!text.includes("runs once you set what it says first.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.
@@ -11522,7 +11563,7 @@ export const operations = {
       await page.waitForFunction(() => /A long random string/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
       if (!text.includes("(src/index.ts:3)") || !text.includes("Resets the count without asking")) throw new Error(text);
-      await page.locator(".drawer .held-context", { hasText: "It waits for you." }).waitFor();
+      await page.locator(".drawer .held-context", { hasText: "held change to" }).waitFor();
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} intake request(s) before Send`);
       // Closed unsent: the next Change is an ordinary one, not built on the held change.

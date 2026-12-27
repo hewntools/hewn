@@ -1277,7 +1277,11 @@ describe("web client (owner surface)", () => {
       assert.equal(st.ready, false);
       assert.deepEqual(st.declinedGrants, pendingGrants);
       assert.equal(await asks(), false);
-      assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "run-feeder").saidNo, true, "Home doesn't badge it");
+      const home = (await api("/capabilities")).json.find((c: any) => c.id === "run-feeder");
+      assert.equal(home.saidNo, true, "Home doesn't badge it");
+      // Its widget says why from what holds it back, without the words for agents (#653).
+      assert.equal(home.notReady.onlySaidNo, true);
+      assert.equal(home.notReady.userAction, undefined);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: "host:elsewhere.example" } })).status, 400);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
     });
@@ -1303,6 +1307,56 @@ describe("web client (owner surface)", () => {
         }
       }
     });
+    test("an app it needs, deleted: Home and the widget's preview name it, from Official Apps once removed for good (#653)", async () => {
+      const seeds = resolve(import.meta.dirname, "../seeds");
+      // Telegram may be installed already, by Official Tools' steps above: it's deleted here either way, and no later
+      // test needs it.
+      if (!(await api("/capabilities")).json.some((c: any) => c.id === "telegram")) await installFrom(platform, join(seeds, "telegram"));
+      await installFrom(platform, join(seeds, "daily-brief"));
+      try {
+        platform.archive(USER, "telegram");
+        const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
+        // Deleted: restored from Settings › Data, its data with it.
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true, connection: true }]);
+        await platform.purge(USER, "telegram", "telegram");
+        const official = [{ id: "telegram", name: "Telegram", official: true, connection: true }];
+        assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");
+        assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, official);
+        // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
+        const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
+        assert.equal(preview.status, 409, JSON.stringify(preview.json));
+        assert.deepEqual(preview.json.details?.notInstalled, official, JSON.stringify(preview.json));
+        assert.equal(preview.json.details?.userAction, undefined);
+      } finally {
+        // Gone again, so later tests' lists are as they were.
+        platform.archive(USER, "daily-brief");
+        await platform.purge(USER, "daily-brief", "daily-brief");
+      }
+    });
+
+    test("an app it needs that isn't in Official Apps, removed for good: nowhere to install it from (#653)", async () => {
+      // A copy of Running Log of the owner's own, and Run Feeder calling it.
+      const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
+      cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
+      editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
+      editJson(join(root, "own-feeder", "capability.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
+      for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
+      try {
+        await installFrom(platform, join(root, "own-log"));
+        await installFrom(platform, join(root, "own-feeder"));
+        platform.archive(USER, "own-log");
+        await platform.purge(USER, "own-log", "own-log");
+        const gone = [{ id: "own-log", name: null, official: false }];
+        assert.deepEqual((await api("/capabilities")).json.find((c: any) => c.id === "own-feeder").notReady.notInstalled, gone);
+        assert.deepEqual((await api("/capabilities/own-feeder")).json.status.notInstalled, gone);
+      } finally {
+        platform.archive(USER, "own-feeder");
+        await platform.purge(USER, "own-feeder", "own-feeder");
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
       // Names UI Counter first, optional; Running Log second, needed.
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));

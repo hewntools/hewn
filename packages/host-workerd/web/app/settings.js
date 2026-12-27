@@ -113,7 +113,7 @@ function timeZoneSheet(current) {
       const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
-        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use this browser's (${zoneWords(browserZone())})`),
+        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use the browser time zone (${zoneWords(browserZone())})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${zoneWords(select.value)}`)) }, "Save")),
       ];
     },
@@ -189,7 +189,7 @@ function datesSheet(current) {
 function runsOnSheet(current, keySet) {
   const CHOICES = [
     ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
-    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic. Best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
+    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic, best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
     title: "Runs on",
@@ -487,11 +487,11 @@ async function dataSection() {
     // Hosted: the host keeps backups off the machine; the folder is its business.
     !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data, so a failed disk loses both.")),
     settingsCard(
-      backups && setting("Backups", last ? `Last ${ago(last.at)}, ${Math.round(last.bytes / 1024)} KB. Every night, keeping 7 daily and 4 weekly.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
+      backups && setting("Backups", last ? `Every night, keeping 7 daily and 4 weekly, and the last one (${Math.round(last.bytes / 1024)} KB) ran ${ago(last.at)}.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
       setting("Data per app", null, limit),
-      setting("Install from a file or link", "An app someone shared with you, as a .hewn.zip or its link", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
+      setting("Install from a file or link", "An app someone shared with you, as a .hewn.zip or a link to one", h("button", { class: "sm", onclick: () => installFromFileOrLink().catch(fail) }, btnGlyph("install"), h("span", {}, "Install…"))),
     ),
     deleted.length > 0 &&
       h(
@@ -510,9 +510,9 @@ const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** The usage counts' setting, as Settings › About words it (#522). */
-const usageWhy = () => ["Helps decide what to build and fix. Once a day, numbers only. ", sendsLink()];
+const usageWhy = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
 /** The usage counts' question, in its dialog and under the Inbox's notice: whole sentences. */
-const usageAsk = () => ["The counts help decide what to build and fix. They're sent once a day, and they're numbers only. ", sendsLink()];
+const usageAsk = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
 
 /**
  * The usage counts' question, in Hewn's own dialog (#492): asked once by Get started and once after an update. Send
@@ -584,7 +584,7 @@ async function aboutSection() {
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "Run this in a terminal"), commandBlock(`${CLI} upgrade --to ${bigger}`))),
           h("li", {}, h("div", {}, h("span", { class: "strong" }, "That's it"), h("span", { class: "small muted" }, "A backup runs first, then the update and a restart."))),
         ),
-        h("div", { class: "small muted upgrade-foot" }, `Not now? You keep getting ${minor(status.version)} updates.`),
+        h("div", { class: "small muted upgrade-foot" }, `Until you update, you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
       setting("Docs", "Getting started, building apps, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),

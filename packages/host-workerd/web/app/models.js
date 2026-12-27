@@ -101,7 +101,7 @@ function modelPicker({ title, sub, prov, current, suggested }) {
 /** Choose the model for one tier from what the active provider's key can use. */
 async function tierPicker(m, tier) {
   const prov = m.providers.find((p) => p.id === m.provider);
-  const id = await modelPicker({ title: `${titleCase(tier)} tier`, sub: `${TIER_TEXT[tier]}. Price per million tokens in / out.`, prov, current: prov.tiers[tier], suggested: prov.suggested.tiers[tier] });
+  const id = await modelPicker({ title: `${titleCase(tier)} tier`, sub: `Prices per million tokens in / out, for ${TIER_TEXT[tier].replace(/^./, (x) => x.toLowerCase())}.`, prov, current: prov.tiers[tier], suggested: prov.suggested.tiers[tier] });
   if (!id) return null;
   try {
     const next = await api("/models", { method: "PUT", body: { tiers: { [prov.id]: { [tier]: id } } } });

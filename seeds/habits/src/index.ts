@@ -195,7 +195,7 @@ export const operations = {
     };
   },
 
-  // The same widget with its dates as dates (ABI 2.9): its layout's <time>s write them out, in the reader's language.
+  // The same widget with its dates as dates (ABI 2.9): its layout's <time>s write them out, in the language set under Dates.
   // Its plain words are in the owner's (ctx.locale).
   "widget_today@2"(_input: Record<string, never>, { db, timeZone, locale }: Ctx) {
     const date = today(timeZone);
