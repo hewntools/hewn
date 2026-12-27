@@ -105,14 +105,14 @@ When a provider retires a model an app was pinned to, a notice comes to the Inbo
 ```
 hewn models                          provider, tiers, budget and this month's spend
 hewn models key <provider> [--from <path>] [--expires <date>] | --remove
-                                     set or replace a key (checked first)
+                                     set or replace a secret (checked first)
 hewn models use <provider>
 hewn models tier <tier> <model-id> | --suggested
-hewn models cap [<tool>] <usd> | none
-hewn models set <tool> <tier> | <provider/model>
-                                     what a tool uses
+hewn models cap [<app>] <usd> | none
+hewn models set <app> <tier> | <provider/model>
+                                     what an app uses
 hewn models price <provider/model> <in> <out>
                                      a model's price, USD per M tokens
 hewn models list [<provider>]        the provider's models
-hewn models check                    test the key
+hewn models check                    test the secret
 ```
