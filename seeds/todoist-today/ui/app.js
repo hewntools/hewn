@@ -5,16 +5,14 @@
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
-  const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-  const fmtDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" });
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  const fmtWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long" });
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   /** Read Todoist again when the screen opens on a list older than this. */
   const STALE_MS = 2 * 60 * 1000;
   const RING = 2 * Math.PI * 50;
 
-  /** The owner's time zone, from this browser: today and overdue are counted in it. */
-  const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let data = null;
   const ticking = new Set();
 
@@ -153,7 +151,7 @@
 
   async function refresh(quiet) {
     $("refresh").disabled = true;
-    const r = await call("refresh", { timezone: ZONE });
+    const r = await call("refresh", {});
     $("refresh").disabled = false;
     if (r.error) return quiet || toast(r.error);
     data = r.result;
@@ -226,8 +224,7 @@
     if (r.error) return toast(r.error);
     data = r.result;
     draw();
-    // An old list (or none), or a day counted in another zone than this browser's: read Todoist again, quietly, which
-    // keeps this zone; what's kept stays if Todoist can't be read.
-    if (data.refreshed_at === null || data.zone !== ZONE || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    // An old list (or none): read Todoist again, quietly. What's kept stays if Todoist can't be read.
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
   })();
 })();
