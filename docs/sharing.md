@@ -120,6 +120,9 @@ Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetch
 Info › Data › **Remove sample data** deletes the sample entries an app started with, and nothing you added. It shows while some are left, with how many, and asks first.
 
 - An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
+- A copy of the data from before is kept aside first, as Start over keeps one (the newest three).
+- It shows before the app is ready too, such as Plant Log before a model is set up.
+- It covers sample data put in from Hewn 0.5.0 on. Sample entries an older Hewn put in carry no mark, so **Remove sample data** doesn't count them: [Start over](#start-over) with **And replay the sample data** puts the sample data in again, marked.
 - Agents can do the same through the `remove_sample_data` operation of the app. How many entries went is in Activity.
 - The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List and Running Log. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
 

@@ -16,7 +16,7 @@ import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { type BuildView, freeId, freeName, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
-import { breather, Domain, madeByOfficial } from "./context.ts";
+import { breather, Domain, madeByOfficial, shownWords } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
@@ -32,8 +32,6 @@ const isLinkExpiry = (e: string): e is LinkExpiry => Object.hasOwn(LINK_DAYS, e)
 /** The license the owner chose for a tool's shares (platform_kv), and the name for its copyright line (one, Hewn-wide). */
 export const licenseKey = (capabilityId: string) => `share:license:${capabilityId}`;
 const HOLDER_KEY = "share:copyright-holder";
-/** ", MIT" for Activity; ", all rights reserved". */
-const licenseWords = (id: string) => (id === NO_LICENSE ? ", all rights reserved" : `, ${id}`);
 /** A share link's token: Hewn makes 24 random bytes as base64url (32 characters); a token of another shape is no link. */
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
@@ -43,6 +41,8 @@ export interface ShareCheck {
   version: number;
   /** The number the owner sees on it, and that the file carries (#784): `version` is Hewn's own (`hewn share --version`). */
   shown: number;
+  /** Each version as the owner sees it, by Hewn's own number: "v1", or "v1 from a file" for one installed or updated from somewhere (#791). */
+  words: Record<number, string>;
   versions: number[];
   files: number;
   findings: Finding[];
@@ -82,10 +82,14 @@ export interface ShareLicense {
 }
 
 /**
- * What a tool's calls to another one do, from that tool's own operations: "read" when every one it calls only reads,
- * "write" when any writes or deletes; null when you don't have that tool with all of them (nothing to say yet).
+ * What a tool's calls to another one do, from that tool's own operations, the strongest of them: "destructive" when one
+ * deletes, else "write" when one writes, else "read"; null when you don't have that tool with all of them (nothing to
+ * say yet). Whether one is hitl (ABI 2.9) isn't said here: that shows on the operation's own row.
  */
-export type CallEffect = "read" | "write" | null;
+export type CallEffect = "read" | "write" | "destructive" | null;
+
+/** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
+const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
@@ -118,7 +122,7 @@ export interface HubCard {
 export interface HubDetail extends HubCard {
   purpose: string;
   summary: BundleSummary;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   versions: HubListing["versions"];
   /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
   secretCard: ListingSecret | null;
@@ -193,7 +197,7 @@ export interface BundlePreview {
   files: number;
   /** Its name, or the first free "Name 2", "Name 3"… */
   suggestedName: string;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   /** Its tile: the manifest's hue and saturation, and its 5×5 glyph (ui/icon.svg) when it has one. */
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
 }
@@ -280,6 +284,7 @@ export class Sharing extends Domain {
       name: cap.displayName ?? cap.name,
       version: v,
       shown: this.platform.shownNumber(capabilityId, v),
+      words: ((labels) => Object.fromEntries(this.registry.versions(capabilityId).map((x) => [x.version, shownWords(labels, x.version)])))(this.platform.versionLabels(capabilityId)),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,
@@ -331,7 +336,8 @@ export class Sharing extends Domain {
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a file${licenseWords(check.license.id)}`, owner.id);
+    const line = this.shareLine(capabilityId, check.version, "download", check.license.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return this.packShare(capabilityId, check.version);
   }
 
@@ -371,8 +377,22 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
+    const line = this.shareLine(capabilityId, check.version, `link ${days === null ? "until revoked" : `for ${days} ${days === 1 ? "day" : "days"}`}`, check.license.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
+  }
+
+  /**
+   * A share's line in Activity (the steward on #804): "v1 from a file as a download, under Apache 2.0", or "v1 as a link
+   * for 7 days, under MIT" ("until revoked"), the version as
+   * the owner sees it (one installed from somewhere says from where), and the license as the Share sheet writes it.
+   * `version` in its data is that number, for the chip Activity draws in place of "v1".
+   */
+  private shareLine(capabilityId: string, version: number, as: string, license: string): { detail: string; data: { version: number } } {
+    const shown = this.platform.shownNumber(capabilityId, version);
+    const from = this.platform.shownWords(capabilityId, version).replace(/^v\d+ ?/, "");
+    const under = license === NO_LICENSE ? ", all rights reserved" : `, under ${LICENSE_CHOICES.find((l) => l.id === license)?.label ?? license}`;
+    return { detail: `v${shown}${from ? ` ${from}` : ""} as a ${as}${under}`, data: { version: shown } };
   }
 
   /** A tool's links that still work, newest first: version, expiry and the download count. */
@@ -389,7 +409,7 @@ export class Sharing extends Domain {
     const link = this.registry.shareLinks(capabilityId).find((l) => l.id === id);
     if (!link) throw new PlatformError("not_found", "That link has stopped already (revoked or expired).");
     this.registry.revokeShareLinks(capabilityId, id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${this.platform.shownNumber(capabilityId, link.version)} revoked`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `link to ${this.platform.shownWords(capabilityId, link.version)} revoked`, owner.id);
   }
 
   /**
@@ -765,12 +785,13 @@ export class Sharing extends Domain {
   private effectOf(c: { id: string; operations: string[] }): CallEffect {
     if (!this.offersAll(c)) return null;
     const ops = this.activeManifest(this.d.grants.standIn(c.id)).operations;
-    return c.operations.every((op) => {
+    // An operation it doesn't know counts as a write, as it always did.
+    const rank = (op: string) => {
       const [name, v] = op.split("@");
-      return ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect === "read";
-    })
-      ? "read"
-      : "write";
+      const i = EFFECT_RANK.indexOf(ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect as (typeof EFFECT_RANK)[number]);
+      return i < 0 ? 1 : i;
+    };
+    return EFFECT_RANK[Math.max(0, ...c.operations.map(rank))];
   }
 
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */
@@ -981,8 +1002,8 @@ function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
 }
 
 /** Its operations as a person reads them: the newest version of each (deprecated ones left out), in the manifest's order. */
-function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string }[] {
-  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect }));
+function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string; hitl?: true }[] {
+  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect, ...(o.hitl ? { hitl: true as const } : {}) }));
 }
 
 /** An operation in words, for the owner: "add_item@1" → "Add item". */

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Hewn Feedback: drafts written here, posted by the owner on GitHub's own New issue page, and the owner's issues on
-// hewntools/hewn followed through the GitHub connection. Nothing here posts to GitHub: the connection's operations
-// this app may call all read, and posting is a link the owner opens and submits themselves.
+// Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
+// A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
+// (create_issue): both are hitl, so the owner confirms each post on a sheet in Hewn first, and an agent's call waits for them.
+// Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
 
 type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
@@ -64,7 +65,7 @@ type IssueRow = {
   seen_at: string | null;
   draft: number | null;
 };
-type SyncRow = { status: string; login: string | null; checked_at: string | null; error: string | null; baseline_at: string | null };
+type SyncRow = { status: string; login: string | null; checked_at: string | null; error: string | null; baseline_at: string | null; poster: string | null };
 type Change = { kind: "opened" | "closed" | "reopened" | "labels" | "milestone" | "comments" | "title"; text: string };
 
 const now = () => new Date().toISOString();
@@ -72,7 +73,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Titles compared as GitHub's page might leave them: trimmed, spaces folded, case ignored. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, error, baseline_at FROM sync WHERE one = 1").get() as SyncRow;
+const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, error, baseline_at, poster FROM sync WHERE one = 1").get() as SyncRow;
 const github = (db: DatabaseSync) => {
   const s = sync(db);
   return { status: s.status, login: s.login, checked_at: s.checked_at, error: s.error };
@@ -210,6 +211,40 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   return { status: "failed", error: said };
 }
 
+/** What post_issue says when the secret for posting isn't there or doesn't work. */
+const NOT_SIGNED_IN = "Posting from here needs the secret for posting, so sign in on the GitHub connection page.";
+
+/**
+ * Why posting through the GitHub connection failed, as one plain line of this app's own (the connection's words go to
+ * the log): matched on what the GitHub connection says for each case.
+ */
+function postFailure(e: unknown): string {
+  const code = (e as { code?: unknown })?.code;
+  if (code === "not_allowed" || code === "not_installed") return "Posting from here needs the GitHub connection, and your yes for it to post.";
+  const message = String((e as { message?: unknown })?.message ?? e).slice(0, 500);
+  if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet, so set it up in Connections.";
+  console.log(`GitHub couldn't post: ${message}`);
+  if (/refused the secret for posting/.test(message)) return "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
+  if (/no secret for posting/.test(message)) return NOT_SIGNED_IN;
+  if (/didn't let the secret for posting/.test(message)) return "GitHub didn't let the secret for posting create the issue, so sign in again on the GitHub connection page.";
+  if (/wait a while/.test(message)) return "GitHub is asking to wait a while before posting again.";
+  if (/Issues are turned off/.test(message)) return `Issues are turned off on ${REPO}.`;
+  if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue, so check the subject and text, then try again.";
+  return "GitHub couldn't be reached to post, so try again.";
+}
+
+/** Whether the secret for posting works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
+async function lookForPoster(ctx: Ctx): Promise<void> {
+  let poster: string | null = null;
+  try {
+    const a = (await ctx.call(GITHUB, "post_access@1", {})) as { ready: boolean; login: string | null };
+    poster = a.ready ? a.login : null;
+  } catch {
+    // not allowed, not there, or GitHub not reached: Post opens GitHub's page
+  }
+  ctx.db.prepare("UPDATE sync SET poster = ? WHERE one = 1").run(poster);
+}
+
 const changedCount = (db: DatabaseSync) => issues(db).filter((i) => i.changes.length > 0).length;
 
 function counts(db: DatabaseSync, all: Issue[]) {
@@ -278,6 +313,40 @@ export const operations = {
     return draftOut(draftRow(db, d.id));
   },
 
+  /**
+   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title and
+   * body must be the draft's as they are now, and exactly those post: what the owner confirmed is what posts. The draft
+   * becomes its issue, as link_issue does.
+   */
+  async "post_issue@1"(input: { id: number; title: string; body: string }, ctx: Ctx) {
+    const { db } = ctx;
+    const d = draftRow(db, input.id);
+    if (d.issue !== null) throw new Error(`This draft is posted as #${d.issue} already.`);
+    if (d.title !== input.title || d.body !== input.body) throw new Error("The draft changed since, so look at it again, then post.");
+    let access: { ready: boolean; login: string | null };
+    try {
+      access = (await ctx.call(GITHUB, "post_access@1", {})) as { ready: boolean; login: string | null };
+    } catch (e) {
+      throw new Error(postFailure(e));
+    }
+    if (!access.ready) {
+      db.prepare("UPDATE sync SET poster = NULL WHERE one = 1").run();
+      throw new Error(NOT_SIGNED_IN);
+    }
+    let made: { number: number; title: string; author: string | null; created_at: string };
+    try {
+      made = (await ctx.call(GITHUB, "create_issue@1", { repo: REPO, title: input.title, body: input.body })) as typeof made;
+    } catch (e) {
+      throw new Error(postFailure(e));
+    }
+    // The owner's own new issue, followed from here: nothing on it is news to them yet (as at a first look).
+    upsert(db, { number: made.number, title: made.title, state: "open", labels: [], milestone: null, comments: 0, created_at: made.created_at, updated_at: made.created_at, closed_at: null }, true);
+    db.prepare("UPDATE drafts SET issue = ?, opened_at = ? WHERE id = ?").run(made.number, now(), d.id);
+    db.prepare("UPDATE sync SET poster = ? WHERE one = 1").run(made.author ?? access.login);
+    // Built from the number on hewntools/hewn, as every link here is.
+    return { draft: draftOut(draftRow(db, d.id)), issue: { number: made.number, title: made.title, url: `https://github.com/${REPO}/issues/${made.number}`, author: made.author, created_at: made.created_at } };
+  },
+
   async "refresh@1"(_input: unknown, ctx: Ctx) {
     const { db } = ctx;
     const at = now();
@@ -286,9 +355,10 @@ export const operations = {
       login = String(((await ctx.call(GITHUB, "get_account@1", {})) as { login: string }).login);
     } catch (e) {
       const f = failure(e);
-      db.prepare("UPDATE sync SET status = ?, error = ?, checked_at = ? WHERE one = 1").run(f.status, f.error, at);
+      db.prepare("UPDATE sync SET status = ?, error = ?, checked_at = ?, poster = NULL WHERE one = 1").run(f.status, f.error, at);
       return { github: github(db), issues: 0, changed: changedCount(db), matched: 0 };
     }
+    await lookForPoster(ctx);
     const baseline = sync(db).baseline_at === null;
     try {
       const before = new Map((db.prepare("SELECT number, state FROM issues").all() as { number: number; state: string }[]).map((r) => [r.number, r.state]));
@@ -321,6 +391,16 @@ export const operations = {
     }
   },
 
+  /**
+   * Whether the secret for posting works now, and as whom (post_access, which renews it when due), with nothing else read
+   * from GitHub: the page asks this when Post can't post from here yet, so a sign-in on the GitHub connection page shows.
+   */
+  async "check_posting@1"(_input: unknown, ctx: Ctx) {
+    await lookForPoster(ctx);
+    const poster = sync(ctx.db).poster;
+    return { direct: poster !== null, login: poster };
+  },
+
   "mark_seen@1"(input: { number?: number }, { db }: Ctx) {
     const where = input.number !== undefined ? "WHERE number = ?" : "";
     const args = input.number !== undefined ? [input.number] : [];
@@ -333,7 +413,8 @@ export const operations = {
   "list_feedback@1"(_input: unknown, { db }: Ctx) {
     const drafts = (db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE issue IS NULL ORDER BY updated_at DESC, id DESC").all() as DraftRow[]).map(draftOut);
     const all = issues(db);
-    return { drafts, issues: all, counts: counts(db, all), github: github(db) };
+    const poster = sync(db).poster;
+    return { drafts, issues: all, counts: counts(db, all), github: github(db), post: { direct: poster !== null, login: poster } };
   },
 
   "widget_feedback@1"(_input: unknown, { db }: Ctx) {

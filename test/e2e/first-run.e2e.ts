@@ -1043,7 +1043,7 @@ try {
       await key.getByLabel("GitHub secret").waitFor();
       if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
       // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
-      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com and github\.com\.$/ }).waitFor();
       const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
       if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
       else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
@@ -2370,7 +2370,35 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
       if ((await fb.getByLabel("Subject").inputValue()) !== "Pin a tool to the top of Home" || (await fb.getByLabel("Body").inputValue()) !== "I open Habits every morning.") throw new Error("the draft didn't open into the boxes");
       if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
+
+      // A body alone, opened again from the list: its first line stays in Body, not in Subject too.
+      await fb.getByRole("button", { name: "New", exact: true }).click();
+      await fb.getByLabel("Body", { exact: true }).fill("Only a body here.\nAnd a second line.");
+      const until3 = Date.now() + 10_000;
+      while (Date.now() < until3 && !(await drafts()).some((d: { title: string }) => d.title === "Only a body here.")) await new Promise((r) => setTimeout(r, 200));
+      await fb.getByRole("button", { name: "New", exact: true }).click();
+      await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
+      if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
+
+      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      await page.context().route("**/api/invoke", async (route: any) => {
+        const operation = route.request().postDataJSON()?.operation;
+        if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
+        if (operation !== "list_feedback") return route.fallback();
+        const res = await route.fetch();
+        const body = await res.json();
+        if (body.result) body.result.post = { direct: true, login: "ada" };
+        return route.fulfill({ response: res, json: body });
+      });
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/hewn-feedback`);
+      await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
+      await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
+      await fb.getByRole("button", { name: "Post", exact: true }).click();
+      await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
+      if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "") throw new Error("the box kept its text after the post");
     } finally {
+      await page.context().unroute("**/api/invoke");
       await page.context().unroute("https://github.com/**");
       await page.context().clearPermissions();
     }
@@ -2443,7 +2471,8 @@ try {
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
       const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
-      await sheet.getByText(/^Optional: /).first().waitFor({ timeout: 120_000 });
+      // Every row on it is optional: one line under the rows says so, not "Optional: " on each.
+      await sheet.locator("div.small.faint", { hasText: /^Hewn Feedback runs without these\.$/ }).locator(".cap-ref").waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
       await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();
@@ -2520,7 +2549,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub secret.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret.", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();
@@ -2875,6 +2904,58 @@ try {
     await ready.waitFor({ state: "detached" });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await ready.waitFor();
+  });
+
+  await step("A page's hitl call: Hewn's own sheet asks first, its button is off for a moment as it shows, Cancel runs nothing, and the button runs the one call (#688)", async () => {
+    // The counter, its +1 hitl (ABI 2.9): each press of the page's +1 waits for the owner on Hewn's sheet.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => {
+      Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
+      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
+    });
+    // Its build's tests read the count only: a hitl call there would wait for nobody.
+    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
+    const installed = await sv.admin("install", { name: "Hitl Counter", purpose: "Counts, and asks first", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-counter", operation: "get", input: {} })).result.count;
+    try {
+      await page.goto(`${web}/#/app/hitl-counter`);
+      const fr = page.frameLocator(".app-frame");
+      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
+      const sheet = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = sheet.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
+      await fr.getByRole("button", { name: "+1" }).click();
+      await sheet.waitFor();
+      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
+      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      if ((await count()) !== 0) throw new Error("Cancel ran the call");
+      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
+      // runner slow enough that the button is on before the press, that part is left out.)
+      await fr.getByRole("button", { name: "+1" }).click();
+      await sheet.waitFor();
+      const on = sheet.locator("button:not([disabled])", { hasText: "Add one" });
+      const box = await yes.boundingBox();
+      if (box && (await yes.isDisabled())) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await on.waitFor();
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if (!(await sheet.isVisible()) || (await count()) !== 0) throw new Error("a press that went down while the button was off ran the call");
+      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
+      // Once on, the button runs the one call, and the page has its answer.
+      await on.waitFor();
+      await yes.click();
+      await sheet.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the button didn't run the call");
+    } finally {
+      await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
+    }
   });
 
   await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {
@@ -3374,7 +3455,7 @@ export const operations = {
     await page.goto(`${web}/#/`);
     await tile.click();
     await card.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).getByRole("button", { name: "Open" }).click();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).getByRole("button", { name: "Open" }).click();
     await page.waitForURL(/#\/app\/ui-counter/);
     const now = (await sv.admin("call", { method: "list", args: [] })).result.find((c: any) => c.id === "ui-counter");
     if (!/, and again$/.test(now?.purpose)) throw new Error(`purpose ${now?.purpose}`);
@@ -10110,9 +10191,9 @@ export const operations = {
       // A version's page of a tool with a long name: the way back to the tool, its name in the top bar (the steward, #784),
       // stays inside the screen.
       await p.goto(`${web}/#/c/ui-counter/v/1`);
-      const back = p.locator(".topbar-left .glass-bar a .cap-ref");
-      await back.waitFor();
-      const named = (await back.textContent())!.trim();
+      // Its name alone, as it's put back after: the link's text also has the icon's letters ("UC"), which aren't the name.
+      const named = "UI Counter";
+      await p.locator(".topbar-left .glass-bar a .cap-ref > span:last-child", { hasText: /^UI Counter$/ }).waitFor();
       const rename = (to: string) =>
         p.evaluate(async (to: string) => {
           const r = await fetch("/api/capabilities/ui-counter/rename", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ name: to }) });
@@ -11216,15 +11297,15 @@ export const operations = {
     // A change: it waits for CITY, and the version live now keeps working.
     const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
     // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
-    await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
+    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. (UC)?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.locator(".cap-ref", { hasText: /^(UC)?UI Counter$/ }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
-    await card.locator(".notice.warn").getByText(/Once it's live, \S* ?UI Counter stops working until you allow it to reach api\.example\.com, on the Info page\./).waitFor();
+    await card.locator(".notice.warn").getByText(/Once it's live, (UC)?UI Counter stops working until you allow it to reach api\.example\.com, on the Info page\./).waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
     await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
-    await hostRow.getByText(/Switched off: \S* ?UI Counter stops working without it\./).waitFor();
+    await hostRow.getByText(/Switched off: (UC)?UI Counter stops working without it\./).waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
@@ -11232,7 +11313,7 @@ export const operations = {
     await card.getByLabel("Your city").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).waitFor();
     await page.waitForTimeout(800);
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened after Allow");
     const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
@@ -11270,7 +11351,7 @@ export const operations = {
     if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");
     if (await row.getByText("Switched off").count()) throw new Error("the optional row says what switching it off breaks");
     await card.getByRole("button", { name: "Allow", exact: true }).click();
-    await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
+    await page.locator(".card", { has: page.locator(".build-title", { hasText: /^UI Counter is ready$/ }) }).waitFor();
     const ready = (await sv.admin("call", { method: "readiness", args: ["ui-counter"] })).result;
     if (!ready.ready) throw new Error(`a no to an optional tool held it back: ${JSON.stringify(ready)}`);
   });

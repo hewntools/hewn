@@ -199,19 +199,28 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const NOT_SHARED = "The database isn't shared with the Notion connection, or is gone.";
     let error = NOT_SHARED;
     const database = { id: "11111111111111111111111111111111", title: "Groceries", url: "https://www.notion.so/11111111111111111111111111111111", title_property: "Name", done_property: "Status", tag_property: null };
-    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: new Date().toISOString(), error } }) : undefined));
+    let read: string | null = null;
+    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: read, error } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; const f = document.querySelector("#fetch-share"); return JSON.stringify([document.querySelector("#fetch-error-text").textContent, f.hidden, f.querySelector("summary").textContent, f.querySelector("p").textContent, f.querySelectorAll("a, .cap-ref").length]); })()`));
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
-      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
-      // Nothing to show while the read fails: no "0 open" or "Nothing open." it never read.
-      assert.equal(await page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`), "true true");
+      // The eyebrow names the service: Notion's own mark, as on the head's link, not the connection glyph.
+      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from svg.mark"), !!document.querySelector("#from .cap-ref")].join(" ")`), "From Notion true false");
+      // Nothing ever read: no "0 open" or "Nothing open." it never read.
+      const empty = () => page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`);
+      assert.equal(await empty(), "true true");
       error = "Notion couldn't be read.";
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");
+      // Read empty before, then a read fails: the list read keeps its count and its empty line, with the notice.
+      read = new Date().toISOString();
+      await page.goto(site.url, 800);
+      await seen();
+      assert.equal(await empty(), "false false");
+      assert.equal(await page.eval<string>(`document.querySelector("#count").parentElement.textContent`), "0 open");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -252,20 +261,79 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Todoist Today: a failed read with nothing read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it", { skip, timeout: TEST_MS }, async () => {
+  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "todoist"));
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
     t.platform.approveGrants(USER, "todoist");
     await installFrom(t.platform, resolve(SEEDS, "todoist-today"));
     t.platform.approveGrants(USER, "todoist-today");
     const base = await call("todoist-today", "list_today", {});
-    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: false, error: "Todoist couldn't be read." } }) : undefined));
+    let read: string | null = null;
+    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: read, saved: false, error: "Todoist couldn't be read." } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       await page.goto(site.url, 800);
-      const seen = await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
-      assert.equal(seen, "ring=true today-group=true unread=true calm=true");
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(await seen(), "ring=true today-group=true unread=true calm=true");
+      // Read empty before, then a read fails: the ring, Today and "Nothing left for today." stay, with the notice.
+      read = new Date().toISOString();
+      await page.goto(site.url, 800);
+      assert.equal(await seen(), "ring=false today-group=false unread=true calm=false");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Kid Quotes: a kid's delete stopped by a quote added meanwhile says why, not That didn't work", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "kid-quotes"));
+    t.platform.approveGrants(USER, "kid-quotes");
+    await call("kid-quotes", "add_kid", { name: "Juno" });
+    // A quote comes in between the question and the delete: the delete names 0 quotes, so the app stops it.
+    const site = await serve("kid-quotes", (op, input) =>
+      op === "delete_kid" ? call("kid-quotes", "add_quote", { kid: "Juno", text: "The moon follows our car." }).then(() => failure("kid-quotes", "delete_kid", input)) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!!document.querySelector('#kid-list [aria-label="More for Juno"]')`));
+      await page.eval(`document.querySelector('#kid-list [aria-label="More for Juno"]').click()`);
+      await page.eval(`document.querySelector("#kid-list .menu-item.danger").click()`);
+      await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
+      await page.eval(`document.querySelector("#confirm-yes").click()`);
+      const said = await until(() => page.eval<string>(`[...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent).join(" | ")`));
+      assert.equal(said, "Juno has 1 quote now, so delete Juno again to delete that quote too.", JSON.stringify(await call("kid-quotes", "list_kids", {})));
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Ghost Deck: a stored read error shows as a plain line with Ghost drawn with its glyph, never the connection's words, and a refused secret links Connections", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "ghost"));
+    t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
+    t.platform.approveGrants(USER, "ghost");
+    await installFrom(t.platform, resolve(SEEDS, "ghost-deck"));
+    t.platform.approveGrants(USER, "ghost-deck");
+    const base = await call("ghost-deck", "get_deck", {});
+    let error = "call chain deadline exceeded: ghost-deck → ghost";
+    const site = await serve("ghost-deck", (op) => (op === "get_deck" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Ghost couldn't be read.", "a line kept in other words shows as the plain one");
+      error = "Ghost refused the secret, so replace it in Connections.";
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Ghost refused the secret, so replace it in Connections.");
+      const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href")].join(" "); })()`);
+      assert.equal(drawn, "true true /#/c/ghost", "the notice names Ghost with its glyph, without the square, and links Connections");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

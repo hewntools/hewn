@@ -117,8 +117,9 @@
     $("today").innerHTML = shown.map(row).join("");
     $("today-n").textContent = doneN ? `${doneN} of ${shown.length} done` : today.length ? String(today.length) : "";
     const unread = data.refreshed_at === null && !data.saved;
-    // A failed read with nothing to show: the notice only, no ring of 0 left, empty Today or "Nothing left for today."
-    const blank = !!data.error && today.length + overdue.length + data.done_today.length === 0;
+    // Nothing ever read and the read fails (as on Garmin Trend): the notice only, no ring of 0 left, empty Today or
+    // "Nothing left for today." A list read empty before keeps them.
+    const blank = !!data.error && unread;
     $("ring").hidden = blank;
     $("today-group").hidden = blank;
     $("unread").hidden = !unread || !!data.error;

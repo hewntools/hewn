@@ -2,7 +2,7 @@
 // Accounts: connections, their sign-in step and their health.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { connectOperation, isConnection, opKey } from "../manifest.ts";
+import { connectOperation, isConnection, opKey, signInSecrets } from "../manifest.ts";
 import { Domain } from "./context.ts";
 
 /** What Accounts shows for a connection: its own health@1, or "needs_setup" when it isn't ready yet. */
@@ -28,9 +28,13 @@ export class Connections extends Domain {
     if (!op) throw new PlatformError("invalid_request", `${capabilityId} has no sign-in step (its secrets are set directly)`);
     const r = await this.platform.invoke(owner, { capabilityId, operation: op.name, operationVersion: op.version, input });
     this.forgetHealth(capabilityId);
-    const status = (r.result as { status?: string }).status;
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "signed_in", subject: capabilityId, capabilityId, detail: status ?? "" });
-    return r.result as { status: "connected" | "needs_input"; message?: string; inputSchema?: Record<string, unknown>; state?: string };
+    const out = r.result as { status: "connected" | "needs_input"; message?: string; inputSchema?: Record<string, unknown>; state?: string; code?: unknown; link?: unknown };
+    this.registry.addAuthorityEvent({ actor: owner.id, action: "signed_in", subject: capabilityId, capabilityId, detail: out.status ?? "" });
+    // A code to type on the service's page, and that page (ABI 2.9): a short code on one line, and an https address only.
+    const { code, link, ...rest } = out;
+    const typed = typeof code === "string" && /^[\x21-\x7e]{1,32}$/.test(code) ? code : undefined;
+    const page = typeof link === "string" && link.length <= 2000 && safeLink(link) ? link : undefined;
+    return { ...rest, ...(typed ? { code: typed } : {}), ...(page ? { link: page } : {}) } as { status: "connected" | "needs_input"; message?: string; inputSchema?: Record<string, unknown>; state?: string; code?: string; link?: string };
   }
 
   /**
@@ -45,7 +49,9 @@ export class Connections extends Domain {
     const checkedAt = new Date().toISOString();
     const status = this.platform.readiness(capabilityId);
     if (!status.ready) {
-      const signIn = !!connectOperation(this.activeManifest(capabilityId));
+      // Signing in brings what's missing only when every missing secret is one the sign-in step fills (ABI 2.9).
+      const fills = signInSecrets(this.activeManifest(capabilityId));
+      const signIn = status.missingSecrets.length > 0 && status.missingSecrets.every((n) => fills.has(n));
       const detail = status.suspended
         ? `suspended: ${status.suspended.reason}`
         : status.unsupportedAbi
@@ -100,7 +106,7 @@ export class Connections extends Domain {
             status: this.platform.readiness(c.id),
             usedBy: this.platform.usedBy(c.id),
             config: auth.config,
-            secrets: (m.requires?.secrets ?? []).map((x) => ({ name: x.name, description: x.description, set: this.secrets.get(c.id, x.name) !== undefined })),
+            secrets: (m.requires?.secrets ?? []).map((x) => ({ name: x.name, description: x.description, set: this.secrets.get(c.id, x.name) !== undefined, ...(x.optional ? { optional: true } : {}), ...(signInSecrets(m).has(x.name) ? { signIn: true } : {}), ...(x.label ? { label: x.label } : {}) })),
             signIn: signIn ? { operation: opKey(signIn.name, signIn.version), inputSchema: signIn.inputSchema } : null,
           };
         }),
@@ -113,3 +119,13 @@ export class Connections extends Domain {
 export const HEALTH_DEADLINE_MS = 10_000;
 /** How long Accounts reuses a connection's last live health result. */
 export const HEALTH_CACHE_MS = 2 * 60_000;
+
+/** An https address with a host, and no user or password in it. */
+function safeLink(link: string): boolean {
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && !!u.hostname && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}

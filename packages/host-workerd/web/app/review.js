@@ -34,12 +34,14 @@ function reviewTitle(b, all) {
 
 /** One new operation: what agents can do with it, what it takes and (full view) what it returned in its tests. */
 function reviewOp(o, { full }) {
-  const [pill, verb, tone] = EFFECT[o.sideEffect] ?? EFFECT.write;
+  const [pill, kindVerb, tone] = EFFECT[o.sideEffect] ?? EFFECT.write;
+  // A hitl operation (ABI 2.9) runs for an agent only once the owner says yes: its tag follows the kind.
+  const verb = o.hitl ? "ask you to run" : kindVerb;
   const takes = o.inputs ? (o.inputs.length ? `takes ${o.inputs.join(", ")}` : "no input") : null;
   return h(
     "div",
     { class: "stack-sm" },
-    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
+    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), o.hitl && h("span", { class: "pill warn" }, "HITL"), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
     // Descriptions are written for agents, often a long paragraph: the first sentence above, the rest folded.
     restOf(o.description) && h("details", { class: "small review-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line" }, withCode(restOf(o.description)))),
     h("div", { class: "small faint" }, h("span", { class: "mono" }, o.key), takes && `, ${takes}`),

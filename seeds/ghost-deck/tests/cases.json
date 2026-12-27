@@ -26,11 +26,11 @@
     }
   },
   {
-    "name": "Ghost can't be read yet: the error says to set it up, nothing else changes",
+    "name": "Ghost can't be read: one plain line, never the connection's words, and nothing else changes",
     "operation": "refresh",
     "calls": {},
     "expect": {
-      "error": "$any",
+      "error": "Ghost couldn't be read.",
       "refreshed_at": null,
       "drafts": []
     }
@@ -276,7 +276,7 @@
     "operation": "refresh",
     "calls": {},
     "expect": {
-      "error": "$any",
+      "error": "Ghost couldn't be read.",
       "drafts_total": 2,
       "drafts": [
         {

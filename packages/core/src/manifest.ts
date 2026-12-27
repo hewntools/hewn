@@ -3,9 +3,9 @@ import { Validator } from "@cfworker/json-schema";
 
 // The contract's types and constants live in the spec (Apache-2.0); the checks below are the host's.
 import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS } from "@hewntools/spec/manifest.ts";
-import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion } from "@hewntools/spec/manifest.ts";
+import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion, SecretRequirement } from "@hewntools/spec/manifest.ts";
 export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS };
-export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion };
+export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion, SecretRequirement };
 
 /** The grant a model requirement becomes: "model:standard" or "model:anthropic/claude-sonnet-5-5". */
 export const modelGrant = (r: ModelRequirement) => `model:${r.model ?? r.tier}`;
@@ -37,6 +37,10 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
   { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
+  { name: '"label", "optional", "operations" or "signIn" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.label !== undefined || s.optional !== undefined || s.operations !== undefined || s.signIn !== undefined) },
+  { name: 'the step suggestion "sign_in_code"', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => (s.steps ?? []).some((x) => x.suggest === "sign_in_code")) },
+  { name: 'an operation\'s "hitl"', since: "2.9", used: (m) => m.operations.some((o) => o.hitl !== undefined) },
+  { name: 'an operation\'s "confirm"', since: "2.9", used: (m) => m.operations.some((o) => o.confirm !== undefined) },
   { name: '"sampleData"', since: "2.9", used: (m) => m.sampleData !== undefined },
 ];
 
@@ -46,6 +50,23 @@ export const ABI_CTX: { name: string; since: string }[] = [{ name: "model", sinc
 export const abiAtLeast = (m: CapabilityManifest, since: string) => !abiBelow(abiOf(m), since);
 
 export const connectOperation = (m: CapabilityManifest) => (isConnection(m) ? m.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0] : undefined);
+
+/**
+ * The secrets a connection's sign-in step fills, by name: those marked `signIn` (ABI 2.9), or, when none is marked, every
+ * secret of a connection with a sign-in step (as before 2.9). The rest are pasted.
+ */
+export function signInSecrets(m: CapabilityManifest): Set<string> {
+  if (!connectOperation(m)) return new Set();
+  const secrets = m.requires?.secrets ?? [];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
+}
+
+/**
+ * Whether an operation of a connection is given a secret, and may update it (ABI 2.9 `operations`): one the secret
+ * names, or the sign-in step; every operation when it names none.
+ */
+export const secretFor = (m: CapabilityManifest, s: SecretRequirement, op: { name: string; version: number }) => !s.operations || s.operations.includes(opKey(op.name, op.version)) || (isConnection(m) && op.name === "connect");
 
 const parseAbi = (v: string) => {
   const m = /^(\d+)\.(\d+)$/.exec(v);
@@ -76,6 +97,35 @@ export function abiErrors(m: CapabilityManifest, has: string = ABI, features: Ab
 }
 
 export const opKey = (name: string, version: number) => `${name}@${version}`;
+
+/** Characters that would change how a line reads without showing: bidi controls, zero-width marks, C0 and DEL. */
+const HIDDEN_CHARS = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+/**
+ * One line of a call's input for Hewn's confirm sheet: its words on one line, without characters that hide or reorder
+ * text, cut to `max` characters (whole characters: never half of a surrogate pair).
+ */
+const oneLine = (v: unknown, max: number) => {
+  const s = (typeof v === "string" ? v : v === undefined ? "" : (JSON.stringify(v) ?? "")).replace(HIDDEN_CHARS, "").replace(/\s+/g, " ").trim();
+  const chars = Array.from(s);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : s;
+};
+
+/**
+ * Hewn's confirm sheet for a call (ABI 2.9 `confirm`): its title, summary and button word, each `{name}` filled with the
+ * input's own value of that name on one line. Without `confirm`: the operation's name as a question ("Post issue?"), and Run.
+ */
+export function confirmWords(op: OperationManifest, input: unknown): { title: string; summary: string | null; action: string } {
+  const values = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  // The input's own properties only: {constructor} or {toString} isn't one inherited from Object.
+  const fill = (text: string, max: number) => oneLine(text.replace(/\{([^{}]*)\}/g, (_, name: string) => oneLine(Object.hasOwn(values, name) ? values[name] : undefined, 80)), max);
+  const words = op.name.replace(/_/g, " ");
+  return {
+    title: fill(op.confirm?.title ?? `${words[0].toUpperCase()}${words.slice(1)}?`, 120),
+    summary: op.confirm?.summary ? fill(op.confirm.summary, 160) : null,
+    action: fill(op.confirm?.action ?? "Run", 30),
+  };
+}
 
 /**
  * The platform's own fields, set from its record whatever a builder wrote: `source` (where an
@@ -187,6 +237,14 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   const seen = new Set<string>();
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
+    // hitl acts in the owner's name outside Hewn: a read changes nothing, so it can't be hitl.
+    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name outside Hewn; this one reads: make it "write", or remove "hitl"`);
+    if (op.confirm) {
+      // Only a hitl call is drawn on Hewn's confirm sheet: an agent's destructive call is confirmed on the banner.
+      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose calls the owner confirms on Hewn's confirm sheet: add "hitl": true, or remove "confirm"`);
+      const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
+      for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}]*)\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
+    }
     if (seen.has(key)) errors.push(`duplicate operation ${key}`);
     seen.add(key);
     if (op.inputSchema.type !== "object") errors.push(`${key}: inputSchema must be type object`);
@@ -308,6 +366,12 @@ function kindErrors(m: CapabilityManifest): string[] {
     if (health.inputSchema.required?.length) errors.push("health@1 must not require input");
     for (const b of breakingChanges(HEALTH_OUTPUT, health.outputSchema, "output")) errors.push(`health@1 output must match { status: connected | expired | broken }: ${b}`);
   }
+  const own = new Set(m.operations.map((o) => opKey(o.name, o.version)));
+  for (const s of secrets) {
+    for (const op of s.operations ?? []) if (!own.has(op)) errors.push(`requires.secrets ${s.name}: "operations" names ${op}, which isn't one of the connection's operations`);
+    if (s.signIn && !connectOperation(m)) errors.push(`requires.secrets ${s.name}: "signIn" needs the connection's sign-in step (a "connect" operation)`);
+  }
+  if (secrets.length && secrets.every((s) => s.optional)) errors.push("a connection needs at least one secret that isn't optional");
   for (const c of m.operations.filter((o) => o.name === "connect")) {
     const key = opKey(c.name, c.version);
     if (c.sideEffect !== "write") errors.push(`${key} (the owner's sign-in step) must be a write operation`);
@@ -414,6 +478,8 @@ export function contractBreaks(base: CapabilityManifest, next: CapabilityManifes
       continue;
     }
     if (cur.sideEffect !== old.sideEffect) out.push(`${key}: sideEffect changed ${old.sideEffect} -> ${cur.sideEffect}`);
+    // Whether a call waits for the owner is part of the contract (ABI 2.9): hitl is never turned on or off.
+    if (!!cur.hitl !== !!old.hitl) out.push(`${key}: hitl turned ${cur.hitl ? "on" : "off"} (a published operation keeps it as it was: add a new version of the operation instead)`);
     out.push(...breakingChanges(old.inputSchema, cur.inputSchema, "input").map((m) => `${key} input ${m}`));
     out.push(...breakingChanges(old.outputSchema, cur.outputSchema, "output").map((m) => `${key} output ${m}`));
   }
