@@ -74,7 +74,7 @@ It posts nothing to GitHub: no agent can post through it.
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
-- **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- **send_message:** a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
 - **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
 
@@ -96,6 +96,7 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **The message:** each app's name in bold, with its lines under it. A web address in a line is a link.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. To get it each morning, add a schedule in **Info › Schedules**.
 
@@ -117,7 +118,7 @@ Garmin lets a key last a year at most. When it has run out (or you revoked it), 
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
-On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), bring your runs into [Running Log](#running-log), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ### Garmin Trend
 
@@ -129,6 +130,19 @@ Garmin Trend, in Official Apps, shows how training and recovery are trending, fr
 - **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the page draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
 - **Your day:** the four weeks end on today in your time zone, the one your browser sends when the page opens.
+
+It writes nothing to Garmin.
+
+### Running Log
+
+Running Log, in Official Apps, keeps your runs, and works without Garmin. With the Garmin connection installed and allowed, your runs come in from Garmin:
+- **Get runs from Garmin:** the button under your runs on Running Log's page brings them in. Until you have the connection, a **Connect Garmin** link to Connections takes its place.
+- **What comes in:** your runs, trail runs, treadmill runs and track runs, each with its date, distance, time, and Garmin's name for it as its note. Rides, walks and other activities stay out. A run from Garmin has a "Garmin" chip on its row.
+- **Which days:** the first time, the last 30 days. After that, from 2 days before the last time up to today, so a run you upload late still comes in.
+- **No doubles:** a run that's already in comes in once. A run you typed in yourself on the same day, within 10% of Garmin's distance, counts as Garmin's and keeps your numbers.
+- **Deleted stays deleted:** a run from Garmin you delete doesn't come back at the next import. **Undo** puts it back.
+- **On a schedule:** to bring them in each morning, add a schedule for `import_runs` in Running Log's **Info › Schedules** with **+ Add schedule**.
+- **On Home:** its widget shows this week's km and how many runs. The medium size adds a bar for each day, Monday to Sunday, and your last run's distance and pace.
 
 It writes nothing to Garmin.
 

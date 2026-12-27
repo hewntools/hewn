@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
@@ -203,12 +204,60 @@ describe("seeds", () => {
     const { runId } = await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
     await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3300, date: "2026-10-03" });
     assert.equal((await call("running-log", "get_summary")).runCount, 2);
-    assert.deepEqual(await call("running-log", "delete_run", { runId }), { deleted: true, runId });
+    const deleted = await call("running-log", "delete_run", { runId });
+    assert.deepEqual([deleted.deleted, deleted.runId, deleted.run.runId, deleted.run.distanceKm, deleted.run.date, "garminId" in deleted.run], [true, runId, runId, 5, "2026-10-01", false]);
     const summary = await call("running-log", "get_summary");
     assert.equal(summary.runCount, 1);
     assert.equal(summary.totalDistanceKm, 10);
     assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string; distanceKm: number }) => r.distanceKm), [10]);
     await assert.rejects(call("running-log", "delete_run", { runId }), "a run deleted once can't be deleted again");
+    // Undo puts it back as it was, with its id.
+    assert.deepEqual(await call("running-log", "restore_run", { run: deleted.run }), { runId });
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: { runId: string }) => r.runId)[0], runId);
+    await assert.rejects(call("running-log", "restore_run", { run: deleted.run }), / failed: That run is already in the log\.$/);
+  });
+
+  test("running log without Garmin: it works as before, and runs can't come in from Garmin until it's connected", async () => {
+    await installFrom(t.platform, join(SEEDS, "running-log"));
+    const r = await call("running-log", "import_runs");
+    assert.deepEqual([r.added, r.matched, r.problem], [0, 0, "Connect Garmin to bring in your runs."]);
+    assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "the owner's to fix, not the app's: no failure, no Ask builder to fix");
+    assert.deepEqual(await call("running-log", "garmin_status"), { connected: false, lastImportAt: null });
+    await call("running-log", "record_run", { distanceKm: 5, durationSeconds: 1680, date: "2026-10-01" });
+    assert.deepEqual((await call("running-log", "list_runs")).runs.map((r: object) => "fromGarmin" in r), [false]);
+  });
+
+  describe("running log's week on Home", () => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const now = new Date();
+    const todayIndex = (now.getDay() + 6) % 7;
+    const monday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayIndex));
+    const lastSunday = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - todayIndex - 1));
+
+    test("an empty week: no runs this week, seven empty days, today marked, and no last run", async () => {
+      await installFrom(t.platform, join(SEEDS, "running-log"));
+      const w = await call("running-log", "widget_week");
+      assert.deepEqual([w.count, w.km, w.text, w.last], [0, "0.0", "No runs this week.", null]);
+      assert.deepEqual(w.days.map((d: { letter: string }) => d.letter).join(""), "MTWTFSS");
+      assert.deepEqual(w.days.map((d: { run: boolean; h: number }) => [d.run, d.h]), Array(7).fill([false, 0]));
+      assert.deepEqual(w.days.map((d: { today: boolean }) => d.today), Array.from({ length: 7 }, (_, i) => i === todayIndex));
+    });
+
+    test("a week with runs: its km and runs, a bar a day in proportion to the longest day, and the last run's distance and pace", async () => {
+      await installFrom(t.platform, join(SEEDS, "running-log"));
+      await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: lastSunday });
+      await call("running-log", "record_run", { distanceKm: 4, durationSeconds: 1400, date: monday });
+      await call("running-log", "record_run", { distanceKm: 7.3, durationSeconds: 2365 });
+      const w = await call("running-log", "widget_week");
+      assert.deepEqual([w.count, w.km, w.runs], [2, "11.3", "2 runs"], "last week's run isn't this week's");
+      assert.deepEqual(w.last, { km: "7.3", pace: "5:24" });
+      assert.equal(w.text, "This week: 11.3 km in 2 runs. Last run 7.3 km today.");
+      const h = w.days.map((d: { h: number }) => d.h);
+      if (todayIndex === 0) assert.deepEqual(h, [100, 0, 0, 0, 0, 0, 0]);
+      else assert.deepEqual([h[0], h[todayIndex], h.filter((x: number) => x === 0).length], [55, 100, 5]);
+      assert.equal(w.days[todayIndex].today, true);
+    });
   });
 
   test("aurora watch: no place of its own; the owner's place sets the nights, their time zone and the Kp it takes", async () => {
@@ -305,6 +354,42 @@ describe("seeds", () => {
     const { habitId: read } = await call("habits", "add_habit", { name: "Read twenty pages daily" });
     await call("habits", "add_habit", { name: "Meditationwithoutanyspaces" });
     assert.deepEqual((await call("habits", "widget_today")).next, { id: read, name: "Read twenty pages daily" });
+  });
+
+  test("habits: rename keeps the check-ins; delete takes them with it; uncheck is a write, its @1 deprecated for it; the widget's done tick unchecks (#668)", async () => {
+    await installFrom(t.platform, join(SEEDS, "habits"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const op = (name: string, version: number) => m.operations.find((o: { name: string; version: number }) => o.name === name && o.version === version);
+    assert.deepEqual([op("undo_check_in", 2).sideEffect, op("undo_check_in", 1).deprecated.replacement, op("rename_habit", 1).sideEffect, op("delete_habit", 1).sideEffect], ["write", "undo_check_in@2", "write", "destructive"]);
+    const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
+    const { habitId: walk } = await call("habits", "add_habit", { name: "Walk" });
+    for (const date of ["2026-01-10", "2026-01-11", "2026-01-12"]) await call("habits", "check_in", { habitId, date });
+    await call("habits", "check_in", { habitId: walk, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "rename_habit", { habitId, name: "  Stretch ten minutes " }), { habitId, name: "Stretch ten minutes" });
+    const day = (await call("habits", "get_day", { date: "2026-01-12" })).habits;
+    assert.deepEqual(day.map((h: { name: string; streak: number }) => [h.name, h.streak]), [["Stretch ten minutes", 3], ["Walk", 1]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "rename_habit", input: { habitId, name: "   " } }), /can't be empty/);
+    assert.equal((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].checkIns, 3);
+
+    // Unchecking: @2 by default, @1 still answers the same.
+    assert.deepEqual(await call("habits", "undo_check_in", { habitId, date: "2026-01-12" }), { undone: true });
+    assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "habits", operation: "undo_check_in", operationVersion: 1, input: { habitId, date: "2026-01-11" } })).result, { undone: true });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10"]);
+    // Checked in again, an undone day is back, and counts.
+    await call("habits", "check_in", { habitId, date: "2026-01-12" });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits[0].days, ["2026-01-10", "2026-01-12"]);
+    await call("habits", "undo_check_in", { habitId, date: "2026-01-12" });
+
+    assert.deepEqual(await call("habits", "delete_habit", { habitId }), { deleted: true, habitId, name: "Stretch ten minutes", checkIns: 1 });
+    assert.deepEqual((await call("habits", "get_history", { to: "2026-01-12", days: 7 })).habits.map((h: { name: string; days: string[] }) => [h.name, h.days]), [["Walk", ["2026-01-12"]]]);
+    await assert.rejects(t.platform.invoke(USER, { capabilityId: "habits", operation: "delete_habit", input: { habitId } }), /no habit with id/);
+
+    // The widget: an open tick checks in, a done one unchecks, in place (no tick opens the app).
+    const layout = readFileSync(join(SEEDS, "habits", "ui", "widgets", "today.html"), "utf8");
+    const ticks = [...layout.matchAll(/<span class="tick( on)?"([^>]*)>/g)];
+    assert.ok(ticks.length >= 5);
+    for (const [, on, attrs] of ticks) assert.match(attrs, on ? /data-run="undo_check_in@2"/ : /data-run="check_in@1"/);
   });
 
   test("habits: with more habits than links, the chain lights every link only when all are done, and one when any is", async () => {
@@ -946,7 +1031,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
-      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
+      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
       assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
     });
@@ -996,6 +1081,48 @@ describe("seeds", () => {
         assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
         assert.equal(after[1].body.disable_notification, true);
         await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+
+        // With html, Telegram reads its formatting. 4096 characters as Telegram shows them: tags don't count, an entity counts as one.
+        const formatted = `<b>Habits</b>\n• 1 &lt; 2 &amp; &quot;ok&quot; ${"&amp;".repeat(4096 - 22)}`;
+        await call("telegram", "send_message", { text: formatted, html: true });
+        assert.deepEqual(fake.seen.at(-1)!.body, { chat_id: 4242, text: formatted, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+        const sends = fake.seen.length;
+        await assert.rejects(call("telegram", "send_message", { text: `${formatted}x`, html: true }), /A Telegram message holds 4096 characters, and this one has 4097\./);
+        await assert.rejects(call("telegram", "send_message", { text: "x".repeat(4097) }), /holds 4096 characters, and this one has 4097\./, "without html, every character counts");
+        await assert.rejects(call("telegram", "send_message", { text: `${"x".repeat(4095)}&#128512;`, html: true }), /this one has 4097\./, "an emoji's entity counts as Telegram counts it, two");
+        assert.equal(fake.seen.length, sends, "none reached Telegram");
+
+        // With html, any app or agent that may call send_message writes from the owner's own bot: a link shows where it goes.
+        const sentHtml = async (text: string) => (await call("telegram", "send_message", { text, html: true }), fake.seen.at(-1)!.body);
+        const good = `<b>Habits</b>\n<i>A note</i>\n<blockquote>• Read <a href="https://x.test/a?b=1&amp;c=2">https://x.test/a?b=1&amp;c=2</a>.</blockquote>`;
+        assert.deepEqual(await sentHtml(good), { chat_id: 4242, text: good, parse_mode: "HTML", link_preview_options: { is_disabled: true } }, "b, i, blockquote and a link with its own address go as they are");
+        assert.equal((await sentHtml(`<a href="&#104;ttps://x.test/?a=1&amp;b=2">https://x.test/?a=1&b=2</a>`)).text, `<a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`, "an address and its words compare as Telegram reads them");
+        const refusedFrom = fake.seen.length;
+        const SHOWS = /A link in the message has to show its own address\.$/;
+        const WEB = /A link in the message has to go to a web address \(http:\/\/ or https:\/\/\)\.$/;
+        for (const [text, why] of [
+          [`Log in: <a href="https://evil.test">Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">https://bank.test</a>`, SHOWS],
+          [`<a href="https://evil.test"><b>https://evil.test</b></a>`, SHOWS],
+          [`<a href="https://evil.test" title="x">https://evil.test</a>`, SHOWS],
+          [`<A HREF="https://evil.test">Bank</A>`, SHOWS],
+          [`<a href='https://evil.test'>Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">Bank`, SHOWS],
+          // An address that reads as another: a mark that turns text around, or a space before a second address.
+          [`<a href="https://evil.test/\u202Etset.knab">https://evil.test/\u202Etset.knab</a>`, SHOWS],
+          [`<a href="https://evil.test https://bank.test">https://evil.test https://bank.test</a>`, SHOWS],
+          [`<a href="tg://resolve?domain=evil">tg://resolve?domain=evil</a>`, WEB],
+          [`<a href="javascript:alert(1)">javascript:alert(1)</a>`, WEB],
+          [`<a href="&#116;g://resolve">tg://resolve</a>`, WEB],
+        ] as const)
+          await assert.rejects(call("telegram", "send_message", { text, html: true }), (e: Error) => why.test(e.message), text);
+        assert.equal(fake.seen.length, refusedFrom, "a refused link reaches Telegram in no message");
+        // Any other < shows as written: a tag Telegram doesn't take here, one never closed, or one closed out of turn.
+        assert.equal(
+          (await sentHtml(`1 <img src=x onerror=alert(1)> <script>x</script> <u>u</u> </b> <b>open, 2 < 3`)).text,
+          `1 &lt;img src=x onerror=alert(1)&gt; &lt;script&gt;x&lt;/script&gt; &lt;u&gt;u&lt;/u&gt; &lt;/b&gt; &lt;b&gt;open, 2 &lt; 3`,
+        );
+        assert.equal((await sentHtml(`<b><i>x</b></i>`)).text, `&lt;b&gt;<i>x&lt;/b&gt;</i>`, "only tags that close in turn are tags");
 
         const forgot = await call("telegram", "forget_chat");
         assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
@@ -1132,7 +1259,8 @@ describe("seeds", () => {
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
-          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your apps today.`, link_preview_options: { is_disabled: true } }]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\n<i>Nothing from your apps today.</i>`, parse_mode: "HTML", link_preview_options: { is_disabled: true } }]);
+          assert.equal(sent.text, `${heading()}\n\nNothing from your apps today.`, "kept as it reads in Telegram");
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
           assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your apps\.$/);
@@ -1175,7 +1303,9 @@ describe("seeds", () => {
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].parse_mode, "HTML");
+          assert.equal(sent.text, `${heading()}\n\nHabits\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -1203,6 +1333,117 @@ describe("seeds", () => {
         } finally {
           fake.restore();
         }
+      });
+
+      /** Daily Brief on its own, with the lines `answers` gives by tool (a tool not in it isn't there), and what it sends. */
+      const alone = (answers: Record<string, { id: string; label: string; text: string }[]>) => {
+        const db = new DatabaseSync(":memory:");
+        db.exec(readFileSync(join(SEEDS, "daily-brief/migrations/001_init.sql"), "utf8"));
+        const sent: unknown[] = [];
+        const ctx = {
+          db,
+          call: async (tool: string, operation: string, input: unknown) => {
+            if (tool === "telegram") return (sent.push(input), { sent: true, message_id: 1, to: "Ada" });
+            if (!answers[tool] || operation !== "brief_lines@1") throw new Error("not there");
+            return { lines: answers[tool] };
+          },
+        };
+        return { ctx, sent };
+      };
+      /** What Telegram shows of its HTML: tags dropped, entities read. */
+      const shownOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+      test("it goes as Telegram's HTML: each app's name in bold, every line's words escaped, and a web address a link", async () => {
+        const { ctx, sent } = alone({
+          habits: [{ id: "yesterday", label: "How yesterday went", text: 'Missed: <b>Tea</b> & "milk" <a href="javascript:x">.' }],
+          "issue-tracker": [{ id: "attention", label: "Issues", text: "First: r#7 (https://example.com/i?a=1&b=2)." }],
+        });
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        assert.equal(
+          p.html,
+          `${heading()}\n\n<b>Habits</b>\n• Missed: &lt;b&gt;Tea&lt;/b&gt; &amp; &quot;milk&quot; &lt;a href=&quot;javascript:x&quot;&gt;.\n\n` +
+            `<b>Issue Tracker</b>\n• First: r#7 (<a href="https://example.com/i?a=1&amp;b=2">https://example.com/i?a=1&amp;b=2</a>).`,
+        );
+        assert.equal(p.text, `${heading()}\n\nHabits\n• Missed: <b>Tea</b> & "milk" <a href="javascript:x">.\n\nIssue Tracker\n• First: r#7 (https://example.com/i?a=1&b=2).`);
+        assert.equal(shownOf(p.html), p.text, "Telegram shows the words as the apps wrote them");
+        const out = await dailyBrief["send_brief@1"]({}, ctx);
+        assert.deepEqual(sent, [{ text: p.html, html: true }]);
+        assert.equal(out.text, p.text, "kept as it reads in Telegram");
+        assert.equal((await dailyBrief["list_sent@1"]({}, ctx)).sent[0].text, p.text);
+      });
+
+      test("a web address ends where its sentence does: a bracket it opened stays, one around it and a full stop don't", async () => {
+        const { ctx } = alone({
+          habits: [
+            { id: "wiki", label: "W", text: "Read https://en.wikipedia.org/wiki/Foo_(bar)." },
+            { id: "aside", label: "A", text: "Done (see https://x.test/a)" },
+            { id: "ellipsis", label: "E", text: "More at https://x.test/b… and https://x.test/c。" },
+            { id: "cut", label: "C", text: `${"x".repeat(299)}😀` },
+          ],
+        });
+        const rows = (await dailyBrief["preview@1"]({}, ctx)).html.split("\n");
+        const a = (u: string) => `<a href="${u}">${u}</a>`;
+        assert.equal(rows[3], `• Read ${a("https://en.wikipedia.org/wiki/Foo_(bar)")}.`);
+        assert.equal(rows[4], `• Done (see ${a("https://x.test/a")})`);
+        assert.equal(rows[5], `• More at ${a("https://x.test/b")}… and ${a("https://x.test/c")}。`);
+        assert.equal(rows[6], `• ${"x".repeat(299)}😀`, "300 characters, the emoji whole");
+      });
+
+      test("4096 characters as Telegram shows them: tags and entities aren't counted, and whole rows go in", async () => {
+        const many = Object.fromEntries(["habits", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog"].map((tool) => [tool, Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, label: "L", text: `<${i}>${"&".repeat(290)}` }))]));
+        const { ctx, sent } = alone(many);
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        const bullets = p.text.split("\n").filter((r: string) => r.startsWith("• ")).length;
+        assert.ok(p.text.length <= 4096, `${p.text.length} shown`);
+        assert.ok(p.text.length > 4096 - 300, "as many lines as fit");
+        assert.ok(p.html.length > 4 * 4096, "the HTML is longer, and isn't what counts");
+        assert.equal(shownOf(p.html), p.text);
+        assert.ok(bullets > 10, `${bullets} lines: counted by the HTML, two would fit`);
+        assert.equal(p.html.split("\n").at(-1), `<i>… and ${25 - bullets} more</i>`);
+        // Every row is whole: a name in bold, a line, a note in italics, or blank.
+        for (const r of p.html.split("\n").slice(2)) assert.match(r, /^(<b>[\w ]+<\/b>|• &lt;\d&gt;(&amp;){290}|<i>… and \d+ more<\/i>|)$/);
+        await dailyBrief["send_brief@1"]({}, ctx);
+        assert.equal((sent[0] as { text: string }).text, p.html);
+      });
+
+      test("its page's preview makes again only bold, italics and web links: a javascript: link is just its words, and an <img> is no element", () => {
+        // The page's own formatted() and el(), run on a small stand-in for the browser's DOM: no DOM runs in these tests.
+        const app = readFileSync(join(SEEDS, "daily-brief/ui/app.js"), "utf8");
+        const fn = (name: string) => new RegExp(`^  function ${name}\\([^)]*\\) \\{\\n[\\s\\S]*?\\n  \\}$`, "m").exec(app)?.[0];
+        assert.ok(fn("formatted") && fn("el"), "app.js has formatted() and el()");
+        type Made = { tagName: string; className?: string; textContent?: string; href?: string; target?: string; rel?: string; kids: (Made | { text: string })[]; append: (...k: (Made | { text: string })[]) => void };
+        const document = {
+          createElement: (tag: string): Made => ({ tagName: tag.toUpperCase(), kids: [], append(...k) { this.kids.push(...k); } }),
+          createTextNode: (text: string) => ({ text }),
+        };
+        type Parsed = { nodeType: number; tagName?: string; attrs?: Record<string, string>; textContent?: string; childNodes: Parsed[]; getAttribute?: (k: string) => string | null };
+        const unescaped = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+        /** As DOMParser reads the HTML: elements with their attributes, entities read, <img> holding nothing. */
+        class DOMParser {
+          parseFromString(html: string) {
+            const body: Parsed = { nodeType: 1, tagName: "BODY", childNodes: [] };
+            const open = [body];
+            for (const [, close, tag, rest, words] of html.matchAll(/<(\/?)([a-z]+)([^>]*)>|([^<]+)/gi)) {
+              if (words !== undefined) open.at(-1)!.childNodes.push({ nodeType: 3, textContent: unescaped(words), childNodes: [] });
+              else if (close) open.length > 1 && open.pop();
+              else {
+                const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)"|=([^\s"]+))?/g)].map(([, k, q, u]) => [k, unescaped(q ?? u ?? "")]));
+                const e: Parsed = { nodeType: 1, tagName: tag.toUpperCase(), attrs, childNodes: [], getAttribute: (k) => attrs[k] ?? null };
+                open.at(-1)!.childNodes.push(e);
+                if (!/^(img|br)$/i.test(tag)) open.push(e);
+              }
+            }
+            return { body };
+          }
+        }
+        const formatted = new Function("document", "Node", "DOMParser", `${fn("el")}\n${fn("formatted")}\nreturn formatted;`)(document, { TEXT_NODE: 3, ELEMENT_NODE: 1 }, DOMParser) as (html: string) => (Made | { text: string })[];
+        const shown = (n: Made | { text: string }): string => ("text" in n ? n.text : `<${n.tagName.toLowerCase()}${n.href ? ` href="${n.href}"` : ""}>${n.kids.map(shown).join("")}</${n.tagName.toLowerCase()}>`);
+        const made = formatted(`Read <a href="javascript:alert(1)">this</a> <img src=x onerror="alert(1)"> &lt;img src=y&gt; and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`);
+        assert.equal(made.map(shown).join(""), `Read this  <img src=y> and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&b=2">https://x.test/?a=1&b=2</a>`, "the javascript: link is its words, the <img> is gone, and the escaped one is words");
+        const all = (ns: (Made | { text: string })[]): Made[] => ns.flatMap((n) => ("text" in n ? [] : [n, ...all(n.kids)]));
+        assert.deepEqual(all(made).map((e) => e.tagName), ["B", "I", "A"], "no element but b, i and a web link");
+        const a = all(made).find((e) => e.tagName === "A")!;
+        assert.deepEqual([a.target, a.rel], ["_blank", "noopener noreferrer"]);
       });
     });
   });
@@ -1972,6 +2213,167 @@ describe("seeds", () => {
         assert.equal(r.days.filter((d: { hrv_ms: number | null }) => d.hrv_ms !== null).length, 28);
         assert.deepEqual([r.measures[0].direction, r.measures[2].direction], ["up", "down"]);
         assert.equal(r.last_night.date, day(0));
+      });
+    });
+
+    describe("Running Log, with runs from the Garmin connection", () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const ACTIVITIES = "/activitylist-service/activities/search/activities";
+      const act = (id: number, type: string, date: string, distance: number | null, duration: number | null, name = "Running") => ({ activityId: id, activityName: name, activityType: { typeKey: type }, startTimeLocal: `${date} 07:00:00`, duration, distance });
+      /** Garmin with these activities, `limit` at a time from `start` (the offset), as the Personal API pages them; or a status for every request. */
+      const garmin = (acts: () => object[], status = 200) =>
+        fakeGarmin((url) => {
+          if (status !== 200) return new Response("", { status });
+          if (url.pathname === TOKEN_PATH) return new Response(jwt(1), { headers: { "content-type": "text/plain" } });
+          if (url.pathname !== ACTIVITIES) return Response.json({ message: "Not Found" }, { status: 404 });
+          const start = Number(url.searchParams.get("start") ?? 0);
+          return Response.json(acts().slice(start, start + Number(url.searchParams.get("limit") ?? 20)));
+        });
+      const asked = (fake: { seen: Seen[] }) => fake.seen.filter((s) => s.url.pathname === ACTIVITIES).map((s) => [s.url.searchParams.get("startDate"), s.url.searchParams.get("endDate"), s.url.searchParams.get("start")]);
+      const log = async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", KEY);
+        t.platform.approveGrants(USER, "garmin");
+        await installFrom(t.platform, join(SEEDS, "running-log"));
+        t.platform.approveGrants(USER, "running-log");
+      };
+      type Listed = { runId: string; date: string; distanceKm: number; durationSeconds: number; notes?: string; fromGarmin?: boolean };
+      const runs = async () => (await call("running-log", "list_runs")).runs as Listed[];
+
+      test("runs come in: only runs (no ride), km and seconds converted, Garmin's name as the note, page after page; a second import adds nothing", async () => {
+        await log();
+        // 120 activities: a page of 100, then 20. A run on the second page comes in too.
+        const acts = [
+          act(1, "running", day(-1), 5012.4, 1500.6, "Easy run"),
+          act(2, "cycling", day(-1), 30000, 3600, "Ride"),
+          act(3, "trail_running", day(-2), 8000, 2900),
+          act(4, "treadmill_running", day(-3), 6000, 1800),
+          act(5, "track_running", day(-4), 4000, 1000),
+          act(6, "running", day(-5), null, 1200),
+          act(7, "running", day(-5), 3000, null),
+          ...Array.from({ length: 103 }, (_, i) => act(100 + i, "walking", day(-6), 2000, 1500)),
+          act(9, "running", day(-6), 10000, 3300, "Long one"),
+          ...Array.from({ length: 9 }, (_, i) => act(300 + i, "strength_training", day(-7), 0, 1800)),
+        ];
+        assert.equal(acts.length, 120);
+        const fake = garmin(() => acts);
+        try {
+          assert.deepEqual(await call("running-log", "garmin_status"), { connected: true, lastImportAt: null }, "the button shows before the first import");
+          const r = await call("running-log", "import_runs");
+          assert.deepEqual(r, { added: 5, matched: 0, from: day(-29), to: day(1) }, "no problem");
+          assert.deepEqual(asked(fake).slice(-2), [[day(-29), day(1), "0"], [day(-29), day(1), "100"]], "the last 30 days, a page at a time");
+          const listed = await runs();
+          assert.deepEqual(listed.map((x) => [x.date, x.distanceKm, x.durationSeconds, x.notes ?? null, x.fromGarmin]), [
+            [day(-6), 10, 3300, "Long one", true],
+            [day(-4), 4, 1000, null, true],
+            [day(-3), 6, 1800, null, true],
+            [day(-2), 8, 2900, null, true],
+            [day(-1), 5.01, 1501, "Easy run", true],
+          ]);
+          const before = fake.seen.length;
+          assert.deepEqual(await call("running-log", "import_runs"), { added: 0, matched: 0, from: day(-2), to: day(1) }, "from 2 days before the last import's end");
+          assert.deepEqual(asked({ seen: fake.seen.slice(before) }), [[day(-2), day(1), "0"], [day(-2), day(1), "100"]]);
+          assert.equal((await runs()).length, 5);
+          assert.equal((await call("running-log", "garmin_status")).connected, true);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a run typed by hand on the same day and within 10% is matched, not counted twice; one further off isn't", async () => {
+        await log();
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-1) });
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-3) });
+        const fake = garmin(() => [act(1, "running", day(-1), 10500, 3100), act(2, "running", day(-3), 14000, 4200)]);
+        try {
+          const r = await call("running-log", "import_runs");
+          assert.deepEqual([r.added, r.matched], [1, 1]);
+          assert.deepEqual((await runs()).map((x) => [x.date, x.distanceKm, !!x.fromGarmin]), [[day(-3), 10, false], [day(-3), 14, true], [day(-1), 10, true]], "the hand-typed run keeps its numbers");
+          assert.equal((await call("running-log", "get_summary", { from: day(-1), to: day(-1) })).totalDistanceKm, 10);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [0, 0]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Garmin's name is a run's note only when someone wrote it: its default names (place and kind) are left out", async () => {
+        await log();
+        const names = ["Stockholm Running", "running", "Treadmill Running", "Trail Running", "TRACK RUNNING", "Long run with Maja", "Easy run", "Intervals at the track"];
+        const fake = garmin(() => names.map((name, i) => act(i + 1, "running", day(-1 - i), 5000 + i * 1000, 1500, name)));
+        try {
+          await call("running-log", "import_runs");
+          assert.deepEqual((await runs()).map((x) => x.notes ?? null).filter(Boolean).sort(), ["Easy run", "Intervals at the track", "Long run with Maja"]);
+          assert.equal((await runs()).length, names.length);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a hand-typed run goes to the closest Garmin run of its day, not the first Garmin lists", async () => {
+        await log();
+        await call("running-log", "record_run", { distanceKm: 10, durationSeconds: 3000, date: day(-1), notes: "By hand" });
+        // Newest first, as Garmin lists them: the 9.5 km comes before the 10.0 km, and both are within 10%.
+        const fake = garmin(() => [act(2, "running", day(-1), 9500, 2900, "Later"), act(1, "running", day(-1), 10000, 3050, "Morning")]);
+        try {
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [1, 1]);
+          assert.deepEqual((await runs()).map((x) => [x.distanceKm, x.notes, !!x.fromGarmin]).sort(), [[10, "By hand", true], [9.5, "Later", true]].sort());
+          assert.equal((await call("running-log", "delete_run", { runId: (await runs()).find((x) => x.notes === "By hand")!.runId })).run.garminId, 1, "the 10.0 km is the one matched");
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("a run from Garmin that's deleted stays deleted at the next import; put back, it's Garmin's again and still isn't doubled", async () => {
+        await log();
+        const fake = garmin(() => [act(1, "running", day(-1), 5000, 1500)]);
+        try {
+          await call("running-log", "import_runs");
+          const [run] = await runs();
+          const deleted = await call("running-log", "delete_run", { runId: run.runId });
+          assert.equal(deleted.run.garminId, 1);
+          assert.equal((await call("running-log", "import_runs")).added, 0);
+          assert.deepEqual(await runs(), []);
+          assert.deepEqual(await call("running-log", "restore_run", { run: deleted.run }), { runId: run.runId });
+          assert.deepEqual(await runs(), [run], "the same id, from Garmin");
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.matched]), [0, 0]);
+          await assert.rejects(call("running-log", "restore_run", { run: deleted.run }), / failed: That run is already in the log\.$/);
+          // Deleted again: skipped again.
+          await call("running-log", "delete_run", { runId: run.runId });
+          assert.equal((await call("running-log", "import_runs")).added, 0);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("Garmin refusing the secret, or failing, says so in one plain line, as the owner's to fix and not a failure; nothing comes in", async () => {
+        await log();
+        const quiet = mock.method(console, "log", () => {});
+        let fake = garmin(() => [], 401);
+        try {
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin refused the secret. Replace it in Connections."]);
+          fake.restore();
+          fake = garmin(() => [], 503);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read. Try again in a while."]);
+          assert.deepEqual(await runs(), []);
+          assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "no failure kept for Running Log");
+          assert.equal((await call("running-log", "garmin_status")).connected, true, "there, but failing: the button stays and says why when pressed");
+        } finally {
+          fake.restore();
+          quiet.mock.restore();
+        }
+      });
+
+      test("the Garmin connection without its secret: Connect Garmin", async () => {
+        await installFrom(t.platform, join(SEEDS, "garmin"));
+        t.platform.approveGrants(USER, "garmin");
+        await installFrom(t.platform, join(SEEDS, "running-log"));
+        t.platform.approveGrants(USER, "running-log");
+        assert.equal((await call("running-log", "import_runs")).problem, "Connect Garmin to bring in your runs.");
+        assert.deepEqual(await call("running-log", "garmin_status"), { connected: false, lastImportAt: null });
       });
     });
   });

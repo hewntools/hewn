@@ -130,7 +130,7 @@ Also:
 
 - **Your builder's account** (a subscription, an API key or a cloud provider) is what the builder runs on. An agent asking for a new app spends it.
 
-- **What the builder's AI model sees:** the request (asked for in the chat: your conversation with the intake, and what you attached), your instructions, your other apps' names, contracts and looks, a changed app's code, and screenshots of its page with sample data.
+- **What the builder's AI model sees:** the request (asked for in the chat: your conversation with the intake, and what you attached), your instructions, your other apps' names, contracts and looks (quoted, as their makers' words, each kept whole on one line, cut short when long), a changed app's code, and screenshots of its page with sample data.
 
   Not your apps' data, with one exception: in a change you ask for yourself, when one of its migrations fails on a copy of the app's data, the error it reads back may quote a row. A change an agent asks for, or writes and submits, says only that the migration failed on the data, and the error stays in the build's log for you.
 
