@@ -89,6 +89,11 @@ export interface CapabilityManifest {
    */
   license?: string;
   /**
+   * The service's own site (ABI 2.9), an https address such as "https://telegram.org": a connection's page links to it
+   * under its name, for the owner to manage their account or make a new key there.
+   */
+  link?: string;
+  /**
    * Non-secret settings the owner fills in (ABI 2.1), e.g. a site URL. Code reads them as
    * `ctx.config.NAME`; `requires.hosts` may name one as `config:NAME` (its host). `suggested`
    * (ABI 2.6): the value the setup form opens with, for a setting with an obvious answer. The

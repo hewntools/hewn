@@ -5,6 +5,7 @@
   "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
   "abi": "2.9",
   "license": "Apache-2.0",
+  "link": "https://telegram.org",
   "kind": "connection",
   "hue": 237,
   "tags": [

@@ -305,6 +305,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
   `{ "status": "needs_input", "message": "Enter the code from the email", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
   No OAuth: Hewn can't open a service's "Allow access" page or take its redirect, so OAuth-only services (Google Calendar, Spotify…) can't connect yet.
+- **Its site (optional, ABI 2.9):** `"link": "https://telegram.org"`, the service's own site, https only. Its page in Connections links to it under its name. Set `"abi": "2.9"`.
 - No UI or widgets; the owner sees it under Connections.
 
 ### Deprecating and removing operations (ABI 2.1)

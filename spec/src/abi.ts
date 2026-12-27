@@ -42,6 +42,7 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "sample data's calls to other tools fail with `code` `not_allowed`, optional or not",
       "`requires.secrets[]` `steps`: how to get a connection's secret, as numbered steps the setup sheets show above the paste box, each with an optional `link` and `suggest` (`bot_username`)",
       "`requires.secrets[]` `afterSave`: one sentence under the paste box, for what's left once the secret is saved",
+      "`link`: the service's own site (an https address), shown under a connection's name on its page",
     ],
   },
 ];

@@ -5,6 +5,7 @@
   "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
   "abi": "2.9",
   "license": "Apache-2.0",
+  "link": "https://github.com",
   "kind": "connection",
   "hue": 215,
   "saturation": 0,

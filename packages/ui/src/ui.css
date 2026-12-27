@@ -355,7 +355,6 @@ dialog h2, .dialog h2 { margin-top: 0; }
 .log .t { color: oklch(from var(--log-text) l c h / 0.5); }
 .log .ok { color: var(--ok); } .log .err { color: var(--danger); } .log .warn { color: var(--warn); }
 
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .step { position: relative; display: grid; grid-template-columns: 20px 1fr auto; gap: var(--s3); align-items: baseline; padding: 7px 0; font-size: var(--fs); }
 .step::before { content: ""; width: 8px; height: 8px; margin-left: 6px; border-radius: var(--radius-xs); background: var(--surface-3); align-self: center; }
 .step + .step::after { content: ""; position: absolute; left: 9px; top: -9px; width: 2px; height: 14px; background: var(--border); }
@@ -401,11 +400,12 @@ dialog h2, .dialog h2 { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: none; transition-duration: 0.01ms !important; } }
 
 /* ======================= list rows (grants, operations, permissions) ======================= */
-.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* .steps shares .list's rule, and a .setting's .grow and .sub share its rows' (each with it, below). */
+.list, .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .list > li { display: flex; align-items: center; gap: var(--s3); min-height: 48px; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs); }
 .list > li:first-child { border-top: 0; }
-.list > li > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.list > li .sub { font-size: var(--fs-sm); color: var(--text-2); }
+.list > li > .grow, .setting > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.list > li .sub, .setting .sub { font-size: var(--fs-sm); color: var(--text-2); }
 .list > li.link { cursor: pointer; }
 .list > li.link:hover { color: var(--text); }
 .list > li.link::after { content: "›"; color: var(--text-3); font-size: 18px; }
@@ -437,8 +437,6 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 .app-icon .more { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font: 700 10px/1 var(--font); letter-spacing: 1px; color: var(--text); background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .setting { display: flex; align-items: center; gap: var(--s4); min-height: 64px; padding: 10px 0; border-top: 1px solid var(--border); }
 .setting:first-child { border-top: 0; }
-.setting > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.setting .sub { font-size: var(--fs-sm); color: var(--text-2); }
 .app-icon.brand { background: var(--accent-grad); color: var(--accent-text); border-color: transparent; box-shadow: var(--glow); }
 /* A small mark (a pill's, a chip's) has no glow: the glow is as big as the tile. */
 .app-icon.brand.mini { box-shadow: none; }
@@ -660,8 +658,8 @@ body.resizing iframe { pointer-events: none; }
 /* Read whole, Copy at its top right. It breaks at a space, or after "_" in a value (kit.js puts each piece in its own
    span and adds the <wbr>), never inside a word. Only a piece wider than the block on its own (a long address) wraps
    anywhere: capped at the line, it wraps inside itself. */
-.command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
-.command-block > span > span { display: inline-block; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command-block > span > span { display: inline-block; max-width: 100%; }
 .command-block > button { flex: none; }
 /* Its ground is dark in both themes: its Copy too. */
 .command-block > button, .command-block > button:hover { color: var(--log-text); border-color: transparent; background: oklch(1 0 0 / 0.1); }

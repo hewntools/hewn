@@ -285,6 +285,8 @@ interface CapabilityManifest {
   source?: { id: string; name?: string; version: number; hash: string; from: "file" | "link" | "hub"; host?: string };
   /** Since 2.7. The license it's shared under, an SPDX id or expression; written by the host when the owner shares it. Missing: all rights reserved. */
   license?: string;
+  /** Since 2.9. The service's own site, an https address: a connection's page links to it under its name. */
+  link?: string;
   tags?: string[];
 
   /** Since 2.1. Non-secret settings the owner fills in; code reads ctx.config.NAME. */
@@ -355,6 +357,7 @@ Nothing under `requires` is usable until the owner grants it; until then the cap
 A connection wraps one external service and is the only kind that holds credentials. Other capabilities reach the service through its operations. A connection:
 
 - must have `health@1`: `read`, no required input, output `{ status: "connected" | "expired" | "broken" }`. The platform calls it to show the owner the connection's state.
+- may name the service's own site in `link` (since 2.9), an https address. Its page links to it under its name.
 - may have `connect@N`, the owner's sign-in step: `write`, output `{ status: "connected" | "needs_input" }`. `needs_input` asks for another step (`message`, `inputSchema` for the next fields, `state` sent back). Only the owner runs it; it can't be scheduled.
 - has no UI and no widgets: it serves other capabilities, and the owner sees it among their connections rather than their tools.
 - stays a connection: a later version can't drop `"kind": "connection"`.
@@ -398,7 +401,7 @@ A manifest's `abi` declares the lowest version the capability needs. Minor versi
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
 | 2.8 | a widget's `layout`, and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave` |
+| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link` |
 
 A manifest without `abi` is 2.0.
 
