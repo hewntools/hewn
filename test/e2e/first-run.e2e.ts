@@ -500,7 +500,7 @@ try {
     await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
     await picker.getByRole("button", { name: "Use Claude Code" }).click();
     await picker.waitFor({ state: "detached" });
-    await getStarted().getByText("Your builder is chosen.").waitFor();
+    await getStarted().getByText("Your builder is chosen, and you can change it here or later in Settings.").waitFor();
     // Chosen: its row offers another (Next goes on either way, none forced).
     await getStarted().getByRole("button", { name: "Choose another…" }).waitFor();
     await page.screenshot({ path: shot("agents") });
@@ -1499,7 +1499,7 @@ try {
       // Allow sets the answers, and a sentence says where to change them, with links.
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
-      const said = getStarted().getByText(/^These are set\. Change them later in Settings › AI, and each agent in Agents\.$/);
+      const said = getStarted().getByText(/^Change these later in Settings › AI, and each agent in Agents\.$/);
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
