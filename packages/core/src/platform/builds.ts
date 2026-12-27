@@ -2599,12 +2599,12 @@ export class Builds extends Domain {
 
   /**
    * PLATFORM_UI.css for a workspace: the design system to read (served to UIs as /_platform/ui.css),
-   * without the comments it doesn't mark to keep, so a builder reads all of it (OpenCode reads 51,200
-   * bytes of a file).
+   * without the comments it doesn't mark to keep and the space around its punctuation, so a builder
+   * reads all of it (OpenCode reads 51,200 bytes of a file).
    */
   private async designSystemFile(): Promise<Files> {
     const css = await this.designSystem?.().catch(() => undefined);
-    return css ? { "PLATFORM_UI.css": bytes(cssWithoutComments(css)) } : {};
+    return css ? { "PLATFORM_UI.css": bytes(cssForBuilders(css)) } : {};
   }
 
   /**
@@ -3181,14 +3181,14 @@ const schemaText = (schema: unknown) => {
 
 /**
  * CSS without its comments and the blank lines they leave, but for those marked to keep (`/*! … *\/`:
- * in ui.css, its header and how to use a component); every rule as it is. A comment becomes a space,
+ * in ui.css, its header and how to use a component); every rule kept. A comment becomes a space,
  * as it parts what's either side of it. A line's indent goes too, outside a kept comment, and so does
- * the space around the punctuation between a rule's parts: after `;`, `:` and `,`, around `{`, `}` and
- * `>`, and the `;` before a `}`. A space before `:` stays (`.a :hover` is a descendant), and so does
- * every line break. The copy has to stay under 48 KB for a builder to read it whole. No string in ui.css
- * holds a comment's marks, or one of those marks with a space after it.
+ * the space around punctuation, in selectors, at-rule preludes and values alike: after `;`, `:` and `,`,
+ * around `{`, `}` and `>`, and the `;` before a `}`. A space before `:` stays (`.a :hover` is a
+ * descendant), and so does every line break. The copy has to stay under 48 KB for a builder to read it
+ * whole. No string in ui.css holds a comment's marks, a space beside one of those marks, or `;}`.
  */
-export function cssWithoutComments(css: string): string {
+export function cssForBuilders(css: string): string {
   const tight = (rules: string) =>
     rules
       .replace(/[ \t]*([{}>])[ \t]*/g, "$1")
