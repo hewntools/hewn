@@ -230,7 +230,7 @@
       .sort((a, b) => b.streak - a.streak)[0];
     // Only what the meter doesn't say already: a run at risk, or a new best.
     if (risk) {
-      text = `${q(risk.name)} has a ${risk.streak}-day run riding on today.`;
+      text = `Check off ${q(risk.name)} today to keep the ${risk.streak}-day streak.`;
     } else if (record) {
       text = `New best for ${q(record.name)}: ${record.streak} days in a row.`;
     } else {
