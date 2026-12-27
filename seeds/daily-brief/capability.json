@@ -203,7 +203,7 @@
     },
     {
       "name": "set_line",
-      "description": "Turn one line of the brief on or off, by the id of the app that gives it and the id of the line (tool and id as preview lists them). Off, it is left out of every brief until it is turned on again.",
+      "description": "Turn one line of the brief on or off. Each line is named by the id of the app that gives it and the id of the line, as tool and id in preview. Off, a line is left out of every brief until it is turned on again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -229,7 +229,7 @@
           "line": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9_]{0,39}$",
-            "description": "The id of the line: id in preview, not its label."
+            "description": "The id of the line in preview, not the label."
           },
           "on": {
             "type": "boolean"

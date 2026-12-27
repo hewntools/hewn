@@ -17,7 +17,7 @@
   let data = null;
   const ticking = new Set();
 
-  /** The lines a failed read is kept with that say what to do. */
+  /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
   const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections.", "The database isn't shared with the Notion connection, or is gone."];
 
   /** One plain line for each action that failed. */
@@ -68,7 +68,7 @@
   /** A date property's value ("2026-12-30") in words; anything else as it is. */
   const tagWords = (tag, type) => (type === "date" && /^\d{4}-\d{2}-\d{2}/.test(tag) ? fmtShort.format(new Date(`${tag.slice(0, 10)}T12:00:00`)) : tag);
 
-  /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, or one Notion refused. */
+  /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, one Notion refused, or a database not shared with the connection. */
   const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : /isn't shared/i.test(raw) ? ACT[2] : null);
   /** The connection, named with its glyph as Hewn names it (#653). */
   const NOTION = { glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 30, saturation: 0 };
