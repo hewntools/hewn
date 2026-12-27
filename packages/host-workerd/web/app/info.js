@@ -660,13 +660,18 @@ async function connectionPage(c, cap, all, agents, calls) {
   // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
   const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
   const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
+  // one does, every row keeps that dot's room, so the tags and the names line up.
+  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
+  const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);
     const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     keyRows.set(s, { sub, btn });
-    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
@@ -675,10 +680,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
-  const allowed = section("Allowed to", h("ul", { class: "list" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
+  const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
 
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
@@ -792,7 +797,10 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.sub.textContent = `Refused by ${cap.name}`;
           row.btn.className = "sm primary";
         }
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.status === "needs_setup" ? titleCase(hl.detail) : hl.detail));
+      } else if (hl.status === "needs_setup") {
+        // Needs setup is worked out now, not checked: one status, what it waits on after it.
+        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
+      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
