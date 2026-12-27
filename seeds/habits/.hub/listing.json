@@ -35,7 +35,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Your agents can read your habits. With Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
+        "detail": "Your agents can read your habits, and with Daily Brief allowed to read Habits, your habit lines go into the brief and on to your Telegram chat."
       },
       {
         "kind": "ok",

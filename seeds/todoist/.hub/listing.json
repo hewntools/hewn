@@ -25,7 +25,7 @@
       {
         "kind": "warn",
         "title": "The secret can do anything in your Todoist",
-        "detail": "Todoist has one kind of secret, and it can't be limited. The seven operations of the Todoist connection use it, and none of them edits or deletes."
+        "detail": "Todoist has one kind of secret, which can't be limited, and none of the seven operations of the Todoist connection edits or deletes."
       },
       {
         "kind": "warn",

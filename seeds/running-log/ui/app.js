@@ -407,7 +407,7 @@
     }).sort((a, b) => (a.date < b.date ? -1 : 1));
 
     if (!inRange.length) {
-      box.innerHTML = `<div class="trace-empty"><strong>No runs in this span.</strong>
+      box.innerHTML = `<div class="trace-empty"><strong>No runs in this span</strong>
         <button type="button" id="see-all">Show all runs</button></div>`;
       $("#see-all").addEventListener("click", () => setRange("all"));
       return;

@@ -17,7 +17,7 @@
     },
     {
       "version": 3,
-      "line": "A person's sheet saves as you edit, and a row is deleted with its ✕, with Undo. Only a web link shows as a link. An occasion of your own can be deleted too, and the sample data removed in one step",
+      "line": "A person's sheet saves as you edit, a row is deleted with its ✕ and Undo, a web link alone shows as a link, and an occasion of your own and the sample data can be deleted too",
       "date": "2026-12-26"
     }
   ],
@@ -36,7 +36,7 @@
       {
         "kind": "ok",
         "title": "No requests go out from the app",
-        "detail": "Your agents can read the people and ideas. A person's notes, wishes and gift history go to the model when you ask for suggestions, and when they are prepared for an occasion coming up."
+        "detail": "Your agents can read the people and ideas, and the notes, wishes and gift history of a person go to the model when you ask for suggestions or an occasion coming up is prepared."
       }
     ]
   }

@@ -28,6 +28,7 @@ const shareIcon = () =>
 const shareButton = (c, { version } = {}) => h("button", { class: "with-icon", onclick: () => shareSheet(c, { version }).catch(fail) }, shareIcon(), "Share…");
 
 /** What Ask builder asks for: sample data, written the way the brief says. */
+// copy-ok: a message to the builder, put in the Change box
 const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the app does. It fills an empty app when someone installs it, and the screenshots.";
 /** A finding that stops the share: one of your own secrets, or anything shaped like one (no Hewn would install it). */
 const blocks = (f) => !!f.blocks;
