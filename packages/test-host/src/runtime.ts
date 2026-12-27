@@ -211,6 +211,7 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
             secrets: target.secrets,
             config: target.config,
             caller: target.caller,
+            ...(target.local ? { local: target.local } : {}),
             call: async (capabilityId, operation, callInput) => {
               if (!onCall) throw new Error("capability calls are not available here");
               return onCall({ capabilityId, operation, input: callInput });
