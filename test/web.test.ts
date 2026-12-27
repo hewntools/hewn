@@ -1288,7 +1288,9 @@ describe("web client (owner surface)", () => {
 
     test("an app it needs, deleted: Home and the widget's preview name it, from Official Apps once removed for good (#653)", async () => {
       const seeds = resolve(import.meta.dirname, "../seeds");
-      await installFrom(platform, join(seeds, "telegram"));
+      // Telegram may be installed already, by Official Tools' steps above: it's deleted here either way, and no later
+      // test needs it.
+      if (!(await api("/capabilities")).json.some((c: any) => c.id === "telegram")) await installFrom(platform, join(seeds, "telegram"));
       await installFrom(platform, join(seeds, "daily-brief"));
       try {
         platform.archive(USER, "telegram");
