@@ -32,6 +32,9 @@ const POSSESSIVE = new RegExp(
   "u",
 );
 
+/** A sentence's end followed by another sentence. */
+const TWO_SENTENCES = /(?<!\b(?:e\.g|i\.e|etc|vs|incl|approx|Mr|Mrs|Ms|Dr|St|No|a\.m|p\.m)|\b\d+|\.\.)[.!?]["”’)]*\s+["“‘(]*\p{Lu}/u;
+
 export const RULES: { name: string; re: RegExp }[] = [
   { name: "a dot separator (layout separates)", re: /·/ },
   // A semicolon in a sentence: followed by a space and a word, or ending a string ("…; " joins).
@@ -50,6 +53,10 @@ export const RULES: { name: string; re: RegExp }[] = [
   // that's), and neither is a time phrase (today's brief, two weeks' time). Not caught: a thing in capitals at the start
   // of a label ("Bot's secret"), and a plural cut off by an interpolation (`apps' ${n}`).
   { name: "a possessive on a thing (of or from, or name it)", re: POSSESSIVE },
+  // Every line is one sentence (the owner, 2026-12-27, #776): a description, a row's second line, a hint, a notice, a
+  // confirm's text, a toast. A sentence ends at . ! or ? before a capital; an abbreviation (e.g., i.e., etc.), a number
+  // ("Step 1. Open") and an ellipsis don't end one.
+  { name: "two sentences (one per line, details behind a fold or cut)", re: TWO_SENTENCES },
 ];
 
 /** Calls and keys whose one-word string is shown: an element's text, a toast, a label. */
@@ -106,7 +113,7 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
 
 /**
  * What the web client said when the check came in, before the rest of its copy pass (#650), and what the web client
- * and the Official Apps said when the rule of no possessive on a thing came in: each a file and a string, once for each
+ * and the Official Apps said when the rules of no possessive on a thing and one sentence per line came in: each a file and a string, once for each
  * rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never goes on
  * it. The web client's copy pass (#650) and the Official Apps' sweep empty it, and then #654 is done.
  */
@@ -157,6 +164,10 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     [`h("p", {}, "Your site’s address")`, "a possessive"],
     [`h("p", {}, "Your apps’ lines")`, "a possessive"],
     [`h("p", {}, "Open the re-run's log")`, "a possessive"],
+    [`toast("Couldn't connect. Try again.")`, "two sentences"],
+    [`h("p", {}, "Delete it? It can't be undone.")`, "two sentences"],
+    [`h("p", {}, "Saved! It runs tomorrow.")`, "two sentences"],
+    ['h("p", {}, `${n} apps. Open one`)', "two sentences"],
   ] as const) assert.match(caught(code).join("\n"), new RegExp(`^${rule}`), code);
   // Words that only look like CSS, escapes, entities and a "<" that isn't markup are still read.
   assert.match(caught(`toast("Size: up to 5 MB; an app's file")`).join(), /^a semicolon/);
@@ -182,12 +193,16 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     'img.src = `data:image/png;base64,${b}`',
     `h("p", {}, "Done today")`,
     'h("div", { style: `height: ${h}px; width: ${w}px` })',
-    `h("p", {}, "Add it to your Home Screen. A screen reader reads it.")`,
+    `h("p", {}, "Add it to your Home Screen, and a screen reader reads it.")`,
     `h("p", {}, "Face ID or the screen lock")`,
-    `h("p", {}, "Follow Ghost's guide. Today's brief is sent. It's done, and that's all.")`,
+    `h("p", {}, "Follow Ghost's guide, and Today's brief is sent, and it's done, and that's all.")`,
     `h("p", {}, "The owner's note, and someone else's work, kept since yesterday's run")`,
-    `h("p", {}, "It’s here. Let’s see what's there and here's why. Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
+    `h("p", {}, "It’s here, so let’s see what's there and here's why: Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
     `h("p", {}, "Open 'Settings' and then Apps")`,
+    `h("p", {}, "Pick a style, e.g. Brief, or i.e. Plain, etc. Then more")`,
+    `h("p", {}, "Step 1. Open it and press Version 2. Done")`,
+    `h("p", {}, "Saving... Done")`,
+    `h("p", {}, "No brief sent yet, so send one from Daily Brief.")`,
     `// copy-ok: an example of the old words\nh("p", {}, "Open its screen")`,
   ]) assert.deepEqual(caught(code), [], code);
   assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
