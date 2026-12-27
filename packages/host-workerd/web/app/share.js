@@ -66,7 +66,7 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: ["Nobody can install ", capRef(c, c.id, { size: 14 }), " ", verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
