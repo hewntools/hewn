@@ -234,7 +234,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 **The drawer is the tool's thread** (#482, topic 5 A of the 0.5.0 design pass, the maintainer's pick 2026-12-22). One thread per tool, kept in Hewn, the same from any tab on any day. It scrolls back through every turn, its box at its foot:
 - A day starts with `.thr-day` ("Today", "Yesterday", "Mon 14 Dec").
 - The owner's turns and the intake's replies are bubbles, as in any chat. What led to an earlier version shows as it was, its proposal read-only.
-- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View.
+- Each build started from the thread is its panel while it runs, then "vN is ready" with Reload and Undo in its place. Opened later, it is one `.thr-ver` line: its version (`.ver`, green on the live one), what it changed, Details, and its time (`.thr-time`). A build that is held, failed or stopped says so on its line, with View. On a changed Official App the panel says "Change ready", and the line shows "Changed" in place of the chip (see A version, below).
 - Schedules set from the thread end its conversation with a `.thr-note`.
 - A build asked for another way (hewn #494) has a `.thr-turn` above it: a `.thr-turn-head` (the agent's tile, or the fix glyph; "**Claude Code** asked", "**Ask builder to fix** · you sent", or "**Polish** · you sent" for one made before Polish was removed in 0.5.0; its time) and what was asked as a `.quote`. A fix's conversation in its panel shows above it, as the thread's own does. A new pattern: the maintainer OK'd it on #568.
 - The box stays at the foot while a build runs. A message sent then is a change after it (the worker's call for the owner's look, not a ruling).
@@ -359,8 +359,12 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 - It sits inline after a word, with no dot separator: "Source code" plus the chip, "Official App" plus the chip, "back on" plus the chip.
 - Versions lists the newest version first.
 - An app from Official Apps shows the Official number everywhere: the top bar, Info (after the Official pill), Versions, one version's page, the drawer, toasts, the Official Apps page and "v4 is available".
-  - A change the owner makes counts on from it: v3.1, v3.2, until the next version from Official Apps. Info drops the Official pill for it.
-  - Versions says it in words too: "Installed from Official Apps, version 3", "changed from Official App version 3". Restore works on the app's own numbers behind the chips.
+- A changed Official App keeps the Official number and gets a "Changed" tag. There's no number of the owner's own and no v3.1 (owner, 2026-12-27: "Official number plus Changed tag").
+  - "Changed" is a plain `.pill`, not a `.ver`. It sits right after the chip on the top bar ("Running Log" [v3] Changed), and on Info in place of the Official pill, followed by "From Official App" plus the chip.
+  - Versions lists each change as a row with no chip: its date and what it changed ("Changed 27 Dec: Adds a pace chart"). Under them is "Installed from Official Apps" plus the chip. Restore works per row, on the app's own numbers behind the rows, which are never shown.
+  - Toasts and the drawer say "Change ready" in place of "vN is ready".
+  - A changed app gets no offer of a newer version from Official Apps, so no "[v4] is available" shows for it. Carrying the changes onto a new Official version is future work.
+  - An install or a share of a changed app shows the same: the chip, "Changed", and "From Official App" plus the chip.
 
 ### Colours and glyphs of the Official Apps (#678)
 - **Spread over the wheel, by subject.** No two apps sit in one colour family when another hue fits their subject. The hues, as picked:

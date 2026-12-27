@@ -107,7 +107,7 @@ Everything an Official App keeps for you can be deleted, on its page and by an a
 
 A newer Hewn can bring a later version of an Official App you have. When you installed it from Official Apps and haven't changed it since, its page shows "v2 is available", with what the new version brings, and **Update**. **What changed** there lists what each Official version since yours brings. The Inbox has one **Updates** row for every app that has one. That row opens a list of them, each with **Update**, and one button that updates them all.
 
-An app from Official Apps shows their number for it: in its top bar, on its page, in **Versions** and in its updates. When you change it, its number counts on from theirs: v3.1, then v3.2. In **Versions**, the version that came from Official Apps says so.
+An app from Official Apps shows the Official number: in the top bar, on Info, in **Versions** and in updates. When you change the app, the number stays and **Changed** shows next to it. In **Versions**, each change is a row with the date and what changed, above the version that came from Official Apps. A changed app gets no updates from Official Apps.
 
 - **Not now** on the Inbox's row sets it aside until Official Apps have a newer version. The update is still on the app's page.
 - **Turn off updates for this app**, in that list, keeps one app's updates out of the Inbox and off its page. Its page then shows that, with **Turn updates on again**.
