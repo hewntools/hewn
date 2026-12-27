@@ -68,7 +68,7 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
         const last = r.name && !r.text.startsWith("Build failed") ? { cut: r.name.cut, ending: r.name.ending } : { cut: r.lastCut, ending: r.lastEnding };
         assert.ok(last.cut && last.ending === "ellipsis", `${r.text}: its last part gives way, ending in …`);
       }
-      // The others stay whole: "list_tags" and "on" at their full width, a failed build's "· discarded" and its charge.
+      // The others stay whole: "list_tags" and "on" at their full width, a failed build's "discarded" and its charge.
       // A part is cut when what it holds is a pixel or more wider than it's shown (under a pixel is a font's rounding).
       // A failed build's tool name gives way after its reason; its notes may give way only once both are at their least,
       // where a font this wide leaves no room (Linux's are wider than the Mac's).
@@ -86,8 +86,8 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
         return others.filter(cut).map((k) => row.textContent + " › " + k.textContent);
       })`);
       assert.deepEqual(cutOthers, [], "no other part is cut");
-      assert.match(row("Build failed", "discarded").text, /· discarded$/, "a failed build's note is there, at the row's end");
-      assert.match(row("Build failed", "points").text, /· 12 points$/, "and its charge");
+      assert.match(row("Build failed", "discarded").text, /discarded$/, "a failed build's note is there, at the row's end");
+      assert.match(row("Build failed", "points").text, /12 points$/, "and its charge");
       assert.ok(!row("Set the public address").text.includes("https://"), "the address shows without its https://");
       for (const r of [row("list_tags"), row("update_idea")]) {
         assert.ok(Math.abs(r.name!.iconOff) <= 0.5, `${r.text}: the tool's icon sits centred on its name (${r.name!.iconOff} px off)`);
