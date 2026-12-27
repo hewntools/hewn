@@ -418,8 +418,10 @@ export class Validation extends Domain {
           }
         }
         // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
-        // sample data writes rows marks them. One whose sample data only reads needs nothing.
-        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && Object.values(await this.runtime.countState(sampleState, code)).some((n) => n > 0))
+        // sample data writes rows marks them. One whose sample data only reads needs nothing. The rule is the code's:
+        // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
+        // a widget taken off) keeps the code it changes as it is.
+        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.values(await this.runtime.countState(sampleState, code)).some((n) => n > 0))
           softFail(`${SAMPLE_FILE} writes rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data writes (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
         // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
         if (replayed && manifest.sampleData) {

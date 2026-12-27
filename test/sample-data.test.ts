@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Remove sample data (#667, ABI 2.9): the manifest's `sampleData`, and the checks a version with sample data passes.
 
 import assert from "node:assert/strict";
