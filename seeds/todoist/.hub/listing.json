@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Reopen a task ticked off, and setup steps for its secret",
+      "line": "Reopen a task ticked off, and setup steps for the Todoist secret",
       "date": "2026-12-26"
     }
   ],
@@ -29,7 +29,7 @@
       },
       {
         "kind": "warn",
-        "title": "A task's text can be written by someone else",
+        "title": "The text of a task can be written by someone else",
         "detail": "Someone you share a project with, or an email you forward to Todoist, can write a task that apps and agents then read."
       },
       {
@@ -65,7 +65,7 @@
         "tone": "no"
       }
     ],
-    "note": "The secret can do anything in your Todoist. The connection's operations limit what is done with it.",
+    "note": "The secret can do anything in your Todoist, and only the operations of the connection use it.",
     "where": "https://app.todoist.com/app/settings/integrations/developer"
   }
 }

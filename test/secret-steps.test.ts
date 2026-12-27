@@ -52,7 +52,7 @@ describe("a secret's setup steps", () => {
       assert.equal(steps.filter((s) => s.suggest === "bot_username").length, 1);
       assert.ok(steps.some((s) => s.link === "https://t.me/BotFather"));
       const row = items.find((i) => i.grant === "secret:TELEGRAM_BOT_TOKEN") as { afterSave?: string };
-      assert.equal(row.afterSave, "Once it's saved, open its page to pair your chat.");
+      assert.equal(row.afterSave, "Once it's saved, open the page of the connection to pair your chat.");
     });
   });
 

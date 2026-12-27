@@ -29,7 +29,7 @@
   "operations": [
     {
       "name": "follow_repo",
-      "description": "Follow a repository's open issues, and fetch them now through the GitHub connection. Issues that are there when you start following don't count as new. When GitHub can't be reached (no connection yet, not allowed yet) it is followed anyway, and `error` says why nothing came.",
+      "description": "Follow the open issues of a repository, and fetch them now through the GitHub connection. Issues that are there when you start following don't count as new. When GitHub can't be reached (no connection yet, not allowed yet) it is followed anyway, and `error` says why nothing came.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
