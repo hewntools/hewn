@@ -163,7 +163,7 @@ export function dateWords(value, format, locale, timeZone) {
   }
 }
 
-/** Each `<time>` under `root` written again in `locale` (Home: the language set under Dates; a chat: the browser's), an instant in the owner's zone. */
+/** Each `<time>` under `root` written again in `locale` (the language set under Dates, else the browser's), an instant in the owner's zone. */
 export function readerDates(root, timeZone, locale = navigator.language) {
   for (const el of root.querySelectorAll("time[datetime][data-format]")) {
     const words = dateWords(el.getAttribute("datetime"), el.getAttribute("data-format"), locale, timeZone);
@@ -187,7 +187,7 @@ export function drawOwn(root, style, view) {
   const out = document.createDocumentFragment();
   copy(parsed.body, out, dropped);
   // Its dates, which the host wrote in the owner's language, in the reader's (ABI 2.9).
-  // In the language the view names (Home: the owner's Dates), else the reader's browser's (an agent's chat).
+  // In the language the view names (the owner's Dates, on Home and in an agent's chat), else the reader's browser's.
   readerDates(out, view?.timeZone, typeof view?.locale === "string" && view.locale ? view.locale : navigator.language);
   root.replaceChildren(out);
   return [...new Set(dropped)];

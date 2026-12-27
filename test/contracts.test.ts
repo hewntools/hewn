@@ -199,6 +199,15 @@ describe("the owner's other capabilities' contracts", () => {
     );
   });
 
+  test("the Skill for building an app leaves room in OpenCode's 50 KB read: an agent reads SKILL.md whole, and past the read it is cut without a word", () => {
+    // The 5,120 the brief keeps is more than the Skill had left when this test came (0.5.0): it keeps 512.
+    const skill = Buffer.byteLength(readFileSync(new URL("../skills/build-a-hewn-app/SKILL.md", import.meta.url), "utf8"));
+    assert.ok(
+      skill <= OPENCODE_READ - 512,
+      `skills/build-a-hewn-app/SKILL.md comes to ${skill} bytes: ${OPENCODE_READ - skill} to spare of OpenCode's ${OPENCODE_READ}, under the 512 this test keeps. The Skill has grown: cut it, or move a part to a page it links.`,
+    );
+  });
+
   test("shortLines: a long line is wrapped at a space, a list item's further lines under its text; anything else as it is", () => {
     const long = Array.from({ length: 300 }, (_, i) => `w${i}`).join(" ");
     assert.equal(shortLines(`# Title\n\n- short\n${"y".repeat(LINE_CHARS)}\n`), `# Title\n\n- short\n${"y".repeat(LINE_CHARS)}\n`);

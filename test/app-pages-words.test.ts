@@ -217,6 +217,39 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Daily Brief: the apps with no lines yet are named together under one line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
+    const tools = [
+      { id: "habits", name: "Habits", answered: false },
+      { id: "issue-tracker", name: "Issue Tracker", answered: true },
+      { id: "todoist-today", name: "Todoist Today", answered: false },
+      { id: "garmin-trend", name: "Garmin Trend", answered: false },
+      { id: "notion-backlog", name: "Notion Backlog", answered: true },
+    ];
+    const lines = [{ tool: "notion-backlog", id: "open", label: "Open", text: "3 open", on: true }];
+    const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools, lines };
+    const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent: [] } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      const groups = await until(() =>
+        page.eval<{ head: string; none: string }[] | null>(`(() => {
+          const g = [...document.querySelectorAll("#groups .group")];
+          return g.length ? g.map((x) => ({ head: x.querySelector(".group-name").textContent.replace(/\\s+/g, " ").trim(), none: x.querySelector(".group-none")?.textContent ?? "" })) : null;
+        })()`),
+      );
+      assert.deepEqual(groups, [
+        { head: "Issue Tracker", none: "Nothing today." },
+        { head: "Notion Backlog", none: "" },
+        { head: "Habits, Todoist Today and Garmin Trend", none: "No lines yet, so install or update them from Official Apps, then allow each here in Info › Allowed to." },
+      ]);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Garmin Trend: a stored read error shows as the plain line, a refused secret says where to replace it, and days read still show", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "garmin"));
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-personal-api-key-test-only");
@@ -242,6 +275,12 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       // Hidden: the headline, and every section but last night's.
       const hidden = () => page.eval<string>(`[document.querySelector("#headline").hidden, [...document.querySelectorAll("main section:not(#night)")].every((s) => s.hidden)].join(" ")`);
       assert.equal(await hidden(), "false false", "days were read (a part failed, or a read before): they show, with the notice");
+      // Part of Garmin read: the line names the part that wasn't, Garmin with its glyph, a block below the heading.
+      error = "Heart rate variability and Body Battery couldn't be read from Garmin.";
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Heart rate variability and Body Battery couldn't be read from Garmin.");
+      const gap = await page.eval<string>(`String(document.querySelector("#fetch-error").getBoundingClientRect().top - document.querySelector(".hero").getBoundingClientRect().bottom >= 20)`);
+      assert.equal(gap, "true", "the notice sits a block apart from the heading");
       read = null;
       await page.goto(site.url, 800);
       await shown();
