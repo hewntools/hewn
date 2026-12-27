@@ -87,7 +87,8 @@ function connectDialog(agentId) {
         put(
           body,
           h("div", { class: "sheet-title" }, desktop ? "Claude Desktop" : cloud ? "claude.ai and ChatGPT" : "Another MCP client"),
-          cloud && !address && settings?.hosted
+          // A hosted Hewn's address, before it's ready: for every agent, as each uses the public one there.
+          !address && settings?.hosted
             ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet. Try again in a minute."))
             : cloud && !address
             ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.${m.tunnel.error ? ` ${m.tunnel.error}${/[.!?]$/.test(m.tunnel.error) ? "" : "."}` : ""}` : "Agents in the cloud need a public address.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]

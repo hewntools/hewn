@@ -16,13 +16,13 @@ import {
   fail,
   formSheet,
   h,
-  inputWords,
   kindTag,
   modal,
   pickerSheet,
   rememberAgents,
   requestRows,
   requestSheet,
+  sentWords,
   setWallpaper,
   sheetActions,
   sheetHead,
@@ -565,7 +565,7 @@ async function confirmationSheet(c) {
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
   const who = actorLabel(c.agentId, all);
   const [op] = c.operation.split("@");
-  const ids = inputWords(c.input);
+  const ids = sentWords(c.input);
   const words = op.replace(/_/g, " ");
   const timer = h("span", {});
   const tick = () => (timer.textContent = `Waiting ${mmss(Date.now() - Date.parse(c.createdAt))}`);
@@ -588,7 +588,7 @@ async function confirmationSheet(c) {
     title: `${who} wants to ${words}`,
     sub: timer,
     rows: [{ pill: kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
-    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),
+    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
