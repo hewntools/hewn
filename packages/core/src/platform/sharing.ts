@@ -16,7 +16,7 @@ import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { type BuildView, freeId, freeName, nameTaken, RESERVED_IDS, slugify } from "./builds.ts";
-import { breather, Domain, madeByOfficial } from "./context.ts";
+import { breather, Domain, madeByOfficial, shownWords } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
@@ -34,10 +34,10 @@ export const licenseKey = (capabilityId: string) => `share:license:${capabilityI
 const HOLDER_KEY = "share:copyright-holder";
 /** ", MIT" for Activity; ", all rights reserved". */
 const licenseWords = (id: string) => (id === NO_LICENSE ? ", all rights reserved" : `, ${id}`);
-/** A share link's token: Hewn makes 24 random bytes as base64url (32 characters); a token of another shape is no link. */
 /** A version in a share line (#791): one named by where it came from takes a comma before "as a file" or "as a link". */
 const shareWords = (words: string) => (words.includes(" ") ? `${words},` : words);
 
+/** A share link's token: Hewn makes 24 random bytes as base64url (32 characters); a token of another shape is no link. */
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 export interface ShareCheck {
@@ -285,7 +285,7 @@ export class Sharing extends Domain {
       name: cap.displayName ?? cap.name,
       version: v,
       shown: this.platform.shownNumber(capabilityId, v),
-      words: Object.fromEntries(this.registry.versions(capabilityId).map((x) => [x.version, this.platform.shownWords(capabilityId, x.version)])),
+      words: ((labels) => Object.fromEntries(this.registry.versions(capabilityId).map((x) => [x.version, shownWords(labels, x.version)])))(this.platform.versionLabels(capabilityId)),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,
