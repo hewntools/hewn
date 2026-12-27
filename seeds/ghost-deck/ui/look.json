@@ -19,7 +19,7 @@
     "numbers": "ui-serif with tabular numerals",
     "small": "system-ui 12-13px, sentence case"
   },
-  "layout": "One column. Hero: the deck, the drafts waiting drawn as a fanned stack of paper cards (one card per draft, up to five) with the count large in serif beside it, and under it two quiet facts: the days since the last post went out, and the next scheduled post with when (lamp amber). Then Drafts: rows of paper cards, the title in serif, its excerpt on one line, its tags, when it was last changed, and Open in Ghost. The data's age and Refresh at the foot.",
+  "layout": "One column. Hero: the deck, the drafts waiting drawn as a fanned stack of paper cards (one card per draft, up to five) with the count large in serif beside it, and under it two quiet facts: the days since the last post went out, and the next scheduled post with when (lamp amber). Then Drafts: rows of paper cards, the title in serif, its excerpt on one line, its tags and when it was last changed, each card a link to the Ghost editor with ↗ at its top right. The data's age and Refresh at the foot.",
   "signature": "The deck: the drafts waiting as a fan of paper cards in ink, as many as there are (up to five), the top one tilted the least.",
   "mood": "A writer's desk at night: ink, paper and a lamp"
 }

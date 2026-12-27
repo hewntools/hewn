@@ -16,9 +16,6 @@
   const fmtTime = () => fmt({ hour: "numeric", minute: "2-digit" });
   // Counting days needs Western digits whatever the language: en-CA, in the same zone.
   const fmtDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: globalThis.hewn?.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-  // Ghost named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on each draft's link.
-  const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
-  const ghostRef = () => (window.hewnCapRef ? window.hewnCapRef("Ghost", GHOST) : "Ghost");
   const NE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
   /** Read Ghost again when the page opens on a read older than this. */
   const STALE_MS = 2 * 60 * 1000;
@@ -92,11 +89,11 @@
   function row(d) {
     const title = d.title && d.title !== "Untitled" ? `<p class="d-title">${esc(d.title)}</p>` : '<p class="d-title untitled">Untitled</p>';
     const meta = [changed(d.updated_at), ...d.tags.map((t) => `<span class="tag">${esc(t)}</span>`)].filter(Boolean);
-    const link = d.edit_url && /^https?:\/\//.test(d.edit_url) ? `<a class="out" href="${esc(d.edit_url)}" target="_blank" rel="noopener" aria-label="Open ${esc(d.title)} in Ghost">Open in <span class="ghost-ref"></span> ${NE}</a>` : "";
-    return `<li class="draft">
-      <div class="d-body">${title}${d.excerpt ? `<p class="d-excerpt">${esc(d.excerpt)}</p>` : ""}${meta.length ? `<p class="d-meta">${meta.map((m) => (m.startsWith("<") ? m : `<span>${esc(m)}</span>`)).join("")}</p>` : ""}</div>
-      ${link}
-    </li>`;
+    const body = `${title}${d.excerpt ? `<p class="d-excerpt">${esc(d.excerpt)}</p>` : ""}${meta.length ? `<p class="d-meta">${meta.map((m) => (m.startsWith("<") ? m : `<span>${esc(m)}</span>`)).join("")}</p>` : ""}`;
+    // The whole card opens the draft in the Ghost editor, in a new tab, with ↗ at its top right. One without an editor address is only a card.
+    if (!(d.edit_url && /^https?:\/\//.test(d.edit_url))) return `<li><div class="draft">${body}</div></li>`;
+    const name = `Open “${d.title && d.title !== "Untitled" ? d.title : "Untitled"}” in Ghost`;
+    return `<li><a class="draft" href="${esc(d.edit_url)}" target="_blank" rel="noopener" aria-label="${esc(name)}">${body}<span class="ne">${NE}</span></a></li>`;
   }
 
   function draw() {
@@ -112,7 +109,6 @@
     $("next").hidden = !next;
     if (next) $("next").innerHTML = `Next: “${esc(next.title)}” <span class="when">${esc(goesOut(next.published_at))}</span>.`;
     $("drafts").innerHTML = data.drafts.map(row).join("");
-    for (const s of $("drafts").querySelectorAll(".ghost-ref")) s.replaceWith(ghostRef());
     // Before the first read, a failed one says it once: in the alert, not again under it.
     $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = unread || data.drafts.length > 0;

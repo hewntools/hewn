@@ -2359,7 +2359,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Ghost Deck from Official Apps: its page shows the drafts as Ghost gives them, each with Open in Ghost to the Ghost editor in a new tab, then the last post and the next scheduled one (#769)", async () => {
+  await step("Ghost Deck from Official Apps: its page shows the drafts as Ghost gives them, each card opening the draft in the Ghost editor in a new tab, then the last post and the next scheduled one (#769)", async () => {
     const seeds = resolve(import.meta.dirname, "../../seeds");
     await sv.admin("install", { name: "Ghost", purpose: "Read posts on a Ghost site and write drafts", dir: resolve(seeds, "ghost"), wait: true });
     await sv.admin("install", { name: "Ghost Deck", purpose: "The Ghost drafts waiting", dir: resolve(seeds, "ghost-deck"), wait: true });
@@ -2383,11 +2383,13 @@ try {
       const titles = await fb.locator(".d-title").allTextContents();
       if (JSON.stringify(titles) !== JSON.stringify(["Notes from the coast", "On writing in public"])) throw new Error(`the drafts: ${JSON.stringify(titles)}`);
       for (const d of drafts) {
-        const link = fb.getByRole("link", { name: `Open ${d.title} in Ghost`, exact: true });
-        if ((await link.getAttribute("href")) !== d.edit_url || (await link.getAttribute("target")) !== "_blank") throw new Error(`${d.title}'s link: ${await link.evaluate((a: HTMLAnchorElement) => a.outerHTML)}`);
-        if (!/^Open in\s*Ghost/.test((await link.innerText()).trim())) throw new Error(`${d.title}'s link says: ${await link.innerText()}`);
+        // The whole card is the link: the title is inside it, and there's no button of its own.
+        const link = fb.getByRole("link", { name: `Open “${d.title}” in Ghost`, exact: true });
+        if ((await link.getAttribute("href")) !== d.edit_url || (await link.getAttribute("target")) !== "_blank") throw new Error(`${d.title}'s card: ${await link.evaluate((a: HTMLAnchorElement) => a.outerHTML)}`);
+        if (!(await link.locator(".d-title").innerText()).includes(d.title)) throw new Error(`${d.title}'s card doesn't hold its title`);
       }
-      const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Open Notes from the coast in Ghost", exact: true }).click()]);
+      if (await fb.getByText("Open in", { exact: false }).count()) throw new Error("an Open in Ghost button is still on a card");
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.locator("a.draft", { hasText: "Notes from the coast" }).click()]);
       await tab.waitForLoadState();
       if (tab.url() !== drafts[0]!.edit_url) throw new Error(`the new tab: ${tab.url()}`);
       await tab.close();
