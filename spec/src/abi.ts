@@ -41,6 +41,8 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "the `code` of that failure (`OptionalCallCode`): `not_allowed` until it is installed and allowed, `not_installed` once it was allowed and has gone",
       "sample data's calls to other tools fail with `code` `not_allowed`, optional or not",
       "`link`: the service's own site (an https address), shown under a connection's name on its page",
+      "`sampleData`: the operations that count (`{ rows }`, a read) and remove (`{ removed }`, destructive) the rows its sample data wrote, for Remove sample data on its Info",
+      "`ctx.sample`: true on the calls a sample replay makes, so the tool marks what they write",
     ],
   },
 ];

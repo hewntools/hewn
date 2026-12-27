@@ -2563,6 +2563,33 @@ describe("seeds", () => {
     });
   });
 
+  test("kid quotes: Remove sample data takes the sample's kids and quotes and keeps yours; Start over with it again doesn't double them (#667)", async () => {
+    await installFrom(t.platform, join(SEEDS, "kid-quotes"));
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 0 }, "an install without sample data has none");
+    await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 7 }, "2 kids and 5 quotes");
+    // Start over with sample data again: emptied first, so the same 7, not 14.
+    await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 7 });
+    // Yours: a kid of your own, a quote of your own for sample Juno, and a sample quote of Theo's you edited.
+    await call("kid-quotes", "add_kid", { name: "Mia" });
+    await call("kid-quotes", "add_quote", { kid: "Mia", text: "Mine!", said_on: "2025-03-01" });
+    await call("kid-quotes", "add_quote", { kid: "Juno", text: "Rain is the sky's bath.", said_on: "2025-04-01" });
+    const moon = (await call("kid-quotes", "list_quotes", { q: "moon" })).quotes[0];
+    await call("kid-quotes", "update_quote", { id: moon.id, context: "In the car, at night" });
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 6 }, "an edited sample quote is yours");
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 4, quotes: 4, kids: 0 });
+    // Juno has your quote and Theo your edited one: both stay, as yours.
+    const kids = await call("kid-quotes", "list_kids");
+    assert.deepEqual(kids.map((k: { name: string; quote_count: number }) => [k.name, k.quote_count]), [["Juno", 1], ["Mia", 1], ["Theo", 1]]);
+    assert.deepEqual(await call("kid-quotes", "sample_rows"), { rows: 0 });
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 0, quotes: 0, kids: 0 }, "again, nothing");
+    // A sample kid with nothing of yours goes with its quotes.
+    await t.platform.startOver(USER, "kid-quotes", { confirm: "kid-quotes", sample: true });
+    assert.deepEqual(await call("kid-quotes", "remove_sample_data"), { removed: 7, quotes: 5, kids: 2 });
+    assert.deepEqual(await call("kid-quotes", "list_kids"), []);
+  });
+
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {
     await installFrom(t.platform, join(SEEDS, "kid-quotes"));
     await call("kid-quotes", "add_kid", { name: "🦊 Fox" });

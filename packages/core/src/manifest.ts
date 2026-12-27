@@ -2,7 +2,7 @@
 import { Validator } from "@cfworker/json-schema";
 
 // The contract's types and constants live in the spec (Apache-2.0); the checks below are the host's.
-import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS } from "@hewntools/spec/manifest.ts";
+import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS } from "@hewntools/spec/manifest.ts";
 import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource } from "@hewntools/spec/manifest.ts";
 export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS };
 export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource };
@@ -35,10 +35,11 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
   { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.optional !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
+  { name: '"sampleData"', since: "2.9", used: (m) => m.sampleData !== undefined },
 ];
 
 /** ctx members added after 2.0, each exposed only to code whose manifest declares at least `since`. */
-export const ABI_CTX: { name: string; since: string }[] = [{ name: "model", since: "2.2" }];
+export const ABI_CTX: { name: string; since: string }[] = [{ name: "model", since: "2.2" }, { name: "sample", since: "2.9" }];
 /** Whether a manifest's declared ABI reaches `since` (its code may use what arrived then). */
 export const abiAtLeast = (m: CapabilityManifest, since: string) => !abiBelow(abiOf(m), since);
 
@@ -178,6 +179,7 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   errors.push(...abiErrors(manifest));
   errors.push(...kindErrors(manifest));
   errors.push(...widgetErrors(manifest));
+  errors.push(...sampleDataErrors(manifest));
   const model = manifest.requires?.model;
   if (model && (model.tier === undefined) === (model.model === undefined)) errors.push('requires.model takes either "tier" (light | standard | strong | max) or "model" ("<provider>/<model-id>"), not both');
   const seen = new Set<string>();
@@ -258,6 +260,29 @@ function widgetErrors(m: CapabilityManifest): string[] {
     // A card has no one-line box: the strip is for a widget the tool draws.
     if (!w.layout && w.sizes.includes("strip")) errors.push(`widget ${w.name}: the size "strip" is for a widget with a "layout"; a card widget comes in small, medium and large`);
   }
+  return errors;
+}
+
+/** The rules for `sampleData` (ABI 2.9): both operations declared, count a read returning { rows }, remove a write returning { removed }. */
+function sampleDataErrors(m: CapabilityManifest): string[] {
+  if (!m.sampleData) return [];
+  const errors: string[] = [];
+  const find = (key: string) => m.operations.find((o) => opKey(o.name, o.version) === key);
+  const count = find(m.sampleData.count);
+  const remove = find(m.sampleData.remove);
+  if (!count) errors.push(`sampleData.count: operation ${m.sampleData.count} is not declared`);
+  else {
+    if (count.sideEffect !== "read") errors.push(`sampleData.count: ${m.sampleData.count} must be a read operation`);
+    if (count.inputSchema.required?.length) errors.push(`sampleData.count: ${m.sampleData.count} must not require input`);
+    for (const b of breakingChanges(SAMPLE_COUNT_OUTPUT, count.outputSchema, "output")) errors.push(`sampleData.count: ${m.sampleData.count} output must match { rows: integer }: ${b}`);
+  }
+  if (!remove) errors.push(`sampleData.remove: operation ${m.sampleData.remove} is not declared`);
+  else {
+    if (remove.sideEffect !== "destructive") errors.push(`sampleData.remove: ${m.sampleData.remove} deletes rows, so it must be a destructive operation`);
+    if (remove.inputSchema.required?.length) errors.push(`sampleData.remove: ${m.sampleData.remove} must not require input`);
+    for (const b of breakingChanges(SAMPLE_REMOVE_OUTPUT, remove.outputSchema, "output")) errors.push(`sampleData.remove: ${m.sampleData.remove} output must match { removed: integer }: ${b}`);
+  }
+  if (count && remove && count === remove) errors.push("sampleData: count and remove must be two operations");
   return errors;
 }
 

@@ -125,5 +125,12 @@
     "expect": [
       { "id": 1, "name": "Ada", "quote_count": 5 },
       { "id": 3, "name": "Nora", "quote_count": 3 }
+    ] },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "quotes": 0, "kids": 0 } },
+  { "name": "your kids are all still there", "operation": "list_kids", "version": 1, "input": {},
+    "expect": [
+      { "id": 1, "name": "Ada", "quote_count": 5 },
+      { "id": 3, "name": "Nora", "quote_count": 3 }
     ] }
 ]

@@ -49,6 +49,12 @@ export interface Ctx {
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
   /** Who made this call (informational). */
   caller?: { kind: string; id: string };
+  /**
+   * True on the calls a sample replay makes (ABI 2.9): installing with sample data, Start over with it, and validation's
+   * replay of sample/calls.json. Only the host sets it. A tool with `sampleData` marks what these calls write, to count
+   * and remove later. Absent on every other call.
+   */
+  sample?: boolean;
   /** A model the host runs for the tool (ABI 2.2, with `requires.model`). */
   model?: { generate(req: GenerateRequest): Promise<GenerateResult> };
 }

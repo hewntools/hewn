@@ -427,6 +427,12 @@ Sample data shows the app in use: on install, on Start over, when shared and in 
 
 Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. Inside it, `ctx.call` to another app fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
 
+**An app with sample data lets the owner remove it (ABI 2.9).** Info offers Remove sample data, which takes away what the sample calls wrote and keeps everything the owner added. So with `sample/calls.json`, also:
+- set `"abi": "2.9"` and `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }`;
+- add a `sample INTEGER NOT NULL DEFAULT 0` column (a migration) to each table the sample calls write, and write `ctx.sample ? 1 : 0` into it: `ctx.sample` is true only on a sample replay's calls;
+- `sample_rows@1`: a read with no required input, returning `{ "rows": n }`, the marked rows left;
+- `remove_sample_data@1`: destructive, no required input, deleting only marked rows (and what hangs on them alone, such as a widget's memory of them) and returning `{ "removed": n }`. A marked row the owner's own rows depend on stays, unmarked. A marked row the owner edits becomes theirs (write `sample = 0`).
+
 ### Check your work: the `check` tool
 
 When you have a `check` tool, call it before you stop. It runs the platform's pre-promotion checks (manifest, bundling, contracts, migrations, `tests/cases.json`, `sample/calls.json`, widgets) and renders your UI headless, empty and with sample data, at 1280 and 390 px, light and dark. It answers PASS or FAIL with every failure and warning, UI measurements (overflow past the phone edge, cut text, page errors, buttons that break the page) and four screenshots (also in `screenshots/`).

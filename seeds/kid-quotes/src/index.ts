@@ -4,7 +4,8 @@ type Db = {
   prepare(sql: string): { run(...p: unknown[]): { changes: number; lastInsertRowid: number }; all(...p: unknown[]): any[]; get(...p: unknown[]): any };
   transaction<T>(fn: () => T): T;
 };
-type Ctx = { db: Db };
+/** `sample`: a call from a sample replay (ABI 2.9), whose rows are marked for Remove sample data. */
+type Ctx = { db: Db; sample?: boolean };
 
 type KidRow = { id: number; name: string; birthdate: string | null };
 type QuoteRow = {
@@ -197,7 +198,7 @@ export const operations = {
     if (db.prepare("SELECT 1 FROM kids WHERE name = ? COLLATE NOCASE").get(name)) {
       throw new Error(`A kid named '${name}' already exists`);
     }
-    const r = db.prepare("INSERT INTO kids (name, birthdate, created_at) VALUES (?, ?, ?)").run(name, birthdate, new Date().toISOString());
+    const r = db.prepare("INSERT INTO kids (name, birthdate, created_at, sample) VALUES (?, ?, ?, ?)").run(name, birthdate, new Date().toISOString(), ctx.sample ? 1 : 0);
     return { id: Number(r.lastInsertRowid), name, birthdate };
   },
 
@@ -226,8 +227,8 @@ export const operations = {
     const saidOn = input.said_on ? checkDate(input.said_on, "said_on") : today();
     checkAge(kid, saidOn);
     const r = db
-      .prepare("INSERT INTO quotes (kid_id, text, context, said_on, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(kid.id, text, cleanContext(input.context), saidOn, new Date().toISOString());
+      .prepare("INSERT INTO quotes (kid_id, text, context, said_on, created_at, sample) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(kid.id, text, cleanContext(input.context), saidOn, new Date().toISOString(), ctx.sample ? 1 : 0);
     return toQuote(getQuoteRow(db, Number(r.lastInsertRowid))!);
   },
 
@@ -243,7 +244,8 @@ export const operations = {
     const saidOn = input.said_on !== undefined ? checkDate(input.said_on, "said_on") : row.said_on;
     const context = input.context !== undefined ? cleanContext(input.context) : row.context;
     checkAge(kid, saidOn);
-    db.prepare("UPDATE quotes SET text = ?, kid_id = ?, said_on = ?, context = ? WHERE id = ?").run(text, kid.id, saidOn, context, row.id);
+    // A sample quote the owner edits is theirs from then on: Remove sample data leaves it.
+    db.prepare("UPDATE quotes SET text = ?, kid_id = ?, said_on = ?, context = ?, sample = 0 WHERE id = ?").run(text, kid.id, saidOn, context, row.id);
     return toQuote(getQuoteRow(db, row.id)!);
   },
 
@@ -271,6 +273,28 @@ export const operations = {
       db.prepare("DELETE FROM quotes WHERE kid_id = ?").run(kid.id);
       db.prepare("DELETE FROM kids WHERE id = ?").run(kid.id);
       return { deleted: true as const, id: kid.id, name: kid.name, quotes: ids.length };
+    });
+  },
+
+  "sample_rows@1": (_input: {}, ctx: Ctx) => {
+    const n = (t: string) => (ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE sample = 1`).get() as { n: number }).n;
+    return { rows: n("kids") + n("quotes") };
+  },
+
+  "remove_sample_data@1": (_input: {}, ctx: Ctx) => {
+    const { db } = ctx;
+    return db.transaction(() => {
+      // The sample quotes go, and the widget forgets any of them it showed.
+      const ids = db.prepare("SELECT id FROM quotes WHERE sample = 1").all().map((r: any) => r.id as number);
+      for (const id of ids) {
+        db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
+        db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);
+      }
+      db.prepare("DELETE FROM quotes WHERE sample = 1").run();
+      // A sample kid goes too, unless the owner has added quotes of their own: then the kid is theirs and stays.
+      db.prepare("UPDATE kids SET sample = 0 WHERE sample = 1 AND id IN (SELECT kid_id FROM quotes)").run();
+      const kids = db.prepare("DELETE FROM kids WHERE sample = 1").run().changes;
+      return { removed: ids.length + kids, quotes: ids.length, kids };
     });
   },
 
