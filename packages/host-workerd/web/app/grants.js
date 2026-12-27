@@ -644,7 +644,7 @@ function dependencyNotice(cap, c, close) {
   const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
   return line.act === "fix"
     ? h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))
-    : h("div", { class: `notice warn${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
+    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
 }
 
 /**

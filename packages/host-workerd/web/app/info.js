@@ -271,8 +271,8 @@ async function infoPage(id) {
   if (cap.status.missingDependencies?.length > 0) {
     const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
     if (line.act === "fix") notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
-    // Named with its glyph, the glyph stands in for the notice's square (.named) when there's a name.
-    else notices.push(h("div", { class: `notice warn info-notice${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
+    // It waits on the owner: the amber dot leads, as on the widget and Home (one dot per waiting reason), glyph or not.
+    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
   }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))

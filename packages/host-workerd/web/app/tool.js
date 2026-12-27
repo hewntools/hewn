@@ -887,7 +887,7 @@ function runForm(id, cap, op) {
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: `notice${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];
