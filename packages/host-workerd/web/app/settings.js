@@ -165,11 +165,20 @@ function datesSheet(current) {
     build: (close) => {
       const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)}, ${name(t)}`)));
       const here = browserLocale();
+      // With a language other than English picked, a line under the list says the rest stays English (owner, #749).
+      const english = (t) => { try { return new Intl.Locale(t).language === "en"; } catch { return true; } };
+      const only = h("span", { class: "hint", "aria-live": "polite" });
+      const say = () => {
+        only.hidden = english(select.value);
+        only.textContent = only.hidden ? "" : "Only dates change, and the words stay in English.";
+      };
+      select.addEventListener("change", say);
+      say();
       return [
         // The sheet's title names it: the select carries the name for a screen reader alone.
-        h("label", { class: "field" }, select),
+        h("label", { class: "field" }, select, only),
         // Only while another language is set: with the default set, it would offer what's already picked.
-        here && here !== current && h("button", { class: "link self-start", onclick: () => (select.value = here) }, `Use ${name(here)} (${dateExample(here)})`),
+        here && here !== current && h("button", { class: "link self-start", onclick: () => ((select.value = here), say()) }, `Use ${name(here)} (${dateExample(here)})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates set: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },
