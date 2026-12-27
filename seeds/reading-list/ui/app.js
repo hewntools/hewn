@@ -54,7 +54,7 @@
   /** One plain line for each action that failed. */
   const SAID = {
     list_books: "Your books couldn't be loaded. Try again in a moment.",
-    set_progress: "The page couldn't be saved. Try again.",
+    set_progress: "Your page number couldn't be saved. Try again.",
     set_isbn: "The ISBN couldn't be saved. Try again.",
     add_book: "The book couldn't be added. Try again.",
     finish_book: "The book couldn't be marked as finished. Try again.",

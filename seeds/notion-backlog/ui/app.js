@@ -19,6 +19,9 @@
   let data = null;
   const ticking = new Set();
 
+  /** The lines a failed read is kept with that say what to do. */
+  const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections."];
+
   /** One plain line for each action that failed. */
   const SAID = {
     databases: "Notion couldn't be read. Set up Notion in Connections, or try again in a moment.",
@@ -150,9 +153,8 @@
     // Only a line that needs you: a sample list, or one read a day or more ago.
     $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    // The stored error is the connection's own words, for the log. Only "Set up … in Connections." says what to do (#653).
-    if (data.error) console.warn("refresh", data.error);
-    $("fetch-error-text").textContent = !data.error ? "" : `Notion couldn't be read. ${/ in Connections\.$/.test(data.error) ? data.error : "Try again in a moment."}`;
+    // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
+    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read. Try again in a moment.";
   }
 
   async function refresh(quiet) {

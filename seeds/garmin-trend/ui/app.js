@@ -16,6 +16,9 @@
 
   let data = null;
 
+  /** The lines a failed read is kept with that say what to do. */
+  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret. Replace it in Connections."];
+
   /** One plain line for each action that failed. */
   const SAID = {
     refresh: "Garmin couldn't be read. Try again in a moment.",
@@ -175,9 +178,8 @@
     // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    // The stored error is the connection's own words, for the log. Only "Set up … in Connections." says what to do (#653).
-    if (data.error) console.warn("refresh", data.error);
-    $("fetch-error-text").textContent = !data.error ? "" : `Garmin couldn't be read. ${/ in Connections\.$/.test(data.error) ? data.error : "Try again in a moment."}`;
+    // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
+    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read. Try again in a moment.";
   }
 
   async function refresh(quiet) {

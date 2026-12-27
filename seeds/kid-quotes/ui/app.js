@@ -247,6 +247,12 @@ $("kid-form").addEventListener("submit", async (e) => {
     $("kid-name").focus();
     return;
   }
+  // The server's own check, here first: a failed call says one plain line only.
+  if ($("kid-birthdate").value > localToday()) {
+    showError(err, "The birthdate can't be in the future.");
+    $("kid-birthdate").focus();
+    return;
+  }
   const btn = $("kid-save");
   btn.disabled = true;
   const input = { name };

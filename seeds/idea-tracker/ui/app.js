@@ -18,12 +18,12 @@ const PREVIEW_NOTICE = {
 };
 const fake = preview in PREVIEW_NOTICE ? createFakeBackend(preview) : null;
 
-/** One plain line for each action that failed. Where a heading already says what failed, the line says what to do. */
+/** One plain line for each action that failed. A load's line sits beside a Try again button. */
 const SAID = {
   add_idea: "The idea couldn't be added. Try again.",
-  list_ideas: "Try again in a moment.",
-  list_tags: "Try again in a moment.",
-  get_idea: "Try again in a moment.",
+  list_ideas: "Your ideas couldn't be loaded.",
+  list_tags: "Your ideas couldn't be loaded.",
+  get_idea: "The idea couldn't be opened.",
   update_idea: "The idea couldn't be saved. Try again.",
   add_note: "The note couldn't be added. Try again.",
   delete_note: "The note couldn't be deleted. Try again.",
@@ -338,8 +338,7 @@ function renderBoardError(res) {
   $("#off").replaceChildren();
   $("#off-list").replaceChildren();
   boardWrap.replaceChildren(h("div", { class: "notice danger stack" },
-    h("strong", {}, "Couldn't load your ideas"),
-    h("span", {}, res.message || "Something went wrong."),
+    h("span", {}, res.message),
     h("div", {}, h("button", { type: "button", class: "sm", onclick: refresh }, "Try again")),
   ));
 }
@@ -608,7 +607,7 @@ async function openIdea(id) {
   if (detail.id !== id) return;
   if (res.error) {
     body.replaceChildren(
-      h("div", { class: "row between" }, h("h2", { id: "d-heading" }, "Couldn't open this idea"), closeButton()),
+      h("div", { class: "row between" }, h("h2", { id: "d-heading" }, "Idea"), closeButton()),
       errorNotice(res),
       h("div", { class: "row" }, h("button", { type: "button", onclick: () => openIdea(id) }, "Try again")),
     );

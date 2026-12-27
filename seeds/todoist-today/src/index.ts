@@ -77,16 +77,16 @@ const addDays = (date: string, n: number) => {
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /**
- * Why Todoist couldn't be read, in words; a connection that isn't set up yet says where to go. What the call's failure
- * starts with ("operation_failed: list_tasks@1 failed: ") is left out: the reason is what follows.
+ * Why Todoist couldn't be read, as the one plain line kept and shown on the page, maybe hours later. The connection's
+ * own words go to the log.
  */
 function message(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return "Set up Todoist in Connections.";
-  const said = String((e as { message?: unknown })?.message ?? e)
-    .replace(/^[a-z_]+: /, "")
-    .replace(/^[a-z_]+@\d+ failed: /, "")
-    .trim();
-  return (said || "Todoist didn't answer.").slice(0, 500);
+  const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
+  console.log(`Todoist couldn't be read: ${m}`);
+  // The Todoist connection's words for a secret it won't take (401): "Todoist refused the secret…".
+  if (/refused the secret/i.test(m)) return "Todoist refused the secret. Replace it in Connections.";
+  return "Todoist couldn't be read.";
 }
 /** A real calendar day, YYYY-MM-DD (2025-13-01 and 2025-02-30 aren't), with a real time after it if there is one. */
 function realDate(date: string): boolean {
@@ -333,9 +333,9 @@ export const operations = {
     // When the kept list was read, as a person reads a date (#651: never ISO), in the owner's zone. A tool isn't told
     // the owner's locale, so the format is the runtime's own.
     const at = refreshed_at ? new Intl.DateTimeFormat(undefined, { timeZone: zoneOf(db), day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(refreshed_at)) : null;
-    const stale = failed ? ` Todoist couldn't be read the last time: ${error!.replace(/\.?$/, ".")} This is the list ${at ? `read on ${at}` : "saved here"}.` : "";
+    const stale = failed ? ` ${error} This is the list ${at ? `read on ${at}` : "saved here"}.` : "";
     const text = unread
-      ? `Todoist hasn't been read yet${error ? `: ${error}` : "."}`
+      ? `Todoist hasn't been read yet.${error ? ` ${error}` : ""}`
       : count === 0
         ? `Todoist Today: nothing due today or overdue.${done ? ` ${plural(done, "task")} done today.` : ""}`
         : `Todoist Today${saved ? ", from a list saved here, not read from Todoist" : ""}: ${plural(count, "task")} for today${overdue ? `, ${overdue} of them overdue` : ""}. ${all.slice(0, 8).map((t) => `${t.content}${t.overdue ? " (overdue)" : ""}`).join(", ")}${count > 8 ? ` and ${count - 8} more` : ""}.`;

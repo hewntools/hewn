@@ -453,15 +453,19 @@
 
     // local hours along the bottom
     const pxPerHour = iw / ((x1 - x0) / HOUR);
-    const hStep = [1, 2, 3, 4, 6].find((h) => h * pxPerHour >= (phone ? 40 : 46)) ?? 6;
+    // The hours as the browser writes them in the place's zone: "9 PM" in the US, "21" in Europe.
+    const hourAt = (t) => fmt({ hour: "numeric" }, tz()).format(new Date(t));
+    const widest = Math.max(...[0, 10, 12, 22].map((h) => fmt({ hour: "numeric" }, "UTC").format(new Date(Date.UTC(2026, 0, 1, h))).length));
+    const hStep = [1, 2, 3, 4, 6].find((h) => h * pxPerHour >= Math.max(phone ? 40 : 46, widest * 6.5 + 8)) ?? 6;
+    const margin = Math.max(14, widest * 3.25 + 2);
     const q = 15 * 60_000;
     for (let t = Math.ceil(x0 / q) * q; t <= x1; t += q) {
       const p = parts(t);
       if (p.minute !== 0 || p.hour % hStep !== 0) continue;
       const x = X(t);
-      if (x < padL + 14 || x > padL + iw - 14) continue;
+      if (x < padL + margin || x > padL + iw - margin) continue;
       o.push(`<line x1="${x}" x2="${x}" y1="${cloudTop + cloudH}" y2="${cloudTop + cloudH + 4}" stroke="var(--border-strong)"/>`);
-      o.push(`<text class="rb-tick" x="${x}" y="${H - 3}" text-anchor="middle">${String(p.hour).padStart(2, "0")}:00</text>`);
+      o.push(`<text class="rb-tick" x="${x}" y="${H - 3}" text-anchor="middle">${esc(hourAt(t))}</text>`);
     }
 
     const summary = r.empty
@@ -519,11 +523,14 @@
 
   // ---------- facts ----------
 
+  // From one time to another: on a narrow page the line breaks after the dash, never inside a time.
+  const span = (s, e) => `<span class="t">${esc(s)}</span>–<span class="t">${esc(e)}</span>`;
+
   function factsHTML({ darkStart, darkEnd, moonB, moonLabel, best, hasForecast }) {
     let dark;
     if (darkStart && darkEnd) {
       const s = Date.parse(darkStart), e = Date.parse(darkEnd);
-      dark = `<div class="fact-value">${hhmm(s)}–${hhmm(e)}</div><div class="fact-sub">${plural(Math.round((e - s) / HOUR), "hour", "hours")} of darkness</div>`;
+      dark = `<div class="fact-value span">${span(hhmm(s), hhmm(e))}</div><div class="fact-sub">${plural(Math.round((e - s) / HOUR), "hour", "hours")} of darkness</div>`;
     } else {
       dark = `<div class="fact-value soft">Too light</div><div class="fact-sub">The sun stays above −12°</div>`;
     }
@@ -535,12 +542,12 @@
     } else moon = `<div class="fact-value soft">–</div><div class="fact-sub">Not known</div>`;
     let bestH;
     if (best && best.start && best.end) {
-      const s = best.start ? hhmm(Date.parse(best.start)) : best.start_local;
-      const e = best.end ? hhmm(Date.parse(best.end)) : best.end_local;
+      const s = hhmm(Date.parse(best.start));
+      const e = hhmm(Date.parse(best.end));
       const bits = [];
       if (best.kp !== null && best.kp !== undefined) bits.push(`Kp ${fmtKp(best.kp)}`);
       if (best.cloud_pct !== null && best.cloud_pct !== undefined) bits.push(`${Math.round(best.cloud_pct)}% cloud`);
-      bestH = `<div class="fact-value">${esc(s)}–${esc(e)}</div><div class="fact-sub">${bits.join(", ") || "Highest Kp, clearest sky"}</div>`;
+      bestH = `<div class="fact-value span">${span(s, e)}</div><div class="fact-sub">${bits.join(", ") || "Highest Kp, clearest sky"}</div>`;
     } else if (!hasForecast) {
       bestH = `<div class="fact-value soft">–</div>`;
     } else {
@@ -934,7 +941,6 @@
       const r = await call("search_places", { query: q, language: (navigator.language || "en").slice(0, 2).toLowerCase() });
       if (n !== asked) return;
       if (!r.ok) {
-        console.warn("search_places:", r.message);
         status.textContent = "Couldn't search. Try again.";
         found.hidden = true;
         return;
@@ -997,7 +1003,6 @@
       submit.disabled = false;
       submit.textContent = label;
       if (!z.ok) {
-        console.warn("find_timezone:", z.message);
         errBox.textContent = "Couldn't find the time zone there. Try again.";
         errBox.hidden = false;
         return;
@@ -1102,7 +1107,6 @@
   async function boot() {
     const p = await call("get_place");
     if (!p.ok) {
-      console.warn("get_place:", p.message);
       app.innerHTML = `<div class="notice danger load-error" role="alert">Couldn't open. Reload to try again.</div>`;
       return;
     }

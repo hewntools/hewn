@@ -20,7 +20,7 @@ const SAID = {
 };
 
 /** identify_plant's own plain lines (src/index.ts), shown as they come. */
-const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer )/;
+const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer(?: |'s ))/;
 
 async function call(operation, input = {}) {
   let body;
@@ -808,6 +808,8 @@ function wireAddForm() {
       input.feed_every_days = n;
     }
     const last = String(f.get("last_watered") || "");
+    // The server's own check, here first: a failed call says one plain line only.
+    if (last && last > form.querySelector('[name="last_watered"]').dataset.today) return showError(err, "Last watered can't be in the future.");
     if (last) input.last_watered = last;
     if (state.addPhoto) input.photo = state.addPhoto;
     const button = form.querySelector('[type="submit"]');
@@ -1256,6 +1258,8 @@ function drawRhythm() {
 async function logEvent(type, text, err) {
   const p = state.plant;
   const date = document.getElementById("log-date")?.value || p.today;
+  // The server's own check, here first: a failed call says one plain line only.
+  if (date > p.today) return showError(err, "Date can't be in the future.");
   const input = { plant_id: p.id, type, date };
   if (text) input.text = text;
   try {

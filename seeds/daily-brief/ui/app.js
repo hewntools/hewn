@@ -5,17 +5,17 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
-  const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
 
   const state = { preview: null, sent: [], busy: false };
 
-  /** One plain line for each action that failed. The load lines sit beside a Try again button. */
+  /** One plain line for each action that failed. The load lines sit beside a Try again button, and a send that failed shows why beside the brief. */
   const SAID = {
     preview: "Today's brief couldn't be loaded.",
     list_sent: "The sent briefs couldn't be loaded.",
     set_line: "The line couldn't be changed. Try again.",
-    send_brief: "The brief wasn't sent. Try again.",
+    send_brief: "The brief wasn't sent.",
   };
 
   async function call(operation, input) {
@@ -74,7 +74,8 @@
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
-    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent.`;
+    // The kept reason is one plain line that says what to do (#653).
+    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent. ${tried.error}`;
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
     $("send").disabled = state.busy;
@@ -165,8 +166,7 @@
       sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
       sum.append(el("span", "sent-meta", s.error ? `Not sent, by ${BY[s.by] || s.by}` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`));
       d.append(sum);
-      // The stored reason is a connection's own words: the page says the plain part only.
-      if (s.error) d.append(el("p", "sent-why", "The brief didn't reach Telegram."));
+      if (s.error) d.append(el("p", "sent-why", s.error));
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
       d.append(el("pre", "sent-text", s.text.replace(/^Your brief for [^\n]*\n\n?/, "")));
       li.append(d);

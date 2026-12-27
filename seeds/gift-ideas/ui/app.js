@@ -25,8 +25,11 @@ const SAID = {
   save_suggestion: "The idea couldn't be saved. Try again.",
   suggest_gifts: "Suggestions couldn't be made. Try again in a moment.",
 };
-/** The app's own lines about its model (src/index.ts modelTrouble): plain, and each says where to fix it, so they show as they are. */
-const MODEL_LINE = /^(Suggestions need a model|This month's model budget is spent|Suggestions aren't available in a preview)/;
+/**
+ * modelTrouble's lines in src/index.ts that say where to fix it, or that a preview has no model: they show as they
+ * are. Any other failed call, "Suggestions need a model, and none is available here." included, says SAID's line.
+ */
+const MODEL_LINE = /^(Suggestions need a model(\. Add| that's set up)|This month's model budget is spent|Suggestions aren't available in a preview)/;
 
 async function call(operation, input = {}, operationVersion = 1) {
   let res;
