@@ -169,7 +169,7 @@ export class Trying extends Domain {
         await breathe();
         if (!this.making(buildId, t.key)) throw new PlatformError("conflict", "its preview ended while its sample data was set up");
         if (deadline.remaining() <= 0) throw new PlatformError("operation_failed", `its sample data took longer than ${TRY_REPLAY_MS / 1000} seconds to set up`);
-        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in a preview`);
+        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in a preview`, true);
       }
     } catch (e) {
       await this.giveUp(buildId, t, `its sample data couldn't be set up: ${(e as Error).message}`);

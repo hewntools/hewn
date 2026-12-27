@@ -140,23 +140,31 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/** A version still to come of app `c`: past every one it has (`labels` lists them all). */
+const yetToCome = (c, n) => Number(n) > Math.max(...Object.keys(c.labels).map(Number));
+
 /**
- * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
- * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
- * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
- * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
+ * #672, #731 The number version `n` of app `c` shows: for an installed app, the list's (`labels`): the number it came
+ * with ("4"), or a fork's own once the owner changed it ("1", "2"; the owner's ruling, "Forked", no minor numbers). A
+ * version still to come is the next change of the live one (`next`). Any other app's, or one before it was installed:
+ * its own number.
  */
 export function verOf(c, n) {
   const labels = c?.labels;
   if (!labels || !Number.isFinite(Number(n))) return n;
   if (labels[n]) return labels[n];
-  const top = Math.max(...Object.keys(labels).map(Number));
-  const live = labels[c.version];
-  if (Number(n) <= top || !live) return n;
-  const base = String(live).split(".")[0];
-  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
-  return `${base}.${since + Number(n) - top}`;
+  return yetToCome(c, n) && c.next ? String(Number(c.next) + Number(n) - Math.max(...Object.keys(labels).map(Number)) - 1) : n;
 }
+
+/** #731 Whether version `n` of app `c` is a fork's: one the list marks (`forks`), or one still to come of an installed app. */
+export function forkOf(c, n) {
+  if (!c?.labels || !Number.isFinite(Number(n))) return false;
+  if (c.labels[n]) return (c.forks ?? []).includes(Number(n));
+  return yetToCome(c, n) && !!c.next;
+}
+
+/** #731 The "Forked" tag of an installed app the owner changed: a plain pill, not a version, right after its chip. */
+export const forkedPill = () => h("span", { class: "pill" }, "Forked");
 
 /**
  * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
@@ -206,6 +214,20 @@ export const withCommand = (text) => {
   });
   return el;
 };
+/** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable": the tool's own words, without the call's prefixes. */
+export const runFailure = (outcome, operation = "") => {
+  const said = String(outcome ?? "").replace(/^\w+: /, "");
+  // Any call's prefix too: a widget's error names its operation (widget_notes@1), not the widget.
+  return (operation ? said.replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "") : said).replace(/^[\w-]+@\d+ failed: /, "");
+};
+
+/**
+ * A failure line as it is, with why under it behind a quiet fold, as an operation's description folds (the owner's
+ * "yes folded", 2026-12-27). No why, the line alone.
+ */
+export const failFold = (line, why, cls = "") =>
+  h("div", { class: "fail-fold" }, h("span", { class: cls }, line), why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, why)));
+
 export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -263,12 +285,24 @@ export const opWords = (op = "") => {
   const w = String(op).split("@")[0].replace(/_/g, " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
+/** A field's value in words: a list's items, an object as JSON. */
+const valueWords = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v);
 /** An operation's input in words: "place: Kiruna, days: 3". Empty fields are left out ("" for none). */
 export const inputWords = (input) =>
   input && typeof input === "object"
     ? Object.entries(input)
         .filter(([, v]) => v !== null && v !== undefined && v !== "")
-        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v}`)
+        .map(([k, v]) => `${k}: ${valueWords(v)}`)
+        .join(", ")
+    : "";
+/**
+ * What a call sends, every field of it, for the owner to allow or stop: "id: 42, note: empty" (a field sent empty, or
+ * with no value, says "empty"). "" when it sends none.
+ */
+export const sentWords = (input) =>
+  input && typeof input === "object"
+    ? Object.entries(input)
+        .map(([k, v]) => `${k}: ${v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) ? "empty" : valueWords(v)}`)
         .join(", ")
     : "";
 
@@ -584,7 +618,8 @@ export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = fal
   if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action ? ms : Math.min(ms, 4000));
   return el;
 }
-export const fail = (e) => toast(e.message || String(e), { dot: "danger" });
+/** An error as a toast: its words when the page put them (`words`, a sentence with a tool's glyph in it), else its message. */
+export const fail = (e) => toast(e?.words ?? (e?.message || String(e)), { dot: "danger" });
 
 // ---------- dialogs ----------
 
@@ -722,9 +757,10 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
 /**
  * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
  * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
- * on its own (a long address) wraps anywhere in it.
+ * on its own (a long address) wraps anywhere in it. Nothing when there's no text (an address not there yet).
  */
 export const commandBlock = (text, what = "Command") =>
+  text &&
   h(
     "div",
     { class: "command-block" },

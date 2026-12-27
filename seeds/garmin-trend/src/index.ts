@@ -88,6 +88,8 @@ const message = (e: unknown) => {
   if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret, so replace it in Connections.";
   return "Garmin couldn't be read.";
 };
+/** What each of the four reads brings, as a partial read names it: sleep, steps, recovery, activities. */
+const PARTS = ["Sleep", "Steps", "Heart rate variability and Body Battery", "Activities"] as const;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const round = (n: number | null, places = 0) => (n === null ? null : Math.round(n * 10 ** places) / 10 ** places);
@@ -223,7 +225,8 @@ function headline(training: Direction, recovery: Direction, read: boolean) {
   if (!read) return "Garmin hasn't been read yet.";
   const t = training === "up" ? "More training than the 3 weeks before" : training === "down" ? "Less training than the 3 weeks before" : training === "steady" ? "Training as in the 3 weeks before" : "No training to compare yet";
   const r = recovery === "up" ? "Recovery is up" : recovery === "down" ? "Recovery is down" : recovery === "steady" ? "Recovery is holding" : "No recovery data to compare yet";
-  return `${t}. ${r}.`;
+  // One sentence: the training, and then the recovery.
+  return `${t}, and ${r[0]!.toLowerCase()}${r.slice(1)}.`;
 }
 
 async function fetchActivities(ctx: Ctx, start: string, end: string): Promise<Activity[]> {
@@ -282,8 +285,16 @@ async function refresh(ctx: Ctx) {
     }
     for (const [date, d] of byDay) put(db, date, { ...d, kinds: JSON.stringify(d.kinds) });
   }
-  const failed = [sleep, steps, recovery, activities].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
-  if (anyRead) db.prepare("UPDATE fetches SET refreshed_at = ?, saved = 0, error = ? WHERE one = 1").run(now(), failed ? message(failed.reason) : null);
+  const reads = [sleep, steps, recovery, activities];
+  const failed = reads.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+  // Part of Garmin read: the line names the part that wasn't, or says "Part of" when more than one wasn't.
+  const missing = PARTS.filter((_, i) => reads[i]!.status === "rejected");
+  const partly = (reason: unknown) => {
+    const m = message(reason);
+    if (m !== "Garmin couldn't be read.") return m;
+    return missing.length === 1 ? `${missing[0]} couldn't be read from Garmin.` : "Part of Garmin couldn't be read.";
+  };
+  if (anyRead) db.prepare("UPDATE fetches SET refreshed_at = ?, saved = 0, error = ? WHERE one = 1").run(now(), failed ? partly(failed.reason) : null);
   else db.prepare("UPDATE fetches SET error = ? WHERE one = 1").run(message(failed!.reason));
 }
 

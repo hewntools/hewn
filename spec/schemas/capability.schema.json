@@ -87,6 +87,24 @@
       "maxLength": 300,
       "pattern": "^https://[^\\s]+$"
     },
+    "sampleData": {
+      "type": "object",
+      "required": [
+        "count",
+        "remove"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        },
+        "remove": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        }
+      }
+    },
     "source": {
       "type": "object",
       "required": [

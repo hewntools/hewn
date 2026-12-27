@@ -13,6 +13,8 @@ type Db = {
 };
 type Ctx = {
   db: Db;
+  /** A call from a sample replay (ABI 2.9): its rows are marked, for Remove sample data. */
+  sample?: boolean;
   /** The owner's time zone and language (ABI 2.9). */
   timeZone?: string;
   locale?: string;
@@ -264,24 +266,25 @@ function isDue(p: Plant): boolean {
 }
 
 /** Records an event. A repeat of the same watering/feeding/repotting on the same day is not stored twice. */
-function recordEvent(db: Db, plantId: number, type: EventType, date: string, text: string | null): EventRow {
+function recordEvent(db: Db, plantId: number, type: EventType, date: string, text: string | null, sample = false): EventRow {
   if (type !== "note" && !text) {
     const existing = db
       .prepare("SELECT * FROM events WHERE plant_id = ? AND type = ? AND date = ? ORDER BY id LIMIT 1")
       .get(plantId, type, date) as EventRow | undefined;
-    if (existing) return existing;
+    // The same watering logged again by the owner: theirs from then on, even if the sample data logged it first.
+    if (existing) return (sample || db.prepare("UPDATE events SET sample = 0 WHERE id = ? AND sample = 1").run(existing.id), existing);
   }
   const res = db
-    .prepare("INSERT INTO events (plant_id, type, date, text, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(plantId, type, date, text, new Date().toISOString());
+    .prepare("INSERT INTO events (plant_id, type, date, text, created_at, sample) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(plantId, type, date, text, new Date().toISOString(), sample ? 1 : 0);
   return db.prepare("SELECT * FROM events WHERE id = ?").get(Number(res.lastInsertRowid)) as EventRow;
 }
 
-function waterPlants(db: Db, ids: number[], date: string, today: string) {
+function waterPlants(db: Db, ids: number[], date: string, today: string, sample = false) {
   return db.transaction(() => {
     const unique = [...new Set(ids)];
     const rows = unique.map((id) => plantRow(db, id));
-    for (const r of rows) recordEvent(db, r.id, "watered", date, null);
+    for (const r of rows) recordEvent(db, r.id, "watered", date, null, sample);
     return rows.map((r) => {
       const p = loadPlant(db, r.id, today);
       return { id: p.id, name: p.name, next_water: p.next_water };
@@ -507,11 +510,11 @@ const ops = {
     return db.transaction(() => {
       const res = db
         .prepare(
-          "INSERT INTO plants (name, species, location, water_every_days, feed_every_days, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO plants (name, species, location, water_every_days, feed_every_days, notes, created_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(name, species, location, water, feed, notes, new Date().toISOString());
+        .run(name, species, location, water, feed, notes, new Date().toISOString(), ctx.sample ? 1 : 0);
       const id = Number(res.lastInsertRowid);
-      if (lastWatered) recordEvent(db, id, "watered", lastWatered, null);
+      if (lastWatered) recordEvent(db, id, "watered", lastWatered, null, ctx.sample);
       if (input.photo) keepPhoto(db, id, input.photo);
       return loadPlant(db, id, today);
     });
@@ -534,6 +537,8 @@ const ops = {
     if (input.feed_every_days !== undefined) {
       set("feed_every_days", input.feed_every_days === null ? null : cleanInterval(input.feed_every_days, "Feed every"));
     }
+    // A sample plant the owner edits is theirs from then on: Remove sample data leaves it.
+    if (sets.length || input.photo) set("sample", 0);
     db.transaction(() => {
       if (sets.length) db.prepare(`UPDATE plants SET ${sets.join(", ")} WHERE id = ?`).run(...params, input.id);
       if (input.photo) keepPhoto(db, input.id, input.photo);
@@ -552,20 +557,39 @@ const ops = {
     return { deleted: true };
   },
 
+  "sample_rows@1": (_input: {}, ctx: Ctx) => {
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample plant
+    // the owner logged something for (it stays).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    return { rows: n("events WHERE sample = 1") + n("plants WHERE sample = 1 AND id NOT IN (SELECT plant_id FROM events WHERE sample = 0)") };
+  },
+
+  "remove_sample_data@1": (_input: {}, ctx: Ctx) => {
+    const db = ctx.db;
+    return db.transaction(() => {
+      const events = db.prepare("DELETE FROM events WHERE sample = 1").run().changes;
+      // A sample plant with something the owner logged is theirs, and stays; the others go with their photo.
+      db.prepare("UPDATE plants SET sample = 0 WHERE sample = 1 AND id IN (SELECT plant_id FROM events)").run();
+      db.prepare("DELETE FROM photos WHERE plant_id IN (SELECT id FROM plants WHERE sample = 1)").run();
+      const plants = db.prepare("DELETE FROM plants WHERE sample = 1").run().changes;
+      return { removed: plants + events, plants, events };
+    });
+  },
+
   "log_event@1": (input: { plant_id: number; type: EventType; date?: string; text?: string }, ctx: Ctx) => {
     const db = ctx.db;
     plantRow(db, input.plant_id);
     const text = cleanText(input.text, 500, "Text");
     if (input.type === "note" && !text) throw new Error("A note needs some text.");
     const date = input.date ? pastDate(input.date, "Date") : localDate();
-    return recordEvent(db, input.plant_id, input.type, date, text);
+    return recordEvent(db, input.plant_id, input.type, date, text, ctx.sample);
   },
 
   "water@1": (input: { plant_ids: number[]; date?: string }, ctx: Ctx) => {
     if (!input.plant_ids.length) throw new Error("Pick at least one plant to water.");
     const today = localDate();
     const date = input.date ? pastDate(input.date, "Date") : today;
-    return { watered: waterPlants(ctx.db, input.plant_ids, date, today) };
+    return { watered: waterPlants(ctx.db, input.plant_ids, date, today, ctx.sample) };
   },
 
   "water_due@1": (input: { today?: string }, ctx: Ctx) => {
@@ -576,6 +600,7 @@ const ops = {
       due.map((p) => p.id),
       today,
       today,
+      ctx.sample,
     );
     return { count: due.length, names: due.map((p) => p.name) };
   },
@@ -584,7 +609,7 @@ const ops = {
     const today = resolveToday(input?.today);
     const first = loadPlants(ctx.db, today).find(isDue);
     if (!first) return { plant: null };
-    const [watered] = waterPlants(ctx.db, [first.id], today, today);
+    const [watered] = waterPlants(ctx.db, [first.id], today, today, ctx.sample);
     return { plant: watered };
   },
 

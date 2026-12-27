@@ -7,6 +7,7 @@
   "hue": 318,
   "tags": ["family", "kids", "memories"],
   "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "operations": [
     {
       "name": "add_kid",
@@ -137,11 +138,14 @@
     {
       "name": "delete_kid",
       "version": 1,
-      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id.",
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
-        "properties": { "kid": { "type": ["string", "integer"], "description": "Name or id" } },
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
         "required": ["kid"],
         "additionalProperties": false
       },
@@ -154,6 +158,34 @@
           "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
         },
         "required": ["deleted", "id", "name", "quotes"]
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "description": "How many kids and quotes remove_sample_data would delete: those from the sample data, but not a quote you edited, nor a kid with a quote of yours.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample kids and quotes left" } },
+        "required": ["rows"]
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "description": "Delete the kids and quotes the sample data added, and nothing you added. A sample kid you've added your own quotes to stays.",
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Kids and quotes deleted" },
+          "quotes": { "type": "integer", "minimum": 0 },
+          "kids": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["removed", "quotes", "kids"]
       }
     },
     {

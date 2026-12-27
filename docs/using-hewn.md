@@ -74,6 +74,8 @@ A widget shows an app's data at a glance: today's habits, tonight's aurora forec
 
 After you install an app, the page that says it's ready ends with its widgets, each with **Add to Home…**, which opens Add a widget for it, where you pick its size. Once it's added, the widget shows **On Home**. While the app has data of its own, each widget shows live.
 
+A widget whose app waits for your approval reads **Waits for your approval.**, with **Set it up** to open Info for the app, where you allow what it needs. Once allowed, the widget shows live data.
+
 Home stays up to date while it's open: an app being built fills in as it goes, and an app an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home isn't updated, and with **Home keeps updating** set to a time in Settings › General, neither is a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 
 <a id="official-tools"></a>
@@ -101,6 +103,7 @@ Everything an Official App keeps for you can be deleted, on its page and by an a
 - Something that holds more, such as a plant with its history or a kid with their quotes, has **Delete…** in its ⋯ menu. It asks first and says what goes with it.
   - In Kid Quotes, open **Add a kid** to see your kids, each with its ⋯ menu.
   - In Gift Ideas, an occasion of your own has its ✕ in **Coming up**, and in its person's sheet. One that isn't anyone's, such as an anniversary, is under **Shared occasions**, below People.
+- To take away only the sample data, use [Remove sample data](sharing.md#remove-sample-data). What you added stays.
 - To empty an app, sample data and all, use [Start over](sharing.md#start-over).
 
 ### Updates
@@ -114,7 +117,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 - **Update** makes the app's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
 - A new version that asks for more (another host, or an app you have) waits for you to allow it, as any new version does. One that needs an app you don't have names it, with a link, in place of **Update**: install that app first, and **Update** comes back.
-- An app you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version it came with from Official Apps, it gets the update again.
+- An app you changed, through your builder, an agent or a quick change such as its model's tier, is a fork: it gets no update. Restored in **Versions** to the version it came with, it shows the Official number again, without **Forked**, and gets the update again. A change after that goes on from the fork's last number.
 
 ## Search and commands
 
@@ -158,8 +161,8 @@ One thing doesn't wait in the Inbox: an agent's call to a *destructive* operatio
   - A site the app tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it 3 times today". **Allow…** saves a new version of the app that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the app, as for any host it declares, so go back a version instead. Later versions keep the site like any host the app declares. **Ignore** puts the row away (an app keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the app should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
 - **Agents:** a switch for each connected agent: whether it can use this app. Off keeps an agent that sees every app away from this one, and on gives it to an agent limited to some apps ([Connecting agents](agents.md#what-agents-can-do))
-- **Data:** how many rows it keeps, when it last wrote, **Export**, and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
-- **Schedules:** a switch each, **+ Add schedule**, and **Try again** on a failed run (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
+- **Data:** how many rows it keeps, when it last wrote, **Export**, **Remove sample data** while some is left ([Sharing apps](sharing.md#remove-sample-data)), and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
+- **Schedules:** a switch each, **+ Add schedule**, and **Why** under a failed run, which opens to the reason, **Try again** (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
 - **Widgets:** the widgets themselves, at the size they have on Home (else their largest, and **S M L**, with **XS** for a strip, shows the others), and **Add to Home**
 - **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-tools.md#instructions))
 - **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-tools.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
@@ -187,7 +190,7 @@ Everything that happened, newest first: builds, calls, and access changes (agent
 
 ![Activity: today's calls, builds and access changes, newest first, each with who did it and when](images/activity.png)
 
-Builds show their milestones (spec, code, tests, and for a new app the design review and fixing details) as they happen. Open one for its steps and its log ([Builds](#builds)).
+In Activity, the Inbox and an app's Info, a call reads as its app and its operation in words ("Running Log: Record run"). Builds show their milestones (spec, code, tests, and for a new app the design review and fixing details) as they happen. Open one for its steps and its log ([Builds](#builds)).
 
 Click a call to open it: its operation, its error if it failed, how long it took, and the lines the app's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading an app's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 

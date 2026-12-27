@@ -218,7 +218,7 @@ const ops = {
   "choose@1": async (input: { database_id: string; done_property: string; tag_property?: string | null }, ctx: Ctx) => {
     const { databases } = await listDatabases(ctx);
     const d = databases.find((x) => sameId(x.id, input.database_id));
-    if (!d) throw new Error("That database can't be read. In Notion, open it, then ••• › Connections, and add the connection. Then pick it again.");
+    if (!d) throw new Error("That database can't be read, so open it in Notion, add the connection under ••• › Connections and pick it again.");
     const done = d.properties.find((p) => p.name === input.done_property);
     if (!done || !DONE_TYPES.includes(done.type)) throw new Error(`"${input.done_property}" isn't a checkbox or a status in ${d.title || "that database"}: an item is marked done by one of those.`);
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;
@@ -294,7 +294,7 @@ const ops = {
     const r = needsDatabase(ctx.db);
     const title = input.title.trim();
     if (!title) throw new Error("An item needs a title.");
-    if (r.database_id === SAMPLE) throw new Error("These are sample items. Pick a Notion database to add items.");
+    if (r.database_id === SAMPLE) throw new Error("These are sample items, so pick a Notion database to add items.");
     const added = (await ctx.call(NOTION, "add_item@1", { database_id: r.database_id, title })) as { id: string };
     await refresh(ctx);
     // Notion may take a moment to list a new item: it's kept at the end until it does.

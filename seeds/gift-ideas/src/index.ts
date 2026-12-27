@@ -13,6 +13,8 @@ type Db = {
 };
 type Ctx = {
   db: Db;
+  /** A call from a sample replay (ABI 2.9): its rows are marked, for Remove sample data. */
+  sample?: boolean;
   /** The owner's time zone and language (ABI 2.9). */
   timeZone?: string;
   locale?: string;
@@ -436,8 +438,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     if (!name) throw new Error("A name is needed");
     const birthday = checkBirthday(clean(input.birthday));
     const r = ctx.db
-      .prepare("INSERT INTO people (name, relation, birthday, notes, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(name, clean(input.relation), birthday, (input.notes ?? "").trim(), nowIso());
+      .prepare("INSERT INTO people (name, relation, birthday, notes, created_at, sample) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(name, clean(input.relation), birthday, (input.notes ?? "").trim(), nowIso(), ctx.sample ? 1 : 0);
     return getPersonRow(ctx.db, Number(r.lastInsertRowid));
   },
 
@@ -451,7 +453,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const relation = input.relation === undefined ? p.relation : clean(input.relation);
     const birthday = input.birthday === undefined ? p.birthday : checkBirthday(clean(input.birthday));
     const notes = input.notes === undefined ? p.notes : (input.notes ?? "").trim();
-    ctx.db.prepare("UPDATE people SET name = ?, relation = ?, birthday = ?, notes = ? WHERE id = ?").run(name, relation, birthday, notes, p.id);
+    // A sample person the owner edits is theirs from then on: Remove sample data leaves them.
+    ctx.db.prepare("UPDATE people SET name = ?, relation = ?, birthday = ?, notes = ?, sample = 0 WHERE id = ?").run(name, relation, birthday, notes, p.id);
     return getPersonRow(ctx.db, p.id);
   },
 
@@ -532,8 +535,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const status: Status = input.status ?? "idea";
     const now = nowIso();
     const r = ctx.db
-      .prepare("INSERT INTO gifts (person_id, idea, link, price, occasion, year, status, created_at, given_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(person.id, idea, clean(input.link), input.price ?? null, occasion, input.year ?? null, status, now, status === "given" ? now : null);
+      .prepare("INSERT INTO gifts (person_id, idea, link, price, occasion, year, status, created_at, given_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(person.id, idea, clean(input.link), input.price ?? null, occasion, input.year ?? null, status, now, status === "given" ? now : null, ctx.sample ? 1 : 0);
     return getGiftRow(ctx.db, Number(r.lastInsertRowid));
   },
 
@@ -560,7 +563,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
       }
     }
     ctx.db
-      .prepare("UPDATE gifts SET idea = ?, link = ?, price = ?, occasion = ?, year = ?, status = ?, given_at = ? WHERE id = ?")
+      // A sample gift the owner edits (or marks bought) is theirs from then on.
+      .prepare("UPDATE gifts SET idea = ?, link = ?, price = ?, occasion = ?, year = ?, status = ?, given_at = ?, sample = 0 WHERE id = ?")
       .run(idea, link, price, occasion, year, status, given_at, g.id);
     return getGiftRow(ctx.db, g.id);
   },
@@ -577,8 +581,8 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     parseMonthDay(input.date);
     if (input.person_id !== undefined) getPersonRow(ctx.db, input.person_id);
     const r = ctx.db
-      .prepare("INSERT INTO occasions (person_id, name, date, created_at) VALUES (?, ?, ?, ?)")
-      .run(input.person_id ?? null, name, input.date, nowIso());
+      .prepare("INSERT INTO occasions (person_id, name, date, created_at, sample) VALUES (?, ?, ?, ?, ?)")
+      .run(input.person_id ?? null, name, input.date, nowIso(), ctx.sample ? 1 : 0);
     return toOccasion(ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(Number(r.lastInsertRowid)));
   },
 
@@ -658,7 +662,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     const text = clean(input.text);
     if (!text) throw new Error("Write what they said or wished for");
     const date = resolveToday(input.date, ctx.timeZone);
-    const r = ctx.db.prepare("INSERT INTO notes_log (person_id, date, text) VALUES (?, ?, ?)").run(input.person_id, date, text);
+    const r = ctx.db.prepare("INSERT INTO notes_log (person_id, date, text, sample) VALUES (?, ?, ?, ?)").run(input.person_id, date, text, ctx.sample ? 1 : 0);
     return { id: Number(r.lastInsertRowid), date, text };
   },
 
@@ -666,6 +670,31 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     if (!ctx.db.prepare("DELETE FROM notes_log WHERE id = ?").run(input.id).changes) throw new Error("Note not found");
     return { deleted: true, id: input.id };
   },
+
+  "sample_rows@1": (_input: {}, ctx: Ctx) => {
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample person
+    // something of the owner's hangs on (they stay).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    const theirs = "SELECT person_id FROM gifts WHERE sample = 0 UNION SELECT person_id FROM occasions WHERE sample = 0 AND person_id IS NOT NULL UNION SELECT person_id FROM notes_log WHERE sample = 0";
+    return { rows: n("gifts WHERE sample = 1") + n("occasions WHERE sample = 1") + n("notes_log WHERE sample = 1") + n(`people WHERE sample = 1 AND id NOT IN (${theirs})`) };
+  },
+
+  "remove_sample_data@1": (_input: {}, ctx: Ctx) =>
+    ctx.db.transaction(() => {
+      const gifts = ctx.db.prepare("DELETE FROM gifts WHERE sample = 1").run().changes;
+      const occasions = ctx.db.prepare("DELETE FROM occasions WHERE sample = 1").run().changes;
+      const notes = ctx.db.prepare("DELETE FROM notes_log WHERE sample = 1").run().changes;
+      // A sample person goes too, with the suggestions prepared for them, unless something of the owner's hangs on them:
+      // then they're the owner's, and stay.
+      ctx.db
+        .prepare(
+          `UPDATE people SET sample = 0 WHERE sample = 1 AND (id IN (SELECT person_id FROM gifts) OR id IN (SELECT person_id FROM occasions WHERE person_id IS NOT NULL) OR id IN (SELECT person_id FROM notes_log))`,
+        )
+        .run();
+      ctx.db.prepare("DELETE FROM prepared_suggestions WHERE person_id IN (SELECT id FROM people WHERE sample = 1)").run();
+      const people = ctx.db.prepare("DELETE FROM people WHERE sample = 1").run().changes;
+      return { removed: gifts + occasions + notes + people, people, gifts, occasions, notes };
+    }),
 
   "get_prepared@1": (input: { person_id?: number }, ctx: Ctx) => ({ prepared: preparedRows(ctx.db, localToday(new Date(), ctx.timeZone), input.person_id) }),
 

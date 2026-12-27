@@ -25,7 +25,7 @@ Two things stop a share (a file and a link alike):
 - **One of your own secrets is in the code, or anything shaped like one:** a secret you gave any of your apps, a model provider's secret, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
-From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it.
+From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it. `--version N` counts versions the way [`hewn rollback`](building-tools.md#from-the-terminal) does, from v1 at the install, so it can differ from the chip: the first line names both.
 
 ![Share Running Log: a version picker, its contents (its sample data, always included), its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
 
@@ -90,6 +90,8 @@ Installing runs the app's own tests, as for any build, but no builder: the code 
 
 Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any app; nothing pulls updates from where it came.
 
+Once you change it, it's a fork with numbers of its own, from v1, as an [Official App you change](using-hewn.md#updates) is: Info then says "Forked from a file v7". A version you share goes out as the number you see on it, the fork's or the one it came with, and whoever installs it sees that number.
+
 A file is refused before anything installs, with the reason, if it:
 
 - isn't a shared Hewn app
@@ -112,6 +114,14 @@ From the terminal: `hewn install <file.hewn.zip | https://…> [--name "Plant Lo
 Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetching tonight's forecast daily at 18:00, so tonight is ready when you look. The install sheet lists each one under **Schedules**, with when it runs and why, and a switch that starts on. A schedule you leave on is set up once the app is installed. It runs like a schedule you added yourself, and you can pause it or remove it in Info › Schedules. A schedule you turn off on the sheet isn't set up. Only a read or write operation can be suggested. An app from a file or a link doesn't come with a schedule.
 
 ![Install Plant Log, one of the Official Apps: its summary, with what it keeps and sends where folded under it, a warning that it sends a photo to the model when asked, Source code, Access, its license (Apache 2.0), its name and Start with sample data](images/install.png)
+
+## Remove sample data
+
+Info › Data › **Remove sample data** deletes the sample entries an app started with, and nothing you added. It shows while some are left, with how many, and asks first.
+
+- An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
+- Agents can do the same through the `remove_sample_data` operation of the app. How many entries went is in Activity.
+- The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List and Running Log. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
 
 ## Start over
 
