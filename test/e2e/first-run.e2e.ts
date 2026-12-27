@@ -2805,18 +2805,18 @@ try {
     // Habits, asking to reach a host: installed, it waits until the owner allows that.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-habits", name: "Waiting Habits", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
-    const installed = await sv.admin("install", { name: "Waiting Habits", purpose: "Habits that wait for a host", dir, wait: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     try {
-      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "waiting-habits", widget: "today", size: "medium" }));
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "waiting-streaks", widget: "today", size: "medium" }));
       await page.goto(`${web}/#/`);
       const tile = page.locator(".tile-widget", { hasText: "Waits for your approval." });
       await tile.waitFor();
       await page.screenshot({ path: shot("widget-waits") });
       await tile.getByRole("button", { name: "Set it up", exact: true }).click();
-      await page.waitForURL(/#\/c\/waiting-habits$/);
+      await page.waitForURL(/#\/c\/waiting-streaks$/);
       // Info's preview of the widget says the same, not that it couldn't be shown.
       await page.locator(".widget-preview, .size-pick").getByText("Waits for your approval.", { exact: true }).first().waitFor();
       if (await page.getByText("The widget couldn't be shown.").count()) throw new Error("Info's preview says it couldn't be shown");
@@ -2825,12 +2825,12 @@ try {
       await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
       await page.goto(`${web}/#/`);
       // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
-      await page.locator('iframe[title="Today, Waiting Habits widget"]:not([hidden])').waitFor();
+      await page.locator('iframe[title="Today, Waiting Streaks widget"]:not([hidden])').waitFor();
       if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
       if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
     } finally {
       // Gone again, so later steps' Home and lists are as they were.
-      await ownerApi("/capabilities/waiting-habits", "DELETE", { confirm: "waiting-habits" }).catch(() => {});
+      await ownerApi("/capabilities/waiting-streaks", "DELETE", { confirm: "waiting-streaks" }).catch(() => {});
     }
   });
 
