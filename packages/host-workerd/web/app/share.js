@@ -3,7 +3,7 @@
 // masked, each with Show; the sample data), the ways to share below as rows (a file, a link), then
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
-import { api, appIcon, capRef, caps, confirmDialog, enc, fail, forkedPill, forkOf, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip, verOf } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip, verOf } from "../kit.js";
 import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
@@ -66,7 +66,7 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: ["Nobody can install ", capRef(c, c.id, { size: 14 }), " ", verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
@@ -118,8 +118,8 @@ async function shareSheet(c, { version } = {}) {
         );
       };
       const draw = () => {
-        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's, with "Forked" (#731).
-        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${verOf(c, v)}${forkOf(c, v) ? " Forked" : ""}`)));
+        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's (#731), alone.
+        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${verOf(c, v)}`)));
         const keys = check.findings.filter(blocks);
         const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];
@@ -236,8 +236,7 @@ function linkSheet(c, version, license) {
         }
       });
       return [
-        // A fork's chip has "Forked" after it, as the top bar has (#731).
-        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version, { of: c }), forkOf(c, version) && [" ", forkedPill()]),
+        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version, { of: c })),
         h("div", { class: "small muted" }, "A newer version needs a new link."),
         license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)}, ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),

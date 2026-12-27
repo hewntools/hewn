@@ -7,7 +7,7 @@ import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { sampleOrNull } from "../bundle.ts";
 import { type CapabilityManifest, opKey } from "../manifest.ts";
-import { migrationsOf, rollbackProblems } from "../migrations.ts";
+import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
 import { freeName, nameTaken, slugify } from "./builds.ts";
 import { REVIEW_SHOTS, reviewShotKey } from "./validation.ts";
@@ -83,7 +83,7 @@ export class Data extends Domain {
     // web client can say it in words with the tool's glyph (#784).
     const missing = this.platform.usedBy(capabilityId).map((u) => ({ capabilityId: u.id, name: u.name, operations: u.operations.filter((op) => !offered.has(op)) })).filter((u) => u.operations.length);
     const problems = [...migrations, ...missing.flatMap((u) => u.operations.map((op) => `${u.name} calls ${op}, which v${to} doesn't have`))];
-    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems, migrations, missing });
+    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems, migrations, reasons: rollbackReasons(later), missing });
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);

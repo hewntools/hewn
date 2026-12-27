@@ -403,6 +403,15 @@ describe("sharing: a tool as a file", () => {
     assert.ok(shared.some((d) => d.startsWith("v2 as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
     await other.platform.rollback(USER, "running-log", 1);
     assert.ok(other.platform.registry.lifecycleEvents().some((e) => e.action === "rollback" && e.detail === "v1 → v2"), "from the fork's v1 to the file's v2");
+    // A fork counts once (the steward, #784): a change after the restore goes on from the fork's last number, its v2,
+    // and goes out as that.
+    const after = await other.build(
+      () => other!.platform.modify(USER, { capabilityId: "running-log", request: "after the restore" }),
+      (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Again.`)),
+    );
+    assert.equal(after.status, "promoted", after.log.join("\n"));
+    assert.equal(other.platform.versionLabels("running-log")!.get(3)?.number, "2");
+    assert.equal(await sharedAs(3), 2, "the fork's v2, not a second v1");
   });
 
   test("a zip made by another tool installs when its entries are stored (directory entries, extra fields, data descriptors)", async () => {

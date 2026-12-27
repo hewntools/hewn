@@ -138,7 +138,7 @@ describe("Ghost connection (#685)", () => {
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     const h = await invoke("ghost", "health");
     assert.equal(h.status, "expired");
-    assert.match(h.detail, /Ghost refused the key.*Settings › Integrations/);
+    assert.equal(h.detail, "Ghost refused the secret, so replace it in Connections.");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
   });
 
@@ -171,7 +171,7 @@ export const operations = {
     assert.equal(siteUrl("https://blog.example.com/"), "https://blog.example.com");
     assert.equal(siteUrl("https://x.ghost.io/ghost/"), "https://x.ghost.io", "Ghost Admin's address is its site's");
     assert.throws(() => siteUrl("blog.example.com"), /isn't a web address/);
-    await assert.rejects(adminToken("not-a-key"), /isn't an Admin API key/);
+    await assert.rejects(adminToken("not-a-key"), /isn't the Ghost secret/);
   });
 });
 

@@ -66,10 +66,7 @@ async function load(id) {
 }
 
 /** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
-const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }));
-/** Back to the tool's Info: the tool itself, at the top left of the page. In the side list, where a long name ends in
- *  …, its title is the whole name. */
-const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: cls === "side-back" ? (c?.name ?? id) : undefined }, "‹", capRef(c, id, { size: 28 }));
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }), { named: version !== undefined });
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
@@ -131,8 +128,8 @@ async function versionPage(id, n, q) {
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
   const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
-  // The tool on top, as the way back to its Info; then the version's parts.
-  const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
+  // The version's parts, in one row on a phone: the way back to the tool is the top bar's (the steward, #784).
+  const drawMenu = () => put(menu, PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.
   const show = async (k) => {
     part = k;
@@ -158,10 +155,13 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
+          // One sentence (the steward, #784): a version installed or updated from somewhere says from where, as its row in
+          // Versions does; a refusal says why in words (rollbackTo).
+          const chip = () => verChip(v.label ?? v.version);
+          const from = fromOfficial(v) && installedFrom(v);
           const ok = await confirmDialog({
-            title: ["Restore ", verChip(v.label ?? v.version), "?"],
-            // One sentence (the steward, #784 round 1); a refusal says why in words (rollbackTo).
-            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", verChip(v.label ?? v.version), ", and the data stays as it is."],
+            title: from ? ["Restore ", chip(), ` ${from}?`] : ["Restore ", chip(), "?"],
+            body: [capRef(c, c.id, { size: 18 }), from ? ` goes back to the code ${v.kind === "create" ? "installed" : "updated"} ${from} ` : " goes back to the code of ", chip(), ", and the data stays as it is."],
             confirm: "Restore",
           });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);

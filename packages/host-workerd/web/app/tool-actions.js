@@ -243,26 +243,29 @@ const download = (href) => {
   a.remove();
 };
 
+/** #784 Each reason core gives (`details.reasons`, once each) in plain words. */
+const REFUSED = {
+  "not-null": "a newer version added something every new entry needs, which older code doesn't fill in",
+  rename: "a newer version renamed something, and older code looks for the old name",
+  unique: "a newer version allows no duplicates, which older code may write",
+};
 /**
  * Why a rollback to `version` (its chip, the number the owner sees: an installed app's, or its fork's, #731) was
- * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: a newer migration's
- * reason ("a newer version renames a table or column, so older code would look for the old name"), and each tool that
+ * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: each reason a newer
+ * migration gives, once (REFUSED: "a newer version renamed something, and older code looks for the old name"), and each tool that
  * uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add habit, which
  * that version doesn't have", the steward, #784). Null when the server gave no reasons apart.
  */
 const refusedWords = (c, version, details, all = new Map()) => {
-  const migrations = Array.isArray(details?.migrations) ? details.migrations : [];
+  const reasons = Array.isArray(details?.reasons) ? details.reasons.filter((r) => REFUSED[r]) : [];
   const missing = Array.isArray(details?.missing) ? details.missing : [];
-  if (!migrations.length && !missing.length) return null;
+  if (!reasons.length && !missing.length) return null;
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-  const reasons = [
-    ...migrations.map((p) => {
-      const m = /^[^:]+: (.+?) \((.+)\)$/.exec(p);
-      return m ? [`a newer version ${m[1]}, so ${m[2]}`] : [p.replace(/^[^:]+: /, "")];
-    }),
+  const said = [
+    ...reasons.map((r) => [REFUSED[r]]),
     ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which that version doesn't have`]),
   ];
-  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...reasons.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
+  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...said.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
 };
 
 /** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */

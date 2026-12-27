@@ -2,7 +2,7 @@
   "id": "ghost",
   "name": "Ghost",
   "purpose": "Use posts from your Ghost site in your apps and agents, and have them write drafts for you to finish.",
-  "description": "A connection to the Admin API of a Ghost site, with the Admin API key of a custom integration. It lists posts on the site (drafts, published and scheduled, by title or tag), reads one with the body, and creates drafts. It never publishes, schedules, changes or deletes a post: a draft it creates stays a draft until you publish it in Ghost.",
+  "description": "A connection to the Admin API of a Ghost site, with the Ghost secret, from a custom integration. It lists posts on the site (drafts, published and scheduled, by title or tag), reads one with the body, and creates drafts. It never publishes, schedules, changes or deletes a post: a draft it creates stays a draft until you publish it in Ghost.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "kind": "connection",
@@ -27,7 +27,7 @@
     "secrets": [
       {
         "name": "GHOST_ADMIN_API_KEY",
-        "description": "Copy the Admin API key of a custom integration in Ghost Admin.",
+        "description": "From a custom integration in Ghost Admin.",
         "steps": [
           {"text": "Open Ghost Admin, your site address with /ghost at the end, and sign in."},
           {"text": "In Settings › Integrations, choose Add custom integration and name it Hewn ([Ghost's guide]).", "link": "https://ghost.org/integrations/custom-integrations/"},
@@ -39,7 +39,7 @@
   "operations": [
     {
       "name": "health",
-      "description": "Whether the key works on the site, and the site name.",
+      "description": "Whether the secret works on the site, and the site name.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

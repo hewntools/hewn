@@ -13,6 +13,16 @@
   // Connect line, a run's chip and the toasts.
   const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
   const garminRef = (size) => (window.hewnCapRef ? window.hewnCapRef("Garmin", { ...GARMIN, size }) : "Garmin");
+  /** A problem from the app, with "Garmin" drawn with its glyph and "Connections" a link to the Garmin connection. */
+  const named = (line) =>
+    line.split(/(Garmin|Connections)/).map((part) => {
+      if (part === "Garmin") return garminRef(14);
+      if (part !== "Connections") return part;
+      const a = document.createElement("a");
+      a.href = "/#/c/garmin";
+      a.textContent = "Connections";
+      return a;
+    });
 
   /* ---------- dates and numbers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -21,7 +31,12 @@
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const dayDiff = (a, b) => Math.round((parse(iso(b)) - parse(iso(a))) / 864e5);
-  const todayD = () => parse(iso(new Date()));
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const todayIso = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
+  const todayD = () => parse(todayIso());
 
   const nf = (d) => new Intl.NumberFormat(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const nf1 = nf(1), nf0 = nf(0);
@@ -56,10 +71,10 @@
 
   function calDate(s) {
     const d = parse(s);
-    return (d.getFullYear() === new Date().getFullYear() ? dfWeekday : dfWeekdayY).format(d);
+    return (d.getFullYear() === todayD().getFullYear() ? dfWeekday : dfWeekdayY).format(d);
   }
   function relLabel(s) {
-    const diff = dayDiff(parse(s), new Date());
+    const diff = dayDiff(parse(s), todayD());
     if (diff === 0) return "Today";
     if (diff === 1) return "Yesterday";
     if (diff > 1 && diff < 7) return cap(rtf.format(-diff, "day"));
@@ -165,9 +180,9 @@
       streakEl.hidden = true;
       return;
     }
-    const past = runs.filter((r) => r.date <= iso(new Date()));
+    const past = runs.filter((r) => r.date <= todayIso());
     const last = past.length ? past[past.length - 1] : runs[runs.length - 1];
-    const diff = dayDiff(parse(last.date), new Date());
+    const diff = dayDiff(parse(last.date), todayD());
     let when;
     if (diff <= 0) when = diff === 0 ? "today" : rtf.format(-diff, "day");
     else if (diff < 14) when = rtf.format(-diff, "day");
@@ -600,7 +615,7 @@
     const wk = byWeek(state.runs);
     const maxKm = Math.max(...runs.map((r) => r.distanceKm));
     const shown = state.showAll ? runs : runs.slice(0, LIST_LIMIT);
-    const today = iso(new Date());
+    const today = todayIso();
     let curWeek = null;
     const html = [];
     for (const r of shown) {
@@ -651,7 +666,7 @@
     quick.forEach((b) => b.setAttribute("aria-pressed", String(fDate.value === iso(addDays(t, -Number(b.dataset.days))))));
   }
   function resetDate() {
-    const t = iso(new Date());
+    const t = todayIso();
     fDate.value = t;
     fDate.max = t;
     syncQuick();
@@ -823,7 +838,7 @@
       const res = await call("import_runs", {});
       const n = res ? res.added : 0;
       // Garmin not connected, its secret refused or out of reach: the owner's to fix, said in its own line.
-      if (res && res.problem) toast(res.problem, null, "warn");
+      if (res && res.problem) toast(named(res.problem), null, "warn");
       else toast([n ? `${n} ${n === 1 ? "run" : "runs"} from ` : "No new runs from ", garminRef()]);
     } catch (err) {
       toast(err.message, null, "warn");
@@ -859,8 +874,8 @@
   }
 
   async function load() {
-    const t = new Date();
-    const ws = startOfWeek(todayD());
+    const t = todayD();
+    const ws = startOfWeek(t);
     const ms = new Date(t.getFullYear(), t.getMonth(), 1);
     const me = new Date(t.getFullYear(), t.getMonth() + 1, 0);
     const lms = new Date(t.getFullYear(), t.getMonth() - 1, 1);
