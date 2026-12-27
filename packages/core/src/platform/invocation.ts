@@ -12,6 +12,7 @@ import type { CallHandler, ExecutionTarget } from "../ports.ts";
 import { resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
+import { localOf } from "../local.ts";
 
 export interface InvokeRequest {
   capabilityId: string;
@@ -114,6 +115,8 @@ export class Invocation extends Domain {
       caller: { kind: agent.kind, id: agent.kind === "capability" ? agent.id.replace(/^capability:/, "") : agent.id },
       deadline,
       ...(readOnly ? { readOnly: true } : {}),
+      // The owner's zone and language (ABI 2.9), whoever calls: a bad stored value is never the call's failure.
+      local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
     };
     const declaredCalls = manifest.requires?.capabilities ?? [];
     // A destructive call further down the chain waiting for the owner: reported as such to whoever

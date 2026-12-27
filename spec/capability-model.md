@@ -405,7 +405,7 @@ A manifest's `abi` declares the lowest version the capability needs. Minor versi
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
 | 2.8 | a widget's `layout`, and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link` |
+| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link`, `ctx.timeZone` and `ctx.locale`, a widget layout's `<time datetime data-format>` |
 
 A manifest without `abi` is 2.0.
 
@@ -437,6 +437,8 @@ interface Ctx {
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
   caller?: { kind: string; id: string };
   model?: { generate(req: GenerateRequest): Promise<GenerateResult> };   // since 2.2
+  timeZone: string;   // since 2.9: the owner's, an IANA name ("Europe/Stockholm")
+  locale: string;     // since 2.9: the owner's language for dates and numbers, a BCP 47 tag ("sv-SE")
 }
 
 interface Db {
@@ -457,6 +459,7 @@ interface Db {
 - **`call(id, "op@N", input)`**: calls another capability's operation, which must be declared in `requires.capabilities` and granted. The callee validates the input as usual. Calls nest at most three capabilities deep, and cycles are refused.
 - **`caller`**: who made this call (e.g. `{ kind: "capability", id: "reading-stats" }`). For provenance, not authorization.
 - **`model.generate(req)`** (since 2.2): present only when the manifest declares ABI 2.2 or later and `requires.model`, the grant is given, and the call isn't a widget's.
+- **`timeZone`, `locale`** (since 2.9): what the owner set (time zone, and how dates are written), on every call, always valid: a bad setting falls back to `"UTC"` and `"en-US"`. "Today" is counted in `timeZone`, not in the runtime's clock.
 
 ```ts
 interface GenerateRequest {

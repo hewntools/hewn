@@ -41,17 +41,17 @@
     const t = Math.round(spk);
     return `${Math.floor(t / 60)}:${pad(t % 60)}`;
   }
-  const dfShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const dfShortY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const dfWeekday = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-  const dfWeekdayY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  const dfFull = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const dfMonth = new Intl.DateTimeFormat(undefined, { month: "long" });
-  const dfMonthShort = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const dfMonthYear = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
-  const dfNarrow = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
-  const dfDay = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const dfShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const dfShortY = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
+  const dfWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
+  const dfWeekdayY = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const dfFull = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const dfMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long" });
+  const dfMonthShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short" });
+  const dfMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", year: "numeric" });
+  const dfNarrow = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow" });
+  const dfDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short" });
+  const rtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
   const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
 
   function calDate(s) {

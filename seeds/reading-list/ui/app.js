@@ -27,8 +27,8 @@
 
   // ---------- formatting ----------
   const num = new Intl.NumberFormat();
-  const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const todayIso = () => iso(new Date());
   const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -424,8 +424,8 @@
   function byFinished(a, b) { return (a.finishedOn || "").localeCompare(b.finishedOn || ""); }
 
   // ---------- the year shelf: one bay per month, each finished book standing where it was finished ----------
-  const monShort = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const monLong = new Intl.DateTimeFormat(undefined, { month: "long" });
+  const monShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short" });
+  const monLong = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long" });
   let shelfYear = null;
 
   function renderYear(done) {

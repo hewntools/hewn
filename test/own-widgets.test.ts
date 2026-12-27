@@ -606,16 +606,20 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
   test("Habits' own widget keeps the icon corner free on every day: the longest weekday with the widest dates, and long names", { skip }, async () => {
     // Hewn's check runs on the day a tool is installed: a date that's wider than the corner allows fails the install.
     const layout = parseLayout(readFileSync(join(FIXTURES, "../../seeds/habits/ui/widgets/today.html"), "utf8"), ALL).layout!;
-    const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-    const dates = ["28 May", "28 Sep", "30 Nov", "23 Dec", "1 Jan"];
+    // Version 2 takes plain dates and writes them in the owner's language (ABI 2.9): a week of September 2027 (each
+    // weekday, in the widest month), and days in May, November and January, in US and British English.
+    const dates = ["2027-09-20", "2027-09-21", "2027-09-22", "2027-09-23", "2027-09-24", "2027-09-25", "2027-09-26", "2026-05-28", "2026-11-30", "2027-01-01"];
+    const week = (date: string) => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${date}T00:00:00Z`) - (6 - i) * 86_400_000).toISOString().slice(0, 10));
     const habit = (id: number, name: string, done: boolean, streak: number) => ({ id, name, done, streak, days: Array.from({ length: 7 }, (_, i) => ({ c: i === 6 ? (done ? "on live" : "now") : "on" })) });
     const habits = [habit(1, "Stretch for ten minutes before breakfast every day", true, 120), habit(2, "Read to the kids", false, 0), habit(3, "No phone after 22:00", true, 9)];
     const links = (n: number) => Array.from({ length: n }, (_, i) => ({ on: i < 2 }));
     const widgets: VisualWidget[] = [];
-    for (const weekday of weekdays)
+    for (const locale of ["en-US", "en-GB"])
       for (const date of dates) {
-        const data = { text: "", weekday, wd: weekday.slice(0, 3), date, count: 2, total: 3, all: false, chain: true, links4: links(3), links6: links(3), links10: links(3), links16: links(3), next: { id: 2, name: habits[1].name }, four: habits, five: habits, more: 0, axis: weekdays.map((d) => ({ letter: d[0], today: d === weekday })) };
-        widgets.push({ name: `habits ${weekday} ${date}`, title: "Habits", sizes: ALL, view: ownViews(layout, data, ALL), layout: "ui/widgets/today.html" });
+        const data = { text: "", date, count: 2, total: 3, all: false, chain: true, links4: links(3), links6: links(3), links10: links(3), links16: links(3), next: { id: 2, name: habits[1].name }, four: habits, five: habits, more: 0, axis: week(date).map((day) => ({ day, today: day === date })) };
+        const view = ownViews(layout, data, ALL, { timeZone: "UTC", locale });
+        assert.doesNotMatch(JSON.stringify(view), /<time [^>]*><\/time>/, "every date is written");
+        widgets.push({ name: `habits ${locale} ${date}`, title: "Habits", sizes: ALL, view, layout: "ui/widgets/today.html" });
       }
     const r = await sheet(widgets);
     assert.deepEqual(r.errors, []);

@@ -5,6 +5,7 @@ import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
 import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
 import { text } from "../files.ts";
+import { localOf } from "../local.ts";
 import type { Files } from "../ports.ts";
 import { type OwnWidgetOutput, ownViews, parseLayout, viewErrors, viewFor, type WidgetOutput } from "../widgets.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -31,6 +32,9 @@ export class Widgets extends Domain {
    * never disagree; a Home refresh adds the key, and saving Home's layout drops the keys it no longer places.
    */
   private seen = new Map<string, number>();
+  /** The owner's time zone and language each cached view was drawn in: a view drawn in others is stale (Settings changed). */
+  private drawnIn = new Map<string, string>();
+  private localKey = () => { const l = localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }); return `${l.timeZone} ${l.locale}`; };
 
   /**
    * Run a widget: its read operation, read-only, without a model, and its output checked against
@@ -49,12 +53,15 @@ export class Widgets extends Domain {
     const principal: Agent = agent.kind === "user" ? { id: `widget:${capabilityId}/${name}`, kind: "widget", scopes: new Set(["invoke"]), capabilities: new Set([capabilityId]) } : agent;
     const key = widgetKey(capabilityId, name, input);
     const seen = this.platform.changes.now();
+    // Taken before the run, as the operation and the drawing read them: Settings changed during it leave the view stale.
+    const drawnIn = this.localKey();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
       const view = w.layout ? await this.drawn(capabilityId, w, r.result) : (r.result as WidgetOutput);
       const problems = w.layout ? [] : viewErrors(view);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, view);
+      this.drawnIn.set(key, drawnIn);
       if (this.seen.has(key)) this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view, at: new Date().toISOString() };
     } catch (e) {
@@ -78,7 +85,8 @@ export class Widgets extends Domain {
     const { layout, errors } = read.get(key)!;
     if (!layout) throw new PlatformError("invalid_output", `widget ${w.name}: its layout can't be used`, errors);
     try {
-      return ownViews(layout, data, w.sizes);
+      // Its <time>s in the owner's language and zone, as the operation's own words are (ctx.locale, ctx.timeZone).
+      return ownViews(layout, data, w.sizes, localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }));
     } catch (e) {
       throw new PlatformError("invalid_output", `widget ${w.name}: ${(e as Error).message}`);
     }
@@ -136,8 +144,8 @@ export class Widgets extends Domain {
       const key = widgetKey(e.id, e.widget, e.input ?? {});
       const cached = this.registry.widgetCache(key);
       // Its tool's data changed after the cached view was drawn (or since Hewn started, for one drawn before): Home
-      // redraws it at once, whenever it was drawn.
-      const stale = !!cached?.view && this.platform.changes.dataAt(e.id) > (this.seen.get(key) ?? 0);
+      // redraws it at once, whenever it was drawn. So does it when the owner's time zone or Dates changed since.
+      const stale = !!cached?.view && (this.platform.changes.dataAt(e.id) > (this.seen.get(key) ?? 0) || (this.drawnIn.has(key) && this.drawnIn.get(key) !== this.localKey()));
       out.push({
         ...e,
         ...(w ? { title: w.title, sizes: w.sizes, refreshMs: refreshMs(w), ...(w.open ? { open: w.open } : {}), ...(w.layout ? { own: true as const } : {}) } : { missing: true }),
@@ -254,6 +262,7 @@ export class Widgets extends Domain {
     else if (density !== undefined) this.registry.setKv(HOME_DENSITY, density);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
+    for (const key of this.drawnIn.keys()) if (!placedKeys.has(key)) this.drawnIn.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists); a folder's tools where the folder is.
     // With A–Z on, the order Home shows: the tools and folders shown by name, then those hidden from Home.
     const names = new Map(listed.map((c) => [c.id, c.name]));
@@ -363,6 +372,7 @@ export class Widgets extends Domain {
   /** A tool's cached views are gone (start over, sample data, a purge): so is what they showed. */
   forget(capabilityId: string) {
     for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
+    for (const key of this.drawnIn.keys()) if (key.startsWith(`${capabilityId}/`)) this.drawnIn.delete(key);
   }
 
   /**
