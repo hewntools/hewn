@@ -12,8 +12,11 @@ export interface FirstSetup {
   io: WizardIO;
   /** A terminal to ask in. Without one, nothing is asked: the commands are printed. */
   terminal: boolean;
-  /** Hewn in the background: its service, which starts it at login. */
-  background: FirstStep;
+  /**
+   * Hewn in the background: its service, which starts it at login. `blocked`: why the service can't start now (a Hewn
+   * running in a terminal holds the port), said before anything is asked; undefined when it can.
+   */
+  background: FirstStep & { blocked?(): Promise<string | undefined> };
   /** Hewn registered with the agents on this machine, and signed in to each (the agents wizard). */
   agents: { run(): Promise<boolean> };
   /** Claude Code signed in for Hewn's builds: `done` is true when it isn't on this machine either (nothing to do). */
@@ -54,8 +57,14 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
   const skipped: string[] = [];
 
   // 1. In the background first: the agents' sign-in is approved through the running Hewn.
-  if (await o.background.done()) io.print("✔ Hewn runs in the background");
-  else if (await confirm(io, "Run Hewn in the background? It starts at login and restarts if it stops.")) {
+  // A Hewn running in a terminal is said first: the service couldn't start beside it, so nothing is asked.
+  const background = await o.background.done();
+  const blocked = background ? undefined : await o.background.blocked?.();
+  if (background) io.print("✔ Hewn runs in the background");
+  else if (blocked) {
+    io.print(`✖ ${blocked}`);
+    skipped.push("background");
+  } else if (await confirm(io, "Run Hewn in the background? It starts at login and restarts if it stops.")) {
     if (!(await o.background.run())) skipped.push("background");
   } else skipped.push("background");
 
