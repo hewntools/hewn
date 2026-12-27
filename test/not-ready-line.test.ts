@@ -24,9 +24,14 @@ test("notReadyLine: each reason its own line, the dot only when it waits on the 
   assert.deepEqual(said({ ...base, missingConfig: ["city"] }), ["Needs a setting.", true, "setup"]);
   assert.deepEqual(said({ ...base, missingConfig: ["city", "units"] }), ["Needs settings.", true, "setup"]);
   assert.deepEqual(said({ ...base, unsupportedAbi: "needs ABI 3.0" }), ["Needs a newer Hewn.", false, "show"]);
-  // Daily Brief without Telegram: no approval to wait for, an app to install.
-  const telegram = notReadyLine({ ...base, missingDependencies: ["telegram/send_message@1"], notInstalled: [{ id: "telegram", name: null }] });
+  // Daily Brief without Telegram: no approval to wait for, an app to install from Official Apps, or to restore while deleted.
+  const gone = { ...base, missingDependencies: ["telegram/send_message@1"] };
+  const telegram = notReadyLine({ ...gone, notInstalled: [{ id: "telegram", name: null, official: true }] });
   assert.deepEqual([telegram.words, telegram.waits, telegram.act, telegram.id], ["Needs another app, so install it from Official Apps.", true, "install", "telegram"]);
+  const deleted = notReadyLine({ ...gone, notInstalled: [{ id: "telegram", name: null, deleted: true }] });
+  assert.deepEqual([deleted.words, deleted.waits, deleted.act], ["Needs another app, so restore it in Settings › Data.", true, "restore"]);
+  // Not in Official Apps and gone for good: nowhere to get it from, so a change fixes it.
+  assert.deepEqual(notReadyLine({ ...gone, notInstalled: [{ id: "telegram", name: null, official: false }] }).act, "fix");
   // One an installed app no longer offers: a change fixes it.
   const broken = notReadyLine({ ...base, missingDependencies: ["habits/gone@1"] });
   assert.deepEqual([broken.act, broken.waits, broken.broken], ["fix", undefined, ["habits/gone@1"]]);

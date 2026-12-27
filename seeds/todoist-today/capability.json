@@ -265,7 +265,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",
@@ -584,7 +584,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",
@@ -912,7 +912,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",
@@ -1240,7 +1240,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",
@@ -1609,7 +1609,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",
@@ -2007,7 +2007,7 @@
               "string",
               "null"
             ],
-            "description": "The owner's time zone that today is counted in, as set in Settings."
+            "description": "The owner's time zone that today is counted in, as set in Settings (null when there is none)."
           },
           "today_list": {
             "type": "array",

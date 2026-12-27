@@ -37,11 +37,12 @@ export interface Readiness {
   /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
   /**
-   * The tools among missingDependencies that aren't installed (never were, or were deleted), as against one installed
-   * without the operation: the owner installs them. Each with its name while Hewn still has it (null once it never had
-   * it). Missing when there are none.
+   * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
+   * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
+   * (the owner restores it, its data with it). The web client adds `official` (it's in Official Apps, to install from
+   * there) and the name from there. Missing when there are none.
    */
-  notInstalled?: { id: string; name: string | null }[];
+  notInstalled?: { id: string; name: string | null; deleted?: true; official?: boolean }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -94,7 +95,7 @@ export class Grants extends Domain {
       const row = this.registry.getCapability(this.answerFor(capabilityId, id));
       if (row?.activeVersion && !row.archivedAt) return [];
       const had = this.registry.getCapability(id);
-      return [{ id, name: had?.displayName ?? had?.name ?? null }];
+      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}) }];
     });
     return {
       ready,
@@ -120,7 +121,7 @@ export class Grants extends Domain {
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
-              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")} installed: the owner installs it from Official Apps in the Hewn web client.`
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")} installed again: the owner restores or installs what it needs in the Hewn web client.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : connectOperation(manifest) && !required.length && !missingConfig.length

@@ -234,26 +234,29 @@ function widgetTile(e, c, hooks) {
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
   // copy-ok: a message to the builder, put in the Change box
   const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
-  const askFix = (error = e.error) => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
+  // `missing`: what holds it back is another app's operation, not a failure: no earlier failure is picked over it.
+  const askFix = (error = e.error, missing = false) => askFixLatest(c, (f) => !missing && f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
   // Nothing to show and no way to get it: Hewn's own card says so, with a way to act (a strip has room for the words only).
   let cant = false;
-  const cantDraw = (error) =>
+  const cantDraw = (error, missing) =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix(error)), "jw-button")));
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix(error, missing)), "jw-button")));
   // An app that isn't ready draws nothing yet: the card says why, in a line of its own for each reason (#653), with
   // what helps. One that calls an operation an installed app no longer has can't be drawn, as a failure can't, and the
   // builder can fix it. A strip has room for the words only.
   const waits = () => {
     const line = notReadyLine(c.notReady, c);
-    if (line.act === "fix") return cantDraw(`It depends on operations that no longer exist (${line.broken.join(", ")}).`);
+    if (line.act === "fix") return cantDraw(`It depends on operations that no longer exist (${line.broken.join(", ")}).`, true);
     const to = (href) => (ev) => (ev.stopPropagation(), (location.hash = href));
     const button =
       line.act === "install"
         ? h("button", { type: "button", class: "jw-button", onclick: to(`#/new/tools/${enc(line.id)}`) }, "Install it")
-        : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, line.act === "show" ? "Show" : "Set it up");
+        : line.act === "restore"
+          ? h("button", { type: "button", class: "jw-button", onclick: to("#/settings/data") }, "Show")
+          : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, line.act === "show" ? "Show" : "Set it up");
     return e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(line)))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(line)), h("div", { class: "jw-buttons" }, button));
@@ -529,7 +532,11 @@ const previewProblem = (err, cap) => {
 };
 
 /** A widget's line when it has nothing to draw: one that waits for the owner leads with the amber dot, as a Needs you row does. */
-const waitLine = (line) => (line.waits ? [h("span", { class: "dot warn" }), " ", line.words] : line.words);
+const waitLine = (line) => {
+  // A fresh copy of an app's icon and name each time: the same line is drawn at every size of a preview.
+  const words = Array.isArray(line.words) ? line.words.map((w) => (w instanceof Node ? w.cloneNode(true) : w)) : line.words;
+  return line.waits ? [h("span", { class: "dot warn" }), " ", words] : words;
+};
 
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {

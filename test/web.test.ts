@@ -1289,14 +1289,16 @@ describe("web client (owner surface)", () => {
       try {
         platform.archive(USER, "telegram");
         const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
-        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram" }]);
+        // Deleted: restored from Settings › Data, its data with it.
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true }]);
         await platform.purge(USER, "telegram", "telegram");
-        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram" }], "named from Official Apps");
-        assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, [{ id: "telegram", name: "Telegram" }]);
+        const official = [{ id: "telegram", name: "Telegram", official: true }];
+        assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");
+        assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, official);
         // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
         const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
         assert.equal(preview.status, 409, JSON.stringify(preview.json));
-        assert.deepEqual(preview.json.details?.notInstalled, [{ id: "telegram", name: "Telegram" }], JSON.stringify(preview.json));
+        assert.deepEqual(preview.json.details?.notInstalled, official, JSON.stringify(preview.json));
         assert.equal(preview.json.details?.userAction, undefined);
       } finally {
         // Gone again, so later tests' lists are as they were.

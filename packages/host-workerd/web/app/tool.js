@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyLink, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -862,7 +862,7 @@ function runForm(id, cap, op) {
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : h("a", { class: "btn sm", href: line.act === "install" ? `#/new/tools/${enc(line.id)}` : `#/c/${enc(id)}` }, line.act === "install" ? "Install it" : "Show")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyLink(line, "btn sm") : h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

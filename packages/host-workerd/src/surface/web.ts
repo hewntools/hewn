@@ -10,7 +10,7 @@ import { readSummary } from "@hewntools/core/bundle.ts";
 import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
-import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
+import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
@@ -1306,22 +1306,28 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => k in (o ?? {})).map((k) => [k, o[k]]));
 
-/** Home: active capabilities plus capabilities whose first build is still in flight. */
 /** What a widget needs to say why its app isn't ready: the readiness, without the words for agents. */
 const notReadyOf = ({ userAction: _, ...r }: ReturnType<Platform["readiness"]>) => r;
 
 /**
- * A needed app that isn't installed and that Hewn never had gets its name from Official Apps, where it's installed
- * from (#653): "Needs Telegram". Official Apps are read only when one has no name.
+ * A needed app that isn't installed, and isn't among the deleted apps to restore, is installed from Official Apps
+ * when it's one of them (#653): `official`, and its name from there when Hewn never had it ("Needs Telegram"). One
+ * that isn't can't be installed from anywhere: the app needs a change. Official Apps are read only for those, and only
+ * their own manifests.
  */
-async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, statuses: ({ notInstalled?: { id: string; name: string | null }[] } | null | undefined)[]) {
-  const unnamed = statuses.flatMap((s) => s?.notInstalled ?? []).filter((t) => t.name === null);
-  if (!unnamed.length || !host.shelf) return;
-  const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, statuses: (Pick<Readiness, "notInstalled"> | null | undefined)[]) {
+  const gone = statuses.flatMap((s) => s?.notInstalled ?? []).filter((t) => !t.deleted);
+  if (!gone.length) return;
+  const ids = new Set(gone.map((t) => t.id));
+  const shelf = host.shelf ? (await host.shelf.tools().catch(() => ({ tools: [] }))).tools.filter((t) => ids.has(t.id)) : [];
   const names = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c.name]));
-  for (const t of unnamed) t.name = names.get(t.id) ?? null;
+  for (const t of gone) {
+    t.official = names.has(t.id);
+    t.name ??= names.get(t.id) ?? null;
+  }
 }
 
+/** Home: active capabilities plus capabilities whose first build is still in flight. */
 async function capabilityList(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">) {
   const active = platform.activeBuilds();
   const latest = platform.registry.latestBuilds();
@@ -1345,6 +1351,7 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
     const iconKind = await platform.iconKind(c.id).catch(() => null);
     const last = latest.get(c.id);
     const labels = platform.versionLabels(c.id);
+    const notReady = c.ready ? null : notReadyOf(platform.readiness(c.id));
     caps.push({
       ...c,
       hasIcon: !!iconKind,
@@ -1366,9 +1373,9 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       next: nextLabel(labels, row?.activeVersion),
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
-      saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
+      saidNo: !!notReady?.onlySaidNo,
       // Not ready: what holds it back, for its widget to say (an approval, a secret, a model, an app to install …).
-      notReady: c.ready ? null : notReadyOf(platform.readiness(c.id)),
+      notReady,
       // A failed build the owner discarded isn't shown on the tool (Home's badge, Info's notice): it's put aside.
       lastBuild: last && !last.discardedAt ? { buildId: last.id, status: last.status, builder: last.builder, ...(last.status === "failed" && failureOf(last.id, () => platform.registry.getBuild(last.id)?.log ?? []).paused ? { paused: true } : {}) } : null,
       building: building(c.id),

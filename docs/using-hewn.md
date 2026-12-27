@@ -77,12 +77,12 @@ After you install an app, the page that says it's ready ends with its widgets, e
 A widget whose app can't run yet says why in one line, with what helps. A line with an amber dot waits on you:
 
 - **Waits for your approval.**, **Needs a secret.**, **Needs a setting.**, **Not signed in.** or **Needs a model.**, with **Set it up** to open Info for the app, where you give it what it needs.
-- **Needs Telegram, so install it from Official Apps.**, when another app it needs isn't installed (Daily Brief after you deleted Telegram), with **Install it**.
+- **Needs Telegram, so restore it in Settings › Data.**, when you deleted another app it needs (Daily Brief after you deleted Telegram), with **Show**. Restored, its data comes back with it. Once deleted for good, the line says to install it from Official Apps, with **Install it**.
 - **You said no to what it asks for, so it can't run.**, with no dot, and **Set it up** to allow it after all.
 - **Needs a newer Hewn.**, with **Show**, for a version this Hewn can't run: upgrade Hewn, or roll the app back on Info.
-- **This widget can't be drawn.**, with **Ask builder to fix this**, when it calls something an installed app no longer has.
+- **This widget can't be drawn.**, with **Ask builder to fix this**, when it calls something an installed app no longer has, or an app that is nowhere to install from.
 
-Once it has what it needs, the widget shows live data. Info's widget preview and an operation's run form say the same.
+Once it has what it needs, the widget shows live data. The widget preview on Info says the same, and so does the form that runs an operation, with **Review** to give what it needs.
 
 Home stays up to date while it's open: an app being built fills in as it goes, and an app an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home isn't updated, and with **Home keeps updating** set to a time in Settings › General, neither is a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 

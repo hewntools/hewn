@@ -175,8 +175,12 @@ describe("capability ↔ capability interop", () => {
     const st = t.platform.readiness("run-feeder");
     assert.deepEqual(st.missingDependencies, ["running-log/record_run@1", "running-log/list_runs@1"]);
     // Gone from the owner's apps, not changed: it's installed again, by the name Hewn still has (#653).
-    assert.deepEqual(st.notInstalled, [{ id: "running-log", name: t.platform.registry.getCapability("running-log")!.name }]);
-    assert.match(st.userAction!, /needs .+ installed: the owner installs it from Official Apps/);
+    assert.deepEqual(st.notInstalled, [{ id: "running-log", name: t.platform.registry.getCapability("running-log")!.name, deleted: true }]);
+    assert.match(st.userAction!, /needs .+ installed again: the owner restores or installs/);
+    // An agent that can't see the app it needs is told nothing of it.
+    const outsider = t.platform.readiness("run-feeder", { id: "outsider", kind: "agent", capabilities: new Set(["run-feeder"]) } as any);
+    assert.equal(outsider.notInstalled, undefined);
+    assert.deepEqual(outsider.missingDependencies, []);
     t.platform.restore(USER, "running-log");
     assert.equal(t.platform.readiness("run-feeder").ready, true);
     assert.deepEqual(t.platform.usedBy("running-log").map((u) => u.id), ["run-feeder"]);
