@@ -2345,12 +2345,12 @@ try {
 
       // A body alone, opened again from the list: its first line stays in Body, not in Subject too.
       await fb.getByRole("button", { name: "New", exact: true }).click();
-      await fb.getByLabel("Body").fill("Only a body here.\nAnd a second line.");
+      await fb.getByLabel("Body", { exact: true }).fill("Only a body here.\nAnd a second line.");
       const until3 = Date.now() + 10_000;
       while (Date.now() < until3 && !(await drafts()).some((d: { title: string }) => d.title === "Only a body here.")) await new Promise((r) => setTimeout(r, 200));
       await fb.getByRole("button", { name: "New", exact: true }).click();
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
-      if ((await fb.getByLabel("Subject").inputValue()) !== "" || (await fb.getByLabel("Body").inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
+      if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
       // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
@@ -2368,7 +2368,7 @@ try {
       await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
       await fb.getByRole("button", { name: "Post", exact: true }).click();
       await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
-      if ((await fb.getByLabel("Subject").inputValue()) !== "" || (await fb.getByLabel("Body").inputValue()) !== "") throw new Error("the box kept its text after the post");
+      if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "") throw new Error("the box kept its text after the post");
     } finally {
       await page.context().unroute("**/api/invoke");
       await page.context().unroute("https://github.com/**");
@@ -2857,10 +2857,22 @@ try {
       await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
       await sheet.waitFor({ state: "detached" });
       if ((await count()) !== 0) throw new Error("Cancel ran the call");
-      // Once on, the button runs the one call, and the page has its answer.
+      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
+      // runner slow enough that the button is on before the press, that part is left out.)
       await fr.getByRole("button", { name: "+1" }).click();
       await sheet.waitFor();
-      await sheet.locator("button:not([disabled])", { hasText: "Add one" }).waitFor();
+      const on = sheet.locator("button:not([disabled])", { hasText: "Add one" });
+      const box = await yes.boundingBox();
+      if (box && (await yes.isDisabled())) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await on.waitFor();
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if (!(await sheet.isVisible()) || (await count()) !== 0) throw new Error("a press that went down while the button was off ran the call");
+      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
+      // Once on, the button runs the one call, and the page has its answer.
+      await on.waitFor();
       await yes.click();
       await sheet.waitFor({ state: "detached" });
       await fr.locator("#n", { hasText: /^1$/ }).waitFor();

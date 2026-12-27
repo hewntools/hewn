@@ -577,6 +577,7 @@ async function confirmationSheet(c) {
   // said yes to it yet. The title names an app with its glyph, a toast in words.
   const caller = callerOf(c, all, { size: 20 });
   const who = caller.text;
+  const asker = caller.agent;
   const [op] = c.operation.split("@");
   const ids = inputWords(c.input);
   const words = op.replace(/_/g, " ");
@@ -586,19 +587,19 @@ async function confirmationSheet(c) {
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
     await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
-    toast(approve ? `${who} may run it now` : "Stopped it");
+    toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
     close(approve);
   };
   const allowAll = async (close) => {
     await api("/confirmations/all", { method: "POST", body: { ids: [c.id, ...alike.map((x) => x.id)] } });
-    toast(`${who} may run all ${alike.length + 1} now`);
+    toast(asker ? `${who} may run all ${alike.length + 1} now` : `The ${alike.length + 1} calls run now`);
     pollInbox();
     close(true);
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: [...caller.nodes, ` wants to ${words}`],
+    title: asker ? `${who} wants to ${words}` : [`${words[0].toUpperCase()}${words.slice(1)} `, ...caller.from, " waits for you"],
     sub: timer,
     rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),

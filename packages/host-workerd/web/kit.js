@@ -400,9 +400,10 @@ export function actorLabel(id, caps) {
   return AGENT_LABELS[id] ?? id;
 }
 /**
- * Who a call waiting for the owner came from (ABI 2.9 hitl), as its sheet, Inbox row and banner name it: a page by its
- * app, with the app's glyph; the owner's own Run as an app they ran; a schedule by its app and when it runs; an agent
- * by its name (`name`, when the caller has it: the Inbox's own words). `text` says the same in plain words, for a toast.
+ * Where a call waiting for the owner came from (ABI 2.9 hitl), as its sheet, Inbox row, banner and Activity say it. An
+ * agent asks itself: `agent` is its name (`name`, when the caller has it: the Inbox's own words). Anything else is no
+ * actor, so the call is the subject and `from` says where it came from: a page by its app, with the app's glyph, the
+ * owner's own Run as an app they ran, a schedule by its app and when it runs. `text` says the same in plain words.
  * `c`: the call's agentId, and its schedule when one ran it.
  */
 export function callerOf(c, caps, { size = 14, name: agentName } = {}) {
@@ -410,16 +411,17 @@ export function callerOf(c, caps, { size = 14, name: agentName } = {}) {
   const app = (cid) => caps?.get(cid) ?? { id: cid, name: cid };
   if (id.startsWith("ui:")) {
     const a = app(id.slice(3));
-    return { nodes: ["The ", capRef(a, a.id, { size }), " page"], text: `The ${a.name} page` };
+    return { from: ["from the ", capRef(a, a.id, { size }), " page"], text: `from the ${a.name} page` };
   }
-  if (id === "web" || id === "user") return { nodes: ["An app you ran"], text: "An app you ran" };
-  if (id.startsWith("schedule:") && c.schedule) {
+  if (id === "web" || id === "user") return { from: ["from an app you ran"], text: "from an app you ran" };
+  if (id.startsWith("schedule:")) {
+    if (!c.schedule) return { from: ["from a schedule"], text: "from a schedule" };
     const a = app(c.schedule.capabilityId);
     const when = cadenceWords(c.schedule.cadence);
-    return { nodes: ["A schedule of ", capRef(a, a.id, { size }), ` (${when})`], text: `A schedule of ${a.name} (${when})` };
+    return { from: ["from a schedule of ", capRef(a, a.id, { size }), ` (${when})`], text: `from a schedule of ${a.name} (${when})` };
   }
   const name = agentName ?? actorLabel(id, caps);
-  return { nodes: [name], text: name };
+  return { agent: name, text: name };
 }
 /**
  * Whether a connection signs in for every secret it has (Accounts' rows): then "expired" is a sign-in that ran out,

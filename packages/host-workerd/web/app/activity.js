@@ -166,7 +166,8 @@ function activityRow(g, all, showCap) {
     text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
-    const waiter = () => (/^(ui:|schedule:|web$|user$)/.test(g.subject ?? "") ? callerOf({ agentId: g.subject }, all).text.replace(/^./, (x) => x.toLowerCase()) : subject);
+    // A call that waited: an agent asked for it, else it came from a page, the owner's Run or a schedule (callerOf).
+    const waited = callerOf({ agentId: g.subject }, all);
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),
@@ -187,8 +188,8 @@ function activityRow(g, all, showCap) {
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
       // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
       // for where it came from, as its sheet named it, not "You".
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${waiter()} run`, appOp(ref, g.detail))),
-      destructive_rejected: () => on(`Stopped ${waiter()} running`, appOp(ref, g.detail)),
+      destructive_confirmed: () => ((dot = "warn"), waited.agent ? on(`Let ${subject} run`, appOp(ref, g.detail)) : on("Allowed", appOp(ref, g.detail), waited.from)),
+      destructive_rejected: () => (waited.agent ? on(`Stopped ${subject} running`, appOp(ref, g.detail)) : on("Stopped", appOp(ref, g.detail), waited.from)),
       models_set: () => {
         const [first, ...tiers] = (g.detail ?? "").split("\n");
         if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));

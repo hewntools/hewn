@@ -236,7 +236,7 @@ async function renderInbox() {
         { class: "grow" },
         h("span", { class: "title" }, n.title),
         // A call that waits names where it came from with the app's glyph (#782's review).
-        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation ? [...callerOf(n, all, { name: n.detail.replace(/ wants to run .*$/, "") }).nodes, ` wants to run ${n.operation}`] : n.detail),
+        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all).agent ? [n.operation, " ", ...callerOf(n, all).from, " waits for you"] : n.detail),
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
@@ -304,6 +304,8 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
 function showBanner(blocking, all) {
   if (!blocking.length) return (banner.hidden = true);
   const first = blocking[0];
-  put(banner, h("span", { class: "dot danger" }), h("span", {}, ...callerOf(first, all, { name: first.detail.replace(/ wants to run .*$/, "") }).nodes, " is waiting for you"), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
+  // An agent waits itself. A call from anywhere else is the subject: where it came from, with the app's glyph.
+  const caller = callerOf(first, all, { name: first.detail.replace(/ wants to run .*$/, "") });
+  put(banner, h("span", { class: "dot danger" }), h("span", {}, ...(caller.agent ? [caller.agent, " is waiting for you"] : ["A call ", ...caller.from, " waits for you"])), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
   banner.hidden = false;
 }

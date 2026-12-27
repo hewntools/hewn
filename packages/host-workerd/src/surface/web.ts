@@ -1749,13 +1749,14 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
 
   // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, from a page
   // (for when its page closed before Hewn's sheet there was answered), from the owner's own Run, or from a schedule.
-  // Each is named for what it is, never "You": the owner hasn't said yes to it yet. The web client names the app with
-  // its glyph from `agentId` and `schedule`; `detail` says the same in words (`inbox_list`).
-  const caller = (id: string, schedule?: { capabilityId: string; cadence: string }) =>
-    id.startsWith("ui:") ? `The ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "An app you ran" : schedule ? `A schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "A schedule" : who(id);
+  // An agent asks itself. Anything else is no actor: the call is the subject, with where it came from, never "You"
+  // (the owner hasn't said yes to it yet). The web client names the app with its glyph from `agentId` and `schedule`;
+  // `detail` says the same in words (`inbox_list`).
+  const from = (id: string, schedule?: { capabilityId: string; cadence: string }) =>
+    id.startsWith("ui:") ? `from the ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "from an app you ran" : schedule ? `from a schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "from a schedule" : null;
   for (const c of confirmationsOf(platform, owner)) {
     const operation = c.operation.split("@")[0];
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${caller(c.agentId, c.schedule)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: from(c.agentId, c.schedule) ? `${operation} ${from(c.agentId, c.schedule)} waits for you` : `${who(c.agentId)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
   }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.

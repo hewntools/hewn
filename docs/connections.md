@@ -49,7 +49,7 @@ On a new Hewn, Get started's **Connect something you use** walks through it in H
 - Back in Hewn, press **Continue**. It renews itself.
 - Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
 
-What the secret for posting can do is set by the Hewn Feedback GitHub App on GitHub's side, not by you:
+What the secret for posting can do is set by the Hewn Feedback GitHub App on GitHub, not by you:
 - Its permissions are Issues (read and write) and Metadata (read), nothing else.
 - It's installed on hewntools/hewn only, and can't be installed anywhere else.
 - So the secret can create, comment on, edit and close issues on hewntools/hewn, as you, and nothing more. In Hewn it only creates them: `create_issue` is the one operation that posts, and it posts only on hewntools/hewn.

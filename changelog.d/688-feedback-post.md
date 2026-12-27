@@ -5,4 +5,4 @@
 
 ### Changes
 
-- **The GitHub connection asks to reach github.com.** Signing in for posting goes through GitHub's sign-in page on github.com. A connection's sites can't be optional yet, so everyone with the GitHub connection is asked to allow it when the connection updates, whether they post from Hewn or not. The pasted secret still only reads. See [Hewn's GitHub connection](docs/connections.md#hewns-github-connection).
+- **github.com for the GitHub connection.** Signing in for posting goes through the sign-in page on github.com. Sites can't be optional for a connection yet, so everyone with the GitHub connection is asked to allow github.com when the connection updates, whether they post from Hewn or not. The pasted secret still only reads. See [Hewn's GitHub connection](docs/connections.md#hewns-github-connection).
