@@ -9152,13 +9152,15 @@ export const operations = {
         try {
           await t.goto(`${web}/#/`);
           // The mark says only "It couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
-          // with no room on either side, so each gets a long text, and the window's resize measures them again.
+          // with no room on either side, so each is as wide as a tooltip gets (set again on a tip a widget's redraw
+          // brings), and the window's resize measures them again.
           await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
-          await t.evaluate(() => new Promise((done) => {
-            for (const tip of document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")) tip.textContent = "It couldn't refresh, and this text is long enough to need the room on both sides of its mark.";
+          await t.evaluate(() => {
+            const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+            wide();
+            new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
             window.dispatchEvent(new Event("resize"));
-            requestAnimationFrame(() => requestAnimationFrame(done));
-          }));
+          });
           await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
           const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
           const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
@@ -9263,6 +9265,15 @@ export const operations = {
         await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // The widgets refresh one by one: each notes widget's mark is up.
         await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        // "It couldn't refresh." (#653) fits beside any mark: each tip is made as wide as a tooltip gets (and so is one a
+        // redraw brings), so a phone's tiles need each way, and the window's resize measures them again.
+        await p.evaluate(() => {
+          const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+          wide();
+          new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
+          window.dispatchEvent(new Event("resize"));
+        });
+        await p.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 5000 }).catch(() => {});
         const atFirst = await placed();
         const ways = new Set(atFirst.tips.map((t) => t.way));
         if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);
