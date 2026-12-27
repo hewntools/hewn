@@ -97,7 +97,7 @@ async function modelKeySheet() {
             "li",
             { class: "link", tabindex: 0, onclick: () => close(p.id), onkeydown: (e) => e.key === "Enter" && close(p.id) },
             providerTile(p.id, 32),
-            h("div", { class: "grow" }, h("span", {}, PROVIDERS[p.id].label), h("span", { class: "sub" }, p.keySet ? "Key saved" : "No key")),
+            h("div", { class: "grow" }, h("span", {}, PROVIDERS[p.id].label), h("span", { class: "sub" }, p.keySet ? "Secret saved" : "No secret")),
             h("span", { class: "faint", "aria-hidden": "true" }, "›"),
           ),
         ),

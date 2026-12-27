@@ -373,7 +373,7 @@ describe("model port: the platform", () => {
 
   test("a refused key isn't stored", async () => {
     await setUp({ keyStatus: 401 });
-    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that key/);
+    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that secret/);
     assert.equal(t.platform.secrets.get(MODEL_KEYS, "anthropic"), undefined);
     assert.equal(t.platform.models(USER).provider, null);
   });
@@ -382,11 +382,11 @@ describe("model port: the platform", () => {
     await setUp();
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-first-key");
     net = fakeNet({ keyStatus: 401 });
-    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that key: .*; the key you had stays/);
+    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-wrong-key"), /Anthropic refused that secret: .*; the secret you had stays/);
     assert.equal(t.platform.secrets.get(MODEL_KEYS, "anthropic"), "sk-ant-first-key");
     // Not refused, but not checked either (the provider answered 500): still not stored over a key that works.
     net = fakeNet({ keyStatus: 500 });
-    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-other-key"), /couldn't check the new Anthropic key .*; the key you had stays/);
+    await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-other-key"), /couldn't check the new Anthropic secret .*; the secret you had stays/);
     assert.equal(t.platform.secrets.get(MODEL_KEYS, "anthropic"), "sk-ant-first-key");
     net = fakeNet();
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-second-key");
@@ -407,7 +407,7 @@ describe("model port: the platform", () => {
     assert.equal(expiry(await t.platform.setModelKey(USER, "anthropic", "sk-ant-first-key", { expiresOn: day(30) })), day(30));
     await assert.rejects(t.platform.setModelKey(USER, "anthropic", "sk-ant-first-key", { expiresOn: "2027-02-30" }), /expiresOn: a date, YYYY-MM-DD/);
     assert.throws(() => t.platform.setModelKeyExpiry(USER, "anthropic", "next week"), /YYYY-MM-DD/);
-    assert.throws(() => t.platform.setModelKeyExpiry(USER, "openai", day(3)), /no OpenAI key is set/);
+    assert.throws(() => t.platform.setModelKeyExpiry(USER, "openai", day(3)), /no OpenAI secret is set/);
     assert.throws(() => t.platform.setModelKeyExpiry(t.claude, "anthropic", day(3)), /owner/);
 
     const server = await serve(t.platform, t.home);

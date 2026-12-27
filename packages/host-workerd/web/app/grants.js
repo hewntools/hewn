@@ -211,7 +211,8 @@ const tierModel = (m, tier) => {
 function providerKeyBlock(m, onReady) {
   let chosen = m.providers.find((p) => !p.keySet)?.id ?? "anthropic";
   const select = h("select", { class: "provider-select", "aria-label": "Provider" }, m.providers.map((p) => h("option", { value: p.id, selected: p.id === chosen }, PROVIDERS[p.id].label)));
-  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": "Secret" });
+  // Its box is named for the provider picked ("Anthropic secret"), as every secret is.
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": `${PROVIDERS[chosen].label} secret` });
   const status = h("div", { class: "small faint" });
   let timer;
   const check = async () => {
@@ -227,14 +228,13 @@ function providerKeyBlock(m, onReady) {
       onReady(false);
     }
   };
-  select.addEventListener("change", () => ((chosen = select.value), key.value && check()));
+  select.addEventListener("change", () => ((chosen = select.value), key.setAttribute("aria-label", `${PROVIDERS[chosen].label} secret`), key.value && check()));
   key.addEventListener("input", () => (clearTimeout(timer), onReady(false), (timer = setTimeout(check, 700))));
   // The first provider: also the monthly budget every tool's model calls are checked against.
   const budget = h("input", { type: "number", min: 0, step: 1, value: m.monthlyCapUsd, class: "model-cap", "aria-label": "Monthly budget in USD" });
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
     !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),

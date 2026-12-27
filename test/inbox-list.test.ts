@@ -121,7 +121,7 @@ describe("inbox_list: what waits for the owner, over MCP", () => {
       const whole = got.items.find((n) => n.kind === "key-lock" && n.title !== "claude-code")!;
       assert.deepEqual(whole, { kind: "key-lock", title: "Running Log", detail: `${owners.agentName} can't build until you look at the Inbox`, severity: "danger", at: build.at, link: `${url.replace(/\/mcp$/, "")}/#/` }, "linked to Home, where the lock is released, not to the build");
       assert.match(owners.detail, /STRAVA_TOKEN/, "the owner's Inbox names the key");
-      assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?/i, "the agent's never does, nor that it was a key");
+      assert.doesNotMatch(JSON.stringify(whole), /STRAVA|OPENAI|stored keys?|your secrets?/i, "the agent's never does, nor that it was a key");
       // In the owner's Inbox's order: the whole lock is where the owner's is, among the other rows.
       const order = (rows: Record<string, any>[]) => rows.filter((n) => !(n.kind === "key-lock" && (n.title === "claude-code" || n.agentName === "claude-code"))).map((n) => n.kind);
       assert.deepEqual(order(got.items), order(before));

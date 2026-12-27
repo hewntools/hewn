@@ -105,7 +105,7 @@ describe("the secret scan", () => {
 
 /** One of the owner's stored keys: nothing shaped like a key, as a password or an account's own token may be. */
 const STORED = "correct-horse-battery-staple-42";
-const LABEL = "your Site Connection key (API_KEY)";
+const LABEL = "your Site Connection secret (API_KEY)";
 
 describe("the owner's stored keys", () => {
   let t: ReturnType<typeof setup>;
@@ -433,7 +433,7 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^one of your stored keys \(your Site Connection key \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^one of your secrets \(your Site Connection secret \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.

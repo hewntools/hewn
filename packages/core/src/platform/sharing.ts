@@ -435,12 +435,12 @@ export class Sharing extends Domain {
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
       for (const s of m?.requires?.secrets ?? []) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} key (${s.name})`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${name} secret (${s.name})`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
-      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} API key`, kind: "secret" });
+      if (value) out.push({ value, label: `your ${p === "openai" ? "OpenAI" : p === "openrouter" ? "OpenRouter" : "Anthropic"} secret`, kind: "secret" });
     }
     return out;
   }
