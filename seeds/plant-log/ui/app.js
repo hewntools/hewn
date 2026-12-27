@@ -7,16 +7,16 @@ const datalist = document.getElementById("locations");
 
 /** One plain line for each action that failed. */
 const SAID = {
-  list_plants: "Your plants couldn't be loaded. Try again in a moment.",
-  get_plant: "This plant couldn't be loaded. Try again.",
-  add_plant: "The plant couldn't be added. Try again.",
-  update_plant: "The change couldn't be saved. Try again.",
-  delete_plant: "The plant couldn't be deleted. Try again.",
-  get_photo: "The photo couldn't be loaded. Try again.",
-  identify_plant: "The plant couldn't be identified. Try again in a moment.",
-  log_event: "The entry couldn't be saved. Try again.",
-  delete_event: "The entry couldn't be deleted. Try again.",
-  water: "The watering couldn't be saved. Try again.",
+  list_plants: "Your plants couldn't be loaded.",
+  get_plant: "This plant couldn't be loaded.",
+  add_plant: "The plant couldn't be added.",
+  update_plant: "The change couldn't be saved.",
+  delete_plant: "The plant couldn't be deleted.",
+  get_photo: "The photo couldn't be loaded.",
+  identify_plant: "The plant couldn't be identified.",
+  log_event: "The entry couldn't be saved.",
+  delete_event: "The entry couldn't be deleted.",
+  water: "The watering couldn't be saved.",
 };
 
 /** identify_plant's own plain lines (src/index.ts), shown as they come. */
@@ -39,7 +39,7 @@ async function call(operation, input = {}) {
     console.warn(operation, body && body.message);
     const said = String(body?.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
     // The recognizer's own lines say what to do (a smaller photo, try later): those stay as they are.
-    throw new Error(operation === "identify_plant" && OWN_LINE.test(said) ? said : SAID[operation] ?? "That didn't work. Try again.");
+    throw new Error(operation === "identify_plant" && OWN_LINE.test(said) ? said : SAID[operation] ?? "That didn't work.");
   }
   return body.result;
 }

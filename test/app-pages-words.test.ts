@@ -181,7 +181,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       })()`);
       await until(() => Promise.resolve(asked.length > 0));
       await until(() => page.eval<boolean>(`document.querySelector("#add-error").textContent !== "Last watered can't be in the future."`));
-      assert.equal(await said("#add-error"), "The plant couldn't be added. Try again.");
+      assert.equal(await said("#add-error"), "The plant couldn't be added.");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

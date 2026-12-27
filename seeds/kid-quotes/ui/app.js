@@ -3,12 +3,12 @@
 
 /** One plain line for each action that failed. */
 const SAID = {
-  list_kids: "The kids couldn't be loaded. Try again in a moment.",
-  add_kid: "The kid couldn't be added. Try again.",
-  add_quote: "The quote couldn't be saved. Try again.",
-  delete_quote: "The quote couldn't be deleted. Try again.",
-  update_quote: "The change couldn't be saved. Try again.",
-  list_quotes: "The quotes couldn't be loaded. Try again in a moment.",
+  list_kids: "The kids couldn't be loaded.",
+  add_kid: "The kid couldn't be added.",
+  add_quote: "The quote couldn't be saved.",
+  delete_quote: "The quote couldn't be deleted.",
+  update_quote: "The change couldn't be saved.",
+  list_quotes: "The quotes couldn't be loaded.",
 };
 
 const call = (operation, input = {}) =>
@@ -23,9 +23,9 @@ const call = (operation, input = {}) =>
         if (out && !out.error) return out;
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: (out && out.error) || "failed", message: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: (out && out.error) || "failed", message: SAID[operation] ?? "That didn't work." };
       },
-      () => ({ error: "network", message: "Couldn't connect. Try again." }),
+      () => ({ error: "network", message: "Couldn't connect." }),
     );
 
 const $ = (id) => document.getElementById(id);
@@ -335,7 +335,7 @@ async function deleteKid(k, more) {
   const ok = await confirmDelete(`Delete “${name}”?`, n === 1 ? `${name}'s 1 quote is deleted too.` : n ? `${name}'s ${n} quotes are deleted too.` : "");
   if (!ok) return more.focus();
   const r = await call("delete_kid", { kid: k.id });
-  if (r.error) return toast(`Couldn't delete ${name}. Try again.`);
+  if (r.error) return toast(`Couldn't delete ${name}.`);
   if (state.filterKid === k.id) state.filterKid = null;
   if (state.lastKidId === k.id) state.lastKidId = null;
   await loadKids();
@@ -487,7 +487,7 @@ async function deleteQuote(q, btn) {
     label: "Undo",
     run: async () => {
       const back = await call("add_quote", { text: q.text, kid: q.kid_id, said_on: q.said_on, ...(q.context ? { context: q.context } : {}) });
-      if (back.error) return toast("The quote couldn't be put back. Try again.");
+      if (back.error) return toast("The quote couldn't be put back.");
       await Promise.all([loadKids(), refreshQuotes()]);
     },
   });
@@ -504,7 +504,7 @@ function saveOnLeave(field, { read, save }) {
     line.remove();
   };
   const fail = (message, retry) => {
-    if (!field.isConnected) return toast("A change didn't save. Try again.");
+    if (!field.isConnected) return toast("A change didn't save.");
     field.classList.add("failed");
     line.replaceChildren(...[el("span", { text: message }), retry ? el("button", { type: "button", text: "Try again", onclick: run }) : null].filter(Boolean));
     field.append(line);

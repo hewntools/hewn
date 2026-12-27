@@ -53,13 +53,13 @@
   // ---------- api ----------
   /** One plain line for each action that failed. */
   const SAID = {
-    list_books: "Your books couldn't be loaded. Try again in a moment.",
-    set_progress: "Your page number couldn't be saved. Try again.",
-    set_isbn: "The ISBN couldn't be saved. Try again.",
-    add_book: "The book couldn't be added. Try again.",
-    finish_book: "The book couldn't be marked as finished. Try again.",
-    remove_book: "The book couldn't be removed. Try again.",
-    restore_book: "The book couldn't be put back. Try again.",
+    list_books: "Your books couldn't be loaded.",
+    set_progress: "Your page number couldn't be saved.",
+    set_isbn: "The ISBN couldn't be saved.",
+    add_book: "The book couldn't be added.",
+    finish_book: "The book couldn't be marked as finished.",
+    remove_book: "The book couldn't be removed.",
+    restore_book: "The book couldn't be put back.",
   };
 
   async function api(op, input) {
@@ -68,7 +68,7 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(op, out && out.message);
-        return { error: SAID[op] ?? "That didn't work. Try again." };
+        return { error: SAID[op] ?? "That didn't work." };
       }
       return { result: out.result };
     } catch {
@@ -409,7 +409,7 @@
     if (r.error) {
       btn.disabled = false;
       btn.textContent = "Start";
-      showErr($("#pageError"), `${b.title} couldn't be started. Try again.`);
+      showErr($("#pageError"), `${b.title} couldn't be started.`);
       return;
     }
     showErr($("#pageError"), "");

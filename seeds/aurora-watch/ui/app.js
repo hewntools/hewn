@@ -44,11 +44,11 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    set_place: "The place couldn't be saved. Try again.",
-    dark_window: "Tonight couldn't be loaded. Try again in a moment.",
-    get_tonight: "Tonight couldn't be loaded. Try again in a moment.",
-    list_nights: "The nights couldn't be loaded. Try again in a moment.",
-    fetch_tonight: "The forecast couldn't be fetched. Try again in a moment.",
+    set_place: "The place couldn't be saved.",
+    dark_window: "Tonight couldn't be loaded.",
+    get_tonight: "Tonight couldn't be loaded.",
+    list_nights: "The nights couldn't be loaded.",
+    fetch_tonight: "The forecast couldn't be fetched.",
   };
 
   async function call(op, input = {}) {
@@ -57,7 +57,7 @@
       if (out && out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(op, out.message);
-        return { ok: false, message: SAID[op] ?? "That didn't work. Try again." };
+        return { ok: false, message: SAID[op] ?? "That didn't work." };
       }
       return { ok: true, value: out && out.result !== undefined ? out.result : null };
     } catch {
@@ -941,7 +941,7 @@
       const r = await call("search_places", { query: q, language: (navigator.language || "en").slice(0, 2).toLowerCase() });
       if (n !== asked) return;
       if (!r.ok) {
-        status.textContent = "Couldn't search. Try again.";
+        status.textContent = "Couldn't search.";
         found.hidden = true;
         return;
       }
@@ -1003,7 +1003,7 @@
       submit.disabled = false;
       submit.textContent = label;
       if (!z.ok) {
-        errBox.textContent = "Couldn't find the time zone there. Try again.";
+        errBox.textContent = "Couldn't find the time zone there.";
         errBox.hidden = false;
         return;
       }

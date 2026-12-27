@@ -134,7 +134,7 @@ const WHY = {
   blocked: "The bot is blocked. Open it in Telegram and press Start.",
   unpaired: "Your chat isn't paired yet. Pair it in Connections.",
 } as const;
-const SENT_GENERIC = "Telegram didn't take the brief. Try again.";
+const SENT_GENERIC = "Telegram didn't take the brief.";
 const PLAIN = new Set<string>([...Object.values(WHY), SENT_GENERIC]);
 
 /** The plain line for a send that failed. The Telegram connection's own words go to the log. */

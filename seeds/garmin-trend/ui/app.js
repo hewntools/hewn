@@ -21,8 +21,8 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    refresh: "Garmin couldn't be read. Try again in a moment.",
-    trend: "Your trend couldn't be loaded. Try again in a moment.",
+    refresh: "Garmin couldn't be read.",
+    trend: "Your trend couldn't be loaded.",
   };
 
   async function call(operation, input) {
@@ -31,11 +31,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work." };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 

@@ -11,20 +11,20 @@ const $ = (sel, root = document) => root.querySelector(sel);
 
 /** One plain line for each action that failed. */
 const SAID = {
-  list_people: "Your people couldn't be loaded. Try again in a moment.",
-  upcoming: "Your people couldn't be loaded. Try again in a moment.",
-  get_prepared: "Your people couldn't be loaded. Try again in a moment.",
-  get_person: "This person couldn't be loaded. Try again.",
-  add_person: "The person couldn't be added. Try again.",
-  update_person: "The change couldn't be saved. Try again.",
-  delete_person: "The person couldn't be deleted. Try again.",
-  add_gift: "The idea couldn't be saved. Try again.",
-  update_gift: "The idea couldn't be changed. Try again.",
-  delete_gift: "The idea couldn't be deleted. Try again.",
-  add_note: "The note couldn't be saved. Try again.",
-  delete_note: "The note couldn't be deleted. Try again.",
-  save_suggestion: "The idea couldn't be saved. Try again.",
-  suggest_gifts: "Suggestions couldn't be made. Try again in a moment.",
+  list_people: "Your people couldn't be loaded.",
+  upcoming: "Your people couldn't be loaded.",
+  get_prepared: "Your people couldn't be loaded.",
+  get_person: "This person couldn't be loaded.",
+  add_person: "The person couldn't be added.",
+  update_person: "The change couldn't be saved.",
+  delete_person: "The person couldn't be deleted.",
+  add_gift: "The idea couldn't be saved.",
+  update_gift: "The idea couldn't be changed.",
+  delete_gift: "The idea couldn't be deleted.",
+  add_note: "The note couldn't be saved.",
+  delete_note: "The note couldn't be deleted.",
+  save_suggestion: "The idea couldn't be saved.",
+  suggest_gifts: "Suggestions couldn't be made.",
 };
 /**
  * modelTrouble's lines in src/index.ts that say where to fix it, or that a preview has no model: they show as they
@@ -42,13 +42,13 @@ async function call(operation, input = {}, operationVersion = 1) {
     });
     res = await r.json();
   } catch {
-    throw new Error("Couldn't connect. Try again.");
+    throw new Error("Couldn't connect.");
   }
   if (res && res.error) {
     // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
     console.warn(operation, res.message);
     const said = String(res.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
-    throw new Error(operation === "suggest_gifts" && MODEL_LINE.test(said) ? said : SAID[operation] ?? "That didn't work. Try again.");
+    throw new Error(operation === "suggest_gifts" && MODEL_LINE.test(said) ? said : SAID[operation] ?? "That didn't work.");
   }
   return res.result;
 }

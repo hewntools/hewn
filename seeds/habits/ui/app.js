@@ -45,7 +45,7 @@
   const SAID = {
     get_day: "Today's habits couldn't be loaded.",
     get_history: "The weeks couldn't be loaded.",
-    add_habit: "The habit couldn't be added. Try again.",
+    add_habit: "The habit couldn't be added.",
   };
 
   async function call(operation, input) {
@@ -53,8 +53,9 @@
       const out = await hewn.call(operation, input);
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        // `gone`: the habit was deleted meanwhile (the server's "no habit with id"), which the page answers in its own words.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work.", gone: /no habit with id/.test((out && out.message) || "") };
       }
       return { result: out.result };
     } catch {
@@ -280,7 +281,7 @@
       Object.assign(h, before);
       if (lane) Object.assign(lane, laneBefore);
       render();
-      toast(`"${h.name}" couldn't be saved. Try again.`);
+      toast(`"${h.name}" couldn't be saved.`);
       return;
     }
     if (!was && typeof res.result.streak === "number") h.streak = res.result.streak;
@@ -376,7 +377,7 @@
       const mine = state.renaming === id;
       if (res.error) {
         // Gone meanwhile (deleted by an agent, or on another page): nothing left to rename.
-        if (/no habit with id/.test(res.error)) {
+        if (res.gone) {
           if (mine) {
             state.renaming = null;
             state.renameFailed = null;
@@ -450,7 +451,7 @@
     const at = state.day.habits.findIndex((x) => x.habitId === id);
     if (res.error) {
       // Gone meanwhile (deleted by an agent, or on another page): what the owner asked for is done.
-      if (!/no habit with id/.test(res.error)) return toast(`Couldn't delete “${h.name}”. Try again.`);
+      if (!res.gone) return toast(`“${h.name}” couldn't be deleted.`);
       toast(`“${h.name}” was deleted already.`);
     } else toast(`Deleted ${h.name}`);
     await load();

@@ -93,11 +93,11 @@
   /* ---------- API ---------- */
   /** One plain line for each action that failed. */
   const SAID = {
-    record_run: "The run couldn't be saved. Try again.",
-    delete_run: "The run couldn't be deleted. Try again.",
-    restore_run: "The run couldn't be put back. Try again.",
+    record_run: "The run couldn't be saved.",
+    delete_run: "The run couldn't be deleted.",
+    restore_run: "The run couldn't be put back.",
     // What the owner fixes (Garmin not connected, its secret refused) comes back as a problem, not thrown.
-    import_runs: "The runs from Garmin couldn't be brought in. Try again.",
+    import_runs: "The runs from Garmin couldn't be brought in.",
   };
 
   async function call(op, input) {
@@ -108,7 +108,7 @@
     if (!out || out.error) {
       // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
       console.warn(op, out && out.message);
-      throw new Error(SAID[op] ?? "That didn't work. Try again.");
+      throw new Error(SAID[op] ?? "That didn't work.");
     }
     return out.result;
   }

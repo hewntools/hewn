@@ -18,7 +18,7 @@
   const SAID = {
     preview: "Today's brief couldn't be loaded.",
     list_sent: "The sent briefs couldn't be loaded.",
-    set_line: "The line couldn't be changed. Try again.",
+    set_line: "The line couldn't be changed.",
     send_brief: "The brief wasn't sent.",
   };
 
@@ -28,11 +28,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work." };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 

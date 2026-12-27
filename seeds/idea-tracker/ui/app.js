@@ -20,14 +20,14 @@ const fake = preview in PREVIEW_NOTICE ? createFakeBackend(preview) : null;
 
 /** One plain line for each action that failed. A load's line sits beside a Try again button. */
 const SAID = {
-  add_idea: "The idea couldn't be added. Try again.",
+  add_idea: "The idea couldn't be added.",
   list_ideas: "Your ideas couldn't be loaded.",
   list_tags: "Your ideas couldn't be loaded.",
   get_idea: "The idea couldn't be opened.",
-  update_idea: "The idea couldn't be saved. Try again.",
-  add_note: "The note couldn't be added. Try again.",
-  delete_note: "The note couldn't be deleted. Try again.",
-  delete_idea: "The idea couldn't be deleted. Try again.",
+  update_idea: "The idea couldn't be saved.",
+  add_note: "The note couldn't be added.",
+  delete_note: "The note couldn't be deleted.",
+  delete_idea: "The idea couldn't be deleted.",
 };
 
 async function call(operation, input = {}) {
@@ -42,7 +42,7 @@ async function call(operation, input = {}) {
     if (out && !out.error) return out;
     // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
     console.warn(operation, out && out.message);
-    return { error: (out && out.error) || "BAD_RESPONSE", message: SAID[operation] ?? "That didn't work. Try again." };
+    return { error: (out && out.error) || "BAD_RESPONSE", message: SAID[operation] ?? "That didn't work." };
   } catch {
     return { error: "NETWORK", message: "Couldn't reach Hewn. Check the connection and try again." };
   }
@@ -139,7 +139,7 @@ function toast(text, action) {
   setTimeout(() => t.remove(), action ? 7000 : 3000);
 }
 
-const errorNotice = (res) => h("div", { class: "notice danger" }, res.message || "Something went wrong. Try again.");
+const errorNotice = (res) => h("div", { class: "notice danger" }, res.message || "Something went wrong.");
 
 // ---- building blocks ----
 
@@ -550,7 +550,7 @@ async function moveTo(idea, status) {
   if (res.error) {
     Object.assign(idea, was);
     renderBoard();
-    toast(`Couldn't move “${short(idea.title)}”. Try again.`);
+    toast(`Couldn't move “${short(idea.title)}”.`);
     return;
   }
   refresh();
@@ -716,7 +716,7 @@ function renderDetail(d) {
   const FLOW = ["raw", "exploring", "validating", "active", "shipped"];
   const setStatus = async (status) => {
     const res = await call("update_idea", { id: d.id, status });
-    if (res.error) { toast("Couldn't move it. Try again."); return; }
+    if (res.error) { toast("Couldn't move it."); return; }
     refresh();
     if (detail.id !== d.id) return;
     detail.data = res.result;
@@ -848,7 +848,7 @@ function renderDetail(d) {
   async function deleteNote(n, ix) {
     const res = await call("delete_note", { id: d.id, note_id: n.id });
     if (detail.id !== d.id) return;
-    if (res.error) { toast("Couldn't delete the note. Try again."); return; }
+    if (res.error) { toast("Couldn't delete the note."); return; }
     const notes = detail.data.notes.filter((x) => x.id !== n.id);
     detail.data = { ...detail.data, notes, note_count: notes.length };
     renderNotes();
@@ -893,7 +893,7 @@ function renderDetail(d) {
     if (!ok) return;
     const res = await call("delete_idea", { id: d.id });
     if (detail.id !== d.id) return;
-    if (res.error) { toast("Couldn't delete the idea. Try again."); return; }
+    if (res.error) { toast("Couldn't delete the idea."); return; }
     const t = detail.data.title;
     closeDetail();
     toast(`“${short(t)}” deleted`);

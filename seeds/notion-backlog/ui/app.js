@@ -25,12 +25,12 @@
   /** One plain line for each action that failed. */
   const SAID = {
     databases: "Notion couldn't be read.",
-    choose: "The database couldn't be chosen. Try again.",
-    refresh: "Notion couldn't be read. Try again in a moment.",
-    tick: "The item couldn't be ticked off. Try again.",
-    untick: "The item couldn't be unticked. Try again.",
-    add: "The item couldn't be added. Try again.",
-    backlog: "The backlog couldn't be loaded. Try again in a moment.",
+    choose: "The database couldn't be chosen.",
+    refresh: "Notion couldn't be read.",
+    tick: "The item couldn't be ticked off.",
+    untick: "The item couldn't be unticked.",
+    add: "The item couldn't be added.",
+    backlog: "The backlog couldn't be loaded.",
   };
 
   async function call(operation, input) {
@@ -39,11 +39,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again.", raw: String(out?.message ?? "") };
+        return { error: SAID[operation] ?? "That didn't work.", raw: String(out?.message ?? "") };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 
