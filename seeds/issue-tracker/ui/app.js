@@ -239,7 +239,7 @@
       field.querySelector(".field-error")?.remove();
       const r = await call("set_note", { repo: i.repo, number: i.number, note });
       if (r.error) {
-        if (!field.isConnected) return toast("The note didn't save. Open the issue and try again.");
+        if (!field.isConnected) return toast("The note didn't save, so open the issue and try again.");
         field.classList.add("failed");
         const line = Object.assign(document.createElement("div"), { className: "field-error" });
         const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });

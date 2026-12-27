@@ -61,7 +61,7 @@
       }
       return { ok: true, value: out && out.result !== undefined ? out.result : null };
     } catch {
-      return { ok: false, message: "Couldn't connect. Check your connection and try again." };
+      return { ok: false, message: "Couldn't connect." };
     }
   }
 
@@ -1107,7 +1107,7 @@
   async function boot() {
     const p = await call("get_place");
     if (!p.ok) {
-      app.innerHTML = `<div class="notice danger load-error" role="alert">Couldn't open. Reload to try again.</div>`;
+      app.innerHTML = `<div class="notice danger load-error" role="alert">Couldn't open, so reload the page.</div>`;
       return;
     }
     S.place = p.value;
@@ -1116,6 +1116,6 @@
   }
 
   boot().catch(() => {
-    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong. Reload to try again.</div>`;
+    app.innerHTML = `<div class="notice danger load-error" role="alert">Something went wrong, so reload the page.</div>`;
   });
 })();

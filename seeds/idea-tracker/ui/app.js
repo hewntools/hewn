@@ -44,7 +44,7 @@ async function call(operation, input = {}) {
     console.warn(operation, out && out.message);
     return { error: (out && out.error) || "BAD_RESPONSE", message: SAID[operation] ?? "That didn't work." };
   } catch {
-    return { error: "NETWORK", message: "Couldn't reach Hewn. Check the connection and try again." };
+    return { error: "NETWORK", message: "Couldn't reach Hewn." };
   }
 }
 
@@ -675,7 +675,7 @@ function saveOnLeave(field, { read, save, now = false }) {
       },
       // The sheet closed (Esc, Close) or moved on before the save came back.
       gone: () => !field.isConnected || !field.closest("dialog[open]"),
-      lost: () => toast("A change didn't save. Open the idea and try again."),
+      lost: () => toast("A change didn't save, so open the idea and try again."),
     },
   });
   if (!now) field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });

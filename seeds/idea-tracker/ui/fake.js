@@ -115,7 +115,7 @@ export function createFakeBackend(mode, now = Date.now()) {
 
   return async (operation, input = {}) => {
     await new Promise((r) => setTimeout(r, 150));
-    if (mode === "error") return { error: "UNAVAILABLE", message: "Couldn't reach Hewn. Check the connection and try again." };
+    if (mode === "error") return { error: "UNAVAILABLE", message: "Couldn't reach Hewn." };
     const fn = ops[operation];
     if (!fn) return { error: "UNKNOWN_OPERATION", message: `Unknown: ${operation}` };
     const out = fn(structuredClone(input));

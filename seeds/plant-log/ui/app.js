@@ -20,7 +20,7 @@ const SAID = {
 };
 
 /** identify_plant's own plain lines (src/index.ts), shown as they come. */
-const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer(?: |'s ))/;
+const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer |The answer from the plant recognizer )/;
 
 async function call(operation, input = {}) {
   let body;
@@ -32,7 +32,7 @@ async function call(operation, input = {}) {
     });
     body = await r.json();
   } catch {
-    throw new Error("Couldn't reach your plants. Check your connection and try again.");
+    throw new Error("Couldn't reach your plants.");
   }
   if (!body || body.error || !("result" in body)) {
     // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
@@ -1032,7 +1032,7 @@ function saveOnLeave(field, { read, save }) {
   line.setAttribute("aria-live", "polite");
   const clear = () => { field.classList.remove("failed"); line.remove(); };
   const fail = (message, retry) => {
-    if (!field.isConnected) { toast("A change didn't save. Open the plant again and try again."); return; }
+    if (!field.isConnected) { toast("A change didn't save, so open the plant and try again."); return; }
     field.classList.add("failed");
     line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
     if (retry) {

@@ -72,7 +72,7 @@
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach your reading list. Check the connection and try again." };
+      return { error: "Couldn't reach your reading list." };
     }
   }
 
