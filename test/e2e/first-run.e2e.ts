@@ -1029,7 +1029,7 @@ try {
       await install.getByText("Reach api.github.com").waitFor();
       await install.getByText("GITHUB_TOKEN").first().waitFor();
       await install.getByRole("button", { name: "Cancel" }).click();
-      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      await getStarted().getByText("Stopped there, and what's done stays done").waitFor();
       const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
       if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
@@ -1051,7 +1051,7 @@ try {
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
-      await getStarted().getByText("Stopped there. What's done stays done").waitFor();
+      await getStarted().getByText("Stopped there, and what's done stays done").waitFor();
       // Again: the connection is there, so the token sheet comes next, with no install sheet.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await key.waitFor();

@@ -353,7 +353,7 @@ const KEY_KEPT = {
 
 /** After Allow: what happens now, and where it changes later. */
 function setSentence() {
-  return ["These are set. Change them later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
+  return ["Change these later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
 }
 
 const SCREENS = {
@@ -494,7 +494,7 @@ const SCREENS = {
       const answer = await window.hewn.ask("connect", { service: x.id });
       start.disabled = false;
       if (answer === "done") return go({ screen: "agents", done: [`connect-${x.id}`] });
-      said.textContent = answer === "not-now" ? "Stopped there. What's done stays done." : `Connect ${x.name} in Connections.`;
+      said.textContent = answer === "not-now" ? "Stopped there, and what's done stays done." : `Connect ${x.name} in Connections.`;
     });
     const step = (n, title, sub) => el("li", {}, el("span", { class: "num" }, String(n)), el("div", { class: "col" }, el("span", {}, title), sub && el("span", { class: "small muted" }, sub)));
     return [
@@ -529,7 +529,7 @@ const SCREENS = {
 
   builder: () => {
     const chosen = progress.done.includes("builder");
-    const said = el("p", { class: "said", role: "status" }, chosen ? "Your builder is chosen. Change it here, or later in Settings." : "");
+    const said = el("p", { class: "said", role: "status" }, chosen ? "Your builder is chosen, and you can change it here or later in Settings." : "");
     const choose = el("button", { class: chosen ? "" : "primary" }, chosen ? "Choose another…" : "Choose who builds…");
     choose.addEventListener("click", async () => {
       const answer = await window.hewn.ask("builder");
