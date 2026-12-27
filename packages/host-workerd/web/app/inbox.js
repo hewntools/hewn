@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, caps, changelogAt, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -235,7 +235,8 @@ async function renderInbox() {
         "div",
         { class: "grow" },
         h("span", { class: "title" }, n.title),
-        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.detail),
+        // A call that waits names where it came from with the app's glyph (#782's review).
+        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : n.detail),
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
@@ -287,7 +288,7 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
       inboxBuilding.hidden = !next.building.length;
       inboxBtn.setAttribute("aria-label", n ? `Inbox, ${n} need${n === 1 ? "s" : ""} you` : "Inbox");
       const waiting = next.needs.filter((x) => x.kind === "confirmation");
-      showBanner(waiting);
+      showBanner(waiting, await caps().catch(() => new Map()));
       // Agents waiting on you, in the tab's title. Kept up to date only while the tab is visible: a hidden tab makes
       // no requests, so its title keeps the count it had.
       document.title = waiting.length ? `(${waiting.length}) ${BRAND}` : BRAND;
@@ -300,10 +301,11 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
 }
 
 /** The one exception to "everything goes to the Inbox": an agent blocked on a destructive call. */
-function showBanner(blocking) {
+function showBanner(blocking, all) {
   if (!blocking.length) return (banner.hidden = true);
   const first = blocking[0];
-  const who = first.detail.replace(/ wants to run .*$/, "");
-  put(banner, h("span", { class: "dot danger" }), h("span", {}, `${who} is waiting for you`), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
+  // An agent waits itself. A call from anywhere else is the subject: where it came from, with the app's glyph.
+  const caller = callerOf(first, all, { words: cadenceWords, name: first.detail.replace(/ wants to run .*$/, "") });
+  put(banner, h("span", { class: "dot danger" }), h("span", {}, ...(caller.agent ? [caller.agent, " is waiting for you"] : [first.operation ? opWords(first.operation) : "A call", " ", ...caller.from, " waits for you"])), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
   banner.hidden = false;
 }

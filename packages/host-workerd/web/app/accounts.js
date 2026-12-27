@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, skeleton } from "../kit.js";
+import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, signsIn, skeleton } from "../kit.js";
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { buildingLabel } from "./home.js";
 
@@ -16,7 +16,8 @@ const HEALTH = {
 };
 /**
  * A connection's health in words, its tone first. "expired" from one that uses a secret is the service refusing it:
- * Refused, in red (the steward's ruling on #674). One that signs in has a sign-in that ran out: Expired.
+ * Refused, in red (the steward's ruling on #674). One that signs in for every secret has a sign-in that ran out:
+ * Expired (kit.js signsIn).
  */
 const healthWords = (status, { signIn = false } = {}) => (status === "expired" && !signIn ? ["danger", "Refused"] : (HEALTH[status] ?? null));
 
@@ -39,7 +40,7 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
     const held = !b && !c.version && c.held;
     // A state only when it needs you (#673, the maintainer's pick A): building, waiting for approval, or not connected
     // (one that isn't ready, grants or settings missing, isn't "connected": its health says needs_setup).
-    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (healthWords(x.health?.status, { signIn: !!x.signIn }) ?? ["warn", "Needs setup"]);
+    const [tone, word] = b ? ["accent", buildingLabel(b)] : held ? ["warn", "Waits for your approval"] : x.health?.status === "connected" ? [null, null] : (healthWords(x.health?.status, { signIn: signsIn(x.secrets) }) ?? ["warn", "Needs setup"]);
     const lit = b?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : b ? 0 : undefined;
     const href = b && !c.version ? `#/b/${enc(b.buildId)}` : held ? `#/b/${enc(held)}` : `#/c/${enc(x.id)}`;
     // The apps that use it, as their glyphs at the right, each named on hover and to a screen reader; nothing when none does.

@@ -34,6 +34,7 @@
 
 /* The backlog. */
 .hero .from { margin: 0 0 4px; font-size: 13px; color: var(--text-2); }
+.hero .from .mark { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
 .hero .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hero .head-row .out { align-self: center; }
 .hero h1 { margin: 0; font: 700 34px/1.1 var(--serif); letter-spacing: -0.01em; overflow-wrap: anywhere; }

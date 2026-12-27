@@ -47,6 +47,12 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`ctx.sample`: true on the calls a sample replay makes, so the tool marks what they write",
       "`ctx.timeZone` and `ctx.locale`: the owner's time zone and language, on every call",
       'a `<time datetime="…" data-format="…">` in a widget\'s layout: a date or a time the host writes out, in the owner\'s language and zone, then again where the widget is drawn, in the language set under Dates',
+      "`requires.secrets[]` `optional`: a secret the connection is ready without, which nothing asks for until the owner adds it",
+      "`requires.secrets[]` `operations`: the only operations of the connection (with its sign-in step) that are given the secret and may update it",
+      "`requires.secrets[]` `signIn`: a secret the connection's sign-in step fills, through the sign-in dialog, never pasted; `label`: its name on the connection's page",
+      "`suggest` `sign_in_code` on a secret's step: the code the sign-in step returned; and the sign-in step's `needs_input` `code` and `link`",
+      'an operation\'s `hitl` flag, on a write or destructive operation: one that acts in the owner\'s name outside Hewn (publishing, posting, messaging other people). Only the owner\'s own start runs it at once (Run in Hewn or the CLI as the first call of the chain, and the hitl calls it reaches through hitl operations alone). A call from a tool\'s page waits for the owner on the confirm sheet in Hewn, and any other call waits for the owner\'s yes, each time',
+      "an operation's `confirm`, for an operation with `hitl` only: the title, summary line and button word of the confirm sheet in Hewn for a call of it, with `{name}` for an input property",
     ],
   },
 ];

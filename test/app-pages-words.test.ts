@@ -206,7 +206,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; const f = document.querySelector("#fetch-share"); return JSON.stringify([document.querySelector("#fetch-error-text").textContent, f.hidden, f.querySelector("summary").textContent, f.querySelector("p").textContent, f.querySelectorAll("a, .cap-ref").length]); })()`));
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
-      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
+      // The eyebrow names the service: Notion's own mark, as on the head's link, not the connection glyph.
+      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from svg.mark"), !!document.querySelector("#from .cap-ref")].join(" ")`), "From Notion true false");
       // Nothing to show while the read fails: no "0 open" or "Nothing open." it never read.
       assert.equal(await page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`), "true true");
       error = "Notion couldn't be read.";
@@ -266,6 +267,60 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       const seen = await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
       assert.equal(seen, "ring=true today-group=true unread=true calm=true");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Kid Quotes: a kid's delete stopped by a quote added meanwhile says why, not That didn't work", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "kid-quotes"));
+    t.platform.approveGrants(USER, "kid-quotes");
+    await call("kid-quotes", "add_kid", { name: "Juno" });
+    // A quote comes in between the question and the delete: the delete names 0 quotes, so the app stops it.
+    const site = await serve("kid-quotes", (op, input) =>
+      op === "delete_kid" ? call("kid-quotes", "add_quote", { kid: "Juno", text: "The moon follows our car." }).then(() => failure("kid-quotes", "delete_kid", input)) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!!document.querySelector('#kid-list [aria-label="More for Juno"]')`));
+      await page.eval(`document.querySelector('#kid-list [aria-label="More for Juno"]').click()`);
+      await page.eval(`document.querySelector("#kid-list .menu-item.danger").click()`);
+      await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
+      await page.eval(`document.querySelector("#confirm-yes").click()`);
+      const said = await until(() => page.eval<string>(`[...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent).join(" | ")`));
+      assert.equal(said, "Juno has 1 quote now, so delete Juno again to delete that quote too.", JSON.stringify(await call("kid-quotes", "list_kids", {})));
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Ghost Deck: a stored read error shows as a plain line with Ghost drawn with its glyph, never the connection's words, and a refused secret links Connections", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "ghost"));
+    t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
+    t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
+    t.platform.approveGrants(USER, "ghost");
+    await installFrom(t.platform, resolve(SEEDS, "ghost-deck"));
+    t.platform.approveGrants(USER, "ghost-deck");
+    const base = await call("ghost-deck", "get_deck", {});
+    let error = "call chain deadline exceeded: ghost-deck → ghost";
+    const site = await serve("ghost-deck", (op) => (op === "get_deck" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Ghost couldn't be read.", "a line kept in other words shows as the plain one");
+      error = "Ghost refused the secret, so replace it in Connections.";
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Ghost refused the secret, so replace it in Connections.");
+      const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href")].join(" "); })()`);
+      assert.equal(drawn, "true true /#/c/ghost", "the notice names Ghost with its glyph, without the square, and links Connections");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

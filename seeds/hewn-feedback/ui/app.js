@@ -9,6 +9,10 @@
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
   const POSTED_MS = 30 * 60_000;
+  /** While Post can't post from here, the page asks this often (check_posting, nothing else) whether it can now. */
+  const LOOK_FOR_POSTING_MS = 60_000;
+  /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
+  const POST_WAITS = 8;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
   /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
@@ -49,6 +53,7 @@
     timer: 0,
     dirty: false, // typed since the last keep
     busy: false,
+    posting: false,
   };
 
   /** One plain line for each action that failed. */
@@ -61,6 +66,7 @@
     refresh: "GitHub couldn't be read.",
     mark_seen: "That didn't work.",
     list_feedback: "Your feedback couldn't be loaded.",
+    post_issue: "The issue couldn't be posted.",
   };
 
   async function call(operation, input) {
@@ -129,12 +135,44 @@
     return state.keeping;
   }
 
+  /**
+   * What's missing for Post to post from here, as one sentence: the sign-in on the GitHub connection, and Hewn Feedback
+   * being allowed to post (its optional post_access and create_issue, turned down at install), each a link to where it's
+   * done. Without that allowance the page can't tell whether the sign-in is done, so it names both.
+   */
+  function drawSetup() {
+    const allowed = state.postingAllowed !== false;
+    if ($("post-setup").dataset.allowed === String(allowed)) return;
+    $("post-setup").dataset.allowed = String(allowed);
+    const signIn = [h("a", { href: "/#/c/github" }, "Sign in"), " on ", ...githubConnection(14)];
+    $("post-setup").replaceChildren(...signIn, ...(allowed ? [] : [" and ", h("a", { href: "/#/c/hewn-feedback" }, "allow posting"), " in Info"]), " to post from Hewn.");
+  }
+
+  /** Whether Hewn Feedback may post through the GitHub connection: neither post_access nor create_issue waits to be allowed. */
+  async function lookForAllowance() {
+    const m = await hewn.manifest().catch(() => null);
+    const waiting = [...(m?.status?.pendingGrants ?? []), ...(m?.status?.declinedGrants ?? [])];
+    state.postingAllowed = !waiting.some((g) => /^capability:github\/(post_access|create_issue)@/.test(g));
+  }
+
   function drawBox() {
     const parts = typed();
     const link = postLink(parts);
-    $("too-long").hidden = link.fits || !parts.title;
+    // With the GitHub connection's secret for posting, Post makes the issue from here; else GitHub's page opens.
+    const direct = state.data?.post?.direct === true;
+    $("too-long").hidden = direct || link.fits || !parts.title;
+    $("post").hidden = direct;
     $("post").href = link.url;
     $("post").setAttribute("aria-disabled", parts.title ? "false" : "true");
+    $("post-direct").hidden = !direct;
+    $("post-direct").setAttribute("aria-disabled", parts.title && !state.posting ? "false" : "true");
+    $("posts-as").hidden = !direct;
+    $("posts-as").textContent = direct && state.data.post.login ? `Posts as @${state.data.post.login} on hewntools/hewn.` : "Posts on hewntools/hewn.";
+    // Not yet: the one step that turns on Post from here, on the GitHub connection page (with the GitHub connection
+    // there; without it, the page's other line says following needs it).
+    const setup = !direct && state.data?.github?.status === "ok";
+    $("post-setup").hidden = !setup;
+    if (setup) drawSetup();
     $("new").hidden = boxDraft() === null && empty();
   }
 
@@ -154,7 +192,8 @@
     if (state.dirty) keep();
     state.box++;
     state.ids[state.box] = d.id;
-    $("subject").value = d.title;
+    // A draft kept with no subject is titled by its body's first line: that line stays in the body alone, not in both.
+    $("subject").value = d.title === (d.body.split("\n")[0] ?? "").trim().slice(0, 256) ? "" : d.title;
     $("body").value = d.body;
     $("after").hidden = true;
     drawBox();
@@ -197,14 +236,72 @@
     })();
   }
 
+  /**
+   * Post from here (post_issue), with the GitHub connection's secret for posting. Hewn shows its own sheet over the page
+   * for the owner's yes; the call waits for it, and is asked again while the sheet is still open. Posted: the box
+   * clears, and the issue heads the list.
+   */
+  async function postDirect() {
+    const { title } = typed();
+    if (!title) {
+      $("subject-field").classList.add("failed");
+      $("subject-error").hidden = false;
+      $("subject").focus();
+      return;
+    }
+    if (state.posting) return;
+    state.posting = true;
+    $("post-direct").textContent = "Posting…";
+    drawBox();
+    const box = state.box;
+    let out = null;
+    try {
+      await keep();
+      const id = state.ids[box] ?? null;
+      const kept = state.data?.drafts.find((d) => d.id === id);
+      if (id === null || !kept) return void toast("The draft couldn't be kept.");
+      for (let ask = 0; ask < POST_WAITS; ask++) {
+        out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
+        if (out?.error !== "awaiting_confirmation") break;
+      }
+    } finally {
+      state.posting = false;
+      $("post-direct").textContent = "Post";
+      drawBox();
+    }
+    if (!out) return void toast("Hewn couldn't be reached.");
+    if (out.error) {
+      console.warn("post_issue", out.message);
+      // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
+      if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
+      if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
+      // This app's own line, after the platform's words.
+      const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
+      return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);
+    }
+    const issue = out.result.issue;
+    if (state.box === box && !state.dirty) newDraft();
+    toast(`Posted as #${issue.number}.`, { label: "Open", run: () => window.open(issue.url, "_blank", "noopener,noreferrer") });
+    await load();
+  }
+
   // ---------- Loading ----------
   async function load() {
     const r = await call("list_feedback", {});
     $("load-error").hidden = !r.error;
     if (r.error) return void ($("load-error-text").textContent = r.error);
     state.data = r.result;
-    // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one.
-    if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) state.ids[state.box] = null;
+    // The draft in the box was posted and matched, or deleted elsewhere: the box starts a new one, empty unless
+    // something was typed since (that stays, and becomes the new draft).
+    if (boxDraft() !== null && !r.result.drafts.some((d) => d.id === boxDraft())) {
+      state.ids[state.box] = null;
+      if (!state.dirty) {
+        state.box++;
+        $("subject").value = "";
+        $("body").value = "";
+        drawBox();
+      }
+    }
     render();
   }
 
@@ -219,6 +316,21 @@
     const last = g.checked_at ? Date.parse(g.checked_at) : 0;
     const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
     return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
+  }
+
+  /**
+   * Signed in for posting on the GitHub connection page since? Only that is asked (check_posting), as the page opens
+   * and when it's looked at again, at most every LOOK_FOR_POSTING_MS: Post then posts from here.
+   */
+  let postingLookedAt = 0;
+  async function lookForPosting() {
+    const g = state.data?.github;
+    if (!g || g.status !== "ok" || state.data.post?.direct || Date.now() - postingLookedAt < LOOK_FOR_POSTING_MS) return;
+    postingLookedAt = Date.now();
+    await lookForAllowance();
+    const r = await call("check_posting", {});
+    if (r.result?.direct) await load();
+    else drawBox();
   }
 
   async function refresh(quiet) {
@@ -394,7 +506,10 @@
   // Enter in the subject goes on to the body, as Tab does: the form posts nothing by itself.
   $("subject").addEventListener("keydown", (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), $("body").focus()));
   $("box").addEventListener("submit", (e) => e.preventDefault());
+  // Its words name GitHub with its glyph, as the rest of the page does. It stays a link to GitHub's page.
+  $("post").replaceChildren(h("span", {}, "Post on ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " ↗"));
   $("post").addEventListener("click", post);
+  $("post-direct").addEventListener("click", postDirect);
   $("new").addEventListener("click", () => {
     if (state.dirty) keep();
     newDraft();
@@ -406,7 +521,10 @@
   (async () => {
     await load();
     // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
+    await lookForAllowance();
+    drawBox();
     if (due()) await refresh(true);
+    else await lookForPosting();
   })();
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && due() && refresh(true));
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (due() ? refresh(true) : lookForPosting()));
 })();
