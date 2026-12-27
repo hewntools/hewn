@@ -24,12 +24,12 @@ test("Info › Schedules: a schedule that waits for approval shows that, with Vi
       const row = async () => {
         await page.goto(`http://hewn.localhost:${port}/#/c/aurora-watch`, 2500);
         return page.eval<{ text: string; buttons: string[] }>(`(() => {
-          const li = [...document.querySelectorAll(".info-section li")].find((e) => e.textContent.startsWith("fetch_tonight") && e.textContent.includes("Daily at"));
+          const li = [...document.querySelectorAll(".info-section li")].find((e) => e.textContent.startsWith("Fetch tonight") && e.textContent.includes("Daily at"));
           return li ? { text: li.innerText, buttons: [...li.querySelectorAll("button")].map((x) => x.textContent) } : { text: "", buttons: [] };
         })()`);
       };
       const waiting = await row();
-      assert.match(waiting.text, /Daily at (18:00|6:00\sPM) · waits for your approval/);
+      assert.match(waiting.text, /Daily at (18:00|6:00\sPM), waits for your approval/);
       assert.ok(waiting.buttons.includes("View"), JSON.stringify(waiting.buttons));
       assert.doesNotMatch(waiting.text, /Last run|failed/, "no earlier failed run while it waits");
       assert.ok(!waiting.buttons.includes("Try again") && !waiting.buttons.includes("Ask builder to fix this"), JSON.stringify(waiting.buttons));

@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -22,6 +22,7 @@ export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installShee
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
+
 function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
   if (!p.icon?.glyph?.length) return appIcon(cap, { size });
@@ -52,7 +53,7 @@ async function installFromFileOrLink() {
     (close) => {
       const input = h("input", { type: "file", accept: ".zip,application/zip", hidden: true, "aria-label": "An app's file" });
       input.addEventListener("change", () => input.files[0] && close(input.files[0]));
-      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "or choose one · a .hewn.zip someone shared, up to 5 MB"));
+      const zone = h("button", { type: "button", class: "drop-zone", onclick: () => input.click() }, h("span", { class: "strong" }, "Drop an app's file here"), h("span", { class: "small muted" }, "Or choose a .hewn.zip someone shared, up to 5 MB."));
       const link = h("input", { type: "url", class: "mono grow", placeholder: "https://…/share/…", "aria-label": "A link to an app's file", spellcheck: false, autocomplete: "off" });
       const fetchIt = h("button", { type: "submit" }, "Fetch");
       const status = h("div", { class: "small error" });
@@ -83,7 +84,7 @@ async function installFromFileOrLink() {
         // One link at a time: a link dropped while another is fetched is left out, and the box keeps the one that is.
         else if (dropped && !fetchIt.disabled) ((link.value = dropped.trim()), tryLink(link.value));
       });
-      return [sheetHead(null, "Install from a file or link", "Hewn reads it before anything is installed."), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Or a link someone shared"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
+      return [sheetHead(null, "Install from a file or link"), zone, input, h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Link"), form, status), sheetActions(h("button", { onclick: () => close(null) }, "Cancel"))];
     },
     { width: 520 },
   );
@@ -93,7 +94,7 @@ async function installFromFileOrLink() {
   const p = picked.preview;
   if (p) return readThenInstall(p, { from: `From ${p.host ?? "a link"}${p.linkHost ? `, linked from ${p.linkHost}` : ""}` });
   const file = picked;
-  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is ${Math.round(file.size / 104857.6) / 10} MB; an app's file may be at most 5 MB.` });
+  if (file.size > MAX_BYTES) return refusal({ message: `${file.name} is over 5 MB.` });
   const data = await new Promise((ok, no) => {
     const r = new FileReader();
     r.onload = () => ok(String(r.result).split(",")[1] ?? "");
@@ -106,15 +107,15 @@ async function installFromFileOrLink() {
   } catch (e) {
     return refusal(e);
   }
-  return readThenInstall(preview, { from: `From a file · ${file.name}` });
+  return readThenInstall(preview, { from: `From ${file.name}` });
 }
 
 /**
  * Files and links get read by your builder before the sheet (R2); a tool that ships with Hewn's own
- * reading (one of the Official Tools) goes straight to the sheet, where Check it yourself reads it again.
+ * reading (one of the Official Tools) goes straight to the sheet, where Run a scan reads it again.
  */
 async function readThenInstall(p, { from }) {
-  // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Check it yourself reads it.
+  // Hewn's own reading, or code read only when you ask (Settings › AI): the sheet, where Run a scan reads it.
   if (p.summaryBy === "hewn" || settings?.codeReading === "asked") return installSheet(p, { from });
   const read = await readingSheet(p, { from });
   // Cancelled (Cancel, Escape, a click outside): the staged file goes (it would anyway, after a day).
@@ -137,7 +138,7 @@ const findingAt = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;
 /** What your builder's reading left out or cut short (too long, or not text): it read the rest. */
 const unreadNote = (unread) =>
   unread?.length > 0 &&
-  h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}. The reading covers the rest; open Source code for these.`));
+  h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}. Open Source code for these.`));
 
 /**
  * What a tool keeps and where its data goes, under its one sentence: folded, closed until the owner opens it (the owner,
@@ -145,7 +146,7 @@ const unreadNote = (unread) =>
  */
 const keptAndSent = (summary) =>
   (summary.keeps || summary.reaches) &&
-  h("details", { class: "spec-step small" }, h("summary", {}, "What's kept and sent"), summary.keeps && h("div", { class: "muted" }, summary.keeps), summary.reaches && h("div", { class: "muted" }, summary.reaches));
+  h("details", { class: "spec-step small" }, h("summary", {}, "Data"), summary.keeps && h("div", { class: "muted" }, summary.keeps), summary.reaches && h("div", { class: "muted" }, summary.reaches));
 
 /** What it does: the reading's message, then what it keeps and where data goes (or the tool's own description, unread). */
 const whatItDoes = (p, summary) =>
@@ -167,21 +168,21 @@ function readingSheet(p, { from }) {
       const actions = h("div", { class: "actions flush between" });
       const who = reader();
       const activity = h("div", { class: "small faint" });
-      put(body, h("div", { class: "thread" }, h("div", { class: "bubble them typing" }, h("i"), h("i"), h("i"))), h("div", { class: "small muted" }, `${who ? `${who} is reading` : "Reading"} the code to say what it does with your data. Usually under a minute.`), activity);
+      put(body, h("div", { class: "thread" }, h("div", { class: "bubble them typing" }, h("i"), h("i"), h("i"))), h("div", { class: "small muted" }, `${who ? `${who} is reading` : "Reading"} the code to say what it does with your data.`), activity);
       put(actions, h("button", { class: "ghost", onclick: () => close("anyway") }, btnGlyph("install"), h("span", {}, "Install anyway")), h("button", { onclick: () => close(null) }, "Cancel"));
       const row = (f) =>
         h(
           "li",
           {},
           h("span", { class: `dot ${f.kind === "warn" ? "warn" : "ok"}` }),
-          h("div", { class: "grow" }, h("span", {}, f.title), (f.detail || f.file) && h("span", { class: "sub" }, f.detail, f.detail && f.file && " · ", f.file && h("span", { class: "mono" }, findingAt(f)))),
+          h("div", { class: "grow" }, h("span", {}, f.title), (f.detail || f.file) && h("span", { class: "sub" }, f.detail, f.detail && f.file && " at ", f.file && h("span", { class: "mono" }, findingAt(f)))),
           f.file && h("button", { class: "ghost sm", onclick: () => sourceSheet(p, { at: { path: f.file, line: f.line } }).catch(fail) }, "Show"),
         );
       const show = (r) => {
         put(
           body,
-          h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), h("span", { class: "small faint" }, `${r.by && r.by !== "remote" ? `Read by ${builderLabel(r.by)}` : "Read"} · ${mmss(r.seconds)}`)), whatItDoes(p, r.summary)),
-          r.summary.findings.length > 0 && h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "What it found"), h("ul", { class: "list" }, r.summary.findings.map(row))),
+          h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), h("span", { class: "small faint" }, `${r.by && r.by !== "remote" ? `Read by ${builderLabel(r.by)}` : "Read"} in ${mmss(r.seconds)}`)), whatItDoes(p, r.summary)),
+          r.summary.findings.length > 0 && h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "Findings"), h("ul", { class: "list" }, r.summary.findings.map(row))),
           unreadNote(r.unread),
           sourceLink(p),
         );
@@ -217,7 +218,7 @@ function refusal(e) {
     (close) => [
       sheetHead(null, newer ? "This app needs a newer Hewn" : "This file can't be installed"),
       h("p", { class: "muted" }, e.message),
-      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Hewn upgrades for you; try again after the next upgrade.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
+      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Upgrades come by themselves. Try again after the next one.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
     ],
     { width: 440 },
@@ -229,10 +230,10 @@ function asksRows(a, names) {
   const row = (tag, main, sub) => h("li", {}, kindTag(tag, tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
-    a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ").replace(/, asked/, " · asked")),
+    a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
     // Its pill says what the calls do, from the tool you have: read, or write when any of them writes; use until you have it.
-    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `${x.operations.join(", ")} · optional`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.join(", ")))),
-    ...a.secrets.map((x) => row("key", x)),
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.map(opWords).join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.map(opWords).join(", ")))),
+    ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
   return rows.length ? rows : [h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed."))];
@@ -339,7 +340,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
       // The schedules one of the Official Tools suggests: a switch each, on until the owner turns it off.
       // Each runs in Hewn's time zone, named on its row as the Add schedule form names it.
       const zone = settings?.timeZone ?? browserZone();
-      const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${x.operation}, ${cadenceText(x.cadence)}` }) }));
+      const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${opWords(x.operation)}, ${cadenceText(x.cadence)}` }) }));
       // What happens to them follows the switches: said while one is on, gone once all are off (then nothing runs).
       const willRun = h("div", { class: "small faint" }, "Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.");
       for (const x of suggested) x.on.addEventListener("change", () => (willRun.hidden = !suggested.some((y) => y.on.checked)));
@@ -384,30 +385,30 @@ async function installSheet(p, { from, open = false, stay = false, steps = null 
         }
       });
       const flags = (p.summary?.findings ?? []).filter((f) => f.kind === "warn");
-      // Hewn's own reading ships with one of the Official Tools; Check it yourself has your builder read it too, as it does
+      // Hewn's own reading ships with one of the Official Tools; Run a scan has your builder read it too, as it does
       // a file or a link nobody read (code is read only when you ask).
-      const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Check it yourself");
+      const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Run a scan");
       return [
         steps,
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "What it does"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: Hewn reads code only when you ask (Settings › AI). This is what the app says of itself.")),
-        flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && h("span", { class: "mono faint" }, ` · ${findingAt(f)}`)))),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: code is read only when you ask (Settings › AI). The text above came with the app.")),
+        flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && [" at ", h("span", { class: "mono faint" }, findingAt(f))]))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
-        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "It will ask for"), h("ul", { class: "list" }, asksRows(p.asks, names))),
+        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "Access"), h("ul", { class: "list" }, asksRows(p.asks, names))),
         missing.length > 0 && firstNotice(missing, close),
         suggested.length > 0 &&
           h(
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, x.operation), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` in ${zoneWords(zone)}` : ""} · ${x.why}`)), x.on))),
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` in ${zoneWords(zone)}` : ""}, ${x.why}`)), x.on))),
             willRun,
           ),
         // The license it comes with (its LICENSE file says the rest).
         h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by its authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
-        p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `· ${p.sample} example ${p.sample === 1 ? "entry" : "entries"}`)),
+        p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `(${p.sample} example ${p.sample === 1 ? "entry" : "entries"})`)),
         status,
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), install),
       ];

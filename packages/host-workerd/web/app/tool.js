@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -575,7 +575,8 @@ async function appPage(id, q) {
     const m = e.data;
     if (m.type === "meta") {
       const title = typeof m.title === "string" ? m.title.trim() : "";
-      subtitle.textContent = title && title !== c.name ? `· ${title}` : "";
+      // The page's own title, unless it only repeats the app's name ("Gift ideas" on Gift Ideas).
+      subtitle.textContent = title && title.toLowerCase() !== c.name.toLowerCase() ? title : "";
       // Only a plain colour value: it's someone else's string.
       const color = typeof m.themeColor === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|oklch\([\d\s.%/]+\))$/i.test(m.themeColor.trim()) ? m.themeColor.trim() : "";
       if (color) barEl.style.setProperty("--app-theme", color);
@@ -681,7 +682,7 @@ const parseDuration = (v) => {
 
 function field(name, schema, required) {
   const unit = unitOf(name);
-  const label = h("span", { class: "label" }, name, required ? " *" : "", unit && h("span", { class: "unit" }, ` · ${unit}`));
+  const label = h("span", { class: "label" }, name, required ? " *" : "", unit && h("span", { class: "unit" }, ` (${unit})`));
   const hint = schema.description ? h("span", { class: "hint" }, schema.description) : null;
   let input;
   let read;
@@ -777,7 +778,7 @@ async function runPage(id, q) {
     }),
     h("span", { class: "spacer" }),
     // No screen yet: a quiet way to ask for one, in the change drawer.
-    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a page?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
+    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};
@@ -806,7 +807,7 @@ function runForm(id, cap, op) {
   const runBtn = h("button", { type: "submit", class: "primary", onclick: (e) => e.currentTarget.form?.classList.add("tried") }, "Run");
   const run = async (ev) => {
     ev.preventDefault();
-    if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `Run ${op.name}?`, body: "It changes or removes data, and can't be undone.", confirm: "Run", danger: true }))) return;
+    if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `Run ${opWords(op.name).toLowerCase()}?`, body: "It changes or removes data, and can't be undone.", confirm: "Run", danger: true }))) return;
     const input = {};
     try {
       for (const [name, f] of fields) {
@@ -825,9 +826,9 @@ function runForm(id, cap, op) {
     try {
       const r = await api(`/capabilities/${enc(id)}/invoke`, { method: "POST", body: { operation: op.name, operationVersion: op.version, input } });
       localStorage.setItem(memoryKey, JSON.stringify(input));
-      put(result, head(h("span", { class: "pill ok with-dot" }, `ok · ${Math.round(performance.now() - started)}ms`)), renderResult(r.result));
+      put(result, head(h("span", { class: "pill ok with-dot" }, `ok, ${Math.round(performance.now() - started)}ms`)), renderResult(r.result));
     } catch (e) {
-      put(result, head(h("span", { class: "pill danger with-dot" }, `failed · ${Math.round(performance.now() - started)}ms`)), errorBox(e), fixButton(() => askFix(cap, { caller: "user", operation: `${op.name}@${op.version}`, error: e.message, input: JSON.stringify(input).slice(0, 2000) })), e.data?.details ? h("pre", { class: "code" }, JSON.stringify(e.data.details, null, 2)) : "");
+      put(result, head(h("span", { class: "pill danger with-dot" }, `failed, ${Math.round(performance.now() - started)}ms`)), errorBox(e), fixButton(() => askFix(cap, { caller: "user", operation: `${op.name}@${op.version}`, error: e.message, input: JSON.stringify(input).slice(0, 2000) })), e.data?.details ? h("pre", { class: "code" }, JSON.stringify(e.data.details, null, 2)) : "");
     } finally {
       runBtn.disabled = false;
     }
@@ -840,7 +841,7 @@ function runForm(id, cap, op) {
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !requiredGrants(cap.status).length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: review }, "Review")),
+      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !requiredGrants(cap.status).length ? "Needs a model." : "Waits for your approval."), h("button", { class: "sm", onclick: review }, "Review")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

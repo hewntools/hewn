@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, postStream, setWallpaper, toast, verChip } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -1222,8 +1222,6 @@ function newToolNote(d, readOnly = false, kept = true) {
 /** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
 function scheduleTicks(list = []) {
   const rows = list.map((x) => ({ x, box: h("input", { type: "checkbox", checked: true }) }));
-  // An operation in words: "fetch_tonight@1" reads "Fetch tonight".
-  const opWords = (op) => { const w = op.split("@")[0].replaceAll("_", " "); return w.charAt(0).toUpperCase() + w.slice(1); };
   const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, `${opWords(x.operation)}, ${cadenceText(x.cadence)}`), x.why && h("span", { class: "sub" }, x.why)))));
   return { el, chosen: () => rows.filter((r) => r.box.checked).map(({ x }) => ({ operation: x.operation, cadence: x.cadence })), set: (on) => rows.forEach((r) => (r.box.disabled = !on)) };
 }
@@ -1460,7 +1458,7 @@ function proposalCard(kind, list, ctx) {
         }
       }
       if (started.length) invalidateCaps();
-      if (failed.length) toast(`Couldn't start ${failed.join("; ")}`, { dot: "danger", ms: 15000 });
+      if (failed.length) toast(`Couldn't start ${failed.join(". ")}`, { dot: "danger", ms: 15000 });
       if (!started.length) return reenable();
       if (started.length === 1 && !failed.length) return onBuilt(started[0]);
       // Several at once: Home, where each new tool is a tile that fills in as it builds (or, asked for, where they went).

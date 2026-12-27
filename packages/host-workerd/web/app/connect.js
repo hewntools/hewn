@@ -45,12 +45,12 @@ function connectDialog(agentId) {
           h(
             "ul",
             { class: "list" },
-            machine.here === "public" && h("li", {}, agentTile("claude-code", "Claude Code"), h("div", { class: "grow" }, h("span", {}, "An agent on the device you're using"), h("span", { class: "sub" }, "It connects to Hewn's public address")), h("button", { class: "sm", onclick: () => remote() }, "How")),
+            machine.here === "public" && h("li", {}, agentTile("claude-code", "Claude Code"), h("div", { class: "grow" }, h("span", {}, "An agent on the device you're using"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => remote() }, "Show steps")),
             list.map((x) => {
               const via = x.via && list.find((y) => y.agentId === x.via);
               const sub = x.cloud ? "Through your public address, like claude.ai" : !x.found ? `Not found on ${machine.word}` : x.connected ? "Connected" : `Found on ${machine.word}`;
               const button = x.cloud
-                ? h("button", { class: "sm", onclick: () => manual(true, true) }, "How")
+                ? h("button", { class: "sm", onclick: () => manual(true, true) }, "Show steps")
                 : x.found && (!via || via.found)
                   ? x.connected
                     ? h("button", { class: "ghost sm", onclick: () => connecting(x) }, "Sign in again")
@@ -58,8 +58,8 @@ function connectDialog(agentId) {
                   : null;
               return h("li", { class: x.found || x.cloud ? "" : "soon" }, agentTile(x.agentId, x.label), h("div", { class: "grow" }, h("span", {}, x.label), h("span", { class: "sub" }, sub)), button);
             }),
-            h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "How")),
-            h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "How")),
+            h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "Show steps")),
+            h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "Show steps")),
           ),
           h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => !c.connect).map((c) => c.label).join(", ")}.`),
           sheetActions(h("button", { onclick: () => close() }, "Close")),
@@ -90,7 +90,7 @@ function connectDialog(agentId) {
           cloud && !address && settings?.hosted
             ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet. Try again in a minute."))
             : cloud && !address
-            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.` : "Agents in the cloud need a public address. Only MCP and sign-in go through it.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
+            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.` : "Agents in the cloud need a public address.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
             : commandBlock(address, "Address"),
           address &&
             (desktop
@@ -104,7 +104,7 @@ function connectDialog(agentId) {
       };
 
       const connecting = async (x) => {
-        const words = (s) => (s.kind === "cleanup" ? "Removing the old token" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build apps` : `${x.label} signs in`);
+        const words = (s) => (s.kind === "cleanup" ? "Removing the old secret" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build apps` : `${x.label} signs in`);
         let plan = [];
         const state = []; // per step: done | live | fail
         let error = null;
@@ -147,7 +147,7 @@ function connectDialog(agentId) {
           });
           put(
             offer,
-            h("div", { class: "eyebrow" }, "It can also work for Hewn"),
+            h("div", { class: "eyebrow" }, "Building"),
             h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Build apps"), h("span", { class: "sub" }, `Today: ${buildsChosen(s) ? label(s.builder) : "nobody"}`)), sw),
           );
         };
