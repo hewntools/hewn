@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Official Apps' own pages in a real browser (#653): times follow the browser's locale, in a US and a European one,
+// and a call that fails shows one plain line, not the operation's name and the raw error. A line of the app's own that
+// says what to do (a photo that's too large, a secret Garmin refused) comes through as it is.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { findBrowser, launchBrowser, PHONE, serveCandidate, type Screen } from "@hewntools/cli/visual.ts";
+import { USER } from "@hewntools/core/auth.ts";
+import { installFrom, setup } from "./helpers.ts";
+
+const SEEDS = resolve(import.meta.dirname, "../seeds");
+const DESK: Screen = { name: "desk", width: 1000, height: 900, mobile: false, scale: 1 };
+const START_MS = 90_000;
+const TEST_MS = START_MS + 60_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe("the Official Apps' pages: times in the browser's locale, and one plain line when a call fails", () => {
+  const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
+  let t: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
+    // Plant Log needs a model to be ready (it identifies plants): no model is reached here.
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
+  });
+  afterEach(() => t.cleanup());
+  const call = async (id: string, operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: id, operation, input })).result as any;
+  /** What Hewn says when a call fails, as the page gets it: the operation's name, then the tool's own words. */
+  const failure = async (id: string, operation: string, input: Record<string, unknown>) => {
+    try {
+      await call(id, operation, input);
+    } catch (e) {
+      return { error: "operation_failed", message: (e as Error).message };
+    }
+    throw new Error(`${operation} didn't fail`);
+  };
+
+  /** An app's page, served with the visual check's server, its calls answered by `answer` or else the app itself. */
+  const serve = (id: string, answer: (op: string, input: any) => Promise<unknown> | undefined = () => undefined) =>
+    serveCandidate({
+      uiDir: resolve(SEEDS, id, "ui"),
+      manifest: {},
+      invoke: async ({ operation, input }) => {
+        const op = operation.replace(/@\d+$/, "");
+        const own = answer(op, input);
+        if (own) return (await own) as any;
+        try {
+          return { result: await call(id, op, (input ?? {}) as any) };
+        } catch (e) {
+          return { error: "operation_failed", message: (e as Error).message };
+        }
+      },
+    });
+  /** Waits for `read` to give something, for as long as the test may take. */
+  const until = async <T>(read: () => Promise<T | null | undefined>): Promise<T> => {
+    for (;;) {
+      const v = await read();
+      if (v) return v;
+      await sleep(100);
+    }
+  };
+
+  /**
+   * A browser in `lang`: `--lang` sets it on macOS and Windows, and on Linux Chromium takes it from the environment
+   * (LANGUAGE, LANG), so both are given while it starts, then put back.
+   */
+  const launchIn = async (lang: string) => {
+    const was = { LANGUAGE: process.env.LANGUAGE, LANG: process.env.LANG, LC_ALL: process.env.LC_ALL };
+    Object.assign(process.env, { LANGUAGE: lang.replace("-", "_"), LANG: `${lang.replace("-", "_")}.UTF-8`, LC_ALL: `${lang.replace("-", "_")}.UTF-8` });
+    try {
+      return await launchBrowser(browser!, { flags: [`--lang=${lang}`], startTimeoutMs: START_MS });
+    } finally {
+      for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    }
+  };
+  /** Aurora Watch's tonight, fetched a few minutes ago so nothing is fetched on open, in a browser in `lang`. */
+  const aurora = async (lang: string, screen: Screen) => {
+    await installFrom(t.platform, resolve(SEEDS, "aurora-watch"));
+    t.platform.approveGrants(USER, "aurora-watch");
+    await call("aurora-watch", "set_place", { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" });
+    const { date } = await call("aurora-watch", "dark_window");
+    const start = Date.parse(`${date}T12:00:00Z`);
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const noaa = [["time_tag", "kp", "observed", "noaa_scale"], ...[2.3, 3.7, 4.7, 5.3, 4.3, 3.3, 2.7, 2.3, 2].map((k, i) => [iso(start + i * 3 * 3_600_000).replace("T", " ").slice(0, 19), k.toFixed(2), "predicted", null])];
+    const met = { properties: { timeseries: Array.from({ length: 27 }, (_, h) => ({ time: iso(start + h * 3_600_000).replace(".000", ""), data: { instant: { details: { cloud_area_fraction: 15 } } } })) } };
+    await call("aurora-watch", "fetch_tonight", { date, noaa, met });
+    const site = await serve("aurora-watch", (op, input) => (op === "get_tonight" ? call("aurora-watch", op, input).then((r) => ({ result: { ...r, fetched_at: iso(Date.now() - 5 * 60_000) } })) : undefined));
+    const b = await launchIn(lang);
+    try {
+      const page = await b.page(screen);
+      await page.goto(site.url, 800);
+      const seen = await until(() =>
+        page.eval<{ dark: string; best: string; ticks: string[]; overflow: string[] } | null>(`(() => {
+          // The hours along the bottom (the Kp scale up the side is ticks too, at the end of its line).
+          const ticks = [...document.querySelectorAll('#r-tonight .rb-tick[text-anchor="middle"]')].map((x) => x.textContent);
+          const dark = document.querySelector("#r-tonight .f-dark .fact-value")?.textContent;
+          if (!ticks.length || !dark) return null;
+          // A fact that runs past its own box, or past the card's edge.
+          const card = document.querySelector("#r-tonight .facts").getBoundingClientRect();
+          const overflow = [...document.querySelectorAll("#r-tonight .fact-value")].filter((v) => v.scrollWidth > v.clientWidth + 1 || v.getBoundingClientRect().right > card.right + 1).map((v) => v.textContent);
+          return { dark, best: document.querySelector("#r-tonight .f-best .fact-value")?.textContent ?? "", ticks, overflow };
+        })()`),
+      );
+      return { ...seen, errors: page.errors };
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  };
+
+  test("Aurora Watch in the US, on a phone: 9:10 PM, and the hours along the night as 9 PM, all inside their boxes", { skip, timeout: TEST_MS }, async () => {
+    const r = await aurora("en-US", PHONE);
+    assert.match(r.dark, /^\d{1,2}:\d\d\s[AP]M–\d{1,2}:\d\d\s[AP]M$/);
+    assert.match(r.best, /^\d{1,2}:\d\d\s[AP]M–\d{1,2}:\d\d\s[AP]M$/);
+    for (const tick of r.ticks) assert.match(tick, /^\d{1,2}\s[AP]M$/);
+    assert.deepEqual(r.overflow, [], "the times wrap after the dash on a phone, not past the card");
+    assert.deepEqual(r.errors, []);
+  });
+
+  test("Aurora Watch in Britain: 21:10, and the hours along the night as 21", { skip, timeout: TEST_MS }, async () => {
+    const r = await aurora("en-GB", DESK);
+    assert.match(r.dark, /^\d\d:\d\d–\d\d:\d\d$/);
+    assert.match(r.best, /^\d\d:\d\d–\d\d:\d\d$/);
+    for (const tick of r.ticks) assert.match(tick, /^\d{1,2}$/);
+    assert.deepEqual(r.overflow, []);
+    assert.deepEqual(r.errors, []);
+  });
+
+  test("Plant Log: a failed add says one plain line, a photo that's too large says so, and a future date is caught before the call", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "plant-log"));
+    t.platform.approveGrants(USER, "plant-log");
+    // The app's own words for a photo over its limit, as Hewn passes them on.
+    const tooLarge = await failure("plant-log", "identify_plant", { image: "A".repeat(8 * 1024 * 1024), media_type: "image/jpeg" });
+    assert.match(tooLarge.message, /That photo is too large/);
+    const asked: string[] = [];
+    const site = await serve("plant-log", (op) => {
+      if (op === "identify_plant") return Promise.resolve(tooLarge);
+      if (op !== "add_plant") return undefined;
+      asked.push(op);
+      return Promise.resolve({ error: "operation_failed", message: "plant-log/add_plant@1 failed: SQLITE_BUSY: database is locked" });
+    });
+    const b = await launchIn("en-US");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!!document.querySelector("#add-form")`));
+      const said = (sel: string) => until(() => page.eval<string>(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e && !e.hidden ? e.textContent : ""; })()`));
+
+      // A photo: the page makes a small one and sends it, and the app's own line comes back as it is.
+      await page.eval(`(async () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 8;
+        const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+        const input = document.querySelector('[data-photo="add"]');
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], "plant.png", { type: "image/png" }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change"));
+      })()`);
+      assert.equal(await said("#identify-error"), tooLarge.message.replace(/^.*?@\d+ failed: /, ""));
+      assert.match(await said("#identify-error"), /^That photo is too large \(over \d+ MB\)\. Try a smaller one\.$/);
+
+      // Watered tomorrow: the page says what the app would, and asks nothing.
+      await page.eval(`(() => {
+        const f = document.querySelector("#add-form");
+        f.querySelector('[name="name"]').value = "Monstera";
+        const d = new Date(Date.now() + 2 * 86400000);
+        f.querySelector('[name="last_watered"]').value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        f.requestSubmit();
+      })()`);
+      assert.equal(await said("#add-error"), "Last watered can't be in the future.");
+      assert.deepEqual(asked, []);
+
+      // A call that fails: its plain line, not "add_plant@1 failed: SQLITE_BUSY…".
+      await page.eval(`(() => {
+        const f = document.querySelector("#add-form");
+        f.querySelector('[name="last_watered"]').value = "";
+        f.requestSubmit();
+      })()`);
+      await until(() => Promise.resolve(asked.length > 0));
+      await until(() => page.eval<boolean>(`document.querySelector("#add-error").textContent !== "Last watered can't be in the future."`));
+      assert.equal(await said("#add-error"), "The plant couldn't be added.");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Garmin Trend: a stored read error shows as the plain line, a refused secret says where to replace it, and days read still show", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "garmin"));
+    t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-personal-api-key-test-only");
+    t.platform.approveGrants(USER, "garmin");
+    await installFrom(t.platform, resolve(SEEDS, "garmin-trend"));
+    t.platform.approveGrants(USER, "garmin-trend");
+    const base = await call("garmin-trend", "trend", {});
+    let error = "Garmin answered 500 for sleep: upstream boom.";
+    let read: string | null = new Date().toISOString();
+    const site = await serve("garmin-trend", (op) => (op === "trend" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: read, saved: false, error } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Garmin couldn't be read.", "a line kept before #653, in the connection's words, isn't shown");
+      error = "Garmin refused the secret. Replace it in Connections.";
+      await page.goto(site.url, 800);
+      assert.equal(await shown(), "Garmin refused the secret. Replace it in Connections.");
+      // Garmin drawn with its glyph in place of the notice's square, and Connections a link to the connection's page.
+      const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href"), getComputedStyle(n, "::before").display].join(" "); })()`);
+      assert.equal(drawn, "true true /#/c/garmin none", "the notice names Garmin with its glyph, without the square, and links Connections");
+      // Hidden: the headline, and every section but last night's.
+      const hidden = () => page.eval<string>(`[document.querySelector("#headline").hidden, [...document.querySelectorAll("main section:not(#night)")].every((s) => s.hidden)].join(" ")`);
+      assert.equal(await hidden(), "false false", "days were read (a part failed, or a read before): they show, with the notice");
+      read = null;
+      await page.goto(site.url, 800);
+      await shown();
+      assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+});
