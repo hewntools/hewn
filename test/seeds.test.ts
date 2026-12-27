@@ -528,14 +528,14 @@ describe("seeds", () => {
         assert.equal(asked[0].link, "https://github.com/settings/personal-access-tokens/new");
         assert.match(asked.map((x) => x.text).join(" "), /Public repositories\..*Leave every permission off/);
         const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
-        assert.equal(said, "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.");
+        assert.equal(said, "The GitHub secret, made with Public repositories and no permissions.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.match(refused.detail!, /wrong, expired or revoked\. Make a fine-grained token at github\.com\/settings\/personal-access-tokens\/new/);
+        assert.equal(refused.detail, "GitHub refused the secret.", "no narration: the page has Replace…");
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the secret/);
       } finally {
         fake.restore();
@@ -1194,7 +1194,7 @@ describe("seeds", () => {
         assert.equal((await health()).status, "connected");
         // The owner pastes the token of another bot of theirs.
         username = "other_bot";
-        assert.deepEqual(await health(), { status: "expired", detail: "The token is for @other_bot, but your chat is with @hewn_test_bot. Paste @hewn_test_bot's token, or use forget_chat and pair your chat with @other_bot." });
+        assert.deepEqual(await health(), { status: "expired", detail: "The secret is for @other_bot, but your chat is with @hewn_test_bot. Paste the secret of @hewn_test_bot, or forget the chat in Info and pair it with @other_bot." });
         // Pairing again with the new bot sets it right.
         await call("telegram", "forget_chat");
         code = (await call("telegram", "pairing_code")).code;
@@ -1221,7 +1221,7 @@ describe("seeds", () => {
         fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.match(refused.detail!, /Telegram refused the token.*@BotFather/);
+        assert.equal(refused.detail, "Telegram refused the secret.");
         await call("telegram", "forget_chat");
         // A webhook makes getUpdates answer 409; getMe answers it here too.
         fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
@@ -1606,7 +1606,7 @@ describe("seeds", () => {
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.match(refused.detail!, /wrong, or it was reset\. Copy your API token from Todoist \(Settings › Integrations › Developer/);
+        assert.equal(refused.detail, "Todoist refused the secret.");
         await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the secret/);
       } finally {
         fake.restore();
@@ -2064,7 +2064,7 @@ describe("seeds", () => {
         refused = true;
         const expired = await health();
         assert.equal(expired.status, "expired");
-        assert.match(expired.detail!, /wrong, expired or revoked .*Make a new key in Garmin Connect on the web \(connect\.garmin\.com\/app\/settings\/personalApiToken\)/);
+        assert.equal(expired.detail, "Garmin refused the secret.");
         await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the secret/);
         // A new key, pasted on the same connection: back without installing it again.
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
@@ -2654,20 +2654,20 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
         const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0];
-        assert.match(secret.description, /^An internal connection token, .*••• › Connections, or a personal access token\. Make one at notion\.so\/profile\/integrations\.$/);
+        assert.equal(secret.description, "The Notion secret, from an internal connection with each database shared with it under ••• › Connections, or a personal access token.");
         assert.match(secret.steps.map((x: { text: string }) => x.text).join(" "), /internal connection.*••• › Connections/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();
         assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
-        assert.match(empty.detail!, /^No database is shared with the secret yet\. .*open the database in Notion, then ••• › Connections, and add the connection\./);
+        assert.match(empty.detail!, /^No database is shared with the secret yet\. To share a database, open it in Notion, then ••• › Connections, and add the connection\.$/);
         assert.match((await call("notion", "list_databases")).hint, /The secret sees no database yet\. .*••• › Connections/);
         answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
         answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.match(refused.detail!, /has run out \(a personal access token lasts at most a year\)/);
+        assert.equal(refused.detail, "Notion refused the secret.");
         await assert.rejects(call("notion", "list_databases"), /Notion refused the secret/);
         answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
         await assert.rejects(call("notion", "list_databases"), /The request wasn't sent: api\.notion\.com is not in this capability's approved hosts\.$/);

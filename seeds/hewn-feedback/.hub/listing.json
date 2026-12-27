@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "A subject and a body, as on GitHub. A posted draft is picked up as its issue, and closed issues fold away",
+      "line": "A subject and a body, as on GitHub. A posted draft is matched to the issue it became, and closed issues fold away",
       "date": "2026-12-26"
     }
   ],
@@ -37,7 +37,7 @@
       {
         "kind": "warn",
         "title": "Text from GitHub is written by others",
-        "detail": "Issue titles, labels and commenters' names are written by others, and reach the agents that use this app unchanged."
+        "detail": "Issue titles, labels and the names of commenters are written by others, and reach the agents that use this app unchanged."
       },
       {
         "kind": "ok",

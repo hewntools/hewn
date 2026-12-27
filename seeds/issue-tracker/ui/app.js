@@ -242,7 +242,7 @@
       const what = number ? `${repo}#${number}` : repo;
       const ok = await askConfirm({
         title: `Unfollow ${what}?`,
-        text: number ? "It goes from this page." : "Its issues go from this page.",
+        text: number ? "It goes from this page." : "The issues go from this page.",
       });
       if (ok) await unfollow(repo, number);
       return;

@@ -2,7 +2,7 @@
   "id": "github",
   "name": "GitHub",
   "purpose": "Follow issues and pull requests in your repositories.",
-  "description": "A connection to GitHub's API with a fine-grained token that can only read, which GitHub lets read every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says whose token it holds. It has no operation that creates, changes or deletes anything on GitHub.",
+  "description": "A connection to GitHub's API with the GitHub secret, a fine-grained token that reads every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says which account the secret belongs to. It has no operation that creates, changes or deletes anything on GitHub.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "link": "https://github.com",
@@ -15,12 +15,12 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "A fine-grained token with Public repositories and no permissions. Make one at github.com/settings/personal-access-tokens/new.",
+        "description": "The GitHub secret, made with Public repositories and no permissions.",
         "steps": [
           {"text": "Open [GitHub's page for a new fine-grained token], and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
           {"text": "Name it Hewn, and choose when it expires."},
           {"text": "Under Repository access, choose Public repositories."},
-          {"text": "Leave every permission off, so the token can only read."},
+          {"text": "Leave every permission off, so it can only read."},
           {"text": "Choose Generate token, and copy it."}
         ]
       }
@@ -61,7 +61,7 @@
     },
     {
       "name": "list_issues",
-      "description": "List a repository's issues, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
+      "description": "List the issues in a repository, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -106,7 +106,7 @@
     },
     {
       "name": "get_issue",
-      "description": "Read one issue or pull request with its comments. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
+      "description": "Read one issue or pull request, with the comments on it. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

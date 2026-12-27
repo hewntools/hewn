@@ -1570,7 +1570,7 @@ try {
       await shoot("gs-reach-computer");
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
       await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
       // On a Mac: the words as they were.

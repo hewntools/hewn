@@ -69,7 +69,7 @@
   }
   // An ISBN checked here before it's sent, as the app checks it (ISBN-10 or -13, its check digit): a typo is said under its
   // box, not refused by the app.
-  const ISBN_BAD = "That ISBN doesn't look right. Check its digits.";
+  const ISBN_BAD = "That ISBN doesn't look right. Check the digits.";
   function isbnOk(raw) {
     const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
     if (/^\d{9}[\dX]$/.test(s)) return [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;

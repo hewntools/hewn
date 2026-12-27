@@ -39,8 +39,8 @@
       },
       {
         "kind": "ok",
-        "title": "An agent's delete waits for you",
-        "detail": "An agent can rename a habit or take back a day's check-in. Deleting a habit takes its check-ins with it, so an agent's delete waits for your OK in Hewn."
+        "title": "A delete by an agent waits for you",
+        "detail": "An agent can rename a habit or take back a day's check-in. Deleting a habit takes the check-ins for it too, so a delete by an agent waits for your OK in Hewn."
       }
     ]
   }

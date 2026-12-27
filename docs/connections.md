@@ -36,7 +36,7 @@ Hewn hides a key where a connection hands it out in a result, an error or a log 
 Hewn's own GitHub connection reads issues and writes nothing to GitHub:
 - **list_issues:** a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - **get_issue:** one issue or pull request with its state, labels, milestone and comments
-- **get_account:** whose token it holds
+- **get_account:** which account the secret belongs to
 
 It asks to reach `api.github.com` and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 

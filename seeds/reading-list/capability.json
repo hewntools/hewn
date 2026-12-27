@@ -27,7 +27,7 @@
           "isbn": {
             "type": "string",
             "maxLength": 20,
-            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed; its cover comes from Open Library"
+            "description": "ISBN-10 or ISBN-13."
           }
         }
       },
@@ -156,7 +156,7 @@
     },
     {
       "name": "restore_book",
-      "description": "Put a removed book back as it was, with its place, rating and dates: the book remove_book returned.",
+      "description": "Put a removed book back as it was, with the place, rating and dates it had: the book remove_book returned.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -191,7 +191,7 @@
     },
     {
       "name": "set_isbn",
-      "description": "Set a book's ISBN, so its cover can be fetched. null clears it.",
+      "description": "Set the ISBN of a book, so the cover can be fetched. null clears it.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -203,7 +203,7 @@
           "isbn": {
             "type": ["string", "null"],
             "maxLength": 20,
-            "description": "ISBN-10 or ISBN-13, hyphens and spaces allowed"
+            "description": "ISBN-10 or ISBN-13."
           }
         }
       },
@@ -219,7 +219,7 @@
     },
     {
       "name": "fetch_cover",
-      "description": "Get a book's cover from Open Library, by its ISBN. A cover is fetched once and kept. cover is null when the book has no ISBN or Open Library has no cover for it. When Open Library can't be reached or answers with an error, cover is null, unavailable is true and nothing is kept, so a later call asks again.",
+      "description": "Get the cover of a book from Open Library, by ISBN. A cover is fetched once and kept. cover is null when the book has no ISBN or Open Library has no cover for it. When Open Library can't be reached or answers with an error, cover is null, unavailable is true and nothing is kept, so a later call asks again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

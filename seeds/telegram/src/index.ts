@@ -13,7 +13,6 @@ type TgChat = { id: number; type: string; first_name?: string; last_name?: strin
 type Update = { update_id: number; message?: { chat: TgChat; text?: string } };
 
 const API = "https://api.telegram.org";
-const NEW_TOKEN = "In Telegram, write /token to @BotFather for your bot's token, or /newbot for a new bot, and paste it on this connection's page.";
 
 /** What went wrong with a request, with what to do about it. */
 class TelegramError extends Error {
@@ -27,7 +26,7 @@ class TelegramError extends Error {
 /** One Bot API call: its result when Telegram says ok, else a TelegramError that says what to do. */
 async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = {}): Promise<T> {
   const token = ctx.secrets.TELEGRAM_BOT_TOKEN;
-  if (!token) throw new TelegramError(0, `No bot token yet. ${NEW_TOKEN}`);
+  if (!token) throw new TelegramError(0, "No Telegram secret yet.");
   const r = await fetch(`${API}/bot${token}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const said = await r.text().catch(() => "");
   // Hewn's own refusal (a host not approved, the network off) isn't Telegram's answer.
@@ -41,7 +40,7 @@ async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = 
   if (r.ok && out.ok) return out.result as T;
   const description = String(out.description ?? said.slice(0, 200));
   // A token Telegram doesn't know is 401; one that isn't a token at all is 404.
-  if (r.status === 401 || r.status === 404) throw new TelegramError(401, `Telegram refused the token: it's wrong, or the bot's token was changed. ${NEW_TOKEN}`);
+  if (r.status === 401 || r.status === 404) throw new TelegramError(401, "Telegram refused the secret.");
   if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat: you blocked the bot or deleted its chat. Open the bot in Telegram and press Start (or unblock it).");
   // A webhook holds the bot's messages; or another reader was at them at the same moment.
   if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets its messages somewhere else (a webhook): make a bot of its own for Hewn with /newbot.");
@@ -200,7 +199,7 @@ export const operations = {
       const me = await api<{ username?: string }>(ctx, "getMe");
       const now = me.username ? `@${me.username}` : null;
       if (c.bot && now && now !== c.bot)
-        return { status: "expired", detail: `The token is for ${now}, but your chat is with ${c.bot}. Paste ${c.bot}'s token, or use forget_chat and pair your chat with ${now}.` };
+        return { status: "expired", detail: `The secret is for ${now}, but your chat is with ${c.bot}. Paste the secret of ${c.bot}, or forget the chat in Info and pair it with ${now}.` };
       return { status: "connected", detail: `Sends to ${c.name}, as ${bot}.` };
     } catch (e) {
       if (e instanceof TelegramError && e.status === 401) return { status: "expired", detail: e.message };

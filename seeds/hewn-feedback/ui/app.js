@@ -227,7 +227,7 @@
     $("refresh").textContent = "Refresh";
     if (r.error) return void toast(r.error);
     await load();
-    if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "its issue" : "their issues"}.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
+    if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "an issue" : "issues"} on GitHub.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
   }
 
   // ---------- Drawing ----------

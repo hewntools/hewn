@@ -375,7 +375,7 @@
       "name": "save_style",
       "version": 1,
       "sideEffect": "write",
-      "description": "Keep how agents work as answered in Get started: the style picked (its name is a placeholder), each answer as the owner left it, and set: true once Hewn's Allow set them. Nothing in Hewn changes here: Hewn's own settings change only through its Allow. Returns the progress as get_progress does.",
+      "description": "Keep how agents work as answered in Get started: the style picked (the name of the style is a placeholder), each answer as the owner left it, and set: true once Hewn's Allow set them. Nothing in Hewn changes here: Hewn's own settings change only through its Allow. Returns the progress as get_progress does.",
       "inputSchema": {
         "type": "object",
         "properties": {

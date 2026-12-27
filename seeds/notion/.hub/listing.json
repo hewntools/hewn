@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Mark an item not done again, and setup steps for its secret",
+      "line": "Mark an item not done again, and setup steps for the Notion secret",
       "date": "2026-12-26"
     }
   ],
@@ -42,7 +42,7 @@
   },
   "secret": {
     "title": "Notion secret",
-    "kind": "An internal connection token (recommended) or a personal access token",
+    "kind": "From an internal connection (recommended), or a personal access token",
     "can": [
       {
         "what": "Databases you share with it",

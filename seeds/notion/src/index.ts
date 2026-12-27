@@ -8,9 +8,8 @@ type Ctx = { secrets: Record<string, string | undefined> };
 
 const API = "https://api.notion.com/v1";
 const VERSION = "2022-06-28";
-const NEW_KEY = "Make an internal connection at notion.so/profile/integrations and paste its token under Connections, or paste a personal access token from Notion's settings.";
 const SHARE =
-  "To share a database with an internal connection token, open the database in Notion, then ••• › Connections, and add the connection. A personal access token needs no sharing.";
+  "To share a database, open it in Notion, then ••• › Connections, and add the connection.";
 
 /** What went wrong with a request, with what to do about it. */
 class NotionError extends Error {
@@ -24,7 +23,7 @@ class NotionError extends Error {
 /** A request to Notion's API with the key; the JSON answer when it's 2xx, else a NotionError that says what to do. */
 async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: string, what: string, body?: unknown): Promise<T> {
   const token = ctx.secrets.NOTION_TOKEN;
-  if (!token) throw new NotionError(0, `No Notion secret yet. ${NEW_KEY}`);
+  if (!token) throw new NotionError(0, "No Notion secret yet.");
   const r = await fetch(`${API}${path}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "notion-version": VERSION, ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -41,7 +40,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't Notion's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new NotionError(401, `Notion refused the secret. It's wrong, revoked or has run out (a personal access token lasts at most a year). ${NEW_KEY}`);
+  if (r.status === 401) throw new NotionError(401, "Notion refused the secret.");
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
     throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
@@ -215,7 +214,7 @@ function toNotion(name: string, s: Pick<Schema[string], "type" | "select" | "mul
 
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
-    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: `No secret yet. ${NEW_KEY}` };
+    if (!ctx.secrets.NOTION_TOKEN) return { status: "broken", detail: "No secret yet." };
     try {
       const seen = await searchDatabases(ctx, 1);
       // A status line only when it needs you: a token that sees no database yet.

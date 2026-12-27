@@ -20,22 +20,22 @@
     "secrets": [
       {
         "name": "TELEGRAM_BOT_TOKEN",
-        "description": "Your bot's token, from Telegram's BotFather. Once it's saved, the connection's page shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
+        "description": "The Telegram secret, from BotFather. Once it's saved, the page of the connection shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
         "steps": [
           {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
           {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
           {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
           {"text": "Give it a username that ends in bot. This one is likely free:", "suggest": "bot_username"},
-          {"text": "BotFather answers with your bot's token, a long line with a colon in it. Copy it."}
+          {"text": "BotFather answers with the token for your bot, a long line with a colon in it. Copy it."}
         ],
-        "afterSave": "Once it's saved, open its page to pair your chat."
+        "afterSave": "Once it's saved, open the page of the connection to pair your chat."
       }
     ]
   },
   "operations": [
     {
       "name": "health",
-      "description": "Whether the token works, and which chat messages go to. Until a chat is set, the owner sees the pairing code and the link to send it with (an agent or another tool gets no code). Once a message with the code is found, that chat is set, the bot's messages are marked read at Telegram, and that chat is told once that messages go there: the one time this read changes anything. Once the chat is set, one request is made and nothing changes. A token for another bot than the one the chat was set with is expired: that bot can't write to the chat.",
+      "description": "Whether the secret works, and which chat messages go to. Until a chat is set, the owner sees the pairing code and the link to send it with (an agent or another tool gets no code). Once a message with the code is found, that chat is set, the bot's messages are marked read at Telegram, and that chat is told once that messages go there: the one time this read changes anything. Once the chat is set, one request is made and nothing changes. A secret for another bot than the one the chat was set with is expired: that bot can't write to the chat.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

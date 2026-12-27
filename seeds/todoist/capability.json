@@ -2,7 +2,7 @@
   "id": "todoist",
   "name": "Todoist",
   "purpose": "Read your Todoist tasks, tick them off and add new ones.",
-  "description": "A connection to Todoist's API (v1) with your API token. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes three things: it completes a task, reopens one, and adds a task. It has no operation that edits or deletes a task or a project.",
+  "description": "A connection to Todoist's API (v1) with the Todoist secret. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes three things: it completes a task, reopens one, and adds a task. It has no operation that edits or deletes a task or a project.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "link": "https://todoist.com",
@@ -20,7 +20,7 @@
     "secrets": [
       {
         "name": "TODOIST_TOKEN",
-        "description": "Your API token, from Settings › Integrations › Developer in Todoist, at app.todoist.com/app/settings/integrations/developer.",
+        "description": "The Todoist secret, from Settings › Integrations › Developer in Todoist.",
         "steps": [
           {"text": "Open [the Developer page of Todoist's settings].", "link": "https://app.todoist.com/app/settings/integrations/developer"},
           {"text": "Choose Copy API token."}
@@ -207,7 +207,7 @@
     },
     {
       "name": "get_task",
-      "description": "Read one task by its id. It gives its text, description, project, labels, priority, due date and whether it's completed.",
+      "description": "Read one task by id. It gives its text, description, project, labels, priority, due date and whether it's completed.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
