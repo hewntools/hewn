@@ -65,7 +65,7 @@
     },
     {
       "name": "send_message",
-      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting (<b>, <i>, <a href=\"…\">, <blockquote>). With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
+      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting: <b>, <i>, <blockquote>, and <a href=\"…\"> only to an http:// or https:// address that is also the link's words (<a href=\"https://example.com\">https://example.com</a>). A link any other way fails the call, and any other tag shows as written. With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -86,7 +86,7 @@
           },
           "html": {
             "type": "boolean",
-            "description": "Read `text` as Telegram's HTML: <b>, <i>, <a href=\"…\"> and <blockquote>. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
+            "description": "Read `text` as Telegram's HTML: <b>, <i>, <blockquote>, and <a href=\"…\"> to an http:// or https:// address written out as its words. A link any other way fails the call, and any other tag shows as written. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
           }
         }
       },

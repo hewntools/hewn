@@ -61,7 +61,7 @@ function trimmed(url: string): string {
 function linked(text: string): string {
   let html = "";
   let at = 0;
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"]+/g)) {
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g)) {
     const url = trimmed(m[0]);
     if (!URL.canParse(url)) continue;
     html += `${esc(text.slice(at, m.index))}<a href="${esc(url)}">${esc(url)}</a>`;

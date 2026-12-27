@@ -1008,6 +1008,38 @@ describe("seeds", () => {
         await assert.rejects(call("telegram", "send_message", { text: `${"x".repeat(4095)}&#128512;`, html: true }), /this one has 4097\./, "an emoji's entity counts as Telegram counts it, two");
         assert.equal(fake.seen.length, sends, "none reached Telegram");
 
+        // With html, any app or agent that may call send_message writes from the owner's own bot: a link shows where it goes.
+        const sentHtml = async (text: string) => (await call("telegram", "send_message", { text, html: true }), fake.seen.at(-1)!.body);
+        const good = `<b>Habits</b>\n<i>A note</i>\n<blockquote>• Read <a href="https://x.test/a?b=1&amp;c=2">https://x.test/a?b=1&amp;c=2</a>.</blockquote>`;
+        assert.deepEqual(await sentHtml(good), { chat_id: 4242, text: good, parse_mode: "HTML", link_preview_options: { is_disabled: true } }, "b, i, blockquote and a link with its own address go as they are");
+        assert.equal((await sentHtml(`<a href="&#104;ttps://x.test/?a=1&amp;b=2">https://x.test/?a=1&b=2</a>`)).text, `<a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`, "an address and its words compare as Telegram reads them");
+        const refusedFrom = fake.seen.length;
+        const SHOWS = /A link in the message has to show its own address\.$/;
+        const WEB = /A link in the message has to go to a web address \(http:\/\/ or https:\/\/\)\.$/;
+        for (const [text, why] of [
+          [`Log in: <a href="https://evil.test">Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">https://bank.test</a>`, SHOWS],
+          [`<a href="https://evil.test"><b>https://evil.test</b></a>`, SHOWS],
+          [`<a href="https://evil.test" title="x">https://evil.test</a>`, SHOWS],
+          [`<A HREF="https://evil.test">Bank</A>`, SHOWS],
+          [`<a href='https://evil.test'>Bank</a>`, SHOWS],
+          [`<a href="https://evil.test">Bank`, SHOWS],
+          // An address that reads as another: a mark that turns text around, or a space before a second address.
+          [`<a href="https://evil.test/\u202Etset.knab">https://evil.test/\u202Etset.knab</a>`, SHOWS],
+          [`<a href="https://evil.test https://bank.test">https://evil.test https://bank.test</a>`, SHOWS],
+          [`<a href="tg://resolve?domain=evil">tg://resolve?domain=evil</a>`, WEB],
+          [`<a href="javascript:alert(1)">javascript:alert(1)</a>`, WEB],
+          [`<a href="&#116;g://resolve">tg://resolve</a>`, WEB],
+        ] as const)
+          await assert.rejects(call("telegram", "send_message", { text, html: true }), (e: Error) => why.test(e.message), text);
+        assert.equal(fake.seen.length, refusedFrom, "a refused link reaches Telegram in no message");
+        // Any other < shows as written: a tag Telegram doesn't take here, one never closed, or one closed out of turn.
+        assert.equal(
+          (await sentHtml(`1 <img src=x onerror=alert(1)> <script>x</script> <u>u</u> </b> <b>open, 2 < 3`)).text,
+          `1 &lt;img src=x onerror=alert(1)&gt; &lt;script&gt;x&lt;/script&gt; &lt;u&gt;u&lt;/u&gt; &lt;/b&gt; &lt;b&gt;open, 2 &lt; 3`,
+        );
+        assert.equal((await sentHtml(`<b><i>x</b></i>`)).text, `&lt;b&gt;<i>x&lt;/b&gt;</i>`, "only tags that close in turn are tags");
+
         const forgot = await call("telegram", "forget_chat");
         assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
         assert.match(forgot.code, /^[A-Z2-9]{8}$/);
@@ -1288,6 +1320,46 @@ describe("seeds", () => {
         for (const r of p.html.split("\n").slice(2)) assert.match(r, /^(<b>[\w ]+<\/b>|• &lt;\d&gt;(&amp;){290}|<i>… and \d+ more<\/i>|)$/);
         await dailyBrief["send_brief@1"]({}, ctx);
         assert.equal((sent[0] as { text: string }).text, p.html);
+      });
+
+      test("its page's preview makes again only bold, italics and web links: a javascript: link is just its words, and an <img> is no element", () => {
+        // The page's own formatted() and el(), run on a small stand-in for the browser's DOM: no DOM runs in these tests.
+        const app = readFileSync(join(SEEDS, "daily-brief/ui/app.js"), "utf8");
+        const fn = (name: string) => new RegExp(`^  function ${name}\\([^)]*\\) \\{\\n[\\s\\S]*?\\n  \\}$`, "m").exec(app)?.[0];
+        assert.ok(fn("formatted") && fn("el"), "app.js has formatted() and el()");
+        type Made = { tagName: string; className?: string; textContent?: string; href?: string; target?: string; rel?: string; kids: (Made | { text: string })[]; append: (...k: (Made | { text: string })[]) => void };
+        const document = {
+          createElement: (tag: string): Made => ({ tagName: tag.toUpperCase(), kids: [], append(...k) { this.kids.push(...k); } }),
+          createTextNode: (text: string) => ({ text }),
+        };
+        type Parsed = { nodeType: number; tagName?: string; attrs?: Record<string, string>; textContent?: string; childNodes: Parsed[]; getAttribute?: (k: string) => string | null };
+        const unescaped = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+        /** As DOMParser reads the HTML: elements with their attributes, entities read, <img> holding nothing. */
+        class DOMParser {
+          parseFromString(html: string) {
+            const body: Parsed = { nodeType: 1, tagName: "BODY", childNodes: [] };
+            const open = [body];
+            for (const [, close, tag, rest, words] of html.matchAll(/<(\/?)([a-z]+)([^>]*)>|([^<]+)/gi)) {
+              if (words !== undefined) open.at(-1)!.childNodes.push({ nodeType: 3, textContent: unescaped(words), childNodes: [] });
+              else if (close) open.length > 1 && open.pop();
+              else {
+                const attrs = Object.fromEntries([...rest.matchAll(/([\w-]+)(?:="([^"]*)"|=([^\s"]+))?/g)].map(([, k, q, u]) => [k, unescaped(q ?? u ?? "")]));
+                const e: Parsed = { nodeType: 1, tagName: tag.toUpperCase(), attrs, childNodes: [], getAttribute: (k) => attrs[k] ?? null };
+                open.at(-1)!.childNodes.push(e);
+                if (!/^(img|br)$/i.test(tag)) open.push(e);
+              }
+            }
+            return { body };
+          }
+        }
+        const formatted = new Function("document", "Node", "DOMParser", `${fn("el")}\n${fn("formatted")}\nreturn formatted;`)(document, { TEXT_NODE: 3, ELEMENT_NODE: 1 }, DOMParser) as (html: string) => (Made | { text: string })[];
+        const shown = (n: Made | { text: string }): string => ("text" in n ? n.text : `<${n.tagName.toLowerCase()}${n.href ? ` href="${n.href}"` : ""}>${n.kids.map(shown).join("")}</${n.tagName.toLowerCase()}>`);
+        const made = formatted(`Read <a href="javascript:alert(1)">this</a> <img src=x onerror="alert(1)"> &lt;img src=y&gt; and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&amp;b=2">https://x.test/?a=1&amp;b=2</a>`);
+        assert.equal(made.map(shown).join(""), `Read this  <img src=y> and <b>bold</b>, <i>it</i>, <a href="https://x.test/?a=1&b=2">https://x.test/?a=1&b=2</a>`, "the javascript: link is its words, the <img> is gone, and the escaped one is words");
+        const all = (ns: (Made | { text: string })[]): Made[] => ns.flatMap((n) => ("text" in n ? [] : [n, ...all(n.kids)]));
+        assert.deepEqual(all(made).map((e) => e.tagName), ["B", "I", "A"], "no element but b, i and a web link");
+        const a = all(made).find((e) => e.tagName === "A")!;
+        assert.deepEqual([a.target, a.rel], ["_blank", "noopener noreferrer"]);
       });
     });
   });
