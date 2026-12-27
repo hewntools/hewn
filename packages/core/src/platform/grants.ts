@@ -239,7 +239,8 @@ export class Grants extends Domain {
       const derived = h.startsWith("config:") ? h.slice(7) : undefined;
       const host = derived ? (hostOf(values[derived] ?? "") ?? null) : h;
       const label = derived ? `connect to the host in ${derived} (${host ?? "not set yet"})` : `connect to ${hostWords(h)}`;
-      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
+      const about = derived ? manifest.config?.find((c) => c.name === derived)?.description : undefined;
+      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host, ...(about ? { description: about } : {}) });
     }
     // When each was last set (#674: "Set 12 Dec" on a connection's page), never its value; null for one never set here.
     const setAt = req.secrets?.length ? this.registry.secretsSetAt(capabilityId) : new Map<string, string>();

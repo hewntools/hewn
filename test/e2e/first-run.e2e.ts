@@ -1991,7 +1991,7 @@ try {
     await page.keyboard.press("Escape");
   });
 
-  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do, where to paste it and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
+  await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
@@ -2006,7 +2006,8 @@ try {
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
     await key.getByText("GitHub secret", { exact: true }).waitFor();
-    await key.getByText("Paste it under Connections › GitHub › Set up once it's installed. Only this connection can use it.", { exact: true }).waitFor();
+    // Where to paste it is the Set up sheet's to say, not this card's (#730).
+    if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
     if (where !== "https://github.com/settings/personal-access-tokens/new") throw new Error(`Where to make one: ${where}`);
     // Above What it needs, in the same column.
@@ -2450,7 +2451,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub token.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and add the GitHub secret.", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();
@@ -2944,11 +2945,11 @@ try {
     await field.waitFor();
     if ((await field.inputValue()) !== "hewntools/hewn") throw new Error(`the field opened with "${await field.inputValue()}"`);
     if ((await sv.admin("readiness", { capabilityId: "repo-counter" })).ready) throw new Error("ready while the form is open");
-    // Only settings to give: Save takes what's filled (the suggested one counts), and the line under it names the rest.
+    // Only settings to give: Save takes what's filled (the suggested one counts), and the toast names the rest by its label.
     const save = page.getByRole("button", { name: "Save" });
-    await page.locator("dialog").getByText("Set REVIEWER before it runs.").waitFor();
+    await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set REVIEWER before it runs.").waitFor();
+    await page.getByText("Saved. Set who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");
@@ -2961,7 +2962,7 @@ try {
     if (!r.ready) throw new Error(`not ready after Save: ${JSON.stringify(r)}`);
   });
 
-  await step("Allow approves a tool's grants whatever its settings, and names the ones still unset; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
+  await step("Allow approves a tool's grants whatever its settings, and its toast names the ones still unset by their labels; the Inbox does too; a Deny of everything doesn't ask for them", async () => {
     // A counter that asks to reach two hosts and has two settings, installed by the owner.
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
@@ -2977,10 +2978,12 @@ try {
     const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
-    await page.locator("dialog").getByText("Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    // The settings are named by their descriptions, never their variables (#730), and the sheet has no line naming them.
+    await page.locator("dialog").getByText("The upstream repository", { exact: true }).waitFor();
+    if (await page.locator("dialog").getByText(/UPSTREAM_REPO|before it runs/).count()) throw new Error("the sheet names a setting by its variable, or what's unset");
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Allowed. Set UPSTREAM_REPO and MAINTAINER before it runs.").waitFor();
+    await page.getByText("Allowed. Set the upstream repository and who maintains it before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
@@ -3718,22 +3721,22 @@ export const operations = {
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
     // A change: it waits for CITY, and the version live now keeps working.
-    const warning = card.locator(".notice.warn", { hasText: "once CITY is filled in" });
+    const warning = card.locator(".notice.warn", { hasText: "once your city is filled in" });
     // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^This change goes live once CITY is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
+    await warning.getByText(/^This change goes live once your city is filled in, so Allow waits until it is\. \S* ?UI Counter keeps working as it is\.$/).waitFor();
     await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).
     await card.locator(".notice.warn").getByText("Once it's live, UI Counter stops working until you allow it to reach api.example.com, on the Info page.").waitFor();
     // CITY is still empty: the change waits for it, and "keeps working" isn't said beside "stops working".
-    await card.locator(".notice.warn").getByText("This change goes live once CITY is filled in, so Allow waits until it is.", { exact: true }).waitFor();
+    await card.locator(".notice.warn").getByText("This change goes live once your city is filled in, so Allow waits until it is.", { exact: true }).waitFor();
     await hostRow.getByText("Switched off: UI Counter stops working without it.").waitFor();
     await hostRow.locator("input.switch").check();
     if (await card.getByText("allow it to reach api.example.com").count()) throw new Error("the switched-off warning stays after switching it back on");
     if (await hostRow.getByText("Switched off").isVisible()) throw new Error("the row still says it's switched off");
     await page.screenshot({ path: shot("one-allow") });
-    await card.getByLabel("CITY").fill("Umeå");
+    await card.getByLabel("Your city").fill("Umeå");
     if (await card.locator(".notice.warn").isVisible()) throw new Error("a warning stays with everything filled in and switched on");
     await yes.click();
     await page.locator(".card", { hasText: "UI Counter is ready" }).waitFor();
@@ -3815,12 +3818,12 @@ export const operations = {
       for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
       const deny = sheet.getByRole("button", { name: "Deny" });
       await deny.waitFor();
-      await sheet.getByText("Set GREETING before it runs.").waitFor();
+      await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
       const said = page.locator(".toast", { hasText: "Said no to it." });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("Set GREETING before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (!text.includes("Set what it says first before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.

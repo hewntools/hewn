@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, settingExample, settingLabel, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -610,11 +610,6 @@ function updateBand(u) {
   );
 }
 
-/** A setting's name as words: SITE_URL is "Site URL", siteUrl too. */
-const nameWords = (n) => {
-  const w = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/\b(api|url|id|ssh)\b/g, (x) => x.toUpperCase());
-  return w[0].toUpperCase() + w.slice(1);
-};
 /** A day as the owner's locale writes it short: "12 Dec" (the year too when it isn't this one). */
 const dayWords = (iso) => {
   const d = new Date(iso);
@@ -690,8 +685,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const config = cap.authorization?.config ?? [];
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
-    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: x.description ?? "", autocomplete: "off", spellcheck: false });
-    const field = h("label", { class: "field" }, h("span", { class: "label" }, nameWords(x.name)), input);
+    // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: settingExample(x.description), autocomplete: "off", spellcheck: false });
+    const field = h("label", { class: "field" }, h("span", { class: "label" }, settingLabel(x.description, x.name)), input);
     let saved = x.value ?? "";
     // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
     let stored = x.value !== null;
