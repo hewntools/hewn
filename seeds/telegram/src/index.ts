@@ -126,6 +126,70 @@ const sendCode = (bot: string, code: string) => {
   return `${l ? `Open ${l} in Telegram and press Start, or write` : "Write"} /start ${code} to ${bot}. Only a message with this code sets the chat it sends to.`;
 };
 
+/**
+ * Telegram holds 4096 characters in a message, counted as it shows them: with `html`, after its HTML is read, so a
+ * tag counts for nothing and an entity (&amp;) for one. The input may be longer than that (the schema's cap is the
+ * raw text's); Telegram still has the last word on what it reads.
+ */
+const MAX_MESSAGE = 4096;
+const shown = (text: string, html: boolean) => (html ? text.replace(/<[^>]*>/g, "").replace(/&(?:lt|gt|amp|quot|#(\d+)|#x([\da-f]+));/gi, (_, dec, hex) => char(dec ? Number(dec) : hex ? parseInt(hex, 16) : 0)) : text).length;
+/** What an entity stands for: a numeric one past U+FFFF is two UTF-16 units, as Telegram counts. */
+const char = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "&");
+
+/** Words as Telegram's HTML reads them: &lt; &gt; &amp; &quot; and numeric entities. Anything else stays as written. */
+const decoded = (s: string) =>
+  s.replace(/&(lt|gt|amp|quot|#(\d{1,7})|#[xX]([\da-fA-F]{1,6}));/g, (whole, name, dec, hex) => {
+    if (!dec && !hex) return { lt: "<", gt: ">", amp: "&", quot: '"' }[name as string]!;
+    const n = dec ? Number(dec) : parseInt(hex, 16);
+    return n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : whole;
+  });
+const escaped = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const LINK_SHOWS_ADDRESS = "A link in the message has to show its own address.";
+const LINK_TO_WEB = "A link in the message has to go to a web address (http:// or https://).";
+
+/**
+ * The message as it goes with `html`: an app or agent that may call send_message writes from the owner's own bot, so
+ * its formatting is held to what can't mislead. <b>, <i> and <blockquote> go as tags, and an <a href="…"> only to a
+ * web address and with that address as its words (as Daily Brief writes one), so a link never hides where it goes.
+ * Any other < shows as written, as does a tag that isn't closed, or is closed out of turn. Every word is written
+ * again from what it reads as, so nothing is read twice. A link any other way is refused.
+ */
+function safeHtml(text: string): string {
+  const out: string[] = [];
+  const open: { tag: string; at: number }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const lt = text.indexOf("<", i);
+    out.push(escaped(decoded(text.slice(i, lt < 0 ? text.length : lt))));
+    if (lt < 0) break;
+    const rest = text.slice(lt);
+    const link = /^<a href="([^"<>]*)">([^<]*)<\/a>/.exec(rest);
+    if (link) {
+      const href = decoded(link[1]);
+      if (!/^https?:\/\//i.test(href)) throw new Error(LINK_TO_WEB);
+      // Its words are its address, read as written: no space, and no mark that turns text around or hides in it.
+      if (decoded(link[2]) !== href || /[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(href)) throw new Error(LINK_SHOWS_ADDRESS);
+      out.push(`<a href="${escaped(href)}">${escaped(href)}</a>`);
+      i = lt + link[0].length;
+      continue;
+    }
+    // Any other way to write a link (more to its tag, a tag inside it, no end) could hide where it goes.
+    if (/^<\s*a[\s/>]/i.test(rest)) throw new Error(LINK_SHOWS_ADDRESS);
+    const tag = /^<(\/?)(b|i|blockquote)>/.exec(rest);
+    if (tag && !tag[1]) {
+      open.push({ tag: tag[2], at: out.length });
+      out.push(tag[0]);
+    } else if (tag && open.at(-1)?.tag === tag[2]) {
+      open.pop();
+      out.push(tag[0]);
+    } else out.push(tag ? escaped(tag[0]) : "&lt;");
+    i = lt + (tag ? tag[0].length : 1);
+  }
+  for (const o of open) out[o.at] = escaped(out[o.at]);
+  return out.join("");
+}
+
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
@@ -144,13 +208,17 @@ export const operations = {
     }
   },
 
-  async "send_message@1"(input: { text: string; silent?: boolean }, ctx: Ctx) {
+  async "send_message@1"(input: { text: string; silent?: boolean; html?: boolean }, ctx: Ctx) {
+    const text = input.html ? safeHtml(input.text) : input.text;
+    const length = shown(text, !!input.html);
+    if (length > MAX_MESSAGE) throw new Error(`A Telegram message holds ${MAX_MESSAGE} characters, and this one has ${length}.`);
     const { chat: c, bot } = await chat(ctx);
     // Never the code in an error: errors go to the tool's call log, which agents may read.
     if (!c) throw new Error(notYet(bot));
     const sent = await api<{ message_id: number }>(ctx, "sendMessage", {
       chat_id: c.chat_id,
-      text: input.text,
+      text,
+      ...(input.html ? { parse_mode: "HTML" } : {}),
       link_preview_options: { is_disabled: true },
       ...(input.silent ? { disable_notification: true } : {}),
     });
