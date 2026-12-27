@@ -95,7 +95,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? `${opWords(x.operation)} ran without an error` : "It failed again.", r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${opWords(x.operation)} ran without an error` : "The run failed again.", r.ok ? {} : { dot: "danger" });
           after();
         } catch (err) {
           waited();

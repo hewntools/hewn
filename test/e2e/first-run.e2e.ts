@@ -2805,7 +2805,7 @@ try {
     };
     await install("upstream-counter", "Upstream Counter");
     await page.goto(`${web}/#/c/upstream-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
@@ -2826,7 +2826,7 @@ try {
     // Every switch off: the button says Deny, nothing asks for the settings, and the Inbox doesn't say they'd be enough.
     await install("declined-counter", "Declined Counter");
     await page.goto(`${web}/#/c/declined-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     await page.locator("dialog input.switch").first().waitFor();
     for (const sw of await page.locator("dialog input.switch").all()) await sw.uncheck();
     const deny = page.locator("dialog").getByRole("button", { name: "Deny" });
@@ -3641,7 +3641,7 @@ export const operations = {
       if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
 
       // Its only switch, the optional ask, off: a Deny, and the setting is still named.
-      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      await page.getByRole("button", { name: "Set it up" }).click();
       const sheet = page.locator("dialog");
       await sheet.locator("input.switch").first().waitFor();
       for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
@@ -9153,7 +9153,7 @@ export const operations = {
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
-          // The mark says only "It couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
+          // The mark says only "The widget couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
           // with no room on either side, so each is as wide as a tooltip gets (set again on a tip a widget's redraw
           // brings), and the window's resize measures them again.
           await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
@@ -9218,7 +9218,7 @@ export const operations = {
         });
         const before = await told();
         const why = before.tip;
-        if (!/^It couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -9267,7 +9267,7 @@ export const operations = {
         await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // The widgets refresh one by one: each notes widget's mark is up.
         await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
-        // "It couldn't refresh." (#653) fits beside any mark: each tip is made as wide as a tooltip gets (and so is one a
+        // "The widget couldn't refresh." (#653) fits beside any mark: each tip is made as wide as a tooltip gets (and so is one a
         // redraw brings), so a phone's tiles need each way, and the window's resize measures them again.
         await p.evaluate(() => {
           const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));

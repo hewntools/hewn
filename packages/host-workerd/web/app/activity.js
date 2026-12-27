@@ -90,6 +90,10 @@ function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
   const ref = showCap && g.capabilityId ? capRef(all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
+  // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
+  // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
+  const say = (...parts) =>
+    h("span", { class: "row tight wrap says" }, parts.flat(Infinity).filter(Boolean).flatMap((p, n) => [n ? " " : null, typeof p === "string" ? h("span", {}, p) : p].filter(Boolean)));
   let dot = "";
   let text;
   let expand = null;
@@ -209,19 +213,19 @@ function activityRow(g, all, showCap) {
         : gKind === "model"
           ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
           : gKind === "secret"
-            ? // Its secret, not the secret's id: "allowed ◇ GitHub to use its secret" (#653).
-              [ref ? "its secret" : "the app's secret"]
+            ? // The secret, not its id: "allowed ◇ GitHub to use the secret" (#653).
+              [ref ? "the secret" : "the app's secret"]
             : gKind === "host"
               ? [h("span", { class: "mono" }, gWhat)]
               : [g.grant];
     const verb = gKind === "host" ? "reach" : "use";
     // Words and the grant's own words in one span, so the row's gap doesn't double a space: "to use the standard model".
     const lead = (words) => (typeof grant[0] === "string" ? [`${words} ${grant[0]}`, ...grant.slice(1)] : [words, ...grant]);
-    if (g.outcome === "approve") (dot = "ok"), (text = ref ? on(`${who} allowed`, ref, lead(`to ${verb}`)) : on(lead(`${who} allowed`)));
-    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? on(ref, lead(`no longer ${verb === "reach" ? "reaches" : "uses"}`)) : on(lead("No longer used:"));
-    else if (g.outcome === "revoke") text = ref ? on(lead("Took back"), "from", ref) : on(lead("Took back"));
-    else if (g.outcome === "decline") text = ref ? on(`${who} said no to`, ref, lead(verb === "reach" ? "reaching" : "using")) : on(lead(`${who} said no to`));
-    else (dot = "warn"), (text = on(`${who} asked for access`, ref && ["for", ref]));
+    if (g.outcome === "approve") (dot = "ok"), (text = ref ? say(`${who} allowed`, ref, lead(`to ${verb}`)) : say(lead(`${who} allowed`)));
+    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? say(ref, lead(`no longer ${verb === "reach" ? "reaches" : "uses"}`)) : say(lead("No longer used:"));
+    else if (g.outcome === "revoke") text = ref ? say(lead("Took back"), "from", ref) : say(lead("Took back"));
+    else if (g.outcome === "decline") text = ref ? say(`${who} said no to`, ref, lead(verb === "reach" ? "reaching" : "using")) : say(lead(`${who} said no to`));
+    else (dot = "warn"), (text = say(`${who} asked for access`, ref && ["for", ref]));
   }
   const href = g.kind === "build" ? `#/b/${g.buildId}` : null;
   // What it opens to goes under the row, across it from the text's edge: the dot, who and when stay on the row's line.

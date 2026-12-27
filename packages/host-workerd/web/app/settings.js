@@ -94,7 +94,7 @@ async function generalSection() {
     settingsCard(
       // Under its word on a phone: beside it, the choice cuts "Appearance" off on a narrow one.
       h("div", { class: "setting stack-narrow" }, h("div", { class: "grow" }, h("span", {}, "Appearance")), appearance),
-      setting("Time zone", `${zoneWords(zone)}. New schedules use it.`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
+      setting("Time zone", `${zoneWords(zone)}. New schedules use this time zone.`, h("button", { class: "sm", onclick: () => timeZoneSheet(zone) }, "Change…")),
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines app code and its network access", sandbox),

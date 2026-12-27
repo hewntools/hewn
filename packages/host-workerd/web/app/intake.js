@@ -103,7 +103,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // The cards name the tools a draft uses, so the map comes first.
     const [b, ctx, m] = await Promise.all([api(`/builds/${enc(buildId)}`), api(`/builds/${enc(buildId)}/context`), caps().catch(() => all)]);
     all = m;
-    put(earlierEl, h("div", { class: "small faint earlier-label" }, b.resultVersion ? ["The conversation that made ", verChip(b.resultVersion, { of: cap })] : "The conversation that made it"), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
+    put(earlierEl, h("div", { class: "small faint earlier-label" }, b.resultVersion ? ["The conversation that made ", verChip(b.resultVersion, { of: cap })] : "The conversation that made this app"), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
     earlierEl.hidden = false;
     // A long conversation comes back above: the box is where you go on, so that's where it lands.
     requestAnimationFrame(() => (composer.scrollIntoView({ block: "end" }), input.focus()));
