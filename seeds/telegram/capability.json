@@ -57,7 +57,7 @@
     },
     {
       "name": "send_message",
-      "description": "Send a message to your own chat with the bot, as plain text (no formatting, no link previews). There is no destination to give: messages only reach your chat. `silent` sends it without a sound.",
+      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting (<b>, <i>, <a href=\"…\">, <blockquote>). With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -70,10 +70,15 @@
           "text": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "maxLength": 65536,
+            "description": "At most 4096 characters as Telegram shows them. With `html` the text itself may be longer, up to 65536, since tags and entities don't count."
           },
           "silent": {
             "type": "boolean"
+          },
+          "html": {
+            "type": "boolean",
+            "description": "Read `text` as Telegram's HTML: <b>, <i>, <a href=\"…\"> and <blockquote>. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
           }
         }
       },

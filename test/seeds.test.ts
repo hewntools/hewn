@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
+import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
@@ -942,7 +943,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
-      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["silent", "text"]);
+      assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
       assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
     });
@@ -992,6 +993,16 @@ describe("seeds", () => {
         assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
         assert.equal(after[1].body.disable_notification, true);
         await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+
+        // With html, Telegram reads its formatting. 4096 characters as Telegram shows them: tags don't count, an entity counts as one.
+        const formatted = `<b>Habits</b>\n• 1 &lt; 2 &amp; &quot;ok&quot; ${"&amp;".repeat(4096 - 22)}`;
+        await call("telegram", "send_message", { text: formatted, html: true });
+        assert.deepEqual(fake.seen.at(-1)!.body, { chat_id: 4242, text: formatted, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+        const sends = fake.seen.length;
+        await assert.rejects(call("telegram", "send_message", { text: `${formatted}x`, html: true }), /A Telegram message holds 4096 characters, and this one has 4097\./);
+        await assert.rejects(call("telegram", "send_message", { text: "x".repeat(4097) }), /holds 4096 characters, and this one has 4097\./, "without html, every character counts");
+        await assert.rejects(call("telegram", "send_message", { text: `${"x".repeat(4095)}&#128512;`, html: true }), /this one has 4097\./, "an emoji's entity counts as Telegram counts it, two");
+        assert.equal(fake.seen.length, sends, "none reached Telegram");
 
         const forgot = await call("telegram", "forget_chat");
         assert.equal(forgot.forgot, "Ada Lovelace (@ada)");
@@ -1128,7 +1139,8 @@ describe("seeds", () => {
           ]);
           const sent = await call("daily-brief", "send_brief");
           assert.deepEqual([sent.sent, sent.lines, sent.to], [true, 0, "Ada Lovelace (@ada)"]);
-          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\nNothing from your apps today.`, link_preview_options: { is_disabled: true } }]);
+          assert.deepEqual(briefs(), [{ chat_id: 4242, text: `${heading()}\n\n<i>Nothing from your apps today.</i>`, parse_mode: "HTML", link_preview_options: { is_disabled: true } }]);
+          assert.equal(sent.text, `${heading()}\n\nNothing from your apps today.`, "kept as it reads in Telegram");
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
           assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your apps\.$/);
@@ -1171,7 +1183,9 @@ describe("seeds", () => {
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].parse_mode, "HTML");
+          assert.equal(sent.text, `${heading()}\n\nHabits\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -1199,6 +1213,77 @@ describe("seeds", () => {
         } finally {
           fake.restore();
         }
+      });
+
+      /** Daily Brief on its own, with the lines `answers` gives by tool (a tool not in it isn't there), and what it sends. */
+      const alone = (answers: Record<string, { id: string; label: string; text: string }[]>) => {
+        const db = new DatabaseSync(":memory:");
+        db.exec(readFileSync(join(SEEDS, "daily-brief/migrations/001_init.sql"), "utf8"));
+        const sent: unknown[] = [];
+        const ctx = {
+          db,
+          call: async (tool: string, operation: string, input: unknown) => {
+            if (tool === "telegram") return (sent.push(input), { sent: true, message_id: 1, to: "Ada" });
+            if (!answers[tool] || operation !== "brief_lines@1") throw new Error("not there");
+            return { lines: answers[tool] };
+          },
+        };
+        return { ctx, sent };
+      };
+      /** What Telegram shows of its HTML: tags dropped, entities read. */
+      const shownOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+      test("it goes as Telegram's HTML: each app's name in bold, every line's words escaped, and a web address a link", async () => {
+        const { ctx, sent } = alone({
+          habits: [{ id: "yesterday", label: "How yesterday went", text: 'Missed: <b>Tea</b> & "milk" <a href="javascript:x">.' }],
+          "issue-tracker": [{ id: "attention", label: "Issues", text: "First: r#7 (https://example.com/i?a=1&b=2)." }],
+        });
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        assert.equal(
+          p.html,
+          `${heading()}\n\n<b>Habits</b>\n• Missed: &lt;b&gt;Tea&lt;/b&gt; &amp; &quot;milk&quot; &lt;a href=&quot;javascript:x&quot;&gt;.\n\n` +
+            `<b>Issue Tracker</b>\n• First: r#7 (<a href="https://example.com/i?a=1&amp;b=2">https://example.com/i?a=1&amp;b=2</a>).`,
+        );
+        assert.equal(p.text, `${heading()}\n\nHabits\n• Missed: <b>Tea</b> & "milk" <a href="javascript:x">.\n\nIssue Tracker\n• First: r#7 (https://example.com/i?a=1&b=2).`);
+        assert.equal(shownOf(p.html), p.text, "Telegram shows the words as the apps wrote them");
+        const out = await dailyBrief["send_brief@1"]({}, ctx);
+        assert.deepEqual(sent, [{ text: p.html, html: true }]);
+        assert.equal(out.text, p.text, "kept as it reads in Telegram");
+        assert.equal((await dailyBrief["list_sent@1"]({}, ctx)).sent[0].text, p.text);
+      });
+
+      test("a web address ends where its sentence does: a bracket it opened stays, one around it and a full stop don't", async () => {
+        const { ctx } = alone({
+          habits: [
+            { id: "wiki", label: "W", text: "Read https://en.wikipedia.org/wiki/Foo_(bar)." },
+            { id: "aside", label: "A", text: "Done (see https://x.test/a)" },
+            { id: "ellipsis", label: "E", text: "More at https://x.test/b… and https://x.test/c。" },
+            { id: "cut", label: "C", text: `${"x".repeat(299)}😀` },
+          ],
+        });
+        const rows = (await dailyBrief["preview@1"]({}, ctx)).html.split("\n");
+        const a = (u: string) => `<a href="${u}">${u}</a>`;
+        assert.equal(rows[3], `• Read ${a("https://en.wikipedia.org/wiki/Foo_(bar)")}.`);
+        assert.equal(rows[4], `• Done (see ${a("https://x.test/a")})`);
+        assert.equal(rows[5], `• More at ${a("https://x.test/b")}… and ${a("https://x.test/c")}。`);
+        assert.equal(rows[6], `• ${"x".repeat(299)}😀`, "300 characters, the emoji whole");
+      });
+
+      test("4096 characters as Telegram shows them: tags and entities aren't counted, and whole rows go in", async () => {
+        const many = Object.fromEntries(["habits", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog"].map((tool) => [tool, Array.from({ length: 5 }, (_, i) => ({ id: `l${i}`, label: "L", text: `<${i}>${"&".repeat(290)}` }))]));
+        const { ctx, sent } = alone(many);
+        const p = await dailyBrief["preview@1"]({}, ctx);
+        const bullets = p.text.split("\n").filter((r: string) => r.startsWith("• ")).length;
+        assert.ok(p.text.length <= 4096, `${p.text.length} shown`);
+        assert.ok(p.text.length > 4096 - 300, "as many lines as fit");
+        assert.ok(p.html.length > 4 * 4096, "the HTML is longer, and isn't what counts");
+        assert.equal(shownOf(p.html), p.text);
+        assert.ok(bullets > 10, `${bullets} lines: counted by the HTML, two would fit`);
+        assert.equal(p.html.split("\n").at(-1), `<i>… and ${25 - bullets} more</i>`);
+        // Every row is whole: a name in bold, a line, a note in italics, or blank.
+        for (const r of p.html.split("\n").slice(2)) assert.match(r, /^(<b>[\w ]+<\/b>|• &lt;\d&gt;(&amp;){290}|<i>… and \d+ more<\/i>|)$/);
+        await dailyBrief["send_brief@1"]({}, ctx);
+        assert.equal((sent[0] as { text: string }).text, p.html);
       });
     });
   });

@@ -126,6 +126,16 @@ const sendCode = (bot: string, code: string) => {
   return `${l ? `Open ${l} in Telegram and press Start, or write` : "Write"} /start ${code} to ${bot}. Only a message with this code sets the chat it sends to.`;
 };
 
+/**
+ * Telegram holds 4096 characters in a message, counted as it shows them: with `html`, after its HTML is read, so a
+ * tag counts for nothing and an entity (&amp;) for one. The input may be longer than that (the schema's cap is the
+ * raw text's); Telegram still has the last word on what it reads.
+ */
+const MAX_MESSAGE = 4096;
+const shown = (text: string, html: boolean) => (html ? text.replace(/<[^>]*>/g, "").replace(/&(?:lt|gt|amp|quot|#(\d+)|#x([\da-f]+));/gi, (_, dec, hex) => char(dec ? Number(dec) : hex ? parseInt(hex, 16) : 0)) : text).length;
+/** What an entity stands for: a numeric one past U+FFFF is two UTF-16 units, as Telegram counts. */
+const char = (n: number) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "&");
+
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
@@ -144,13 +154,16 @@ export const operations = {
     }
   },
 
-  async "send_message@1"(input: { text: string; silent?: boolean }, ctx: Ctx) {
+  async "send_message@1"(input: { text: string; silent?: boolean; html?: boolean }, ctx: Ctx) {
+    const length = shown(input.text, !!input.html);
+    if (length > MAX_MESSAGE) throw new Error(`A Telegram message holds ${MAX_MESSAGE} characters, and this one has ${length}.`);
     const { chat: c, bot } = await chat(ctx);
     // Never the code in an error: errors go to the tool's call log, which agents may read.
     if (!c) throw new Error(notYet(bot));
     const sent = await api<{ message_id: number }>(ctx, "sendMessage", {
       chat_id: c.chat_id,
       text: input.text,
+      ...(input.html ? { parse_mode: "HTML" } : {}),
       link_preview_options: { is_disabled: true },
       ...(input.silent ? { disable_notification: true } : {}),
     });

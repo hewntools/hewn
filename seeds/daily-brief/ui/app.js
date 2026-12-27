@@ -49,16 +49,56 @@
     render();
   }
 
+  /**
+   * A row of the message's Telegram HTML, as Telegram shows it. DOMParser reads it in a document of its own, where
+   * nothing runs, and only its words, bold, italics and web links are made again here, with textContent. Nothing
+   * goes into the page as HTML.
+   */
+  function formatted(html) {
+    const out = [];
+    const walk = (node, into) => {
+      for (const n of node.childNodes) {
+        if (n.nodeType === Node.TEXT_NODE) {
+          into.push(document.createTextNode(n.textContent));
+          continue;
+        }
+        if (n.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = n.tagName.toLowerCase();
+        const href = tag === "a" ? n.getAttribute("href") || "" : "";
+        const e = tag === "b" || tag === "i" ? el(tag) : /^https?:\/\//i.test(href) ? el("a") : null;
+        if (e && tag === "a") {
+          e.href = href;
+          e.target = "_blank";
+          e.rel = "noopener noreferrer";
+        }
+        const kids = [];
+        walk(n, kids);
+        if (e) {
+          e.append(...kids);
+          into.push(e);
+        } else into.push(...kids);
+      }
+    };
+    walk(new DOMParser().parseFromString(html, "text/html").body, out);
+    return out;
+  }
+
   // ---------- The brief, as a message on the dawn band ----------
   function renderBubble() {
     const p = state.preview;
     $("dawn-sub").textContent = fmtDay.format(new Date(`${p.date}T12:00:00`));
     const b = $("bubble");
     b.replaceChildren();
-    // The message's first line ("Your brief for …") is Telegram's: here the day is on the band above.
-    const [, , ...rest] = p.text.split("\n");
+    // The message's first line ("Your brief for …") is Telegram's: here the day is on the band above. Its rows are
+    // an app's name (bold), a line ("• "), a note (italics) or the blank row between two apps.
+    const [, , ...rest] = p.html.split("\n");
     const list = el("ul", "bubble-lines");
-    for (const r of rest) list.append(el("li", r.startsWith("• ") ? "" : "quiet", r.replace(/^• /, "")));
+    for (const r of rest) {
+      if (!r) continue;
+      const li = el("li", r.startsWith("• ") ? "" : r.startsWith("<b>") ? "title" : "quiet");
+      li.append(...formatted(r.replace(/^• /, "")));
+      list.append(li);
+    }
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
