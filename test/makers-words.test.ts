@@ -111,6 +111,11 @@ test("what JSON leaves raw and a reader may take for a line break is escaped in 
   assert.match(looks, /"calm\\u2028next"/);
   const p = intakePrompt({ mode: "create", messages: [{ role: "user", content: "a log" }], catalog: [{ id: "habits", name: "Habits\u2028", purpose: "p\u2029", operations: [] }] });
   assert.doesNotMatch(p, /[\u2028\u2029]/);
+  // The manifest of the tool being changed, and what an agent asked for, too.
+  const changing = intakePrompt({ mode: "modify", capabilityId: "running-log", messages: [{ role: "user", content: "add a chart" }], catalog: [], current: { ...tool, name: "Running\u2028Log" }, earlier: { buildId: "b1", asked: { by: "claude", text: "more\u2029please" } } } as Parameters<typeof intakePrompt>[0]);
+  assert.doesNotMatch(changing, /[\u0085\u2028\u2029]/);
+  assert.match(changing, /Running\\u2028Log/);
+  assert.match(changing, /more\\u2029please/);
   // A look full of them stays on its lines, measured as it is written; and a contract's schema has them escaped.
   const look = lookText(JSON.stringify({ mood: "calm \u0085".repeat(100) }))!;
   assert.ok(look.length <= 700 && JSON.parse(look).mood.startsWith("calm"), `${look.length}`);

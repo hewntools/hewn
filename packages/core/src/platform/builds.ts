@@ -3244,7 +3244,7 @@ export interface Callee {
   calls: string[];
 }
 
-/** How much of a capability's purpose CONTRACTS.md shows (`.hewn-contracts/<id>.md` has all of it). */
+/** How much of a capability's purpose CONTRACTS.md shows (`.hewn-contracts/<id>.md` has up to `MAKERS_CHARS` of it). */
 export const INDEX_PURPOSE_CHARS = 200;
 
 export { CONTRACTS_DIR };
