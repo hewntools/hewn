@@ -35,11 +35,11 @@ describe("trust: rollback, export, purge", () => {
   test("rollback to the previous version keeps the data; Undo rolls forward", async () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } });
     await modifySeed(t, "ALTER TABLE runs ADD COLUMN heart_rate INTEGER;");
-    assert.deepEqual(await t.platform.rollback(USER, "running-log"), { from: 2, to: 1 });
+    assert.deepEqual(await t.platform.rollback(USER, "running-log"), { from: 2, to: 1, words: "v2 → v1" });
     assert.equal(t.platform.registry.getCapability("running-log")!.activeVersion, 1);
     const runs = await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs", input: {} });
     assert.equal((runs.result as any).runs.length, 1, "state untouched");
-    assert.deepEqual(await t.platform.rollback(USER, "running-log", 2), { from: 1, to: 2 });
+    assert.deepEqual(await t.platform.rollback(USER, "running-log", 2), { from: 1, to: 2, words: "v1 → v2" });
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "rollback" && e.detail === "v2 → v1"));
     await assert.rejects(t.platform.rollback(t.claude, "running-log"), /cannot perform owner actions/);
   });
