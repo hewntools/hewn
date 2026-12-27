@@ -634,7 +634,7 @@ test("the way into Edit Home rests under 3:1 over the wallpaper by ruling, and t
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
   // On the plain ground it meets 3:1 since the faint colour darkened (0.5.0); over the wallpaper's soft spot it does not,
   // and the page keeps the exception for that.
-  assert.ok(line.includes("an exception to the 3:1") && line.includes("Over the soft spot"), "the page keeps the exception, over the wallpaper's soft spot");
+  assert.ok(ratios[0] >= 3 && line.includes("an exception to the 3:1") && line.includes("Over the soft spot"), "3:1 on the plain ground, and the page keeps the exception over the wallpaper's soft spot");
 });
 
 // ---------- The glass (#375) ----------
