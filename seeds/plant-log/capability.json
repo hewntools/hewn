@@ -25,7 +25,7 @@
     {
       "name": "add_plant",
       "version": 1,
-      "description": "Add a houseplant, with its photo if it was identified from one. water_every_days defaults to 7; feed_every_days is optional (left out means feeding isn't tracked). If last_watered (YYYY-MM-DD, not in the future) is given, a 'watered' entry is recorded on that date so the schedule starts from it; otherwise the plant is due for water from the day it was added. Returns the plant with its computed status.",
+      "description": "Add a houseplant, with the photo it was identified from, if any. water_every_days defaults to 7; feed_every_days is optional (left out means feeding isn't tracked). If last_watered (YYYY-MM-DD, not in the future) is given, a 'watered' entry is recorded on that date so the schedule starts from it; otherwise the plant is due for water from the day it was added. Returns the plant with its computed status.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -76,7 +76,7 @@
     {
       "name": "update_plant",
       "version": 1,
-      "description": "Change a plant's name, window, species, watering or feeding interval, notes or picture. Fields: name, location, species, water_every_days, feed_every_days, notes, photo. null or an empty string clears an optional field; feed_every_days null stops tracking feeding. A changed watering interval applies from the last watering. Returns the plant with its computed status.",
+      "description": "Change the name, window, species, watering or feeding interval, notes or picture of a plant. Fields: name, location, species, water_every_days, feed_every_days, notes, photo. null or an empty string clears an optional field; feed_every_days null stops tracking feeding. A changed watering interval applies from the last watering. Returns the plant with its computed status.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -127,7 +127,7 @@
     {
       "name": "delete_plant",
       "version": 1,
-      "description": "Delete a plant and all of its history (waterings, feedings, repottings, notes).",
+      "description": "Delete a plant with all the history for it (waterings, feedings, repottings, notes).",
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
@@ -344,7 +344,7 @@
     {
       "name": "get_plant",
       "version": 1,
-      "description": "Read one plant with its care status and history. It has its computed watering/feeding status, whether it has a picture (has_photo, read with get_photo) and its full history (waterings, feedings, repottings, notes), newest first. today (YYYY-MM-DD) defaults to the owner's local date.",
+      "description": "Read one plant, with care status and history. It has its computed watering/feeding status, whether it has a picture (has_photo, read with get_photo) and its full history (waterings, feedings, repottings, notes), newest first. today (YYYY-MM-DD) defaults to the owner's local date.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -404,7 +404,7 @@
     {
       "name": "get_photo",
       "version": 1,
-      "description": "Read a plant's picture, the photo it was identified from. photo is null when the plant has none.",
+      "description": "Read the picture of a plant, the photo it was identified from. photo is null when the plant has none.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

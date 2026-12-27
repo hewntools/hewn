@@ -333,11 +333,15 @@ const pageTrail = tabTrail(() => sessionStorage);
  * (`label`, `href`). Under the parent's name when that's where it goes, else "Back" (hewn #661). `label` is words, or a
  * tool named with its glyph (capRef).
  */
-const backLink = (label, href, attrs = {}) => {
+/**
+ * `named`: the link keeps its label wherever it goes back to (a version's page names its tool, as Versions does, and
+ * goes back where the owner came from, the steward on #784); otherwise one going elsewhere than `href` says Back.
+ */
+const backLink = (label, href, attrs = {}, { named = false } = {}) => {
   const to = backTo(pageTrail.read(), label, href);
-  return h("a", { ...attrs, href: to.href }, "‹ ", to.label);
+  return h("a", { ...attrs, href: to.href }, "‹ ", named ? label : to.label);
 };
-const glassBack = (label, href) => h("div", { class: "glass-bar" }, backLink(label, href));
+const glassBack = (label, href, opts) => h("div", { class: "glass-bar" }, backLink(label, href, {}, opts));
 
 /**
  * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu
@@ -359,7 +363,7 @@ const topBar = (active, { back } = {}) => {
 };
 
 /** Moment screens and Info: a back button, optional actions on the right. */
-const backBar = (label, href, right) => bar({ left: glassBack(label, href), right });
+const backBar = (label, href, right, opts) => bar({ left: glassBack(label, href, opts), right });
 
 /** A standard page: top bar (its tab active, or `{ back: [label, href] }` for a page a step in), notices, a centred column of the given width. */
 const page = (active, width, ...content) => view(typeof active === "string" ? topBar(active) : topBar("", active), sandboxNotice(), h("main", { class: "column", style: { "--w": `${width}px` } }, content));

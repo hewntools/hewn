@@ -152,7 +152,7 @@
     },
     {
       "name": "get_day",
-      "description": "See every habit for a day, done or not, with its streak. The day defaults to today.",
+      "description": "See every habit for a day, done or not, with the streak of each. The day defaults to today.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -183,7 +183,7 @@
     },
     {
       "name": "get_history",
-      "description": "See each habit's check-ins over the last weeks, with its current streak and its best one. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
+      "description": "See the check-ins of each habit over the last weeks, with the current streak and the best one. The span ends on `to` (default today) and covers `days` days (default 35), and each habit has the first day it was tracked.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -211,7 +211,7 @@
                 "since": { "type": "string", "description": "First day tracked: the day it was added, or its earliest check-in if earlier." },
                 "days": { "type": "array", "items": { "type": "string" }, "description": "Days checked in within from..to, ascending." },
                 "streak": { "type": "integer" },
-                "best": { "type": "integer", "description": "Its longest streak ever, in days." },
+                "best": { "type": "integer", "description": "The longest streak ever, in days." },
                 "checkIns": { "type": "integer", "description": "Every check-in it has, on any day." }
               }
             }

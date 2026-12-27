@@ -7,7 +7,7 @@ import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { sampleOrNull } from "../bundle.ts";
 import { abiAtLeast, type CapabilityManifest, opKey } from "../manifest.ts";
-import { migrationsOf, rollbackProblems } from "../migrations.ts";
+import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
 import { freeName, nameTaken, slugify } from "./builds.ts";
 import { REVIEW_SHOTS, reviewShotKey } from "./validation.ts";
@@ -66,14 +66,14 @@ export class Data extends Domain {
    * the newer migrations aren't safe for older code, or if a capability that uses this one relies
    * on an operation the target version doesn't have. State is kept as is (migrations are additive).
    */
-  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // After a version going live now, never during it (its migrations, then its activation, are one step).
     return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version), `${capabilityId} is being rolled back`);
   }
 
-  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     const cap = this.visibleActive(owner, capabilityId);
     const from = cap.activeVersion!;
     const to = version ?? from - 1;
@@ -83,16 +83,21 @@ export class Data extends Domain {
     const current = await this.loadVersion(capabilityId, from);
     const applied = new Set(migrationsOf(target.files).map((m) => m.name));
     const later = migrationsOf(current.files).filter((m) => !applied.has(m.name));
-    const problems = rollbackProblems(later);
+    const migrations = rollbackProblems(later);
     const offered = new Set(target.row.manifest.operations.map((o) => opKey(o.name, o.version)));
-    for (const u of this.platform.usedBy(capabilityId)) for (const op of u.operations) if (!offered.has(op)) problems.push(`${u.name} calls ${op}, which v${to} doesn't have`);
-    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems });
+    // The tools that use this one and the operations of it they call that the target lacks: in `details` apart, so the
+    // web client can say it in words with the tool's glyph (#784).
+    const missing = this.platform.usedBy(capabilityId).map((u) => ({ capabilityId: u.id, name: u.name, operations: u.operations.filter((op) => !offered.has(op)) })).filter((u) => u.operations.length);
+    const problems = [...migrations, ...missing.flatMap((u) => u.operations.map((op) => `${u.name} calls ${op}, which v${to} doesn't have`))];
+    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems, migrations, reasons: rollbackReasons(later), missing });
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${from} → v${to}`, owner.id);
+    // In words as the owner sees the versions (#791); Hewn's own from and to go with it, for what reads the record.
+    const words = `${this.platform.shownWords(capabilityId, from)} → ${this.platform.shownWords(capabilityId, to)}`;
+    this.registry.addLifecycleEvent(capabilityId, "rollback", words, owner.id, { from, to });
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
-    return { from, to };
+    return { from, to, words };
   }
 
   /**

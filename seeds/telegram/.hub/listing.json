@@ -8,14 +8,14 @@
   "versions": [
     {
       "version": 1,
-      "line": "Sends to your own chat, with setup steps for its secret",
+      "line": "Sends to your own chat, with setup steps for the Telegram secret",
       "date": "2026-12-22"
     }
   ],
   "summary": {
     "message": "Your apps and agents send messages to your own Telegram chat through this connection, from a bot you make.",
-    "keeps": "Your chat with the bot (its number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set. The bot's secret is kept in the secret store.",
-    "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with your bot's token, to find the message with the pairing code once and to send to your chat.",
+    "keeps": "Your chat with the bot (the chat number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set, and the Telegram secret is kept in the secret store.",
+    "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with the Telegram secret, to find the message with the pairing code once and to send to your chat.",
     "findings": [
       {
         "kind": "ok",
@@ -27,14 +27,14 @@
       {
         "kind": "ok",
         "title": "Only the pairing code sets the chat",
-        "detail": "Anyone can find a bot by its name and write to it. A message without the code is ignored and not kept.",
+        "detail": "Anyone can write to the bot, and a message without the pairing code is ignored.",
         "file": "src/index.ts",
         "line": 94
       },
       {
         "kind": "ok",
         "title": "No messages are read once your chat is set",
-        "detail": "The bot's messages are read only while no chat is set, to find the code.",
+        "detail": "Messages to the bot are read until a chat is set, to find the code.",
         "file": "src/index.ts",
         "line": 87
       },
@@ -46,7 +46,7 @@
   },
   "secret": {
     "title": "Telegram secret",
-    "kind": "From @BotFather · you make the bot in Telegram",
+    "kind": "Made with BotFather in Telegram",
     "can": [
       {
         "what": "Send as your bot",
@@ -59,7 +59,7 @@
         "tone": "no"
       }
     ],
-    "note": "Messages go only to the chat you pair with a code, once the connection is installed.",
+    "note": "Messages go to the one chat you pair with a code.",
     "where": "https://t.me/BotFather"
   }
 }

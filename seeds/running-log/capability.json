@@ -216,7 +216,7 @@
     },
     {
       "name": "widget_week",
-      "description": "This week's runs on Home: the km and how many runs, and in the medium size a bar for each day and your last run's distance and pace. Returns what its layout (ui/widgets/week.html) is filled with, and its plain words as text.",
+      "description": "This week's runs on Home: the km and how many runs, and in the medium size a bar for each day and the distance and pace of your last run. Returns what its layout (ui/widgets/week.html) is filled with, and its plain words as text.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

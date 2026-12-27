@@ -41,7 +41,7 @@
           "timezone": {
             "type": "string",
             "maxLength": 64,
-            "description": "The owner's time zone (an IANA name, such as Europe/Stockholm), from their browser: kept, and today, overdue and a task's time are counted in it. Without one: the one kept before, else UTC."
+            "description": "No longer used, as today is counted in the time zone set in Settings."
           }
         }
       },
@@ -675,7 +675,7 @@
     },
     {
       "name": "complete",
-      "description": "Tick a task off in Todoist (a recurring one moves on to its next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
+      "description": "Tick a task off in Todoist (a recurring one moves on to the next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

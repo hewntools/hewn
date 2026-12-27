@@ -78,11 +78,10 @@ function svgEl(tag, attrs = {}, ...children) {
 
 const PENCIL = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6a1.6 1.6 0 0 1 2.3 0l.5.5a1.6 1.6 0 0 1 0 2.3L6 12.8l-3.4.9.9-3.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 
-function isoOf(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+/** Today (YYYY-MM-DD) in the owner's zone (Settings › General), else the browser's, as the operations count it. */
 function localToday() {
-  return isoOf(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+  return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
 }
 const day = (iso) => new Date(iso + "T12:00:00");
 const DAY = 86400000;

@@ -36,7 +36,7 @@ import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
 import { type ThreadView, Threads } from "./platform/threads.ts";
 import { type Pass, passesIn } from "./passes.ts";
-import { Events, type Shared, type Domains, type LoadedVersion, versionLabels } from "./platform/context.ts";
+import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, shownNumber, shownWords, type VersionLabel, versionLabels } from "./platform/context.ts";
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
@@ -289,7 +289,7 @@ export class Platform {
   // ---------- data: archive, restore, rollback, purge, export, import (platform/data.ts) ----------
 
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
-  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> { return this.d.data.rollback(owner, capabilityId, version); }
+  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
   exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
@@ -333,8 +333,14 @@ export class Platform {
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
   /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
   madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
-  /** #672 The numbers the owner sees for a tool's versions, when any came from Official Apps ("3", "3.1"): versionLabels. */
-  versionLabels(capabilityId: string): Map<number, string> | null { return versionLabels(this.registry, capabilityId); }
+  /** #672, #731 The numbers the owner sees for an installed tool's versions ("4", a fork's "1"), each with its fork's base: versionLabels. */
+  versionLabels(capabilityId: string): Map<number, VersionLabel> | null { return versionLabels(this.registry, capabilityId); }
+  /** A version's number as the owner sees it (#784): its label's, else Hewn's own. */
+  shownNumber(capabilityId: string, version: number): number { return shownNumber(this.versionLabels(capabilityId), version); }
+  /** A version as Activity names it (#791): "v1", or "v1 from Official Apps" for one installed or updated from somewhere. */
+  shownWords(capabilityId: string, version: number): string { return shownWords(this.versionLabels(capabilityId), version); }
+  /** #731 The number the next change of an installed tool would get (its live version's fork, counted on): nextLabel. */
+  nextLabel(capabilityId: string): string | null { return nextLabel(this.versionLabels(capabilityId), this.registry.getCapability(capabilityId)?.activeVersion); }
 
   // ---------- one version going live at a time, per tool ----------
 

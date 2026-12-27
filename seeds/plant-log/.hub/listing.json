@@ -17,18 +17,18 @@
     },
     {
       "version": 3,
-      "line": "A plant identified from a photo keeps that photo as its picture. The sample data can be removed in one step",
+      "line": "A plant identified from a photo keeps that photo as the picture of the plant, and the sample data can be removed in one step",
       "date": "2026-12-26"
     }
   ],
   "summary": {
     "message": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
     "keeps": "Your plants, where they stand and how often they need water, a log of watering, feeding and notes, and the photo each plant was identified from are kept in the app.",
-    "reaches": "When you ask for a plant's name, the photo you choose goes to the model.",
+    "reaches": "When you ask what a plant is called, the photo you choose goes to the model.",
     "findings": [
       {
         "kind": "warn",
-        "title": "A photo goes to the model when you ask for a plant's name",
+        "title": "A photo goes to the model when you ask what a plant is called",
         "file": "src/index.ts",
         "line": 618
       },

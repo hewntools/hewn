@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -36,8 +36,11 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
   // The version in use (#672's chip), set again when a new one goes live on screen.
-  // An app from Official Apps shows the number Info and Versions show: theirs, or a change since counted on from it.
-  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.official ?? c.version}` : "");
+  // An installed app shows the number Info and Versions show: the one it came with, or its fork's, with "Forked" after
+  // it once the owner changed it (#731: "Habits [v1] Forked").
+  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.shown ?? c.version}` : "");
+  const forked = forkedPill();
+  forked.hidden = !c.forked;
   const el = bar({
     // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
     // a tool's page there), so an install from the guide returns to it.
@@ -47,10 +50,10 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
         : guide
           ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
           : glassBack("Home", "#/"),
-    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
+    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, forked),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
   });
-  const setVersion = (v) => ((version.textContent = `v${v}`), (version.hidden = false));
+  const setVersion = (v, isFork = false) => ((version.textContent = `v${v}`), (version.hidden = false), (forked.hidden = !isFork));
   return { el, change, setVersion };
 }
 
@@ -183,8 +186,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   let onScreen = c.version ?? 0;
   let live = onScreen;
   let noted = onScreen;
-  // The number the owner sees for it: Official Apps' for an Official App unchanged since (#672), else its own.
-  let shownAs = c.official ?? live;
+  // The number the owner sees for it: the one an installed app came with, or its fork's (#672, #731), else its own.
+  let shownAs = c.shown ?? live;
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
@@ -200,8 +203,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     const now = (await caps(true, { poll: auto }).catch(() => new Map())).get(c.id);
     if (!now?.version) return;
     live = now.version;
-    shownAs = now.official ?? live;
-    setVersion(shownAs);
+    shownAs = now.shown ?? live;
+    setVersion(shownAs, !!now.forked);
     if (reloaded) (onScreen = noted = live), drop();
     else show();
   };
@@ -559,7 +562,7 @@ async function appPage(id, q) {
     // This screen's own failure (its calls run as ui:<id>), not an agent's or a schedule's.
     const f = (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find((x) => x.caller === `ui:${c.id}`);
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
-    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, "A call from this page failed."), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
+    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("div", { class: "grow" }, failFold("A call from this page failed.", runFailure(f.error, f.operation))), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
   // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
   // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock

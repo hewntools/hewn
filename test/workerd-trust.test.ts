@@ -83,9 +83,9 @@ describe("trust on the workerd host", () => {
       writeFileSync(join(ws, "migrations", "002_shoe.sql"), "ALTER TABLE runs ADD COLUMN shoe TEXT;");
     });
     assert.equal((await h.sv.admin("modify", { capabilityId: "running-log", request: "v2", wait: true })).status, "promoted");
-    assert.deepEqual(await h.sv.admin("rollback", { capabilityId: "running-log" }), { from: 2, to: 1 });
+    assert.deepEqual(await h.sv.admin("rollback", { capabilityId: "running-log" }), { from: 2, to: 1, words: "v2 → v1" });
     assert.equal((await h.invoke("running-log", "list_runs")).result.runs.length, 1, "data kept, read by v1 code");
-    assert.deepEqual(await h.sv.admin("rollback", { capabilityId: "running-log", version: 2 }), { from: 1, to: 2 });
+    assert.deepEqual(await h.sv.admin("rollback", { capabilityId: "running-log", version: 2 }), { from: 1, to: 2, words: "v1 → v2" });
 
     h.queue((ws) => writeFileSync(join(ws, "migrations", "003_unique.sql"), "CREATE UNIQUE INDEX runs_id_unique ON runs(id);"));
     assert.equal((await h.sv.admin("modify", { capabilityId: "running-log", request: "v3", wait: true })).status, "promoted");
