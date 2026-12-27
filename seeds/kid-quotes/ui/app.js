@@ -310,14 +310,22 @@ function confirmDelete(title, text) {
   });
 }
 
-// A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back.
+// A kid goes with their quotes, after asking. There's no Undo: it would have to write every quote back. So the count
+// asked about is the one now, and the delete names it: a quote added meanwhile stops it, and it asks again.
 async function deleteKid(k, more) {
+  await loadKids();
+  k = state.kids.find((x) => x.id === k.id) ?? k;
   const n = k.quote_count ?? 0;
   const name = k.name.length > 40 ? `${k.name.slice(0, 39)}…` : k.name;
   const ok = await confirmDelete(`Delete “${name}”?`, n === 1 ? `${name}'s 1 quote is deleted too.` : n ? `${name}'s ${n} quotes are deleted too.` : "");
   if (!ok) return more.focus();
-  const r = await call("delete_kid", { kid: k.id });
-  if (r.error) return toast(`Couldn't delete ${name}. Try again.`);
+  const r = await call("delete_kid", { kid: k.id, quotes: n });
+  if (r.error === "network") return toast(`Couldn't delete ${name}. Try again.`);
+  if (r.error) {
+    toast(r.message || `Couldn't delete ${name}. Try again.`);
+    await Promise.all([loadKids(), refreshQuotes()]);
+    return renderAll(state.kids.length > 0);
+  }
   if (state.filterKid === k.id) state.filterKid = null;
   if (state.lastKidId === k.id) state.lastKidId = null;
   await loadKids();
@@ -467,6 +475,8 @@ async function deleteQuote(q, btn) {
 // Each box saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
 // with why, and Try again when trying again could help. Saves go one after another.
 let saving = Promise.resolve();
+// Every box's latest try, failed or not: Done waits for them, and stays open on one that failed.
+let tries = Promise.resolve();
 function saveOnLeave(field, { read, save }) {
   let saved = read();
   const line = el("div", { class: "field-error", "aria-live": "polite" });
@@ -500,10 +510,13 @@ function saveOnLeave(field, { read, save }) {
       fail(err.message || "Couldn't save.", !err.final);
     }
   }
+  const tryNow = () => {
+    tries = Promise.all([tries, run()]);
+  };
   field.addEventListener("focusout", (e) => {
-    if (!field.contains(e.relatedTarget)) run();
+    if (!field.contains(e.relatedTarget)) tryNow();
   });
-  field.addEventListener("change", run);
+  field.addEventListener("change", tryNow);
 }
 
 function editRow(q) {
@@ -558,10 +571,13 @@ function editRow(q) {
     read: () => context.value.trim(),
     save: (v) => update({ context: v || null }),
   });
-  // Leaving the last box saves it before the list is drawn again.
+  // Leaving the last box saves it before the list is drawn again. A box that couldn't save keeps the quote open,
+  // red with why, so the change isn't lost unseen.
   const done = async () => {
     document.activeElement?.blur();
-    await saving;
+    await tries;
+    const failed = form.querySelector(".field.failed");
+    if (failed) return failed.querySelector("textarea, select, input")?.focus();
     state.editing = null;
     if (changed) await Promise.all([loadKids(), refreshQuotes()]);
     else renderQuotes();

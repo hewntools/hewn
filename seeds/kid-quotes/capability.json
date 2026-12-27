@@ -138,11 +138,14 @@
     {
       "name": "delete_kid",
       "version": 1,
-      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id.",
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
       "sideEffect": "destructive",
       "inputSchema": {
         "type": "object",
-        "properties": { "kid": { "type": ["string", "integer"], "description": "Name or id" } },
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
         "required": ["kid"],
         "additionalProperties": false
       },

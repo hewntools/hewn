@@ -260,12 +260,14 @@ export const operations = {
     });
   },
 
-  "delete_kid@1": (input: { kid: string | number }, ctx: Ctx) => {
+  "delete_kid@1": (input: { kid: string | number; quotes?: number }, ctx: Ctx) => {
     const { db } = ctx;
     const kid = findKid(db, input.kid);
     return db.transaction(() => {
       // Their quotes go with them, and the widget forgets any of them it showed.
       const ids = db.prepare("SELECT id FROM quotes WHERE kid_id = ?").all(kid.id).map((r: any) => r.id as number);
+      // There's no Undo, so the owner deletes no more than they were told: a quote added meanwhile stops it.
+      if (input.quotes !== undefined && input.quotes !== ids.length) throw new Error(`${kid.name} has ${ids.length === 1 ? "1 quote" : `${ids.length} quotes`} now. Nothing was deleted.`);
       for (const id of ids) {
         db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
         db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);
