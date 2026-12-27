@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
 import { ago, api, appIcon, buttonWaits, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
-import { HEALTH } from "./accounts.js";
+import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { keySheet } from "./connect-service.js";
 import { grantsSheet, grantText, kindPill, signInDialog, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
@@ -190,7 +191,7 @@ async function infoPage(id) {
       await api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
       invalidateCaps();
       const now = await api(`/capabilities/${enc(id)}`);
-      toast(now.status.ready ? [capRef(cap, cap.id), " is ready"] : "Authorized");
+      toast(now.status.ready ? [capRef(cap, cap.id), " is ready"] : "Allowed");
       again();
     } catch (e) {
       fail(e);
@@ -217,8 +218,8 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Authorize go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize"))));
+    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Allow go below.
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.kind === "capability" && [" ", h("span", { class: "mono faint" }, `(${i.grant.split("/").at(-1).split("@")[0]})`)], i.optional && h("span", { class: "faint" }, " · optional")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `Needs ${plural(n, "thing")} from you before it can run`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Give it what it needs")));
@@ -229,7 +230,7 @@ async function infoPage(id) {
   // A no to an optional tool's operation isn't: it runs without it.
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}. It won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Authorize")));
+    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}. It won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow")));
   else if (saidNo.length > 1)
     notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for. It won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
   if (c.lastBuild?.paused && !c.building)
@@ -272,8 +273,8 @@ async function infoPage(id) {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
     let actions;
-    if (isPending && oneTap(i)) actions = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize")];
-    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Authorize…");
+    if (isPending && oneTap(i)) actions = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     const sub = isPending && i.optional ? (denied(i) ? "You said no · optional" : "Optional") : isPending ? (denied(i) ? "You said no" : "Asked for, not allowed yet") : i.kind === "capability" ? i.grant.split("/").at(-1).split("@")[0] : i.kind === "secret" ? i.description : null;
@@ -319,7 +320,7 @@ async function infoPage(id) {
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
-    else if (isPending) control = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Authorize")];
+    else if (isPending) control = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
     else {
       const PIN = "pin";
       const prov = m?.providers?.find((p) => p.id === m.provider);
@@ -581,6 +582,35 @@ function updateBand(u) {
   );
 }
 
+/** A setting's name as words: SITE_URL is "Site URL", siteUrl too. */
+const nameWords = (n) => {
+  const w = String(n).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase().replace(/\b(api|url|id|ssh)\b/g, (x) => x.toUpperCase());
+  return w[0].toUpperCase() + w.slice(1);
+};
+/** A day as the owner's locale writes it short: "12 Dec" (the year too when it isn't this one). */
+const dayWords = (iso) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
+};
+/**
+ * The service's site from its manifest's `link` (#674), as its host and nothing else ("telegram.org"): where the link
+ * goes is what it says, never words a manifest chose. Null for one that isn't an https address.
+ */
+const linkHost = (link) => {
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && u.hostname ? u.hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * A connection's own page (#674), its sections in an app's Info order: on the left Operations, Allowed to, Agents
+ * and Settings (where an app has Data); on the right Used by, then Recent calls. A phone stacks them in that order.
+ * Under its name, the service's site (the manifest's `link`) and its health: "Connected" with what it reaches, or,
+ * when the service refused its key, a red Failed, with Replace… the main button on the key's row.
+ */
 async function connectionPage(c, cap, all, agents, calls) {
   const again = routeAgain();
   const update = cap.origin ? await updateOf(c.id) : null;
@@ -588,26 +618,90 @@ async function connectionPage(c, cap, all, agents, calls) {
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
   const signIn = cap.operations.some((o) => o.name === "connect");
+  const refresh = () => (invalidateCaps(), again());
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
   // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
   const healthRow = h("li", { hidden: true });
-  const config = cap.authorization?.config ?? [];
-  const inputs = config.map((x) => ({ x, input: h("input", { type: "text", value: x.value ?? "", placeholder: x.description, autocomplete: "off" }) }));
-  const save = h("button", { class: "primary sm" }, "Save");
-  save.addEventListener("click", async () => {
-    try {
-      save.disabled = true;
-      for (const { x, input } of inputs) if (input.value !== (x.value ?? "")) await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
-      toast("Settings saved");
-      again();
-    } catch (e) {
-      save.disabled = false;
-      fail(e);
-    }
-  });
+  const items = cap.authorization?.items ?? [];
+  const missingSecrets = new Set(cap.status.missingSecrets ?? []);
+  const declined = new Set(cap.status.declinedGrants ?? []);
   // A boolean: a count of 0 would be drawn as the text "0" (h() skips only false, null, undefined and "").
   // A key it needs and hasn't got (removed, or a version rolled back to) is set up here too, unless a sign-in brings it.
   const needsSetup = !cap.status.ready && (requiredGrants(cap.status).length > 0 || cap.status.missingConfig.length > 0 || (!signIn && cap.status.missingSecrets.length > 0));
+
+  // Allowed to, as an app's: its key, when it was set and never its value, with Replace… (Hewn's own key sheet); then
+  // each site it reaches. A site still to allow has Allow, as on an app's page.
+  // Closed either way, the page is drawn again: a key the service refused is still stored, with its new date.
+  const replace = (s) => keySheet(cap, { secret: s, tile: c }).then(refresh);
+  const keyRows = new Map();
+  // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
+  // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
+  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  const secretRow = (i) => {
+    const s = i.grant.slice(7);
+    const missing = missingSecrets.has(s);
+    const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "Kept by its sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
+    keyRows.set(s, { sub, btn });
+    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+  };
+  const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
+  const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no. It won't ask again for this version."), refresh()), fail);
+  const grantRow = (i) => {
+    if (i.kind === "secret") return secretRow(i);
+    const waiting = !i.approved;
+    const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
+    const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
+    return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+  };
+  const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
+  const allowed = section("Allowed to", h("ul", { class: "list" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
+
+  // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
+  const config = cap.authorization?.config ?? [];
+  const box = (x) => {
+    // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: x.description ?? "", autocomplete: "off", spellcheck: false });
+    const field = h("label", { class: "field" }, h("span", { class: "label" }, nameWords(x.name)), input);
+    let saved = x.value ?? "";
+    // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
+    let stored = x.value !== null;
+    // One still missing, or one a site is read from: the head, its health and Allowed to are drawn again once it's saved.
+    const redraw = cap.status.missingConfig.includes(x.name) || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
+    // Leaving a changed box fires both change and blur: the one save in flight answers both.
+    let saving = null;
+    const store = () => (saving ??= save().finally(() => (saving = null)));
+    const save = async () => {
+      if (input.value === saved && stored) return;
+      field.classList.remove("failed");
+      field.querySelector(".field-error")?.remove();
+      try {
+        await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
+        saved = input.value;
+        stored = true;
+        if (redraw) return refresh();
+        invalidateCaps();
+      } catch (e) {
+        field.classList.add("failed");
+        field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")));
+      }
+    };
+    input.addEventListener("change", store);
+    if (!stored && input.value) input.addEventListener("blur", store);
+    return field;
+  };
+  const settings =
+    (signIn || config.length > 0) &&
+    section(
+      "Settings",
+      [
+        signIn && h("ul", { class: "list" }, h("li", {}, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
+        config.length > 0 && h("div", { class: "form-grid" }, config.map(box)),
+      ],
+      { order: 4 },
+    );
+
   view(
     backBar("Connections", "#/connections", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -618,7 +712,13 @@ async function connectionPage(c, cap, all, agents, calls) {
         "div",
         { class: "info-head" },
         appIcon(c, { size: 64 }),
-        h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, name), healthLine),
+        h(
+          "div",
+          { class: "grow col" },
+          h("h1", { class: "title-xl" }, name),
+          linkHost(cap.link ?? "") && h("a", { class: "connection-link small", href: cap.link, target: "_blank", rel: "noopener noreferrer" }, linkHost(cap.link), " ↗"),
+          healthLine,
+        ),
         needsSetup && h("button", { class: "primary", onclick: () => grantsSheet(id).then(again) }, "Set up"),
       ),
       update && updateBand(update),
@@ -638,34 +738,38 @@ async function connectionPage(c, cap, all, agents, calls) {
             ),
             { order: 1 },
           ),
-          agentsSection(c, agents, 4),
+          allowed,
+          agentsSection(c, agents, 3),
+          settings,
         ),
         h(
           "div",
           { class: "info-col" },
-          section("Used by", cap.usedBy?.length ? h("div", { class: "row tight wrap info-used-by" }, cap.usedBy.map((u) => chip(all.get(u.id) ?? { id: u.id, name: u.name }, undefined, { href: `#/c/${enc(u.id)}` }))) : h("div", { class: "muted small info-used-by" }, "Nothing yet"), { order: 2 }),
-          (signIn || inputs.length > 0) &&
-            section(
-              "Settings",
-              [
-                signIn && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, cap.status.missingSecrets.length ? "Not signed in" : "Signed in")), h("button", { class: cap.status.missingSecrets.length ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, cap.status.missingSecrets.length ? "Sign in" : "Sign in again")),
-                inputs.map(({ x, input }) => h("div", { class: "setting stacked" }, h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), input)),
-                inputs.length > 0 && h("div", { class: "row end settings-save" }, save),
-              ],
-              { order: 3 },
-            ),
-          recentCalls(id, calls, all, 5),
+          section("Used by", cap.usedBy?.length ? h("div", { class: "row tight wrap info-used-by" }, cap.usedBy.map((u) => chip(all.get(u.id) ?? { id: u.id, name: u.name }, undefined, { href: `#/c/${enc(u.id)}` }))) : h("div", { class: "muted small info-used-by" }, "Nothing yet"), { order: 5 }),
+          recentCalls(id, calls, all, 6),
         ),
       ),
     ),
   );
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
-      const [dot, word] = HEALTH[hl.status] ?? ["warn", hl.status];
+      // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
+      const refused = hl.status === "expired" && !signIn;
+      const [dot, word] = healthWords(hl.status, { signIn }) ?? ["warn", hl.status];
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
-      put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+      // Refused: a red Refused under the name. With one secret, it's that one the service refused: its row says who
+      // refused it, and Replace… is its main button (#674). With more, the health line under Operations says which.
+      if (refused) {
+        put(healthLine, h("span", { class: "pill danger with-dot" }, "Refused"));
+        if (keyRows.size === 1) {
+          const [, row] = [...keyRows][0];
+          row.sub.className = "sub danger-text";
+          row.sub.textContent = `Refused by ${cap.name}`;
+          row.btn.className = "sm primary";
+        }
+      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;

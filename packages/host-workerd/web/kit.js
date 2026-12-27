@@ -253,6 +253,19 @@ export const opDescription = (d, name, attrs = {}) =>
 export const withCode = (text) => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h("code", {}, part) : part));
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+/** An operation in words, for the owner: "fetch_tonight@1" → "Fetch tonight". */
+export const opWords = (op = "") => {
+  const w = String(op).split("@")[0].replace(/_/g, " ");
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+/** An operation's input in words: "place: Kiruna, days: 3". Empty fields are left out ("" for none). */
+export const inputWords = (input) =>
+  input && typeof input === "object"
+    ? Object.entries(input)
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v}`)
+        .join(", ")
+    : "";
 
 export const skeleton = (...widths) =>
   h("div", { class: "stack", "aria-busy": "true", "aria-label": "Loading" }, (widths.length ? widths : ["40%", "70%", "55%"]).map((w) => h("span", { class: "skeleton", style: { width: w, height: "18px" } })));

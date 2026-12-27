@@ -283,6 +283,9 @@ body.app-mode #app { height: 100vh; }
 .column.info { gap: 18px; padding-top: var(--s5); }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
+/* #674 The service's own site, under a connection's name. */
+.connection-link { color: var(--accent-ink); text-decoration: none; align-self: flex-start; }
+.connection-link:hover { text-decoration: underline; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
 /* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
    purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the

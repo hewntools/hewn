@@ -32,6 +32,8 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     saturation: { type: "integer", minimum: 0, maximum: 150 },
     // An SPDX id or expression ("MIT", "MIT OR Apache-2.0", "(MIT AND BSD-2-Clause) OR GPL-3.0-or-later", "LicenseRef-x").
     license: { type: "string", minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9(][A-Za-z0-9.+() -]*$" },
+    // The service's own site, for a connection's page (ABI 2.9): https only.
+    link: { type: "string", minLength: 9, maxLength: 300, pattern: "^https://[^\\s]+$" },
     source: {
       type: "object",
       required: ["id", "version", "hash", "from"],
