@@ -1570,7 +1570,7 @@ try {
       await shoot("gs-reach-computer");
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in this computer's keyring\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key, kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
       await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
       // On a Mac: the words as they were.
@@ -2329,13 +2329,13 @@ try {
       const long = `Steps:\n${"A step that happened. ".repeat(400)}`;
       await fb.getByLabel("Subject").fill("A long one");
       await fb.getByLabel("Body").fill(long);
-      await fb.getByText("Too long for GitHub's page. Press Post on GitHub to copy the text, then paste it there.", { exact: true }).waitFor();
+      await fb.getByText("It's too long for GitHub's page, so press Post on GitHub to copy the text, then paste it there.", { exact: true }).waitFor();
       const [tab2] = await Promise.all([page.context().waitForEvent("page"), fb.getByRole("link", { name: "Post on GitHub ↗" }).click()]);
       await tab2.waitForLoadState();
       const asked = new URL(tab2.url()).searchParams;
       await tab2.close();
       if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
-      await fb.getByText("The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("The text is on your clipboard, so paste it into GitHub's box in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
       const clip = await page.evaluate(() => navigator.clipboard.readText());
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
@@ -2476,7 +2476,7 @@ try {
       const last = steps.last();
       await last.getByText("Paste the token here.", { exact: true }).waitFor();
       await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
-      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
+      await last.getByText("Once it's saved, open the page of the connection to pair your chat.", { exact: true }).waitFor();
       if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
     } finally {
@@ -2627,7 +2627,7 @@ try {
       await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
       // The sheet is named by its question, for a screen reader too.
       await app.getByRole("alertdialog", { name: "Delete “Read”?" }).waitFor();
-      await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
+      await ask.getByText("All 3 check-ins for it are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
       await app.getByRole("button", { name: "More for Read" }).click();

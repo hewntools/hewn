@@ -94,7 +94,7 @@ const message = (e: unknown) => {
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Notion couldn't be read: ${m}`);
   // The Notion connection's words for a secret it won't take (401): "Notion refused the secret…".
-  if (/refused the secret/i.test(m)) return "Notion refused the secret. Replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Notion refused the secret, so replace it in Connections.";
   // Its words for a database it can't see (404): most often one not shared with the connection, the first thing missed.
   if (/isn't shared/i.test(m)) return "The database isn't shared with the Notion connection, or is gone.";
   return "Notion couldn't be read.";

@@ -2,7 +2,7 @@
   "id": "hewn-feedback",
   "name": "Hewn Feedback",
   "purpose": "Write feedback on Hewn, post it as an issue on GitHub and follow what happens to it.",
-  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the app. Following needs the GitHub connection: refresh reads which account its token belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand.",
+  "description": "What you write is kept as a draft until you post it; an agent can write one for you with add_draft. Posting opens GitHub's New issue page for hewntools/hewn in a new tab with the title and text filled in, and you press Submit there: nothing is posted from here, so no agent can post. post_link gives that address for a draft; a text too long for an address goes on the clipboard instead, from the app. Following needs the GitHub connection: refresh reads which account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn, and get_issue where new comments came in. A posted draft is matched to its issue by title, or linked by hand.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,
@@ -106,7 +106,7 @@
     {
       "name": "update_draft",
       "version": 1,
-      "description": "Change a draft's title or text. What you leave out doesn't change. A draft already matched to its issue on GitHub can't change: edit the issue there.",
+      "description": "Change the title or text of a draft. What you leave out doesn't change. A draft already matched to its issue on GitHub can't change: edit the issue there.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -372,7 +372,7 @@
     {
       "name": "link_issue",
       "version": 1,
-      "description": "Match a draft to its issue on GitHub, by its number, when the title was changed there so it wasn't matched by itself. number null undoes the match.",
+      "description": "Match a draft to the issue it became on GitHub, by number, when the title was changed there so it wasn't matched by itself. number null undoes the match.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -442,7 +442,7 @@
     {
       "name": "refresh",
       "version": 1,
-      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account its token belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
+      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account the GitHub secret belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",

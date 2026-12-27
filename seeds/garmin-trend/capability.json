@@ -1232,7 +1232,7 @@
       "name": "widget_trend",
       "version": 1,
       "sideEffect": "read",
-      "description": "What the Trend widget shows, from the days kept: last night's HRV, each measure with its direction, the four weeks' training time, and the same in plain words (text).",
+      "description": "What the Trend widget shows, from the days kept: last night's HRV, each measure and which way it went, the four weeks' training time, and the same in plain words (text).",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

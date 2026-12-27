@@ -18,7 +18,7 @@
   const ticking = new Set();
 
   /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
-  const ACT = ["Set up Notion in Connections.", "Notion refused the secret. Replace it in Connections.", "The database isn't shared with the Notion connection, or is gone."];
+  const ACT = ["Set up Notion in Connections.", "Notion refused the secret, so replace it in Connections.", "The database isn't shared with the Notion connection, or is gone."];
 
   /** One plain line for each action that failed. */
   const SAID = {

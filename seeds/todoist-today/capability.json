@@ -675,7 +675,7 @@
     },
     {
       "name": "complete",
-      "description": "Tick a task off in Todoist (a recurring one moves on to its next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
+      "description": "Tick a task off in Todoist (a recurring one moves on to the next date there). It leaves the open tasks, and stays in Today, done, for the rest of the day (today_list).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
