@@ -386,7 +386,7 @@ export class Validation extends Domain {
       else if (cases.length) step(`${cases.length} test cases passed`);
 
       // 5a. sample data replays on a fresh state, as installing (or starting over) with it does
-      let sample;
+      let sample: SampleCall[] | null | undefined;
       try {
         sample = readSample(files);
       } catch (e) {
@@ -399,6 +399,8 @@ export class Validation extends Domain {
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
+        // What the migrations wrote (a counter's one row) isn't sample data: only the rows the sample calls add are.
+        const migrated = await this.runtime.countState(sampleState, code);
         let replayed = true;
         for (const [i, c] of sample.entries()) {
           await breathe();
@@ -406,7 +408,7 @@ export class Validation extends Domain {
           const before = await this.runtime.countState(sampleState, code);
           let inserted: string[];
           try {
-            ({ inserted } = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(opOf(c)) }, c, `on sample call ${i + 1}`));
+            ({ inserted } = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(opOf(c)) }, c, `on sample call ${i + 1}`, true));
           } catch (e) {
             softFail(`${SAMPLE_FILE} doesn't replay`, [`call ${i + 1} (${c.operation}): ${(e as Error).message}`, "sample calls run before anything is granted: local operations only, no secrets, config values, network, other tools or model"]);
             replayed = false;
@@ -419,6 +421,39 @@ export class Validation extends Domain {
             softFail(`${SAMPLE_FILE}: call ${i + 1} (${c.operation}): ${(e as Error).message}`);
             replayed = false;
             break;
+          }
+        }
+        // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
+        // sample data adds rows marks them. One whose sample data only reads, or only changes rows its migrations
+        // wrote, needs nothing. The rule is the code's:
+        // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
+        // a widget taken off) keeps the code it changes as it is.
+        if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.entries(await this.runtime.countState(sampleState, code)).some(([table, n]) => n > (migrated[table] ?? 0)))
+          softFail(`${SAMPLE_FILE} adds rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data adds (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
+        // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
+        if (replayed && manifest.sampleData) {
+          const [name, version] = manifest.sampleData.count.split("@");
+          const counted = await this.replayCall(manifest, sampleTarget, { operation: name, version: Number(version) }, "to count its sample data").then(
+            (r) => (r.result as { rows?: unknown } | undefined)?.rows,
+            (e: unknown) => (e as Error).message,
+          );
+          if (typeof counted === "string") softFail(`${manifest.sampleData.count} fails after the sample data: ${counted}`);
+          else if (!(Number(counted) > 0)) softFail(`${manifest.sampleData.count} counts no rows after the sample data replayed: write ctx.sample (true on its calls) into the rows they add`);
+          else {
+            // The confirm names the count, so the removal deletes that many: tried on a copy, the screenshots keep the sample.
+            const copy: StateRef = { capabilityId: id, scratch: `sample-remove:${build.id}` };
+            try {
+              await this.runtime.copyState(sampleState, copy);
+              const [rName, rVersion] = manifest.sampleData.remove.split("@");
+              const removed = await this.replayCall(manifest, { ...sampleTarget, state: copy }, { operation: rName, version: Number(rVersion) }, "to remove its sample data").then(
+                (r) => (r.result as { removed?: unknown } | undefined)?.removed,
+                (e: unknown) => (e as Error).message,
+              );
+              if (typeof removed === "string") softFail(`${manifest.sampleData.remove} fails after the sample data: ${removed}`);
+              else if (removed !== counted) softFail(`${manifest.sampleData.remove} removed ${removed} rows after the sample data, but ${manifest.sampleData.count} counted ${counted}: the count is what the removal deletes`);
+            } finally {
+              await this.runtime.dropState(copy).catch(() => {});
+            }
           }
         }
         // A check whose sample data doesn't replay renders the UI empty only.
@@ -1067,7 +1102,7 @@ export class Validation extends Domain {
     for (const c of calls) {
       const op = caseOperation(base.row.manifest, c);
       if (op && stalled.has(opKey(op.name, op.version))) continue;
-      const stalledNow = await this.replayCall(base.row.manifest, target, c, NO_LOSS_BASE_VIA).then(
+      const stalledNow = await this.replayCall(base.row.manifest, target, c, NO_LOSS_BASE_VIA, true).then(
         () => false,
         (e: unknown) => !!(e instanceof PlatformError && (e.details as { stalled?: boolean } | undefined)?.stalled),
       );
@@ -1149,10 +1184,11 @@ export class Validation extends Domain {
    * has no hosts (no network), and other tools and the model refuse. Validation and installs both
    * replay sample data this way. `via`: what a stall names it by ("on sample call 2").
    */
-  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string) {
+  async replayCall(manifest: CapabilityManifest, target: ExecutionTarget, c: SampleCall, via?: string, sample = false) {
     return this.d.invocation.execute(
       manifest,
-      target,
+      // A sample replay's call has ctx.sample (ABI 2.9), so the tool marks what it writes as sample data.
+      sample && abiAtLeast(manifest, "2.9") ? { ...target, caller: { kind: target.caller?.kind ?? "test", id: target.caller?.id ?? "sample", sample: true } } : target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
       // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
       // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).

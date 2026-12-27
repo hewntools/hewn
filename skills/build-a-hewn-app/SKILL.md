@@ -40,7 +40,7 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
 
-Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls. Batch long work and report progress for later calls.
+Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls.
 
 ### capability.json
 
@@ -50,8 +50,8 @@ Keep `id` equal to the app's id: for a change, the `capabilityId` you packed; fo
 
 - `read`: changes nothing.
 - `write`: records or changes data.
-- `destructive`: removes or irreversibly overwrites data. Agent calls wait for the owner, also through other capabilities, and such an operation can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
-- `"hitl": true` (ABI 2.9), on a write or destructive operation that acts in the owner's name outside Hewn (posting, messaging people). Only the owner's own start runs it at once. Everything else waits for the owner each time, the app's page too (Hewn shows the confirm sheet: don't ask first). It can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?, "action"?}`, `{name}` an input property.
+- `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
+- `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner outside Hewn (posting, messaging). It runs at once only when the owner starts it, else waits for the owner each time, its page too (Hewn asks: don't ask first), and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?, "action"?}`, `{name}` an input.
 
 Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
@@ -121,7 +121,7 @@ export const operations = {
 - `ctx.timeZone`, `ctx.locale` (ABI 2.9): the owner's zone and language. Count "today" in the zone (`Intl.DateTimeFormat("en-CA", { timeZone })` writes `YYYY-MM-DD`), as a hosted clock is UTC.
 - Handlers may be `async` (for `fetch` or `ctx.call`) and return plain JSON. Input is validated against `inputSchema` before they run, output against `outputSchema` after.
 - Available: standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, `Date`, …) and host-free Node built-ins (`node:crypto`, `node:buffer`, `node:util`, …). **Not available:** a filesystem (`node:fs` sees an empty throwaway disk), child processes, raw sockets, environment variables. Keep everything in the database.
-- npm packages: list them in `package.json` `dependencies` and import normally. Pick browser/Worker-safe packages (no native addons or `fs`-heavy tooling); don't commit `node_modules`. Registry versions only (`"^1.2.0"`): a git, `file:`, `link:` or URL dependency, or an `.npmrc`, fails the build. The registry's advisories are checked too (what `npm audit` reads, `dependencies` only): a known vulnerability at high or critical fails the build, naming the package; pick a version without it. One below high is a warning the owner sees.
+- npm packages: list them in `package.json` `dependencies` and import normally. Pick Worker-safe packages (no native addons or `fs`-heavy tooling); don't commit `node_modules`. Registry versions only (`"^1.2.0"`): a git, `file:`, `link:` or URL dependency, or an `.npmrc`, fails the build. Advisories are checked too (what `npm audit` reads, `dependencies` only): a known high or critical vulnerability fails the build, naming the package; pick a version without it. One below high is a warning.
 - `console.log`/`console.error` are the capability's logs, which the owner sees.
 
 ### Network and credentials (`requires`)
@@ -423,7 +423,7 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - A migration ends with its last statement's `;`: a comment or a second `;` after it fails ("SQL code did not contain a statement").
 - Before promotion, migrations dry-run on a copy of live state, and live state is backed up before they apply.
 - No row goes missing: around your migrations Hewn checks every table keeps each row's primary key (its `rowid` without one) and that no rows go in all, and that each `read` with no required input still returns every record (`id`) it did. Rebuild a table by copying every row with its key; a dedupe or a purge is a `destructive` operation, never a migration.
-- Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError` and the like), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
+- Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError`), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
 
 ### tests/cases.json
 
@@ -453,7 +453,9 @@ Sample data shows the app in use: on install, on Start over, when shared and in 
 ]
 ```
 
-Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. Inside it, `ctx.call` to another app fails with `code` `"not_allowed"`: catch that one and keep what it would fetch as not there yet ("Not fetched yet"), not as an error or as nothing at all. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots. This file needs no `"abi"` change.
+Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. There `ctx.call` to another app fails with `code` `"not_allowed"`: catch it and show what it would fetch as not there yet ("Not fetched yet"), not as an error or nothing. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots.
+
+**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/tools.md`).
 
 ### Check your work: `capabilities_check`
 

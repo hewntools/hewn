@@ -126,6 +126,14 @@ export interface CapabilityManifest {
    */
   link?: string;
   /**
+   * Its sample data, removable (ABI 2.9): the operations that count and remove the rows its sample data put in, each
+   * "name@N". A sample replay's calls have `ctx.sample` true, so the tool marks what they write; `count` (a read)
+   * returns `{ rows }`, how many marked rows are left, and `remove` (destructive) deletes those, and only those,
+   * returning `{ removed }`. The app's Info shows Remove sample data while `rows` is above 0, and agents call `remove` as any
+   * operation.
+   */
+  sampleData?: { count: string; remove: string };
+  /**
    * Non-secret settings the owner fills in (ABI 2.1), e.g. a site URL. Code reads them as
    * `ctx.config.NAME`; `requires.hosts` may name one as `config:NAME` (its host). `suggested`
    * (ABI 2.6): the value the setup form opens with, for a setting with an obvious answer. The
@@ -215,4 +223,8 @@ export const HEALTH_STATUSES = ["connected", "expired", "broken"] as const;
  * page, shown with its host).
  */
 export const CONNECT_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } };
+/** What a tool's `sampleData.count` returns (ABI 2.9): how many rows its sample data put in are left. */
+export const SAMPLE_COUNT_OUTPUT: JSONSchema = { type: "object", required: ["rows"], properties: { rows: { type: "integer", minimum: 0 } } };
+/** What a tool's `sampleData.remove` returns (ABI 2.9): how many rows it deleted. */
+export const SAMPLE_REMOVE_OUTPUT: JSONSchema = { type: "object", required: ["removed"], properties: { removed: { type: "integer", minimum: 0 } } };
 export const HEALTH_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: [...HEALTH_STATUSES] } } };

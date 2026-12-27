@@ -3,7 +3,7 @@
 // ("live") it goes live once the checks pass, and only new access and new settings wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
@@ -581,8 +581,11 @@ describe("Full auto decides on the live version as it is when the checks pass", 
   test("an optional tool (ABI 2.9): one that isn't installed doesn't hold a change; an installed one is new access, marked optional on Allow", async () => {
     const { t, mode, active, modify } = h;
     mode(t.claude, "live");
-    const optional = (...tools: [string, string][]) => (ws: string) =>
+    // At 2.9 sample data that adds rows needs sampleData (#667): this change has none, as it isn't about sample data.
+    const optional = (...tools: [string, string][]) => (ws: string) => {
+      rmSync(join(ws, "sample"), { recursive: true, force: true });
       editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.capabilities = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
+    };
     // Not installed: nothing to ask for yet, so it goes live without the owner (it's asked for once that tool is there).
     const before = active()!;
     const missing = await modify(t.claude, optional(["reading-list", "list_books@1"]));

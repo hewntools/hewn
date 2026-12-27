@@ -478,6 +478,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
       }
+      // Info › Data › Remove sample data (ABI 2.9): the rows its sample data wrote, and only those.
+      case "POST remove-sample":
+        return platform.removeSample(owner, id);
       // Write it yourself: sample/calls.json as a new version.
       case "POST sample":
         return platform.setSample(owner, id, String((await readJson(req)).text ?? ""));
@@ -1832,7 +1835,12 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
+    // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
+    // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
+    const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
+    const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

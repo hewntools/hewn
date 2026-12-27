@@ -1,0 +1,41 @@
+{
+  "line": "See the Ghost drafts waiting, how long since your last post and what's scheduled next.",
+  "tags": [
+    "Writing",
+    "Daily"
+  ],
+  "version": 1,
+  "versions": [
+    {
+      "version": 1,
+      "line": "The first version",
+      "date": "2026-12-27"
+    }
+  ],
+  "summary": {
+    "message": "See the Ghost drafts waiting, how long since your last post and what's scheduled next.",
+    "keeps": "The drafts, scheduled posts and last post last read from Ghost, and when they were read, are kept in the app.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is written to Ghost",
+        "detail": "Posts are only listed, through the Ghost connection. Each draft opens in the Ghost editor to be finished there.",
+        "file": "capability.json",
+        "line": 22
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from Ghost comes through the connection, which holds the secret."
+      }
+    ]
+  },
+  "schedules": [
+    {
+      "operation": "refresh",
+      "cadence": "hourly",
+      "why": "so the widget on Home is up to date without opening the app"
+    }
+  ]
+}

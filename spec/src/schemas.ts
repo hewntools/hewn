@@ -34,6 +34,13 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     license: { type: "string", minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9(][A-Za-z0-9.+() -]*$" },
     // The service's own site, for a connection's page (ABI 2.9): https only.
     link: { type: "string", minLength: 9, maxLength: 300, pattern: "^https://[^\\s]+$" },
+    // The operations that count and remove its sample data's rows (ABI 2.9), each "name@N".
+    sampleData: {
+      type: "object",
+      required: ["count", "remove"],
+      additionalProperties: false,
+      properties: { count: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" }, remove: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" } },
+    },
     source: {
       type: "object",
       required: ["id", "version", "hash", "from"],
