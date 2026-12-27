@@ -289,7 +289,7 @@ async function aiSection() {
   const reading = h(
     "div",
     { class: "setting stack-narrow" },
-    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an agent's app, or one from a file or a link, does with your data before you allow or install it")),
+    h("div", { class: "grow" }, h("span", { class: "strong" }, "Reading code"), h("span", { class: "sub" }, "Your builder says what an app from an agent, a file or a link does with your data before you allow or install it")),
     segmented([["always", "Every time"], ["asked", "When I ask"]], s.codeReading ?? "always", (v) => saveSettings({ codeReading: v }, v === "asked" ? "Code is read when you ask" : "Code is read every time"), { label: "Reading code" }),
   );
   // The second look at a new tool's screen (the passes after its checks): each is another run of your builder.

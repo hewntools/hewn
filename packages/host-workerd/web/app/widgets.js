@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -277,13 +277,15 @@ function widgetTile(e, c, hooks) {
   // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
     const drawn = !!own && !!e.view;
+    // The line as it is, and why on a line of its own under it (a tooltip has no fold to open).
+    const reason = e.error ? runFailure(e.error, e.widget) : "";
     const why = e.error ? "The widget couldn't refresh." : "";
     staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    staleNote.title = why;
+    staleNote.title = reason ? `${why}\n${reason}` : why;
     tileMark.hidden = !e.error || !drawn;
     put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    markTip.textContent = why;
+    put(markTip, why, reason && h("div", { class: "faint" }, reason));
     if (tileMark.hidden) markTip.remove();
     else {
       // Put there once: moved again, a tooltip that shows would start its wait over. A mark that shows anew has

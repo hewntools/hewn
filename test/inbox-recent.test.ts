@@ -60,7 +60,7 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
       }), null, 1)`);
       const rows = JSON.parse(out) as { text: string; rowCut: boolean; lastCut: boolean; lastEnding: string; name: { cut: boolean; ending: string; iconOff: number } | null; rowRight: number; timeLeft: number }[];
       const row = (start: string, has = "") => rows.find((r) => r.text.startsWith(start) && r.text.includes(has))!;
-      for (const r of [row("list_tags"), row("update_idea"), row("Set the public address"), row("Build failed", "discarded"), row("Build failed", "points")]) {
+      for (const r of [row("Every idea", ": List tags"), row("Every idea", ": Update idea"), row("Set the public address"), row("Build failed", "discarded"), row("Build failed", "points")]) {
         assert.ok(r, "the row is in Recent");
         assert.equal(r.rowCut, false, `${r.text}: nothing runs past the row`);
         assert.ok(r.rowRight <= r.timeLeft, `${r.text}: the time stays clear of the text`);
@@ -68,14 +68,14 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
         const last = r.name && !r.text.startsWith("Build failed") ? { cut: r.name.cut, ending: r.name.ending } : { cut: r.lastCut, ending: r.lastEnding };
         assert.ok(last.cut && last.ending === "ellipsis", `${r.text}: its last part gives way, ending in …`);
       }
-      // The others stay whole: "list_tags" and "on" at their full width, a failed build's "discarded" and its charge.
+      // The others stay whole: ": List tags" after an app at its full width, a failed build's "discarded" and its charge.
       // A part is cut when what it holds is a pixel or more wider than it's shown (under a pixel is a font's rounding).
       // A failed build's tool name gives way after its reason; its notes may give way only once both are at their least,
       // where a font this wide leaves no room (Linux's are wider than the Mac's).
       const cutOthers = await page.eval<string[]>(`[...document.querySelectorAll(".inbox-recent > li .grow > .row")].flatMap((row) => {
         const cut = (k) => k.scrollWidth - k.getBoundingClientRect().width >= 1;
         const gives = row.querySelector(":scope > .gives"), cap = row.querySelector(":scope > .cap-ref");
-        const others = [...row.children].filter((k) => (gives ? k !== gives && k !== cap : k !== row.lastElementChild));
+        const others = [...row.children].filter((k) => k !== cap && k !== (gives ?? (cap ? null : row.lastElementChild)));
         if (gives) {
           // No room: the reason and the name at their least, the rest whole, and the gaps, are wider than the row.
           const min = (k) => (k ? parseFloat(getComputedStyle(k).minWidth) : 0);
@@ -89,7 +89,7 @@ test("the Inbox's Recent on a phone: each row on one line; one part ends in an e
       assert.match(row("Build failed", "discarded").text, /discarded$/, "a failed build's note is there, at the row's end");
       assert.match(row("Build failed", "points").text, /12 points$/, "and its charge");
       assert.ok(!row("Set the public address").text.includes("https://"), "the address shows without its https://");
-      for (const r of [row("list_tags"), row("update_idea")]) {
+      for (const r of [row("Every idea", ": List tags"), row("Every idea", ": Update idea")]) {
         assert.ok(Math.abs(r.name!.iconOff) <= 0.5, `${r.text}: the tool's icon sits centred on its name (${r.name!.iconOff} px off)`);
       }
       if (PICTURES) {

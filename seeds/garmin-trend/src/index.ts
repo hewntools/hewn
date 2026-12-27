@@ -225,7 +225,8 @@ function headline(training: Direction, recovery: Direction, read: boolean) {
   if (!read) return "Garmin hasn't been read yet.";
   const t = training === "up" ? "More training than the 3 weeks before" : training === "down" ? "Less training than the 3 weeks before" : training === "steady" ? "Training as in the 3 weeks before" : "No training to compare yet";
   const r = recovery === "up" ? "Recovery is up" : recovery === "down" ? "Recovery is down" : recovery === "steady" ? "Recovery is holding" : "No recovery data to compare yet";
-  return `${t}. ${r}.`;
+  // One sentence: the training, and then the recovery.
+  return `${t}, and ${r[0]!.toLowerCase()}${r.slice(1)}.`;
 }
 
 async function fetchActivities(ctx: Ctx, start: string, end: string): Promise<Activity[]> {

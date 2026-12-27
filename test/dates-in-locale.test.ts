@@ -70,9 +70,10 @@ describe("a widget's <time>", () => {
   test("a filled widget has its dates written in the owner's language, and the zone for the reader's", () => {
     const { layout, errors } = parseLayout(layoutOf(`<b><time datetime="{{due}}" data-format="weekday-day-month"></time></b>`), ["small"]);
     assert.deepEqual(errors, []);
-    const out = ownViews(layout!, { due: "2026-12-27", text: "Due Sunday" }, ["small"], SE) as Record<string, { html: string; timeZone?: string }>;
+    const out = ownViews(layout!, { due: "2026-12-27", text: "Due Sunday" }, ["small"], SE) as Record<string, { html: string; timeZone?: string; locale?: string }>;
     assert.equal(out.small!.html, `<b><time datetime="2026-12-27" data-format="weekday-day-month">sön 27 dec.</time></b>`);
     assert.equal(out.small!.timeZone, "Europe/Stockholm");
+    assert.equal(out.small!.locale, SE.locale, "and the language, for a reader that writes them again (an agent's chat)");
     const plain = parseLayout(layoutOf("<b>{{n}}</b>"), ["small"]).layout!;
     assert.equal((ownViews(plain, { n: 1 }, ["small"], SE) as Record<string, { timeZone?: string }>).small!.timeZone, undefined, "no <time>, no zone");
   });

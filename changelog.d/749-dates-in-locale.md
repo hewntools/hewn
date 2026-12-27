@@ -5,6 +5,6 @@
 
 ### Changes
 
-- **Official apps count your day.** Habits, Gift Ideas, Kid Quotes, Plant Log, Reading List, Running Log, Todoist Today, Garmin Trend, Notion Backlog and Daily Brief count today in your time zone. Before, some of them counted it by the clock of the computer Hewn runs on.
-- **Widgets write dates your way.** The Habits, Gift Ideas, Kid Quotes and Todoist Today widgets show their dates and times in your language, and the day at the top of Daily Brief is written that way too.
+- **Official apps count your day.** Habits, Gift Ideas, Kid Quotes, Plant Log, Reading List, Running Log, Todoist Today, Garmin Trend, Notion Backlog and Daily Brief count today in your time zone, on their pages too. Before, some of them counted it by the clock of the computer Hewn runs on.
+- **Widgets write dates your way.** The Habits, Gift Ideas, Kid Quotes and Todoist Today widgets show their dates and times in your language, and the day at the top of Daily Brief is written that way too, on Home and in an agent's chat.
 - **Pages of the official apps write dates your way.** They write dates in the language set under Dates, as Home does, not in the language of the browser.

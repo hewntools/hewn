@@ -583,7 +583,7 @@ A date or a time in a widget is a `<time>` the host writes out, so it reads the 
   - `day-month`: Dec 27, then 27 Dec. `day-month-long`: December 27, then 27 December. `weekday-day-month`: Sun, Dec 27, then Sun 27 Dec.
   - `month-year`: Dec 2026. `date`: Dec 27, 2026, then 27 Dec 2026.
   - `time`: 6:00 PM, then 18:00. `date-time`: Dec 27, 6:00 PM, then 27 Dec, 18:00.
-- **The words are the host's.** It writes them where it fills the layout, in the owner's language (`ctx.locale`), and an instant in the owner's time zone (`ctx.timeZone`). Where the widget is drawn, Hewn writes them again: on Home in the language set under Dates, in an agent's chat in the reader's browser language. What the layout puts inside the `<time>` is replaced, so leave it empty.
+- **The words are the host's.** It writes them where it fills the layout, in the owner's language (`ctx.locale`), and an instant in the owner's time zone (`ctx.timeZone`). Where the widget is drawn, Hewn writes them again in the language set under Dates, on Home and in an agent's chat. What the layout puts inside the `<time>` is replaced, so leave it empty.
 - **A plain date has no time zone.** It is the same day wherever it's read. Send an instant only for a moment in time, such as when a task is due.
 - **Give it room.** The same date is longer in some languages ("27 déc." beside "Dec 27"). Leave space for the longest, or use a shorter format at a small size.
 
