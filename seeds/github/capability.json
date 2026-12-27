@@ -27,17 +27,17 @@
       {
         "name": "GITHUB_POST",
         "label": "Secret for posting",
-        "description": "Hewn Feedback can post your issues from Hewn with this secret.",
+        "description": "Hewn Feedback posts your issues as you on GitHub.",
         "optional": true,
         "signIn": true,
         "operations": ["create_issue@1", "post_access@1"],
         "steps": [
-          {"text": "Open [GitHub's device page], and sign in if it asks.", "link": "https://github.com/login/device"},
+          {"text": "Open [GitHub's device page] and sign in if it asks.", "link": "https://github.com/login/device"},
           {"text": "Type this code there:", "suggest": "sign_in_code"},
           {"text": "Choose Authorize hewntools."},
           {"text": "Come back here and press Continue."}
         ],
-        "afterSave": "Hewn Feedback can post your issues now."
+        "afterSave": "Hewn Feedback posts your issues as you on GitHub."
       }
     ]
   },
@@ -76,7 +76,7 @@
     },
     {
       "name": "list_issues",
-      "description": "List a repository's issues, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
+      "description": "List the issues of a repository, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -198,7 +198,7 @@
     },
     {
       "name": "post_access",
-      "description": "See whether the secret for posting works, and which GitHub account it posts as. It renews the secret first when it runs out within minutes, and keeps the new one: a write, so it can't run from a widget. ready is false without it, or when GitHub refuses it.",
+      "description": "Renew the secret for posting when it runs out soon, and see whether it works and which GitHub account it posts as. Renewing keeps a new secret, so it is a write and can't run from a widget. ready is false without it, or when GitHub refuses it.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -214,9 +214,10 @@
     },
     {
       "name": "create_issue",
-      "description": "Post an issue on hewntools/hewn with the secret for posting, as the GitHub account signed in for posting. It is hitl: it runs at once only when you start it in Hewn, and any other call waits for you to confirm it. It doesn't renew the secret: call post_access first.",
+      "description": "Post an issue on hewntools/hewn as the GitHub account signed in for posting. It is hitl: it runs at once only when you start it in Hewn, and any other call waits for you to confirm it. It doesn't renew the secret: call post_access first.",
       "version": 1,
-      "sideEffect": "hitl",
+      "sideEffect": "write",
+      "hitl": true,
       "confirm": { "title": "Post issue on {repo}?", "summary": "“{title}”", "action": "Post" },
       "inputSchema": {
         "type": "object",

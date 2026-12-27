@@ -396,9 +396,11 @@
             "enum": [
               "read",
               "write",
-              "destructive",
-              "hitl"
+              "destructive"
             ]
+          },
+          "hitl": {
+            "type": "boolean"
           },
           "deprecated": {
             "type": "object",

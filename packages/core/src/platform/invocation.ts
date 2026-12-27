@@ -76,9 +76,10 @@ export class Invocation extends Domain {
     // chain: their own first call (Hewn's Run, the CLI: origin kind "user", nothing before it), or a hitl call inside
     // one they started or allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each
     // call: an agent, a schedule, another tool, and a tool's page too, whose call the owner allows on Hewn's confirm
-    // sheet. Destructive keeps its own rule: an agent's call waits.
+    // sheet. A destructive hitl operation waits by this rule alone, once. Destructive without hitl keeps its own rule: an
+    // agent's call waits.
     const ownerStarted = hitlStart || (origin.kind === "user" && trace.length === 1);
-    const waits = op.sideEffect === "hitl" ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
+    const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
       await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);
       yes = { op: key, code: version.code.hash };
@@ -86,10 +87,10 @@ export class Invocation extends Domain {
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
       // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
       // the chain's deadline.
-      if (op.sideEffect === "hitl") deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
+      if (op.hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
     }
     // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
-    const startsHitl = op.sideEffect === "hitl";
+    const startsHitl = !!op.hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.

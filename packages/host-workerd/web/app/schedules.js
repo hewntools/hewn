@@ -146,7 +146,7 @@ function newScheduleForm(c, runnable, onAdded) {
  * with preset cadences in the owner's time zone.
  */
 async function schedulesSheet(c, ops) {
-  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && o.sideEffect !== "hitl");
+  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && !o.hitl);
   return modal(
     (close) => {
       const list = h("ul", { class: "list" });
@@ -165,7 +165,7 @@ async function schedulesSheet(c, ops) {
 
 /** Info › Schedules › + Add schedule: the one sheet Info opens to add. Resolves true once one is added. */
 function addScheduleSheet(c, ops) {
-  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && o.sideEffect !== "hitl");
+  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && !o.hitl);
   return modal(
     (close) => {
       const form = newScheduleForm(c, runnable, () => close(true));

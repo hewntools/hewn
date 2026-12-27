@@ -1355,7 +1355,7 @@ function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManif
 /** Operations as a review card shows them: what each takes, and what it returned in its first passing test. */
 function reviewOps(ops: OperationManifest[], views: Map<string, unknown>): BuildReview["newOperations"] {
   const key = (o: OperationManifest) => opKey(o.name, o.version);
-  return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
+  return ops.map((o) => ({ key: key(o), description: o.description, sideEffect: o.sideEffect, ...(o.hitl ? { hitl: true as const } : {}), inputs: Object.keys((o.inputSchema as { properties?: object }).properties ?? {}), ...(views.has(key(o)) ? { example: shortJson(views.get(key(o))) } : {}) }));
 }
 
 const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);

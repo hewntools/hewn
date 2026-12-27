@@ -18,14 +18,14 @@
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn and follow your issues on GitHub. Post makes the issue from Hewn once you sign in for posting on the GitHub connection page, or opens GitHub's New issue page with your words filled in.",
+    "message": "Write feedback on Hewn and follow your issues on GitHub.",
     "keeps": "What you write, until it's posted, and your issues on hewntools/hewn.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Nothing is posted without your yes",
-        "detail": "Post is hitl. You confirm each post on a sheet in Hewn first, and only then is it posted through the GitHub connection. A post that an agent asks for waits for you each time. Without the secret for posting, Post opens GitHub's New issue page for you to submit there."
+        "detail": "Post is hitl. Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn. You confirm each post on a sheet in Hewn first, and only then is it posted through the GitHub connection. A post that an agent asks for waits for you each time. Without the secret for posting, Post opens GitHub's New issue page with your words filled in, for you to submit there."
       },
       {
         "kind": "warn",

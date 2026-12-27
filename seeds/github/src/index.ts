@@ -85,7 +85,7 @@ const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const UA = "hewn-github/1 (+https://github.com/hewntools/hewn)";
 /** A secret for posting that runs out within this long is renewed first (post_access). */
 const RENEW_MS = 5 * 60_000;
-const PENDING = "GitHub hasn't had the code yet. Type it there, then press Continue.";
+const PENDING = "GitHub doesn't have the code yet, so type it there first.";
 const RAN_OUT = "The code ran out. Press Back for a new one.";
 const DENIED = "GitHub didn't let the sign-in through. Press Back for a new code.";
 const SIGN_IN_AGAIN = "GitHub refused the secret for posting. Sign in again on the GitHub connection page.";

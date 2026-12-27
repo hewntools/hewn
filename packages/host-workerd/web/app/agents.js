@@ -567,7 +567,9 @@ async function agentRequestSheet(p, { inline } = {}) {
  */
 async function confirmationSheet(c) {
   const [all, waiting] = await Promise.all([caps().catch(() => new Map()), api("/confirmations").catch(() => [])]);
-  const hitl = c.sideEffect === "hitl";
+  const hitl = !!c.hitl;
+  // A destructive hitl call waits once, as hitl, and reads as danger with both tags.
+  const destructive = c.sideEffect === "destructive";
   // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
   const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
@@ -596,14 +598,14 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: `${who} wants to ${words}`,
     sub: timer,
-    rows: [{ pill: hitl ? kindTag("hitl", "warn") : kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("hitl", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
     alsoAccept: alike.length > 0 && `Allow all ${alike.length + 1}`,
     onAlsoAccept: allowAll,
-    danger: !hitl,
+    danger: destructive,
     onAccept: decide(true),
     onDecline: decide(false),
   }).finally(() => clearInterval(t));

@@ -296,7 +296,7 @@ async function hubToolPage(id, q) {
           "div",
           { class: "stack-md" },
           h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it does")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, btnGlyph("code"), h("span", {}, "Source code ›"))),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : o.sideEffect === "hitl" ? "warn" : "accent"}` }, o.sideEffect))))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `Operations · ${t.operations.length}`)), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect), o.hitl && h("span", { class: "pill warn" }, "hitl"))))),
         ),
         h(
           "div",

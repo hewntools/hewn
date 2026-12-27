@@ -46,7 +46,7 @@ On a new Hewn, Get started's **Connect something you use** walks through it in H
 
 **Secret for posting** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
 - A code shows, with a link to GitHub's device page. Sign in to GitHub there, type the code, and allow the Hewn Feedback GitHub App.
-- Back in Hewn, press **Continue**. The secret is kept like the token, and renews itself.
+- Back in Hewn, press **Continue**. It renews itself.
 - Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
 
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for an app that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.

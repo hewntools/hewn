@@ -463,6 +463,8 @@
   // Enter in the subject goes on to the body, as Tab does: the form posts nothing by itself.
   $("subject").addEventListener("keydown", (e) => e.key === "Enter" && !e.isComposing && (e.preventDefault(), $("body").focus()));
   $("box").addEventListener("submit", (e) => e.preventDefault());
+  // Its words name GitHub with its glyph, as the rest of the page does. It stays a link to GitHub's page.
+  $("post").replaceChildren(h("span", {}, "Post on ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " ↗"));
   $("post").addEventListener("click", post);
   $("post-direct").addEventListener("click", postDirect);
   $("new").addEventListener("click", () => {

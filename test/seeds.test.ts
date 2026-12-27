@@ -436,7 +436,7 @@ describe("seeds", () => {
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.github.com", "github.com"]);
       // post_access renews the secret for posting and keeps the new one: a write, so no widget reaches it read-only and drops that.
-      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => [o.name, o.sideEffect]), [["connect", "write"], ["post_access", "write"], ["create_issue", "hitl"]]);
+      assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string; hitl?: boolean }) => [o.name, o.sideEffect, !!o.hitl]), [["connect", "write", false], ["post_access", "write", false], ["create_issue", "write", true]]);
       const post = m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_POST");
       assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "Secret for posting"]);
       assert.deepEqual(m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_TOKEN").operations, undefined, "the token is pasted, for every operation");
@@ -484,11 +484,11 @@ describe("seeds", () => {
         assert.deepEqual([first.status, first.code, first.link], ["needs_input", "WDJB-MJHT", "https://github.com/login/device"]);
         assert.equal(fake.seen[0].body, CLIENT, "the client id alone");
         const pending = await t.platform.connect(USER, "github", { state: first.state });
-        assert.deepEqual([pending.status, pending.message, pending.code], ["needs_input", "GitHub hasn't had the code yet. Type it there, then press Continue.", "WDJB-MJHT"]);
+        assert.deepEqual([pending.status, pending.message, pending.code], ["needs_input", "GitHub doesn't have the code yet, so type it there first.", "WDJB-MJHT"]);
         assert.equal(new URLSearchParams(fake.seen[1].body).get("grant_type"), "urn:ietf:params:oauth:grant-type:device_code");
         assert.equal(new URLSearchParams(fake.seen[1].body).get("device_code"), "dev-code-1");
         token = () => Response.json({ error: "slow_down", interval: 10 });
-        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub hasn't had the code yet. Type it there, then press Continue.");
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub doesn't have the code yet, so type it there first.");
         token = () => Response.json({ error: "expired_token" });
         assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out. Press Back for a new one.");
         assert.equal(t.platform.secrets.get("github", "GITHUB_POST"), undefined);
@@ -991,22 +991,25 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "hewn-feedback");
       };
 
-      test("it posts through create_issue alone, a hitl, from post_issue, a hitl; post_access may renew the secret for posting (a write); every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
+      test("it posts through create_issue alone, a hitl write, from post_issue, a hitl write; post_access may renew the secret for posting (a write); every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
         const shelf = readShelf(SEEDS).tools;
         const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
         const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
         assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1", "post_access@1", "create_issue@1"], optional: true }] });
-        for (const op of m.requires.capabilities[0].operations) assert.equal(gh.operations.find((o: { name: string; version: number }) => `${o.name}@${o.version}` === op).sideEffect, op === "create_issue@1" ? "hitl" : op === "post_access@1" ? "write" : "read", op);
-        assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect === "hitl").map((o: { name: string }) => o.name), ["post_issue"]);
+        for (const op of m.requires.capabilities[0].operations) {
+          const o = gh.operations.find((x: { name: string; version: number }) => `${x.name}@${x.version}` === op);
+          assert.deepEqual([o.sideEffect, !!o.hitl], op === "create_issue@1" ? ["write", true] : op === "post_access@1" ? ["write", false] : ["read", false], op);
+        }
+        assert.deepEqual(m.operations.filter((o: { hitl?: boolean }) => o.hitl).map((o: { name: string; sideEffect: string }) => [o.name, o.sideEffect]), [["post_issue", "write"]]);
         assert.equal(m.requires.hosts, undefined, "no requests of its own");
         const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "hewn-feedback")!;
         assert.deepEqual([card.missing, card.worksWith], [[], ["github"]], "it installs without GitHub, and its card says it works with it");
       });
 
-      test("its install sheet tags the GitHub row hitl, as the Allow sheet does: one of its calls acts in the owner's name", async () => {
+      test("its install sheet tags the GitHub row with the strongest kind of its calls, write, never hitl: hitl shows on operation rows", async () => {
         await installFrom(t.platform, join(SEEDS, "github"));
         const tools = (await t.platform.hubStage(USER, readShelf(SEEDS).tools, "hewn-feedback")).asks.tools;
-        assert.deepEqual(tools.map((x) => [x.id, x.installed, x.effect]), [["github", true, "hitl"]]);
+        assert.deepEqual(tools.map((x) => [x.id, x.installed, x.effect]), [["github", true, "write"]]);
       });
 
       test("without the connection: drafts are written and their post link made; a refresh says GitHub is missing and changes nothing else", async () => {

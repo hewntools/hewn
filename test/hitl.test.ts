@@ -21,7 +21,7 @@ const obj = (properties: Record<string, unknown> = {}, required: string[] = []) 
 const counted = { type: "object", required: ["count"], properties: { count: { type: "integer" } } };
 const page = (id: string, capabilities: Set<string> | "*" = new Set([id])): Agent => ({ id: `ui:${id}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities });
 
-/** ui-counter plus a hitl `post` (each post adds one), with its confirm words. */
+/** ui-counter plus a hitl write `post` (each post adds one), with its confirm words, and a hitl destructive `retract` (adds one too). */
 function poster(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
@@ -29,7 +29,8 @@ function poster(): string {
     m.id = "poster";
     m.name = "Poster";
     m.abi = "2.9";
-    m.operations.push({ name: "post", description: "Post somewhere public", version: 1, sideEffect: "hitl", confirm: { title: "Post {title}?", summary: "As {who}", action: "Post" }, inputSchema: obj({ title: { type: "string" }, who: { type: "string" } }, ["title"]), outputSchema: counted });
+    m.operations.push({ name: "post", description: "Post somewhere public", version: 1, sideEffect: "write", hitl: true, confirm: { title: "Post {title}?", summary: "As {who}", action: "Post" }, inputSchema: obj({ title: { type: "string" }, who: { type: "string" } }, ["title"]), outputSchema: counted });
+    m.operations.push({ name: "retract", description: "Take a public post down", version: 1, sideEffect: "destructive", hitl: true, inputSchema: obj({ title: { type: "string" } }, ["title"]), outputSchema: counted });
   });
   writeFileSync(
     join(dir, "src", "index.ts"),
@@ -42,6 +43,7 @@ export const operations = {
   "get@1": (_: unknown, { db }: Ctx) => ({ count: count(db) }),
   // "take a while": 1.5 s first, for the fresh deadline a yes gives (never made by the schema fuzz).
   "post@1": async (i: { title?: string }, { db }: Ctx) => (i?.title === "take a while" && (await new Promise((r) => setTimeout(r, 1500))), add(db)),
+  "retract@1": (_: unknown, { db }: Ctx) => add(db),
 };
 `,
   );
@@ -59,7 +61,7 @@ function relay(): string {
       requires: { capabilities: [{ id: "poster", operations: ["post@1"] }] },
       operations: [
         { name: "write_post", description: "Post, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
-        { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "hitl", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
       ],
     }),
   );
@@ -115,13 +117,13 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await waits(page("relay", "*"), "poster", "post", "another tool's page");
     await waits(page("poster"), "poster", "post", "its own page");
     assert.equal(await count(), at, "nothing ran");
-    const asked = waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.sideEffect]);
+    const asked = waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.sideEffect, c.hitl]);
     assert.deepEqual(asked.sort(), [
-      ["claude-code", "poster", "post@1", "hitl"],
-      ["user", "poster", "post@1", "hitl"],
-      ["ui:poster", "poster", "post@1", "hitl"],
-      ["ui:relay", "poster", "post@1", "hitl"],
-      ["ui:relay", "poster", "post@1", "hitl"],
+      ["claude-code", "poster", "post@1", "write", true],
+      ["user", "poster", "post@1", "write", true],
+      ["ui:poster", "poster", "post@1", "write", true],
+      ["ui:relay", "poster", "post@1", "write", true],
+      ["ui:relay", "poster", "post@1", "write", true],
     ].sort());
     // One yes is for one hitl call: Allow all doesn't cover two, though one caller made both of one operation.
     const two = waiting().filter((c) => c.agentId === "ui:relay");
@@ -185,6 +187,22 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }, undefined, Date.now() + 1000);
     assert.equal(await count(), at + 1);
     assert.equal(waiting().length, 0);
+  });
+
+  test("a destructive hitl waits once, by the hitl rule: its own page's call too, and an agent's call runs on one yes", async () => {
+    const at = await count();
+    // The owner's own first call runs at once, as for any hitl.
+    await t.platform.invoke(WEB_USER, { capabilityId: "poster", operation: "retract", input: { title: "mine" } });
+    assert.equal(waiting().length, 0);
+    // Its page's call waits (a destructive call alone wouldn't), and so does an agent's: one wait each, never two.
+    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true], ["ui:poster", "destructive", true]]);
+    t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true);
+    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } });
+    assert.equal(await count(), at + 2);
+    assert.deepEqual(waiting().map((c) => c.agentId), ["ui:poster"], "the agent's call ran on its one yes");
+    clear();
   });
 });
 
@@ -264,9 +282,9 @@ describe("the owner's route decides, the page can't", () => {
 describe("hitl in the manifest", () => {
   const base = () => ({
     id: "x", name: "X", purpose: "Test.", abi: "2.9",
-    operations: [{ name: "post", description: "Post", version: 1, sideEffect: "hitl", inputSchema: obj({ title: { type: "string" } }), outputSchema: { type: "object" } } as Record<string, unknown>],
+    operations: [{ name: "post", description: "Post", version: 1, sideEffect: "write", hitl: true, inputSchema: obj({ title: { type: "string" } }), outputSchema: { type: "object" } } as Record<string, unknown>],
   });
-  test("confirm words name input properties, and only a hitl operation has them", () => {
+  test("confirm words name input properties, and only a hitl operation has them, write or destructive", () => {
     const ok = base();
     ok.operations[0].confirm = { title: "Post {title}?" };
     assert.deepEqual(validateManifest(ok, "x"), []);
@@ -274,20 +292,31 @@ describe("hitl in the manifest", () => {
     unknown.operations[0].confirm = { title: "Post {nope}?" };
     assert.match(validateManifest(unknown, "x").join("\n"), /nope/);
     const write = base();
-    write.operations[0].sideEffect = "write";
+    delete write.operations[0].hitl;
     write.operations[0].confirm = { title: "Post?" };
-    assert.match(validateManifest(write, "x").join("\n"), /post@1: "confirm" is only for a hitl operation .*this one is write: remove "confirm"/);
+    assert.match(validateManifest(write, "x").join("\n"), /post@1: "confirm" is only for an operation with "hitl": true, .*add "hitl": true, or remove "confirm"/);
     // An agent's destructive call is confirmed on the banner, not Hewn's confirm sheet: no confirm words for it either.
     const destructive = base();
+    delete destructive.operations[0].hitl;
     destructive.operations[0].sideEffect = "destructive";
     destructive.operations[0].confirm = { title: "Delete?" };
-    assert.match(validateManifest(destructive, "x").join("\n"), /"confirm" is only for a hitl operation .*this one is destructive/);
+    assert.match(validateManifest(destructive, "x").join("\n"), /"confirm" is only for an operation with "hitl": true/);
+    // A destructive hitl is one: it has them.
+    const both = base();
+    both.operations[0].sideEffect = "destructive";
+    both.operations[0].confirm = { title: "Delete {title}?" };
+    assert.deepEqual(validateManifest(both, "x"), []);
     const older = base();
     older.abi = "2.8";
     assert.match(validateManifest(older, "x").join("\n"), /2\.9/);
   });
+  test("a read can't be hitl: refused, with what to do instead", () => {
+    const read = base();
+    read.operations[0].sideEffect = "read";
+    assert.deepEqual(validateManifest(read, "x"), ['post@1: "hitl" is only for a write or destructive operation, one that acts in the owner\'s name outside Hewn; this one reads: make it "write", or remove "hitl"']);
+  });
   test("confirm words: filled on one line, cut short; without them the operation's words and Run", () => {
-    const op = { name: "post_issue", description: "", version: 1, sideEffect: "hitl", inputSchema: {}, outputSchema: {} } as never;
+    const op = { name: "post_issue", description: "", version: 1, sideEffect: "write", hitl: true, inputSchema: {}, outputSchema: {} } as never;
     assert.deepEqual(confirmWords(op, {}), { title: "Post issue?", summary: null, action: "Run" });
     const long = confirmWords({ ...(op as object), confirm: { title: "Post {t}?", summary: "“{t}”" } } as never, { t: `a\n\n${"b".repeat(300)}` });
     assert.ok(!long.title.includes("\n") && long.title.length <= 120, long.title);
@@ -407,12 +436,17 @@ describe("changing a hitl or a second secret", () => {
     return t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "change" })).buildId);
   };
 
-  test("a write that becomes hitl (or back) breaks the contract: refused, a new version of the operation instead", () => {
+  test("hitl turned on (or off) breaks the contract: refused, a new version of the operation instead", () => {
     const m = t.platform.activeManifest("secret-echo");
     const hitl = structuredClone(m);
-    hitl.operations.find((o) => o.name === "extra")!.sideEffect = "hitl";
-    assert.deepEqual(contractBreaks(m, hitl), ["extra@1: sideEffect changed write -> hitl"]);
-    assert.deepEqual(contractBreaks(hitl, m), ["extra@1: sideEffect changed hitl -> write"]);
+    hitl.operations.find((o) => o.name === "extra")!.hitl = true;
+    const words = (on: string) => [`extra@1: hitl turned ${on} (a published operation keeps it as it was: add a new version of the operation instead)`];
+    assert.deepEqual(contractBreaks(m, hitl), words("on"));
+    assert.deepEqual(contractBreaks(hitl, m), words("off"));
+    // The sideEffect rules stay as they were.
+    const deletes = structuredClone(hitl);
+    deletes.operations.find((o) => o.name === "extra")!.sideEffect = "destructive";
+    assert.deepEqual(contractBreaks(hitl, deletes), ["extra@1: sideEffect changed write -> destructive"]);
   });
 
   test("on Full auto, a second secret given to more operations, no longer optional, or new waits for the owner", async () => {

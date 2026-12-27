@@ -59,6 +59,8 @@ export interface BuildReview {
     key: string;
     description: string;
     sideEffect: string;
+    /** It acts in the owner's name outside Hewn (ABI 2.9): it waits for the owner unless they start it. */
+    hitl?: true;
     /** Its input fields (none: it takes no input). */
     inputs?: string[];
     /** What it returned in its first passing test case, as JSON (shortened). */

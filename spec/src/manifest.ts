@@ -11,8 +11,7 @@ export const RUNTIME_PROFILES = ["isolate"] as const;
 export type RuntimeProfile = "isolate";
 
 export type JSONSchema = Record<string, any>;
-/** `hitl` (ABI 2.9): acts in the owner's name outside Hewn; it waits for the owner unless they started the call. */
-export const SIDE_EFFECTS = ["read", "write", "destructive", "hitl"] as const;
+export const SIDE_EFFECTS = ["read", "write", "destructive"] as const;
 export type SideEffect = (typeof SIDE_EFFECTS)[number];
 
 export interface OperationManifest {
@@ -23,6 +22,11 @@ export interface OperationManifest {
   inputSchema: JSONSchema;
   outputSchema: JSONSchema;
   sideEffect: SideEffect;
+  /**
+   * hitl (ABI 2.9, "human in the loop"): the operation acts in the owner's name outside Hewn, so it waits for the owner
+   * unless they started the call. A flag on a write or destructive operation; a read one with it is refused.
+   */
+  hitl?: boolean;
   /**
    * Deprecated (ABI 2.1): still works, but callers should move to `replacement`
    * ("op@N" here, or "capability-id/op@N"). A later version may remove it once nothing that

@@ -593,7 +593,7 @@ async function appPage(id, q) {
   const confirmWaiting = () =>
     (looking ??= (async () => {
       for (let look = 0; look < 4; look++) {
-        const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.sideEffect === "hitl" && x.confirm && !confirmed.has(x.id));
+        const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
         for (const x of waiting) {
           confirmed.add(x.id);
           const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action });
@@ -780,7 +780,8 @@ const latestOps = (operations) => {
 };
 /** Operations the owner can run from a form. A connection's sign-in step isn't one: it takes a password, so it has its own sheet (Sign in) and never goes into the form's saved inputs. */
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
-const sidePill = (sideEffect) => h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : sideEffect === "hitl" ? "warn" : "accent"}` }, sideEffect);
+// An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
+const sidePill = (sideEffect, hitl = false) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && h("span", { class: "pill warn" }, "hitl")];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -809,7 +810,7 @@ async function runPage(id, q) {
     { class: "side-list", "aria-label": "Operations" },
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
-      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect));
+      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl));
       rows.set(op.name, b);
       return b;
     }),

@@ -80,14 +80,14 @@ export interface ShareLicense {
 }
 
 /**
- * What a tool's calls to another one do, from that tool's own operations, the strongest of them: "hitl" when one acts in
- * the owner's name outside Hewn (ABI 2.9), else "destructive" when one deletes, else "write" when one writes, else
- * "read"; null when you don't have that tool with all of them (nothing to say yet).
+ * What a tool's calls to another one do, from that tool's own operations, the strongest of them: "destructive" when one
+ * deletes, else "write" when one writes, else "read"; null when you don't have that tool with all of them (nothing to
+ * say yet). Whether one is hitl (ABI 2.9) isn't said here: that shows on the operation's own row.
  */
-export type CallEffect = "read" | "write" | "destructive" | "hitl" | null;
+export type CallEffect = "read" | "write" | "destructive" | null;
 
 /** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
-const EFFECT_RANK = ["read", "write", "destructive", "hitl"] as const;
+const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
 export interface HubCard {
@@ -120,7 +120,7 @@ export interface HubCard {
 export interface HubDetail extends HubCard {
   purpose: string;
   summary: BundleSummary;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   versions: HubListing["versions"];
   /** A connection that asks for a secret: the secret, in Hewn's words (its page's Secret card). */
   secretCard: ListingSecret | null;
@@ -195,7 +195,7 @@ export interface BundlePreview {
   files: number;
   /** Its name, or the first free "Name 2", "Name 3"… */
   suggestedName: string;
-  operations: { name: string; description: string; sideEffect: string }[];
+  operations: { name: string; description: string; sideEffect: string; hitl?: true }[];
   /** Its tile: the manifest's hue and saturation, and its 5×5 glyph (ui/icon.svg) when it has one. */
   icon: { hue: number | null; saturation: number | null; glyph: Cells | null };
 }
@@ -983,8 +983,8 @@ function shelfTool(shelf: ShelfTool[], id: string): ShelfTool {
 }
 
 /** Its operations as a person reads them: the newest version of each (deprecated ones left out), in the manifest's order. */
-function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string }[] {
-  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect }));
+function newestOperations(m: CapabilityManifest): { name: string; description: string; sideEffect: string; hitl?: true }[] {
+  return [...newestByName(m.operations.filter((o) => !o.deprecated)).values()].map((o) => ({ name: o.name, description: o.description ?? "", sideEffect: o.sideEffect, ...(o.hitl ? { hitl: true as const } : {}) }));
 }
 
 /** An operation in words, for the owner: "add_item@1" → "Add item". */

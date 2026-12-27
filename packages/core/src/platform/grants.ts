@@ -209,7 +209,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
@@ -229,6 +229,7 @@ export class Grants extends Domain {
           approved: granted.has(`capability:${c.id}/${op}`),
           label: `${m?.sideEffect === "read" ? "read" : m?.sideEffect ?? "use"} ${calleeName}: ${op}`,
           sideEffect: m?.sideEffect ?? "missing",
+          ...(m?.hitl ? { hitl: true } : {}),
           target: answers,
           description: m?.description ?? "(not available)",
           ...(optional.has(`capability:${c.id}/${op}`) ? { optional: true } : {}),
@@ -556,7 +557,7 @@ export class Grants extends Domain {
 
   /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingOperation(capabilityId, operation)?.sideEffect === "hitl" ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingOperation(capabilityId, operation)?.hitl ? "acting in the owner's name (hitl)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
@@ -567,13 +568,14 @@ export class Grants extends Domain {
 
   /**
    * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
-   * with its operation's kind and Hewn's confirm sheet words for it (`confirmWords`), from the record, never a page.
+   * with its operation's kind, whether it is hitl, and Hewn's confirm sheet words for it (`confirmWords`), from the
+   * record, never a page.
    */
-  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; confirm: ReturnType<typeof confirmWords> | null })[] {
+  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {
     requireOwner(owner);
     return this.registry.pendingConfirmations().map((c) => {
       const op = this.waitingOperation(c.capabilityId, c.operation);
-      return { ...c, sideEffect: op?.sideEffect ?? null, confirm: op ? confirmWords(op, c.input) : null };
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: !!op?.hitl, confirm: op ? confirmWords(op, c.input) : null };
     });
   }
 
@@ -589,7 +591,7 @@ export class Grants extends Domain {
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
     // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
-    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.sideEffect === "hitl") throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.hitl) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
     for (const c of calls) this.decideConfirmation(owner, c!.id, true);
     return { ok: true, approved: calls.length };
   }

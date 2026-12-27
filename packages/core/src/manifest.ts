@@ -39,7 +39,7 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
   { name: '"label", "optional", "operations" or "signIn" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.label !== undefined || s.optional !== undefined || s.operations !== undefined || s.signIn !== undefined) },
   { name: 'the step suggestion "sign_in_code"', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => (s.steps ?? []).some((x) => x.suggest === "sign_in_code")) },
-  { name: 'the side effect "hitl"', since: "2.9", used: (m) => m.operations.some((o) => o.sideEffect === "hitl") },
+  { name: 'an operation\'s "hitl"', since: "2.9", used: (m) => m.operations.some((o) => o.hitl !== undefined) },
   { name: 'an operation\'s "confirm"', since: "2.9", used: (m) => m.operations.some((o) => o.confirm !== undefined) },
 ];
 
@@ -235,9 +235,11 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   const seen = new Set<string>();
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
+    // hitl acts in the owner's name outside Hewn: a read changes nothing, so it can't be hitl.
+    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name outside Hewn; this one reads: make it "write", or remove "hitl"`);
     if (op.confirm) {
       // Only a hitl call is drawn on Hewn's confirm sheet: an agent's destructive call is confirmed on the banner.
-      if (op.sideEffect !== "hitl") errors.push(`${key}: "confirm" is only for a hitl operation (sideEffect "hitl"), whose calls the owner confirms on Hewn's confirm sheet; this one is ${op.sideEffect}: remove "confirm"`);
+      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose calls the owner confirms on Hewn's confirm sheet: add "hitl": true, or remove "confirm"`);
       const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
       for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}]*)\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
     }
@@ -451,6 +453,8 @@ export function contractBreaks(base: CapabilityManifest, next: CapabilityManifes
       continue;
     }
     if (cur.sideEffect !== old.sideEffect) out.push(`${key}: sideEffect changed ${old.sideEffect} -> ${cur.sideEffect}`);
+    // Whether a call waits for the owner is part of the contract (ABI 2.9): hitl is never turned on or off.
+    if (!!cur.hitl !== !!old.hitl) out.push(`${key}: hitl turned ${cur.hitl ? "on" : "off"} (a published operation keeps it as it was: add a new version of the operation instead)`);
     out.push(...breakingChanges(old.inputSchema, cur.inputSchema, "input").map((m) => `${key} input ${m}`));
     out.push(...breakingChanges(old.outputSchema, cur.outputSchema, "output").map((m) => `${key} output ${m}`));
   }

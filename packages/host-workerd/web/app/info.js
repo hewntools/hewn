@@ -463,7 +463,7 @@ async function infoPage(id) {
     { order: 7 },
   );
 
-  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && o.sideEffect !== "hitl");
+  const runnable = ops.filter((o) => o.sideEffect !== "destructive" && !o.hitl);
   const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && again());
   const schedules = section(
     "Schedules",
@@ -751,7 +751,7 @@ async function connectionPage(c, cap, all, agents, calls) {
             h(
               "ul",
               { class: "list" },
-              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
+              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
               healthRow,
             ),
             { order: 1 },

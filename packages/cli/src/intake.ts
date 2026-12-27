@@ -112,7 +112,7 @@ const OPERATIONS = {
     type: "object",
     additionalProperties: false,
     required: ["name", "sideEffect"],
-    properties: { name: { type: "string" }, sideEffect: { type: "string", enum: ["read", "write", "destructive", "hitl"] } },
+    properties: { name: { type: "string" }, sideEffect: { type: "string", enum: ["read", "write", "destructive"] } },
   },
 };
 const MODEL = { type: "string", enum: ["none", "light", "standard", "strong", "max"] };
@@ -565,7 +565,7 @@ function draftSpec(j: Record<string, unknown>): DraftSpec | undefined {
   const operations = Array.isArray(j.operations)
     ? j.operations
         .filter((o) => o && typeof o.name === "string" && o.name)
-        .map((o) => ({ name: String(o.name), sideEffect: (["read", "write", "destructive", "hitl"].includes(o.sideEffect) ? o.sideEffect : "read") as DraftSpec["operations"][number]["sideEffect"] }))
+        .map((o) => ({ name: String(o.name), sideEffect: (["read", "write", "destructive"].includes(o.sideEffect) ? o.sideEffect : "read") as DraftSpec["operations"][number]["sideEffect"] }))
     : [];
   const model = ["light", "standard", "strong", "max"].includes(j.model as string) ? (j.model as DraftSpec["model"]) : undefined;
   const spec = { operations, widgets: strings(j.widgets), ...(model ? { model } : {}), uses: strings(j.uses), hosts: strings(j.hosts), secrets: strings(j.secrets) };

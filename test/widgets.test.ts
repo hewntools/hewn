@@ -734,7 +734,7 @@ describe("widgets: a button's press on Home, in one step", () => {
   });
 
   test("a hitl operation (ABI 2.9) never runs from a widget, said yes to or not: the owner opens the app to run it", async () => {
-    const f = fixtureCopy((m) => ((m.abi = "2.9"), (m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "hitl")));
+    const f = fixtureCopy((m) => ((m.abi = "2.9"), (m.operations.find((o: { name: string }) => o.name === "increment").hitl = true)));
     remove = f.remove;
     await place(f.dir);
     for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(hitl\): open .+ to run it/ });

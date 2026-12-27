@@ -44,11 +44,13 @@ const keyLink = (href) => h("a", { class: "link self-start", href, target: "_bla
  * A step's sentence, its link on its own words and the link's host after them, muted: "Open BotFather ↗ t.me, and press
  * Start." Every link shows where it goes, an Official app's too.
  */
-const stepText = (s) => {
+const stepText = (s, { hostless = false } = {}) => {
   const p = stepParts(s);
   // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
   if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
+  // A sign-in's own page (`hostless`): a host the connection is allowed to reach, named in the words, so not again.
+  if (hostless) return h("span", {}, p.before, a, p.after);
   return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
 };
 
@@ -63,12 +65,12 @@ const signInCode = (code) => {
   return block;
 };
 
-const secretStepItems = (steps, { code, link } = {}) => {
+const secretStepItems = (steps, { code, link, hostless = false } = {}) => {
   // A sign-in's own page (ABI 2.9, needs_input `link`) in place of the first step's link, and its code at the step that
   // shows it (`sign_in_code`).
   const first = link ? steps.findIndex((s) => s.link) : -1;
   return steps.map((s, k) =>
-    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
+    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s, { hostless }), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
   );
 };
 
@@ -195,12 +197,14 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
   ].filter(Boolean);
 }
 // A row's kind tag, in sentence case: Site, Secret, Read, Write, Model, Setting.
-// A hitl operation (ABI 2.9, it acts in the owner's name outside Hewn) is tagged so wherever it's asked for.
+// A hitl operation (ABI 2.9, it acts in the owner's name outside Hewn) gets the hitl tag right after its kind's,
+// wherever it's asked for.
 const kindPill = (i) =>
-  i.kind === "capability" && i.sideEffect === "hitl"
-    ? kindTag("hitl", "warn")
-    : i.kind === "capability"
-    ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
+  i.kind === "capability"
+    ? [
+        kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
+        i.hitl && kindTag("hitl", "warn"),
+      ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
@@ -281,9 +285,10 @@ function settingRow(x, onInput) {
  * another tool's operation, a model or a key. A host, an operation (and, with `modelSwitch`, a model) not allowed yet
  * gets a switch, on unless `declined` has it (said no before): `picks` collects them, and a switch left off is a no.
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
- * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
+ * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
+ * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "" }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", allOptional = false }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -301,10 +306,11 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   return {
     pill: kindPill(i),
     main: grantText(i, all, { tool }),
-    // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
+    // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does, unless
+    // every one on the sheet is (one line under the rows says it then).
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
+    sub: i.kind === "capability" ? `${i.optional && !allOptional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
@@ -455,7 +461,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name });
+      // Every other app's operation asked for here is optional: one line under the rows says so, not "Optional: " on each.
+      const toolRows = pending.filter((i) => i.kind === "capability");
+      const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, allOptional });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -466,6 +475,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
+        allOptional && h("div", { class: "small faint" }, `${c.name} runs without ${toolRows.length === 1 ? "this" : "these"}.`),
         keyBlock,
         signIn
           ? h("div", { class: "small faint" }, "Next, you sign in to the service here.")
@@ -629,7 +639,6 @@ function secretSignIn(capId, c, op, secret) {
     (close) => {
       const body = h("div", { class: "stack-md" });
       const head = h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`)));
-      const keeps = h("div", { class: "small faint" }, "The secret is kept in Hewn.");
       const fieldsOf = (schema) =>
         Object.entries(schema?.properties ?? {})
           .filter(([name]) => name !== "state")
@@ -658,7 +667,7 @@ function secretSignIn(capId, c, op, secret) {
       const start = () => {
         const fields = fieldsOf(op.inputSchema);
         const go = h("button", { class: "primary", type: "submit" }, "Continue");
-        put(body, h("form", { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, {}))) }, h("p", {}, secret.description), fields.map((f) => f.el), keeps, sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Not now"), go)));
+        put(body, h("form", { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, {}))) }, h("p", {}, secret.description), fields.map((f) => f.el), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Not now"), go)));
         (fields[0]?.input ?? go).focus();
       };
       const code = (r) => {
@@ -670,11 +679,10 @@ function secretSignIn(capId, c, op, secret) {
           h(
             "form",
             { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, r.state ? { state: r.state } : {}))) },
-            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link })),
+            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link, hostless: true })),
             !steps.length && r.code && signInCode(r.code),
             r.message && h("div", { class: "notice", role: "status" }, h("span", {}, r.message)),
             fields.map((f) => f.el),
-            keeps,
             sheetActions(h("button", { type: "button", onclick: start }, "Back"), go),
           ),
         );

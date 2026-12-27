@@ -74,7 +74,7 @@ The `abi` field says which version of the contract the tool is written against. 
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the tool) |
 | 2.8 | A widget's `layout` (a [widget the tool draws](#a-widget-the-tool-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); the side effect `hitl` and an operation's `confirm` |
+| 2.9 | `requires.capabilities[]` `optional`: [another tool it works with but doesn't need](#a-tool-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm` |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -89,8 +89,9 @@ An operation is one typed entry point. Each has:
 | `version` | The contract's major version, an integer from 1. |
 | `inputSchema` | JSON Schema (2020-12) for the input. Must be `"type": "object"`. |
 | `outputSchema` | JSON Schema for the output. |
-| `sideEffect` | `read`, `write`, `destructive` or `hitl` (since 2.9). |
-| `confirm` | Since 2.9, optional, for a `hitl` operation only: the words of Hewn's confirm sheet, `{ "title", "summary"?, "action"? }` (see below). Any other operation with it is refused. |
+| `sideEffect` | `read`, `write` or `destructive`. |
+| `hitl` | Since 2.9, optional: `true` when the operation acts in the owner's name outside Hewn (see below). Only on a `write` or `destructive` operation: a `read` one with it is refused. |
+| `confirm` | Since 2.9, optional, for an operation with `hitl` only: the words of Hewn's confirm sheet, `{ "title", "summary"?, "action"? }` (see below). Any other operation with it is refused. |
 | `deprecated` | Since 2.1, optional: `{ "replacement"?: "op@N" or "tool-id/op@N", "note"?: "…" }` (note at most 500 characters). |
 
 An operation is addressed as `name@version` (`record_run@1`). Callers may leave the version out; they then get the highest version of that name.
@@ -102,7 +103,8 @@ The host validates every call's input against `inputSchema` before the code runs
 - **`read`:** changes nothing. Only read operations can back a widget, and widget runs may call only read operations of other tools.
 - **`write`:** records or changes data.
 - **`destructive`:** removes or overwrites data in a way that can't be undone. When an agent calls one, the host holds the call until the owner confirms it (see [agents.md](agents.md#invoking-operations)). Destructive operations can't be scheduled. Hewn checks the one it can measure: an operation that leaves a table with fewer rows (or drops one), and adds no rows to it, in the test cases or the sample replay fails validation unless it's declared `destructive`. Swapping rows for new ones (a tag set replaced by a smaller one, delete-then-insert, `INSERT OR REPLACE`) adds rows and is a write.
-- **`hitl`** (since 2.9, "human in the loop"): acts in the owner's name outside Hewn, such as publishing, posting, or messaging other people. The rule is set by who started the call chain. Only the owner's own start runs it at once: Hewn's Run or the CLI (the chain's first call), or Hewn's confirm sheet for a call from the tool's own page. A `hitl` operation that such a call reaches through `hitl` operations alone runs on that same start. Every other start waits for the owner to confirm that one call, each time, as an agent's destructive call does: an agent, another tool, a page of another tool, and a `hitl` operation reached through one that isn't `hitl`. Its own page's call waits too, on Hewn's confirm sheet over the page, which the page can't draw or press. A `hitl` operation can't be scheduled or run from a widget on Home.
+
+**`hitl`** (since 2.9, "human in the loop") is a flag on a `write` or `destructive` operation, not a side effect of its own: `"sideEffect": "write", "hitl": true`. It marks an operation that acts in the owner's name outside Hewn, such as publishing, posting, or messaging other people. The rule is set by who started the call chain. Only the owner's own start runs it at once: Hewn's Run or the CLI (the chain's first call), or Hewn's confirm sheet for a call from the tool's own page. A `hitl` operation that such a call reaches through `hitl` operations alone runs on that same start. Every other start waits for the owner to confirm that one call, each time, as an agent's destructive call does: an agent, another tool, a page of another tool, and a `hitl` operation reached through one that isn't `hitl`. Its own page's call waits too, on Hewn's confirm sheet over the page, which the page can't draw or press. A destructive `hitl` operation waits by this rule alone, once. A `hitl` operation can't be scheduled or run from a widget on Home, and a published one keeps its `hitl` as it was.
 
 `confirm` words that sheet: a `title` (at most 80 characters, "Post issue on {repo}?"), an optional `summary` line (at most 120) and the `action` on its button (at most 20, "Post"). A `{name}` is the call's input property of that name, shown on one line and cut short when long. Each must name an input property. Without `confirm`, the sheet asks the operation's name as a question ("Post issue?") with Run.
 

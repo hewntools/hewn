@@ -144,6 +144,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           inputSchema: { type: "object" },
           outputSchema: { type: "object" },
           sideEffect: { enum: [...SIDE_EFFECTS] },
+          hitl: { type: "boolean" },
           deprecated: {
             type: "object",
             additionalProperties: false,
