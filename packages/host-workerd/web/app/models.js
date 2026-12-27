@@ -22,7 +22,7 @@ const perM = (p) => `${usd(p.input * 1e6)} / ${usd(p.output * 1e6)}`;
 const titleCase = (t) => t[0].toUpperCase() + t.slice(1);
 const modelLabel = (prov, id) => prov.models.find((x) => x.id === id)?.name ?? id;
 /** "2027-01-31" → "31 Jan 2027". */
-const dayText = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dayText = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /**
  * O8 A provider's key: a Form that checks it (no tokens spent), with an optional date it stops working (providers don't
@@ -178,7 +178,7 @@ const meter = (n, on, warn) => h("div", { class: `blocks ${warn ? "warn" : ""}`,
 /** "12.37 Credits": a host's charge as given (2 decimals at most). */
 const creditWords = (t) => `${Math.round(t.amount * 100) / 100} ${t.unit}`;
 /** When the allowance renews, in the owner's time zone (Settings › Time zone, as the Inbox says it): "1 Dec". */
-const renewsOn = (a) => a.resetsAt && new Date(a.resetsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: settings?.timeZone ?? browserZone() });
+const renewsOn = (a) => a.resetsAt && new Date(a.resetsAt).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: settings?.timeZone ?? browserZone() });
 /** Hosted: the allowance as stated, for Settings › AI's row: "2014 of 2500 Credits used. They renew on 1 Dec." */
 const allowanceWords = (a) => {
   const on = renewsOn(a);

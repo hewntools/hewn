@@ -24,19 +24,20 @@ test("Info › Schedules: a schedule that waits for approval shows that, with Vi
       const row = async () => {
         await page.goto(`http://hewn.localhost:${port}/#/c/aurora-watch`, 2500);
         return page.eval<{ text: string; buttons: string[] }>(`(() => {
-          const li = [...document.querySelectorAll(".info-section li")].find((e) => e.textContent.startsWith("Fetch tonight") && e.textContent.includes("Daily 18:00"));
+          const li = [...document.querySelectorAll(".info-section li")].find((e) => e.textContent.startsWith("Fetch tonight") && e.textContent.includes("Daily at"));
           return li ? { text: li.innerText, buttons: [...li.querySelectorAll("button")].map((x) => x.textContent) } : { text: "", buttons: [] };
         })()`);
       };
       const waiting = await row();
-      assert.match(waiting.text, /Daily 18:00, waits for your approval/);
+      assert.match(waiting.text, /Daily at (18:00|6:00\sPM), waits for your approval/);
       assert.ok(waiting.buttons.includes("View"), JSON.stringify(waiting.buttons));
       assert.doesNotMatch(waiting.text, /Last run|failed/, "no earlier failed run while it waits");
       assert.ok(!waiting.buttons.includes("Try again") && !waiting.buttons.includes("Ask builder to fix this"), JSON.stringify(waiting.buttons));
       // The owner says no to its hosts: it doesn't wait any more, and its last failed run shows, with Try again.
       for (const g of t.platform.readiness("aurora-watch").pendingGrants) t.platform.declineGrant(USER, "aurora-watch", g);
       const declined = await row();
-      assert.match(declined.text, /Last run .* failed: NOAA is unreachable/);
+      assert.match(declined.text, /Last run .* failed\./);
+      assert.doesNotMatch(declined.text, /NOAA is unreachable/, "the raw error stays out of the row (#653)");
       assert.ok(declined.buttons.includes("Try again"), JSON.stringify(declined.buttons));
     } finally {
       await b.close();

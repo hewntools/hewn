@@ -305,6 +305,12 @@ body.app-mode #app { height: 100vh; }
 .info-notice { align-items: center; }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
+/* A row's two buttons (Deny and Authorize): beside the text, and on a phone on their own line under it, at the right. */
+.list > li > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
+@media (max-width: 640px) {
+  .list > li:has(> .row-buttons) { flex-wrap: wrap; }
+  .list > li > .row-buttons { flex-basis: 100%; justify-content: flex-end; }
+}
 .info-ask { flex: 1 1 16rem; min-width: 0; }
 .info-ask > .row { display: inline; }
 .info-ask .mono { white-space: nowrap; }
@@ -319,6 +325,8 @@ body.app-mode #app { height: 100vh; }
 .info-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 40px; padding-top: 6px; }
 .info-section .list > li { min-height: 52px; }
 .info-section .list > li > .pill { flex: none; }
+/* Who did it: a schedule's is long ("A schedule (weekly on Wednesday at 7:00 AM)"), so on a narrow page it gives way to the row's words and ends in "…" (#653). */
+.list > li > .pill.who, .info-section .list > li > .pill.who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A long word (a host such as services.swpc.noaa.gov) wraps inside its column, not under the row's buttons. */
 .info-section .list > li > .grow { overflow-wrap: break-word; }
 /* A host as one piece: to the next line whole if it fits there, wrapped after a dot (its <wbr>s) only if it doesn't. */
@@ -390,6 +398,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .list.activity .row.tight.wrap > .cap-ref { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; --cap-lift: 0px; }
 .list.activity .row.tight.wrap > .cap-ref > .app-icon { flex: none; }
 .list.activity .row.tight.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+/* A grant's row is one sentence: its words wrap as text, the app's glyph and name together among them (#653). */
+.list.activity .row.tight.wrap.says { display: block; }
+.list.activity .row.tight.wrap.says > .cap-ref { vertical-align: bottom; }
 .list > li[aria-expanded="true"]::after { transform: rotate(90deg); }
 /* An opened row (also the Inbox's Recent): what it opens to sits under its line, from the text's edge (past the 8px dot
    and the row's gap) to the time's edge (before the chevron's 12px and the gap), so the dot, who, when and chevron

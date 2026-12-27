@@ -7,7 +7,7 @@
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
-import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
+import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
@@ -22,8 +22,6 @@ export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installShee
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
-/** A message as a sentence: a capital first, a full stop last. */
-const sentence = (m = "") => { const t = String(m).trim(); return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? "" : "."}` : ""; };
 
 function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
@@ -201,7 +199,7 @@ function readingSheet(p, { from }) {
         .catch((e) => {
           ended = true;
           if (stop.signal.aborted) return;
-          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : `No summary. ${sentence(e.message)}`)), sourceLink(p));
+          put(body, h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, /no builder/i.test(e.message) ? "No summary: no builder set up." : "There's no summary.")), sourceLink(p));
         });
       return [installHead(p, from), body, actions];
     },
@@ -406,7 +404,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` (${zone})` : ""}, ${x.why}`)), x.on))),
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${zone ? ` in ${zoneWords(zone)}` : ""}, ${x.why}`)), x.on))),
             willRun,
           ),
         // The license it comes with (its LICENSE file says the rest).

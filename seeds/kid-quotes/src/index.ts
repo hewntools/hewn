@@ -194,7 +194,7 @@ export const operations = {
     const name = input.name.trim().replace(/\s+/g, " ");
     if (!name) throw new Error("name can't be empty");
     const birthdate = input.birthdate ? checkDate(input.birthdate, "birthdate") : null;
-    if (birthdate && birthdate > today()) throw new Error("birthdate can't be in the future");
+    if (birthdate && birthdate > today()) throw new Error("The birthdate can't be in the future.");
     if (db.prepare("SELECT 1 FROM kids WHERE name = ? COLLATE NOCASE").get(name)) {
       throw new Error(`A kid named '${name}' already exists`);
     }

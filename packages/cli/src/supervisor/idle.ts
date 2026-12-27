@@ -7,6 +7,8 @@ import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 /** Why Hewn isn't idle (each reason a fixed word, never a name). */
 export const BUSY_REASONS = ["starting", "request", "call", "build", "intake", "stream", "backup", "alarm-soon"] as const;
 export type BusyReason = (typeof BUSY_REASONS)[number];
+/** What keeps Hewn busy, in words (#653): `hewn status` says "Busy: building", not "Busy: build". */
+const BUSY_WORDS: Record<BusyReason, string> = { starting: "starting", request: "answering a request", call: "running an app", build: "building", intake: "talking with the builder", stream: "sending a live update", backup: "backing up", "alarm-soon": "a schedule runs soon" };
 
 /** Quiet this long (no request, call or stream write) before Hewn says it's idle, unless the host asks for another time. */
 export const IDLE_AFTER_SECONDS = 600;
@@ -75,7 +77,7 @@ export function afterParam(v: string | null): number {
 
 /** The line `hewn status` shows: "Idle since 14:02 · next alarm 06:00", or what keeps it busy. */
 export function idleLine(s: IdleStatus, time = (t: string) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })): string {
-  const head = s.idle ? `Idle${s.since ? ` since ${time(s.since)}` : ""}` : `Busy: ${s.busy.join(", ")}`;
+  const head = s.idle ? `Idle${s.since ? ` since ${time(s.since)}` : ""}` : `Busy: ${s.busy.map((r) => BUSY_WORDS[r] ?? r).join(", ")}`;
   const alarm = s.nextAlarmAt ? ` · next alarm ${time(s.nextAlarmAt)}` : " · no alarm";
   return `${head}${alarm}${s.backup.changedSince ? " · changes since the last backup" : ""}`;
 }
