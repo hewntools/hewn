@@ -1415,6 +1415,11 @@ describe("seeds", () => {
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
           assert.match(widget.text, / Todoist refused the secret\. Replace it in Connections\. This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
+          // A line kept before 0.5.0, in the connection's own words: the widget's text says the plain line instead (#653).
+          const db = new DatabaseSync(join(t.home.capabilities, "todoist-today", "state.db"));
+          db.prepare("UPDATE list SET error = ? WHERE one = 1").run("todoist: HTTP 503 from api.todoist.com: upstream connect error");
+          db.close();
+          assert.match((await call("todoist-today", "widget_today")).text, / Todoist couldn't be read\. This is the list read on /, "a raw line kept from before isn't in the widget's text");
           // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
           mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
           try {

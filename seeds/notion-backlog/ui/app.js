@@ -72,14 +72,26 @@
 
   /** Of a failed read's raw words, the line that says what to do, if there is one: no secret yet, or one Notion refused. */
   const actOn = (raw = "") => (/not_ready|no secret/i.test(raw) ? ACT[0] : /\b401\b|refused|unauthori[sz]ed|paste it under Connections/i.test(raw) ? ACT[1] : null);
-  /** A line in `el`, its "Connections" a link to the Notion connection's page in Hewn. */
+  /** The connection, named with its glyph as Hewn names it (#653). */
+  const NOTION = { glyph: "#...#/##..#/#.#.#/#..##/#...#", hue: 30, saturation: 0 };
+  /**
+   * A notice's line in `el`: "Notion" drawn with its glyph, which takes the place of the notice's own square, and
+   * "Connections" a link to the Notion connection's page in Hewn. It takes the page's own plain lines only (ACT and
+   * SAID's), so no other "Notion" or "Connections" (Notion's own Connections menu) gets drawn or linked.
+   */
   function sayWithLink(el, line) {
-    const at = line.lastIndexOf("Connections");
-    if (at < 0) return void (el.textContent = line);
-    const a = document.createElement("a");
-    a.href = "/#/c/notion";
-    a.textContent = "Connections";
-    el.replaceChildren(line.slice(0, at), a, line.slice(at + "Connections".length));
+    const named = line.includes("Notion") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Notion|Connections)/).map((part) => {
+        if (part === "Notion" && named) return window.hewnCapRef("Notion", NOTION);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/notion";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   // --- Picking a database ---

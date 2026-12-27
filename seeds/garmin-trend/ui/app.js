@@ -183,7 +183,29 @@
     $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.";
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Garmin couldn't be read.");
+  }
+
+  /** The connection, named with its glyph as Hewn names it (#653). */
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  /**
+   * A notice's line in `el`: "Garmin" drawn with its glyph, which takes the place of the notice's own square, and
+   * "Connections" a link to the Garmin connection's page in Hewn. It takes the page's own plain lines only (ACT and
+   * the one below), so no other "Garmin" or "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    const named = line.includes("Garmin") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Garmin|Connections)/).map((part) => {
+        if (part === "Garmin" && named) return window.hewnCapRef("Garmin", GARMIN);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/garmin";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   async function refresh(quiet) {

@@ -100,3 +100,6 @@ section { margin-top: var(--s6); }
   .sbar { grid-template-columns: 6.2em minmax(0, 1fr) 3.6em; gap: 8px; }
   .tbars { gap: 8px; }
 }
+/* A notice that names Garmin draws its glyph there, in place of the notice's own square (#653). As specific as
+   ui.css's .notice.danger::before, it wins by coming after it. */
+.notice.named::before { display: none; }

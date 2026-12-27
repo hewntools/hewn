@@ -126,7 +126,29 @@
     $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    $("fetch-error-text").textContent = !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.";
+    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.");
+  }
+
+  /** The connection, named with its glyph as Hewn names it (#653). */
+  const TODOIST = { glyph: "#.###/...../#.###/...../#.##.", hue: 30 };
+  /**
+   * A notice's line in `el`: "Todoist" drawn with its glyph, which takes the place of the notice's own square, and
+   * "Connections" a link to the Todoist connection's page in Hewn. It takes the page's own plain lines only (ACT and
+   * the one below), so no other "Todoist" or "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    const named = line.includes("Todoist") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Todoist|Connections)/).map((part) => {
+        if (part === "Todoist" && named) return window.hewnCapRef("Todoist", TODOIST);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/todoist";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
   }
 
   async function refresh(quiet) {
