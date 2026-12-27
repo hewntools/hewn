@@ -1,10 +1,12 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kid Quotes</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <style>
     :root, [data-theme] {
       /* Marigold (hue 45) leads; each kid gets a colour family of their own. */
@@ -31,7 +33,7 @@
     /* ---------- header ---------- */
     .top-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
     .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .brand svg { width: 36px; height: 36px; flex: none; display: block; }
+    .brand svg { width: 32px; height: 32px; flex: none; display: block; color: var(--accent); }
     .add-kid { gap: 6px; font-family: var(--round); font-size: 14px; color: var(--text-2); }
     .add-kid svg { width: 14px; height: 14px; }
 
@@ -53,11 +55,21 @@
     .meta > * { min-width: 0; }
     .meta .who { grid-column: 1 / -1; }
     .meta label.field { margin: 0; }
+    /* A date box shows the day in your own words; the date input over it takes the taps and opens the picker. */
+    .date-box { position: relative; display: block; }
+    .date-text { display: flex; align-items: center; min-height: 40px; padding: 9px 12px; font-size: max(var(--fs-field-min), var(--fs)); line-height: 1.35; background: var(--field); border: 1px solid var(--field-border); border-radius: 10px; box-shadow: var(--field-inset); color: var(--text); }
+    .date-box:hover .date-text { border-color: var(--border-strong); }
+    .date-box:focus-within .date-text { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field.failed .date-text { border-color: var(--danger); }
+    .date-box input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+    /* Reached by the keyboard (app.js sets .typing), the date input itself shows over the box, so a date typed is seen as
+       it's typed. A tap or a click opens the picker and keeps the day in your own words. */
+    .date-box.typing .date-text { color: transparent; }
+    .date-box.typing input[type=date] { opacity: 1; padding: 0 12px; border: 0; background: transparent; box-shadow: none; outline: none; color: var(--text); font: inherit; font-size: max(var(--fs-field-min), var(--fs)); }
     .meta .field-label, .meta .label { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
     @media (max-width: 480px) { .meta { grid-template-columns: minmax(0, 1fr); } }
-    .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: 16px; flex-wrap: wrap; }
-    .composer-foot .keys { font-size: 12.5px; color: var(--text-3); }
-    @media (max-width: 600px) { .composer-foot .keys { display: none; } .composer-foot button { flex: 1; } }
+    .composer-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s3); margin-top: 16px; flex-wrap: wrap; }
+    @media (max-width: 600px) { .composer-foot button { flex: 1; } }
     #quote-error, #kid-error { margin-top: 12px; }
 
     .kid-picker { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -124,7 +136,6 @@
     .tl .dot:hover, .tl .dot:focus-visible { r: 9.5px; }
     .tl .dot:focus-visible { outline: none; stroke: var(--text); }
     .tl .ring { fill: none; stroke: var(--kid); stroke-width: 2; }
-    .tl-note { margin: 10px 0 0; font-size: 12.5px; color: var(--text-3); }
 
     /* ---------- the quotes ---------- */
     .list-head { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -142,7 +153,7 @@
     .q-edit { position: absolute; top: 6px; right: 6px; width: 36px; min-height: 36px; padding: 0; color: var(--text-3); border-radius: 12px; }
     .q-edit:hover { color: var(--text); }
     .q-edit svg { width: 16px; height: 16px; }
-    .q-by { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding-left: 2px; }
+    .q-by { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding-left: 2px; }
     .q-who { display: flex; flex-direction: column; min-width: 0; }
     .q-name { font: 700 14.5px/1.25 var(--round); color: var(--kid-ink); }
     .q-ctx { font-size: 13px; line-height: 1.3; color: var(--text-2); overflow-wrap: anywhere; }
@@ -153,6 +164,7 @@
     .age small { font-size: 12px; color: var(--text-2); margin: 0 4px 0 1px; }
     .age small:last-child { margin-right: 0; }
 
+    .q-by .del-x { margin-right: -4px; }
     .q.editing { grid-column: 1 / -1; }
     .edit-form { background: var(--paper); border: 1.5px solid var(--kid); border-radius: 20px; padding: 16px; box-shadow: var(--lift); }
     .edit-form textarea { font: 520 17px/1.4 var(--round); }
@@ -167,26 +179,20 @@
 
     .more-row { display: flex; justify-content: center; margin-top: 20px; }
     .empty-quotes { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 40px 20px; border: 1.5px dashed var(--border-strong); border-radius: 24px; color: var(--text-2); }
-    .empty-quotes svg { width: 64px; height: 52px; margin-bottom: 6px; }
+    .empty-quotes svg { width: 44px; height: 44px; margin-bottom: 6px; color: var(--accent); }
     .empty-quotes strong { font: 720 19px/1.2 var(--round); color: var(--text); }
-    .empty-quotes button { margin-top: 8px; }
 
     /* ---------- kids sheet ---------- */
     .kids-intro strong { display: block; font: 720 20px/1.2 var(--round); margin-bottom: 4px; }
-    .kids-intro p { margin: 0 0 6px; color: var(--text-2); }
     .kid-form-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
-    #kid-list { font-size: 13px; color: var(--text-2); }
   </style>
 </head>
 <body>
   <main class="page" id="app">
     <header class="top-bar">
       <div class="brand">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M6 4h24a4 4 0 0 1 4 4v15a4 4 0 0 1-4 4H15l-7 6v-6H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="var(--accent)"/>
-          <circle cx="12" cy="15.5" r="2.4" fill="#2a1123"/><circle cx="18" cy="15.5" r="2.4" fill="#2a1123"/><circle cx="24" cy="15.5" r="2.4" fill="#2a1123"/>
-        </svg>
-        <h1>Kid quotes</h1>
+        <svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
+        <h1>Kid Quotes</h1>
       </div>
       <button type="button" id="add-kid" class="ghost add-kid" hidden>
         <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -203,18 +209,16 @@
     <section id="kids-card" class="sheet" hidden>
       <div id="kids-intro" class="kids-intro">
         <strong>Who's talking?</strong>
-        <p>Add each kid first. A birthdate is optional and gives every quote their age at the time.</p>
       </div>
       <form id="kid-form" novalidate>
         <div class="two">
           <label class="field"><span class="label">Name</span><input type="text" id="kid-name" required maxlength="100" autocomplete="off"></label>
-          <label class="field"><span class="label">Birthdate</span><input type="date" id="kid-birthdate"><span class="hint">Optional</span></label>
+          <label class="field"><span class="label">Birthdate</span><span class="date-box"><span class="date-text" aria-hidden="true"></span><input type="date" id="kid-birthdate"></span></label>
         </div>
         <div id="kid-error" class="notice danger" role="alert" hidden></div>
         <div class="kid-form-row">
           <button type="submit" id="kid-save" class="primary">Add kid</button>
           <button type="button" id="kid-done" class="ghost" hidden>Done</button>
-          <span id="kid-list"></span>
         </div>
       </form>
     </section>
@@ -230,12 +234,11 @@
               <span class="field-label" id="kid-picker-label">Who said it</span>
               <div id="kid-picker" class="kid-picker" role="group" aria-labelledby="kid-picker-label"></div>
             </div>
-            <label class="field"><span class="label">When</span><input type="date" id="said-on" required></label>
+            <label class="field"><span class="label">When</span><span class="date-box"><span class="date-text" aria-hidden="true"></span><input type="date" id="said-on" required></span></label>
             <label class="field"><span class="label">Where or what was happening</span><input type="text" id="context" maxlength="200" placeholder="at dinner" autocomplete="off"></label>
           </div>
           <div id="quote-error" class="notice danger" role="alert" hidden></div>
           <div class="composer-foot">
-            <span class="keys">Enter saves, Shift+Enter starts a new line</span>
             <button type="submit" id="quote-save" class="primary lg">Save quote</button>
           </div>
         </form>
@@ -263,11 +266,10 @@
 
     <section id="timeline-card" class="sheet" aria-labelledby="tl-title" hidden>
       <div class="sec-head">
-        <h2 id="tl-title">Growing up, in their words</h2>
+        <h2 id="tl-title">Timeline</h2>
         <p id="insight"></p>
       </div>
       <div id="timeline" class="tl"></div>
-      <p class="tl-note">Each dot is a quote; tap one to bring it back. Ticks mark birthdays.</p>
     </section>
 
     <section id="all" hidden>

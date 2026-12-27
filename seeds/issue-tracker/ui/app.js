@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+// Issue Tracker's page (#681): one page. How many need you, the follow box, then Needs you and Open; Closed and
+// Following are chips that open their lists. A row needs you when someone mentioned you, or replied after your last
+// comment; its ✓ takes it off until they do again. A tap on a row opens your priority and note under it.
 (() => {
   "use strict";
 
@@ -6,29 +9,20 @@
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const PRIORITIES = ["urgent", "high", "normal", "low"];
-  const PRIO_WORD = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
-  const TONE = { new: "new", reopened: "new", closed: "closed", comments: "talk", labels: "label", title: "label" };
-  const LEGEND = [
-    ["urgent", "urgent"],
-    ["high", "high"],
-    ["new", "new"],
-    ["talk", "new comments"],
-    ["closed", "closed"],
-    ["label", "labels or title"],
-  ];
+  // Priority as bars: low 1, normal 2, high 3, urgent 4.
+  const LEVELS = ["low", "normal", "high", "urgent"];
+  const WORD = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
   const fmtWhen = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const fmtDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+  // Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+  const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
+  const GH = `<svg class="ghm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg><span class="ne" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg></span>`;
 
   const state = {
-    tab: "attention",
-    repo: "",
-    attention: [],
-    open: [],
+    needs: [],
+    issues: [], // every one kept, open and closed
     follows: [],
     opened: null, // the key of the issue opened under its row
-    busy: false,
-    drafts: {}, // a note typed but not saved, by issue key: kept when the list is drawn again
+    panel: null, // "closed" or "following"
   };
 
   async function call(operation, input) {
@@ -41,270 +35,296 @@
     }
   }
 
-  function toast(text) {
+  function toast(text, action) {
     const t = document.createElement("div");
     t.className = "toast";
     t.setAttribute("role", "status");
-    t.textContent = text;
+    t.append(Object.assign(document.createElement("span"), { textContent: text }));
+    if (action) {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "sm", textContent: action.label });
+      b.addEventListener("click", () => { t.remove(); action.run(); });
+      t.append(b);
+    }
     $("toasts").append(t);
-    setTimeout(() => t.remove(), 4500);
-  }
-
-  /** The colour of why an issue is there: its priority when it's open and urgent or high, else its first change. */
-  function tone(i) {
-    if (i.state === "open" && (i.priority === "urgent" || i.priority === "high")) return i.priority;
-    return i.changes.length ? TONE[i.changes[0].kind] : "none";
+    setTimeout(() => t.remove(), action ? 7000 : 4500);
   }
 
   // ---------- Loading ----------
   async function load() {
-    const [a, o, f] = await Promise.all([call("needs_attention", {}), call("list_issues", { state: "open" }), call("list_follows", {})]);
-    const err = a.error || o.error || f.error;
+    const [n, a, f] = await Promise.all([call("needs_attention", {}), call("list_issues", { state: "all" }), call("list_follows", {})]);
+    const err = n.error || a.error || f.error;
     $("load-error").hidden = !err;
     if (err) {
       $("load-error-text").textContent = err;
       return;
     }
-    state.attention = a.result.issues;
-    state.open = o.result.issues;
+    state.needs = n.result.issues;
+    state.issues = a.result.issues;
     state.follows = f.result.follows;
     render();
   }
 
-  // ---------- Hero ----------
-  /** Something is followed, and none of it was fetched or failed yet (its sample data, before the first Refresh). */
-  const unfetched = () => state.follows.length > 0 && state.follows.every((f) => !f.refreshed_at && !f.error);
+  /** Something is followed, and none of it was fetched or failed yet. */
+  const unfetched = () => state.follows.length > 0 && state.follows.every((x) => !x.refreshed_at && !x.error);
+  const find = (key) => state.issues.find((i) => i.key === key);
 
-  function renderHero() {
-    const n = state.attention.length;
-    // Nothing fetched yet: no count to give.
+  // ---------- Drawing ----------
+  function renderTop() {
+    const n = state.needs.length;
     $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
-    document.querySelector(".hero").classList.toggle("calm", n === 0);
-    const tally = {};
-    for (const i of state.attention) tally[tone(i)] = (tally[tone(i)] ?? 0) + 1;
-    $("hero-sub").innerHTML = state.follows.length
-      ? n
-        ? LEGEND.filter(([t]) => tally[t]).map(([t, word]) => `<span class="t-${t}"><i></i>${tally[t]} ${esc(word)}</span>`).join("")
-        : unfetched()
-          ? "<span>Refresh to fetch what you follow from GitHub.</span>"
-          : "<span>Nothing changed since you last looked.</span>"
-      : "<span>Follow a repository or an issue to begin.</span>";
-    $("all-seen").hidden = !state.attention.some((i) => i.changes.length);
+    $("hero").classList.toggle("calm", n === 0);
+    const failed = state.follows.filter((x) => x.error).length;
     $("refresh").hidden = state.follows.length === 0;
-    const times = state.follows.map((f) => f.refreshed_at).filter(Boolean).sort();
-    const failed = state.follows.filter((f) => f.error).length;
-    const pending = state.follows.filter((f) => !f.refreshed_at && !f.error).length;
-    $("fetched").hidden = !state.follows.length || unfetched(); // the line above already says to refresh
-    $("fetched").textContent = [
-      times.length ? `Fetched from GitHub ${fmtWhen.format(new Date(times[0]))}` : "Not fetched from GitHub yet",
-      failed ? `${plural(failed, "follow")} couldn't be fetched: see Following` : "",
-      pending ? `${plural(pending, "follow")} not fetched yet` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    for (const b of document.querySelectorAll(".tabs button")) {
-      const t = b.dataset.tab;
-      const count = t === "attention" ? n : t === "open" ? state.open.length : state.follows.length;
-      b.innerHTML = `${esc(b.dataset.word ?? (b.dataset.word = b.textContent))}${count ? `<span class="n">${count}</span>` : ""}`;
-      b.setAttribute("aria-selected", String(t === state.tab));
-    }
+    $("fetched").hidden = !failed;
+    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
   }
 
-  // ---------- Issues ----------
-  function row(i) {
-    const t = tone(i);
-    const why = i.changes.map((c) => c.text); // a priority shows as its pill
+  const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
+
+  function row(i, { needs = false } = {}) {
     const open = state.opened === i.key;
-    const labels = i.labels.length ? `<span class="chips">${i.labels.map((l) => `<span class="chip-l">${esc(l)}</span>`).join("")}</span>` : "";
-    const prio = i.priority ? `<span class="prio ${i.priority}">${PRIO_WORD[i.priority]}</span>` : "";
-    return `<li id="i-${i.key}">
-      <button type="button" class="issue t-${t}${i.state === "closed" ? " closed" : ""}" data-key="${i.key}" aria-expanded="${open}">
-        <span class="flag" aria-hidden="true"></span>
-        <span class="main">
-          <span class="title">${esc(i.title)}</span>
-          <span class="meta"><span class="at">${esc(i.repo)}#${i.number}</span>${why.length ? `<span class="why">${esc(why.join(" · "))}</span>` : ""}${prio ? `<span class="prio-inline">${prio}</span>` : ""}${labels}</span>
-        </span>
-        <span class="side">${prio}${i.note ? '<span class="has-note">Note</span>' : ""}</span>
-      </button>
-      ${open ? detail(i) : ""}
+    const meta = [
+      `<span class="ref">${esc(i.repo)}#${i.number}</span>`,
+      i.pull_request ? '<span class="kind">pull request</span>' : "",
+      ...i.labels.slice(0, 3).map((l) => `<span class="lb">${esc(l)}</span>`),
+      needs ? `<span class="why">${esc(i.why)}</span>` : "",
+      i.state === "closed" ? closedMark(i.state_reason) : "",
+    ].join("");
+    return `<li id="i-${i.key}" class="${needs ? "needs" : ""}${i.state === "closed" ? " closed" : ""}" data-key="${i.key}">
+      <span class="flag" aria-hidden="true"></span>
+      <div class="row">
+        <button type="button" class="open-btn" data-open aria-expanded="${open}"><span class="t">${esc(i.title)}</span><span class="m">${meta}</span></button>
+        ${i.priority ? bars(i.priority) : ""}
+        ${needs ? `<button type="button" class="seen" data-seen aria-label="Mark as seen" title="Mark as seen">✓</button>` : ""}
+        <a class="gh" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub" title="Open on GitHub">${GH}</a>
+      </div>
+      ${open ? opened(i) : ""}
     </li>`;
   }
 
-  function detail(i) {
+  /** A closed one says so: in GitHub's purple, or grey when it wasn't done (not planned, a duplicate). */
+  function closedMark(reason) {
+    if (reason === "not_planned" || reason === "duplicate") return `<span class="not-done">${reason === "duplicate" ? "Duplicate" : "Not planned"}</span>`;
+    return `<span class="shut">${reason === "merged" ? "Merged" : "Closed"}</span>`;
+  }
+
+  function opened(i) {
+    const at = LEVELS.indexOf(i.priority);
     const facts = [
       i.state === "closed" ? (i.state_reason === "not_planned" ? "Closed as not planned" : i.state_reason === "merged" ? "Merged" : "Closed") : "Open",
-      i.author && `by ${esc(i.author)}`,
-      i.milestone && `milestone ${esc(i.milestone)}`,
+      i.author && `By ${esc(i.author)}`,
+      i.milestone && `Milestone ${esc(i.milestone)}`,
       plural(i.comments, "comment"),
-      i.updated_at && `changed ${fmtDay.format(new Date(i.updated_at))}`,
-    ].filter(Boolean);
-    return `<div class="detail" data-for="${i.key}">
-      ${i.changes.length ? `<ul class="changes" aria-label="Since you last looked">${i.changes.map((c) => `<li class="t-${TONE[c.kind]}"><i></i>${esc(c.text)}</li>`).join("")}</ul>` : ""}
-      <p class="facts">${facts.join(" · ")}</p>
-      <div class="field"><span id="p-${i.key}">Your priority</span>
-        <div class="segmented prio-set" role="group" aria-labelledby="p-${i.key}">
-          ${PRIORITIES.map((p) => `<button type="button" data-p="${p}" aria-pressed="${i.priority === p}">${PRIO_WORD[p]}</button>`).join("")}
-        </div>
+    ].filter(Boolean).map((f) => `<span>${f}</span>`);
+    return `<div class="opened" data-for="${i.key}">
+      <p class="facts">${facts.join("")}</p>
+      <div class="pri-set"><span class="field-label" id="p-${i.key}">Priority</span>
+        <span class="bars" role="group" aria-labelledby="p-${i.key}">${LEVELS.map((p, k) => `<button type="button" data-p="${p}" class="${k <= at ? "on" : ""}" aria-pressed="${i.priority === p}" aria-label="${WORD[p]}" title="${WORD[p]}"></button>`).join("")}</span>
+        <span class="word">${i.priority ? WORD[i.priority] : "None"}</span>
       </div>
-      <label class="field"><span>Your note (stays here, GitHub never sees it)</span>
-        <textarea maxlength="2000" data-note>${esc(state.drafts[i.key] ?? i.note)}</textarea>
-      </label>
-      <div class="acts">
-        <button type="button" class="primary" data-save>Save note</button>
-        ${i.changes.length ? '<button type="button" data-seen>Looked at</button>' : ""}
-        ${i.url ? `<a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Open on GitHub</a>` : ""}
-        <span class="saved" data-saved hidden>Saved</span>
-      </div>
+      <label class="field"><span class="field-label">Note</span><textarea maxlength="2000" data-note>${esc(i.note)}</textarea></label>
     </div>`;
   }
 
-  function renderIssues() {
-    const list = state.tab === "attention" ? state.attention : state.open.filter((i) => !state.repo || i.repo === state.repo);
-    const repos = [...new Set(state.open.map((i) => i.repo))].sort();
-    $("filter").hidden = state.tab !== "open" || repos.length < 2;
-    if (!$("filter").hidden) {
-      $("repo-filter").innerHTML = `<option value="">Every repository</option>${repos.map((r) => `<option value="${esc(r)}"${r === state.repo ? " selected" : ""}>${esc(r)}</option>`).join("")}`;
+  function render() {
+    renderTop();
+    const needKeys = new Set(state.needs.map((i) => i.key));
+    const open = state.issues.filter((i) => i.state === "open" && !needKeys.has(i.key));
+    const closed = state.issues.filter((i) => i.state === "closed");
+    let html = "";
+    if (state.follows.length === 0) {
+      html = '<div class="first-run"><strong>Nothing followed yet</strong>Follow a repository (owner/name) or one issue or pull request. What needs you shows here: when someone mentions you, or replies after your last comment.</div>';
+    } else if (unfetched()) {
+      html = '<div class="first-run"><strong>Not fetched yet</strong>Refresh to fetch what you follow from GitHub.</div>';
+    } else {
+      html += '<h2 class="sec">Needs you</h2>';
+      html += state.needs.length
+        ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
+        : '<ul class="list"><li><p class="empty-line">Nothing needs you. A mention, or a reply after your last comment, shows here.</p></li></ul>';
+      html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
+      html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
     }
-    $("issues").innerHTML = list.map(row).join("");
-    $("issues").hidden = list.length === 0;
-    $("empty").hidden = list.length > 0;
-    $("empty").innerHTML = !state.follows.length
-      ? "<strong>Nothing followed yet</strong><p>Under Following, add a repository (owner/name) or one issue. Its open issues come through the GitHub connection, and from then on what changes in them shows here.</p>"
-      : unfetched()
-        ? "<strong>Not fetched yet</strong><p>What you follow hasn't been fetched from GitHub yet. Press Refresh to fetch it, and its open issues show here.</p>"
-        : state.tab === "attention"
-          ? "<strong>All caught up</strong><p>Nothing changed since you last looked.</p>"
-          : "<strong>No open issues</strong><p>None of what you follow has an open issue just now.</p>";
+    if (state.follows.length) {
+      html += `<div class="chips">
+        <button type="button" class="chip plain" data-panel="closed" aria-pressed="${state.panel === "closed"}" aria-controls="panel">Closed ${closed.length}</button>
+        <button type="button" class="chip plain" data-panel="following" aria-pressed="${state.panel === "following"}" aria-controls="panel">Following ${state.follows.length}</button>
+      </div>`;
+      html += `<div class="panel" id="panel">${state.panel === "closed" ? closedList(closed) : state.panel === "following" ? followList() : ""}</div>`;
+    }
+    $("lists").innerHTML = html;
+    if (state.opened !== null) wireNote(state.opened);
   }
 
-  function renderFollows() {
-    $("follows").innerHTML = state.follows
+  const closedList = (closed) =>
+    closed.length ? `<ul class="list">${closed.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">Nothing closed yet.</p></li></ul>';
+
+  function followList() {
+    return `<ul class="list follows">${state.follows
       .map((f) => {
         const what = f.number ? `${f.repo}#${f.number}` : f.repo;
         const how = f.error
-          ? `<span class="state bad">Couldn't fetch: ${esc(f.error)}</span>`
+          ? `<span class="state bad">${esc(f.error)}</span>`
           : !f.refreshed_at
-            ? `<span class="state">Not fetched yet · <button type="button" class="link" data-refresh-now aria-label="Refresh everything you follow">Refresh</button></span>`
-            : `<span class="state">${f.number ? "One issue" : plural(f.issues, "open issue")}${f.refreshed_at ? ` · fetched ${fmtWhen.format(new Date(f.refreshed_at))}` : ""}</span>`;
-        return `<li><span class="what">${esc(what)}</span>${how}<button type="button" class="sm" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow</button></li>`;
+            ? '<span class="state">Not fetched yet</span>'
+            : `<span class="state"><span>${f.number ? "One issue" : plural(f.issues, "open issue")}</span><span>Fetched ${esc(fmtWhen.format(new Date(f.refreshed_at)))}</span></span>`;
+        // Unfollow is in the row's ⋯ menu, and asks first.
+        return `<li><div class="row"><span class="what"><b>${esc(what)}</b>${how}</span><span class="more-wrap"><button type="button" class="ghost sm icon-only" data-more aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(what)}">${MORE_GLYPH}</button><span class="menu more-menu" role="menu" hidden><button type="button" class="menu-item danger" role="menuitem" data-unfollow="${esc(f.repo)}"${f.number ? ` data-number="${f.number}"` : ""}>Unfollow…</button></span></span></div></li>`;
       })
-      .join("");
+      .join("")}</ul>`;
   }
 
-  function render() {
-    renderHero();
-    $("issues-view").hidden = state.tab === "follows";
-    $("follows-view").hidden = state.tab !== "follows";
-    if (state.tab === "follows") renderFollows();
-    else renderIssues();
+  // ---------- The note: saves when it's left (forms B), red with Try again when it couldn't ----------
+  function wireNote(key) {
+    const box = document.querySelector(`.opened[data-for="${key}"]`);
+    const i = find(key);
+    if (!box || !i) return;
+    const area = box.querySelector("[data-note]");
+    const field = area.closest(".field");
+    let saved = i.note;
+    const save = async () => {
+      const note = area.value.trim();
+      if (note === saved) return;
+      field.classList.remove("failed");
+      field.querySelector(".field-error")?.remove();
+      const r = await call("set_note", { repo: i.repo, number: i.number, note });
+      if (r.error) {
+        if (!field.isConnected) return toast("The note didn't save. Open the issue and try again.");
+        field.classList.add("failed");
+        const line = Object.assign(document.createElement("div"), { className: "field-error" });
+        const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+        again.addEventListener("click", save);
+        line.append(Object.assign(document.createElement("span"), { textContent: "Couldn't save." }), again);
+        field.append(line);
+        return;
+      }
+      saved = note;
+      i.note = note;
+    };
+    area.addEventListener("blur", save);
   }
-
-  const find = (key) => state.attention.find((i) => i.key === key) ?? state.open.find((i) => i.key === key);
-
-  async function openKey(key) {
-    if (!find(key)) {
-      // Not among the open ones or what needs you: a closed issue. Fetch it to show it.
-      const all = await call("list_issues", { state: "all" });
-      const i = all.result?.issues.find((x) => x.key === key);
-      if (!i) return;
-      state.open.push(i);
-      state.tab = "open";
-    }
-    state.opened = key;
-    render();
-    document.getElementById(`i-${key}`)?.scrollIntoView({ block: "nearest" });
-  }
+  // A note being written when the page goes away is saved too.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") document.activeElement?.matches?.("[data-note]") && document.activeElement.blur();
+  });
 
   // ---------- Actions ----------
-  async function busy(fn) {
-    if (state.busy) return;
-    state.busy = true;
-    document.body.setAttribute("aria-busy", "true");
-    try {
-      await fn();
-    } finally {
-      state.busy = false;
-      document.body.removeAttribute("aria-busy");
+  $("lists").addEventListener("click", async (ev) => {
+    const li = ev.target.closest("li[data-key]");
+    const panel = ev.target.closest("[data-panel]");
+    if (panel) {
+      state.panel = state.panel === panel.dataset.panel ? null : panel.dataset.panel;
+      return render();
     }
-  }
-
-  $("issues").addEventListener("click", (ev) => {
-    const head = ev.target.closest(".issue");
-    if (head) {
-      const key = Number(head.dataset.key);
-      state.opened = state.opened === key ? null : key;
-      history.replaceState(null, "", state.opened ? `#i-${key}` : location.pathname + location.search);
-      renderIssues();
+    const more = ev.target.closest("[data-more]");
+    if (more) {
+      const menu = more.nextElementSibling;
+      const open = menu.hidden;
+      closeMenus();
+      menu.hidden = !open;
+      more.setAttribute("aria-expanded", String(open));
+      if (open) menu.querySelector("button")?.focus();
       return;
     }
-    const box = ev.target.closest(".detail");
-    if (!box) return;
-    const i = find(Number(box.dataset.for));
+    const unf = ev.target.closest("[data-unfollow]");
+    if (unf) {
+      closeMenus();
+      const repo = unf.dataset.unfollow;
+      const number = unf.dataset.number ? Number(unf.dataset.number) : null;
+      const what = number ? `${repo}#${number}` : repo;
+      const ok = await askConfirm({
+        title: `Unfollow ${what}?`,
+        text: number ? "It goes from this page." : "Its issues go from this page.",
+      });
+      if (ok) await unfollow(repo, number);
+      return;
+    }
+    if (!li) return;
+    const key = Number(li.dataset.key);
+    const i = find(key);
     if (!i) return;
+    if (ev.target.closest("[data-open]")) {
+      state.opened = state.opened === key ? null : key;
+      history.replaceState(null, "", state.opened ? `#i-${key}` : location.pathname + location.search);
+      return render();
+    }
+    if (ev.target.closest("[data-seen]")) {
+      const r = await call("mark_seen", { repo: i.repo, number: i.number });
+      if (r.error) return toast(r.error);
+      return load();
+    }
     const p = ev.target.closest("[data-p]");
     if (p) {
       const priority = i.priority === p.dataset.p ? null : p.dataset.p;
-      busy(async () => {
-        const r = await call("set_note", { repo: i.repo, number: i.number, priority });
-        if (r.error) return toast(r.error);
-        await load();
-      });
-    } else if (ev.target.closest("[data-save]")) {
-      const note = box.querySelector("[data-note]").value;
-      busy(async () => {
-        const r = await call("set_note", { repo: i.repo, number: i.number, note });
-        if (r.error) return toast(r.error);
-        delete state.drafts[i.key];
-        await load();
-        const saved = document.querySelector(`.detail[data-for="${i.key}"] [data-saved]`);
-        if (saved) saved.hidden = false;
-      });
-    } else if (ev.target.closest("[data-seen]")) {
-      busy(async () => {
-        const r = await call("mark_seen", { repo: i.repo, number: i.number });
-        if (r.error) return toast(r.error);
-        await load();
-      });
+      const r = await call("set_note", { repo: i.repo, number: i.number, priority });
+      if (r.error) return toast(r.error);
+      await load();
     }
   });
 
-  $("issues").addEventListener("input", (ev) => {
-    const box = ev.target.closest("[data-note]") && ev.target.closest(".detail");
-    if (box) state.drafts[Number(box.dataset.for)] = ev.target.value;
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("#refresh")) refresh();
+    if (!ev.target.closest(".more-wrap")) closeMenus();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    const open = document.querySelector(".more-menu:not([hidden])");
+    if (!open) return;
+    closeMenus();
+    open.previousElementSibling.focus();
   });
 
-  document.querySelector(".tabs").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-tab]");
-    if (!b) return;
-    state.tab = b.dataset.tab;
-    render();
-  });
-  $("repo-filter").addEventListener("change", (ev) => {
-    state.repo = ev.target.value;
-    renderIssues();
-  });
+  function closeMenus() {
+    for (const m of document.querySelectorAll(".more-menu")) {
+      m.hidden = true;
+      m.previousElementSibling?.setAttribute("aria-expanded", "false");
+    }
+  }
 
-  $("refresh").addEventListener("click", () =>
-    busy(async () => {
-      $("refresh").textContent = "Fetching…";
-      const r = await call("refresh", {});
-      $("refresh").textContent = "Refresh";
-      if (r.error) return toast(r.error);
-      const failed = r.result.follows.filter((f) => f.error);
-      toast(failed.length ? `${plural(failed.length, "follow")} couldn't be fetched: see Following.` : "Fetched from GitHub.");
-      await load();
-    }),
-  );
-  $("all-seen").addEventListener("click", () =>
-    busy(async () => {
-      const r = await call("mark_seen", {});
-      if (r.error) return toast(r.error);
-      toast(`${plural(r.result.marked, "issue")} looked at.`);
-      await load();
-    }),
-  );
+  /** Asks first, in the app's own sheet (not the browser's confirm()). */
+  function askConfirm({ title, text }) {
+    const d = $("confirm-dialog");
+    $("cd-title").textContent = title;
+    $("cd-text").textContent = text;
+    $("cd-text").hidden = !text;
+    d.returnValue = "";
+    d.showModal();
+    $("cd-cancel").focus();
+    return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+  }
   $("retry").addEventListener("click", load);
+
+  let fetching = false;
+  async function refresh() {
+    if (fetching) return;
+    fetching = true;
+    const b = $("refresh");
+    b.textContent = "Fetching…";
+    b.disabled = true;
+    const r = await call("refresh", {});
+    fetching = false;
+    b.textContent = "Refresh";
+    b.disabled = false;
+    if (r.error) return toast(r.error);
+    const failed = r.result.follows.filter((f) => f.error);
+    if (failed.length) toast(`${plural(failed.length, "follow")} couldn't be fetched: see Following.`);
+    await load();
+  }
+
+  async function unfollow(repo, number) {
+    const what = number ? `${repo}#${number}` : repo;
+    const r = await call("unfollow", { repo, ...(number ? { number } : {}) });
+    if (r.error) return toast(r.error);
+    toast(`Stopped following ${what}.`, {
+      label: "Undo",
+      run: async () => {
+        const back = number ? await call("follow_issue", { repo, number }) : await call("follow_repo", { repo });
+        if (back.error) toast(back.error);
+        await load();
+      },
+    });
+    await load();
+  }
 
   /** owner/name, owner/name#12, or a github.com link to either. */
   function parseFollow(text) {
@@ -313,47 +333,41 @@
     return m ? { repo: `${m[1]}/${m[2]}`, number: m[3] ? Number(m[3]) : null } : null;
   }
 
-  $("follow-form").addEventListener("submit", (ev) => {
+  $("follow-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const what = parseFollow($("follow-what").value);
     $("follow-error").hidden = !!what;
     if (!what) {
-      $("follow-error").textContent = "Write a repository as owner/name, an issue as owner/name#12, or paste its GitHub link.";
+      $("follow-error").textContent = "Write a repository as owner/name, or paste a GitHub link to a repository, an issue or a pull request.";
       return;
     }
-    busy(async () => {
-      $("follow-btn").textContent = "Following…";
-      const r = what.number ? await call("follow_issue", { repo: what.repo, number: what.number }) : await call("follow_repo", { repo: what.repo });
-      $("follow-btn").textContent = "Follow";
-      if (r.error) {
-        $("follow-error").hidden = false;
-        $("follow-error").textContent = r.error;
-        return;
-      }
-      $("follow-what").value = "";
-      const f = r.result.follows[0];
-      toast(f.error ? "Followed, but nothing came from GitHub yet: see below." : f.number ? "Following the issue." : `Following ${plural(f.issues, "open issue")}.`);
-      await load();
-    });
-  });
-
-  $("follows").addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-refresh-now]")) return $("refresh").click();
-    const b = ev.target.closest("[data-unfollow]");
-    if (!b) return;
-    const what = b.dataset.number ? `${b.dataset.unfollow}#${b.dataset.number}` : b.dataset.unfollow;
-    if (!confirm(`Stop following ${what}? Its issues go from this list; your notes and priorities stay.`)) return;
-    busy(async () => {
-      const r = await call("unfollow", { repo: b.dataset.unfollow, ...(b.dataset.number ? { number: Number(b.dataset.number) } : {}) });
-      if (r.error) return toast(r.error);
-      await load();
-    });
+    $("follow-btn").disabled = true;
+    $("follow-btn").textContent = "Following…";
+    const r = what.number ? await call("follow_issue", { repo: what.repo, number: what.number }) : await call("follow_repo", { repo: what.repo });
+    $("follow-btn").disabled = false;
+    $("follow-btn").textContent = "Follow";
+    if (r.error) {
+      $("follow-error").hidden = false;
+      $("follow-error").textContent = r.error;
+      return;
+    }
+    $("follow-what").value = "";
+    const f = r.result.follows[0];
+    toast(f.error ? "Followed. Nothing came from GitHub yet: see Following." : f.number ? "Following it." : `Following ${plural(f.issues, "open issue")}.`);
+    await load();
   });
 
   /** #i-<key>: open that issue (the widget's rows link here). */
   async function fromHash() {
     const m = location.hash.match(/^#i-(\d+)$/);
-    if (m) await openKey(Number(m[1]));
+    if (!m) return;
+    const key = Number(m[1]);
+    const i = find(key);
+    if (!i) return;
+    if (i.state === "closed") state.panel = "closed";
+    state.opened = key;
+    render();
+    document.getElementById(`i-${key}`)?.scrollIntoView({ block: "nearest" });
   }
   window.addEventListener("hashchange", fromHash);
 

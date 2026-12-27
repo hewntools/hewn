@@ -553,9 +553,12 @@ export class Validation extends Domain {
         if (!unfilled.length && !leaked.length && !refused.length && !crowded.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
       }
       if (widgetsChanged && (cards.length || drawn.size) && sheetOf) {
+        // What the check's lines call each widget: its title, and its name too when another widget has the same title.
+        const titles = (manifest.widgets ?? []).map((w) => w.title || w.name);
+        const label = (w: { name: string; title?: string }) => (titles.filter((t) => t === (w.title || w.name)).length > 1 ? `${w.title || w.name} (${w.name})` : w.title || w.name);
         const widgets = (manifest.widgets ?? []).flatMap((w): VisualWidget[] => {
-          if (!w.layout) return [{ name: w.name, title: w.title, sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }];
-          return drawn.has(w.name) ? [{ name: w.name, title: w.title, sizes: w.sizes, view: drawn.get(w.name), layout: w.layout }] : [];
+          if (!w.layout) return [{ name: w.name, title: w.title, label: label(w), sizes: w.sizes, view: sampled.get(w.operation) ?? views.get(w.operation) ?? null }];
+          return drawn.has(w.name) ? [{ name: w.name, title: w.title, label: label(w), sizes: w.sizes, view: drawn.get(w.name), layout: w.layout }] : [];
         });
         const v = await sheetOf(copyId, { manifest, widgets, invoke: async () => ({ result: null }) });
         if (v.skipped) step(`widget check skipped: ${v.skipped}`);
@@ -587,14 +590,16 @@ export class Validation extends Domain {
             const wide = await sheetOf(copyId, { manifest, widgets: widest, invoke: async () => ({ result: null }) });
             // A widget's size that today's drawing failed already fails: what the widest drawing finds there isn't said
             // again (it would say it fits on the day of the check). Another line, once its dates are widened, is today's.
-            const at = (e: string) => /^(?:console\.error: )?(widget [^:]*):/.exec(e)?.[1];
+            // A line starts with the widget and its size as the sheet labels it ("widget Notes, small"); a title may hold a colon.
+            const labels = widgets.flatMap((w) => w.sizes.map((s) => `widget ${w.label}, ${s}`)).sort((a, b) => b.length - a.length);
+            const at = (e: string) => labels.find((l) => e.replace(/^console\.error: /, "").startsWith(`${l}:`) || e.replace(/^console\.error: /, "").startsWith(`${l}, `));
             const failedToday = new Set(v.errors.map(at).filter(Boolean));
             const today = new Set(v.errors.map((e) => widestDateText(e)));
             const only = wide.skipped ? [] : wide.errors.filter((e) => !failedToday.has(at(e)) && !today.has(widestDateText(e)));
             if (only.length)
               softFail(
                 "a widget doesn't fit with its dates at their widest",
-                only.map((e) => `${e.replace(/^((?:console\.error: )?widget [^:]*):/, "$1, with its dates at their widest:")} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
+                only.map((e) => `${widestLine(e, at(e))} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
               );
             // Without the fit's fonts nothing was measured: it isn't said to fit.
             else if (!wide.skipped && !wide.errors.length)
@@ -1474,4 +1479,11 @@ function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: s
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** A widget's line with ", with its dates at their widest" after its label and what follows the label before its colon. */
+function widestLine(e: string, label: string | undefined): string {
+  const start = label ? e.indexOf(label) + label.length : -1;
+  const colon = start >= 0 ? e.indexOf(":", start) : -1;
+  return colon < 0 ? e : `${e.slice(0, colon)}, with its dates at their widest${e.slice(colon)}`;
 }

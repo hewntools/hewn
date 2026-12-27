@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -14,7 +15,7 @@
       <h1 id="pick-title" class="title">Pick a database as your backlog</h1>
       <p class="hint" id="pick-hint" hidden></p>
       <ul class="dbs" id="dbs"></ul>
-      <p class="loading" id="pick-loading">Reading the databases the Notion connection can see…</p>
+      <p class="loading" id="pick-loading">Reading your Notion databases…</p>
       <button type="button" class="sm ghost" id="pick-cancel" hidden>Back to the backlog</button>
     </section>
 
@@ -32,9 +33,8 @@
       </div>
 
       <form class="add" id="add" autocomplete="off">
-        <label class="visually-hidden" for="add-title">New item</label>
-        <input type="text" id="add-title" maxlength="2000" placeholder="Add an item" required>
-        <button type="submit" class="primary" id="add-go">Add</button>
+        <label class="visually-hidden" for="add-title">Add an item</label>
+        <input type="text" id="add-title" maxlength="2000" placeholder="Add an item" enterkeyhint="done">
       </form>
 
       <ol class="cards" id="items" aria-live="polite"></ol>

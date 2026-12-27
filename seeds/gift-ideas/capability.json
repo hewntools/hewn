@@ -1,7 +1,7 @@
 {
   "id": "gift-ideas",
   "name": "Gift Ideas",
-  "purpose": "Jot down gift ideas for family and friends whenever they come up during the year, see whose birthday is next and what's already lined up for them, and remember what was given before so nothing repeats.",
+  "purpose": "Jot down gift ideas for family and friends, and see whose birthday is next.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 340,
@@ -21,15 +21,15 @@
     }
   ],
   "operations": [
-    {"name":"prepare_upcoming","version":1,"description":"Prepare and store suggestions for nothing-ready occasions; reuse person/date batches, and skip model failures for a later retry.","sideEffect":"write","inputSchema":{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90,"default":21},"count":{"type":"integer","minimum":1,"maximum":10,"default":3},"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["today","checked","prepared","skipped"],"properties":{"today":{"type":"string"},"checked":{"type":"integer"},"prepared":{"type":"array","items":{"type":"object","required":["person_id","person_name","name","date","days_until","suggestions"]}},"skipped":{"type":"integer"}}}},
-    {"name":"get_prepared","version":1,"description":"Stored suggestion batches whose occasion date has not passed, optionally for one person.","sideEffect":"read","inputSchema":{"type":"object","properties":{"person_id":{"type":"integer"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["prepared"],"properties":{"prepared":{"type":"array","items":{"type":"object","required":["person_id","person_name","name","date","days_until","generated_at","suggestions"]}}}}},
-    {"name":"save_suggestion","version":1,"description":"Save a current stored suggestion through add_gift as an idea, and remove it from stored batches.","sideEffect":"write","inputSchema":{"type":"object","required":["person_id","idea"],"properties":{"person_id":{"type":"integer"},"idea":{"type":"string","minLength":1,"maxLength":500},"why":{"type":"string","maxLength":1000}},"additionalProperties":false},"outputSchema":{"type":"object","required":["id","person_id","idea","status"],"properties":{"id":{"type":"integer"},"person_id":{"type":"integer"},"idea":{"type":"string"},"status":{"const":"idea"}}}},
-    {"name":"add_note","version":1,"description":"Record a dated wish or something the person said; date defaults to today.","sideEffect":"write","inputSchema":{"type":"object","required":["person_id","text"],"properties":{"person_id":{"type":"integer"},"text":{"type":"string","minLength":1,"maxLength":1000},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["id","date","text"],"properties":{"id":{"type":"integer"},"date":{"type":"string"},"text":{"type":"string"}}}},
-    {"name":"delete_note","version":1,"description":"Permanently delete a dated wish note.","sideEffect":"destructive","inputSchema":{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["deleted","id"],"properties":{"deleted":{"const":true},"id":{"type":"integer"}}}},
+    {"name":"prepare_upcoming","version":1,"description":"Get gift suggestions ready for occasions coming up with nothing lined up. Batches are stored per person and date and reused, and a model failure is skipped for a later retry.","sideEffect":"write","inputSchema":{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90,"default":21},"count":{"type":"integer","minimum":1,"maximum":10,"default":3},"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["today","checked","prepared","skipped"],"properties":{"today":{"type":"string"},"checked":{"type":"integer"},"prepared":{"type":"array","items":{"type":"object","required":["person_id","person_name","name","date","days_until","suggestions"]}},"skipped":{"type":"integer"}}}},
+    {"name":"get_prepared","version":1,"description":"See the suggestions got ready for occasions coming up. Batches whose occasion date has not passed, optionally for one person.","sideEffect":"read","inputSchema":{"type":"object","properties":{"person_id":{"type":"integer"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["prepared"],"properties":{"prepared":{"type":"array","items":{"type":"object","required":["person_id","person_name","name","date","days_until","generated_at","suggestions"]}}}}},
+    {"name":"save_suggestion","version":1,"description":"Save a suggestion as an idea. It is saved through add_gift and taken out of the stored batches.","sideEffect":"write","inputSchema":{"type":"object","required":["person_id","idea"],"properties":{"person_id":{"type":"integer"},"idea":{"type":"string","minLength":1,"maxLength":500},"why":{"type":"string","maxLength":1000}},"additionalProperties":false},"outputSchema":{"type":"object","required":["id","person_id","idea","status"],"properties":{"id":{"type":"integer"},"person_id":{"type":"integer"},"idea":{"type":"string"},"status":{"const":"idea"}}}},
+    {"name":"add_note","version":1,"description":"Write down a wish or something the person said. The date defaults to today.","sideEffect":"write","inputSchema":{"type":"object","required":["person_id","text"],"properties":{"person_id":{"type":"integer"},"text":{"type":"string","minLength":1,"maxLength":1000},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["id","date","text"],"properties":{"id":{"type":"integer"},"date":{"type":"string"},"text":{"type":"string"}}}},
+    {"name":"delete_note","version":1,"description":"Delete a note.","sideEffect":"destructive","inputSchema":{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}},"additionalProperties":false},"outputSchema":{"type":"object","required":["deleted","id"],"properties":{"deleted":{"const":true},"id":{"type":"integer"}}}},
     {
       "name": "get_person",
       "version": 2,
-      "description": "Person detail as in version 1, plus dated notes_log, newest date then newest id first.",
+      "description": "See a person with their ideas, gifts and notes. As in version 1, plus the dated notes_log, newest date then newest id first.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
@@ -67,7 +67,7 @@
         }
       }
     },
-    {"name":"widget_upcoming","version":2,"description":"Widget: the gift year, in Gift Ideas' own look: a ring of the next twelve months with a gift box on each occasion (bought, ideas saved, nothing yet, close), the countdown to the next one, and what's coming up, flagging nothing-ready dates within 21 days and stored suggestion counts. Returns what its layout (ui/widgets/upcoming.html) is filled with, and its plain words as text. Read-only.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
+    {"name":"widget_upcoming","version":2,"description":"The gift year on Home, with the countdown to the next occasion and what's coming up. A ring of the next twelve months has a gift box on each occasion (bought, ideas saved, nothing yet, close), and nothing-ready dates within 21 days and stored suggestion counts are flagged. Returns what its layout (ui/widgets/upcoming.html) is filled with, and its plain words as text. Read-only.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
     {
       "name": "add_person",
       "version": 1,
@@ -89,7 +89,7 @@
     {
       "name": "update_person",
       "version": 1,
-      "description": "Change a person's name, relation, birthday or notes. Only given fields change; null or an empty string clears relation and birthday.",
+      "description": "Change a person's name, relation, birthday or notes. Only given fields change, and null or an empty string clears relation and birthday.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -108,7 +108,7 @@
     {
       "name": "delete_person",
       "version": 1,
-      "description": "Delete a person together with all their gifts (ideas, bought and given history) and their custom occasions.",
+      "description": "Delete a person, with all their gifts and their own occasions. Their ideas, bought gifts and given history go with them.",
       "sideEffect": "destructive",
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["deleted", "id", "gifts_deleted"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" }, "gifts_deleted": { "type": "integer" }, "occasions_deleted": { "type": "integer" } } }
@@ -116,11 +116,11 @@
     {
       "name": "list_people",
       "version": 1,
-      "description": "Everyone you buy for, soonest next occasion first: each with the next occasion (birthday, Christmas Eve or a custom one), days until it, how ready it is, and counts of ideas and bought gifts.",
+      "description": "See everyone you buy for, soonest occasion first. Each comes with the next occasion (birthday, Christmas Eve or a custom one), days until it, how ready it is, and counts of ideas and bought gifts.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
-        "properties": { "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today); for tests" } },
+        "properties": { "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today), for tests" } },
         "additionalProperties": false
       },
       "outputSchema": {
@@ -152,14 +152,14 @@
     {
       "name": "get_person",
       "version": 1,
-      "description": "One person with their notes, next birthday and occasion, current ideas, bought gifts, given history by year (newest first) and custom occasions.",
+      "description": "See a person with their ideas and gifts. With their notes, next birthday and occasion, current ideas, bought gifts, given history by year (newest first) and custom occasions.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
         "required": ["id"],
         "properties": {
           "id": { "type": "integer" },
-          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today); for tests" }
+          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today), for tests" }
         },
         "additionalProperties": false
       },
@@ -194,7 +194,7 @@
           "occasion": { "enum": ["birthday", "christmas", "other"] },
           "year": { "type": "integer", "minimum": 1900, "maximum": 2200 },
           "status": { "enum": ["idea", "bought", "given"], "default": "idea" },
-          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date used to pick the default occasion; for tests" }
+          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date used to pick the default occasion, for tests" }
         },
         "additionalProperties": false
       },
@@ -203,7 +203,7 @@
     {
       "name": "update_gift",
       "version": 1,
-      "description": "Change a gift. Moving it to given stamps given_at (and sets the year to that year if none was set); moving it away from given clears given_at. Null clears link, price and year.",
+      "description": "Change a gift. Moving it to given stamps given_at (and sets the year to that year if none was set), and moving it away from given clears given_at. Null clears link, price and year.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -224,7 +224,7 @@
     {
       "name": "delete_gift",
       "version": 1,
-      "description": "Delete one gift (an idea, a bought gift or a given one from the history).",
+      "description": "Delete a gift. An idea, a bought gift or a given one from the history.",
       "sideEffect": "destructive",
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["deleted", "id"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" } } }
@@ -232,7 +232,7 @@
     {
       "name": "add_occasion",
       "version": 1,
-      "description": "Add a custom occasion (name day, anniversary, graduation). Date MM-DD repeats every year; YYYY-MM-DD happens once. Leave out person_id for an occasion not tied to one person.",
+      "description": "Add an occasion of your own, like a name day, an anniversary or a graduation. Date MM-DD repeats every year, and YYYY-MM-DD happens once. Leave out person_id for an occasion not tied to one person.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -249,7 +249,7 @@
     {
       "name": "delete_occasion",
       "version": 1,
-      "description": "Delete a custom occasion. Gifts are kept.",
+      "description": "Delete an occasion of your own. Gifts are kept.",
       "sideEffect": "destructive",
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["deleted", "id"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" } } }
@@ -257,13 +257,13 @@
     {
       "name": "upcoming",
       "version": 1,
-      "description": "Birthdays, Christmas Eve (Dec 24, once per person) and custom occasions within the next N days (default 60), soonest first. Each says how ready it is: bought (a gift is bought or given for it), ideas (ideas saved for the person) or none.",
+      "description": "See birthdays and other occasions coming up, soonest first. Birthdays, Christmas Eve (Dec 24, once per person) and custom occasions within the next N days (default 60). Each says how ready it is: bought (a gift is bought or given for it), ideas (ideas saved for the person) or none.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
         "properties": {
           "days": { "type": "integer", "minimum": 0, "maximum": 366, "default": 60 },
-          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today); for tests" }
+          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from (defaults to today), for tests" }
         },
         "additionalProperties": false
       },
@@ -300,7 +300,7 @@
     {
       "name": "suggest_gifts",
       "version": 1,
-      "description": "Ask the model for gift ideas for a person, based on their notes, avoiding their saved ideas, bought gifts and earlier gifts. Suggestions are only returned, not saved: add the ones you like with add_gift.",
+      "description": "Get gift ideas for a person from the model. They are based on their notes, and avoid their saved ideas, bought gifts and earlier gifts. Suggestions are returned, not saved: add the ones you like with add_gift.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -309,7 +309,7 @@
           "person_id": { "type": "integer" },
           "budget": { "type": "number", "minimum": 0, "description": "Rough maximum price per gift" },
           "count": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 },
-          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date used to name the next occasion; for tests" }
+          "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date used to name the next occasion, for tests" }
         },
         "additionalProperties": false
       },
@@ -327,11 +327,11 @@
     {
       "name": "widget_upcoming",
       "version": 1,
-      "description": "Widget: the next occasions with days left and whether something is bought. Medium shows 3, large 5.",
+      "description": "The next occasions on Home, with days left and whether something is bought. Medium shows 3, large 5.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",
-        "properties": { "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from; for tests" } },
+        "properties": { "today": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date to count from, for tests" } },
         "additionalProperties": false
       },
       "outputSchema": { "type": "object" }

@@ -80,7 +80,7 @@ async function build(ctx: Ctx) {
     body.push(`• ${l.text}`);
     used += 1 + l.text.length + 2;
   }
-  const text = [...head, ...(on.length ? body : ["Nothing from your tools today."])].join("\n");
+  const text = [...head, ...(on.length ? body : ["Nothing from your apps today."])].join("\n");
   return { date: iso(now), text, lines, tools, count: on.length };
 }
 
@@ -107,7 +107,7 @@ export const operations = {
     } catch (e) {
       // Kept, so the screen and the widget can say why this morning's didn't come; then the call fails, so a schedule's run does too.
       // The connection's own words, without the call's name in front ("send_message@1 failed: …").
-      const why = oneLine(e instanceof Error ? e.message : e, 500).replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "") || "The Telegram connection didn't send it.";
+      const why = oneLine(e instanceof Error ? e.message : e, 500).replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "") || "It didn't reach Telegram.";
       record(ctx.db, { at, text: brief.text, lines: brief.count, by, to_name: null, message_id: null, error: why });
       throw new Error(`The brief wasn't sent: ${why}`);
     }
@@ -131,7 +131,7 @@ export const operations = {
   "widget_brief@1"(_input: Record<string, never>, { db }: Ctx) {
     const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
-    if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or add a schedule for it each morning." };
+    if (!last) return { none: true, failed: false, ok: false, text: "No brief sent yet. Send one from Daily Brief, or add a schedule in Info › Schedules." };
     const when = (at: string) => {
       const d = new Date(at);
       const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -149,7 +149,7 @@ export const operations = {
       : null;
     const text = [
       failed ? `The last brief (${when(last.at)}) wasn't sent: ${last.error}` : "",
-      lastSent ? `Brief sent ${when(lastSent.at)}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your tools."}` : "",
+      lastSent ? `Brief sent ${when(lastSent.at)}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
     ]
       .filter(Boolean)
       .join(" ")

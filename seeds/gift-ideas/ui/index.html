@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -153,7 +154,6 @@
     .add-grid > label.field { margin: 0; min-width: 0; }
     .add-grid .f-for, .add-grid .f-idea, .add-grid .f-go, .add-grid [data-error] { grid-column: 1 / -1; }
     .add-grid .f-go { width: 100%; min-height: 44px; font-size: var(--fs); }
-    .add-hint { font-size: var(--fs-sm); color: var(--text-3); }
     @media (min-width: 880px) {
       .add-grid { grid-template-columns: 170px minmax(0, 1.6fr) 110px minmax(0, 1fr) auto; }
       .add-grid .f-for, .add-grid .f-idea, .add-grid .f-go { grid-column: auto; }
@@ -185,10 +185,9 @@
 
     /* ------------------------------------------------ first run */
     .first { display: grid; justify-items: center; text-align: center; gap: var(--s2); padding: var(--s6) var(--s4); }
-    .first svg.art { width: 96px; height: 96px; margin-bottom: var(--s2); }
-    .first svg.art * { stroke-width: 0.9; }
+    .first svg.art { width: 56px; height: 56px; margin-bottom: var(--s2); color: var(--rose); }
     .first h2 { font: 700 22px/1.2 var(--display); margin: 0; }
-    .first p { color: var(--text-2); margin: 0 0 var(--s3); }
+    .first h2 { margin-bottom: var(--s3); }
 
     /* ------------------------------------------------ person sheet */
     dialog { width: min(640px, calc(100vw - 16px)); max-height: 90vh; overflow: auto; background: var(--card); padding: 24px; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -250,7 +249,7 @@
 <body>
   <main class="page">
     <header class="head">
-      <h1>Gift ideas</h1>
+      <h1>Gift Ideas</h1>
       <span class="today" id="today-note"></span>
     </header>
 
@@ -264,14 +263,12 @@
     <!-- Day one -->
     <section id="first-run" class="hidden panel">
       <div class="first">
-        <svg class="box art" viewBox="0 0 16 16" aria-hidden="true"><g class="g-ideas"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path class="bow" d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></g></svg>
+        <svg class="glyph art" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="1" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
         <h2>Add the people you buy for</h2>
-        <p>Name and birthday is enough to start. Ideas come later.</p>
         <form id="first-form" class="stack" style="width: min(420px, 100%); text-align: left" novalidate>
           <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" autocomplete="off"></label>
           <div class="field-label">Birthday</div>
           <div class="birthday" data-birthday></div>
-          <span class="field-hint">Year is optional.</span>
           <div class="notice danger hidden" data-error></div>
           <div class="form-actions"><button type="submit" class="primary">Add person</button></div>
         </form>
@@ -295,12 +292,12 @@
       </div>
 
       <form id="idea-form" class="panel a-add" novalidate>
-        <div class="panel-head"><h2>Jot down an idea</h2><span class="add-hint">Saved for their next occasion</span></div>
+        <div class="panel-head"><h2>New idea</h2></div>
         <div class="add-grid">
           <label class="field f-for"><span class="label">For</span><select name="person_id" required></select></label>
           <label class="field f-idea"><span class="label">Idea</span><input type="text" name="idea" required maxlength="500" autocomplete="off" placeholder="e.g. Linen apron"></label>
-          <label class="field"><span class="label">Price</span><input type="number" name="price" min="0" step="any" inputmode="decimal" placeholder="Optional"></label>
-          <label class="field"><span class="label">Link</span><input type="url" name="link" maxlength="2000" placeholder="Optional"></label>
+          <label class="field"><span class="label">Price</span><input type="number" name="price" min="0" step="any" inputmode="decimal"></label>
+          <label class="field"><span class="label">Link</span><input type="url" name="link" maxlength="2000"></label>
           <button type="submit" class="primary f-go">Save idea</button>
           <div class="notice danger hidden" data-error></div>
         </div>
@@ -314,11 +311,10 @@
         <form id="person-form" class="hidden" novalidate>
           <div class="two">
             <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" autocomplete="off"></label>
-            <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" placeholder="Optional, e.g. sister"></label>
+            <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" placeholder="e.g. sister"></label>
           </div>
           <div class="field-label" style="margin-top: var(--s3)">Birthday</div>
           <div class="birthday" data-birthday></div>
-          <span class="field-hint">Year is optional.</span>
           <div class="notice danger hidden" data-error style="margin-top: var(--s3)"></div>
           <div class="form-actions">
             <button type="submit" class="primary">Add person</button>

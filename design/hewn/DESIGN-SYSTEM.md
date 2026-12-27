@@ -110,6 +110,7 @@ Check a screen against this list before its pictures go to the design steward. T
   - Words, never ids, nulls or raw errors, and an operation's first sentence in Info.
   - One plain noun per section title, and dates in the owner's locale and time zone.
   - The app, or its page where it is one of the app's parts, never "screen", and apps, never "tools", in what the owner reads.
+  - `test/copy-rules.test.ts` fails a dot separator, a semicolon, "Authorize", "Hewn's", "screen", "only.", "nothing else", a shown null, an id (sch-…) and UTC in the web client's and the Official Apps' strings and pages. Where the pattern is right (code, a prompt to a model, mono text), a `// copy-ok: <why>` comment on the line or the one above says so (in a page, `<!-- copy-ok: <why> -->`).
 
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.

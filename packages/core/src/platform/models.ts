@@ -95,7 +95,7 @@ export class Models extends Domain {
     const provider = providerOf(resolved.model);
     if (!provider) return `${resolved.model} names no known provider (anthropic, openai, openrouter)`;
     if (!this.platform.modelFetch) return "this Hewn host can't reach model providers";
-    if (this.secrets.get(MODEL_KEYS, provider) === undefined) return `no ${PROVIDER_LABEL[provider]} API key is set (Settings › AI › Models)`;
+    if (this.secrets.get(MODEL_KEYS, provider) === undefined) return `no ${PROVIDER_LABEL[provider]} secret is set (Settings › AI › Models)`;
     const retired = r.model ? this.retiredModel(r.model) : undefined;
     if (retired) return `${r.model} is no longer available${retired.successor ? `; replace it with ${retired.successor}` : "; choose a replacement"} (Settings › AI › Models)`;
     const info = this.modelInfo(resolved.model);
@@ -165,7 +165,7 @@ export class Models extends Domain {
     }
     if (change.provider !== undefined) {
       const pr = provider(change.provider);
-      if (this.secrets.get(MODEL_KEYS, pr) === undefined) throw new PlatformError("invalid_request", `set the ${PROVIDER_LABEL[pr]} API key first`);
+      if (this.secrets.get(MODEL_KEYS, pr) === undefined) throw new PlatformError("invalid_request", `set the ${PROVIDER_LABEL[pr]} secret first`);
       next.provider = pr;
       if (!Object.keys(next.tiers[pr] ?? {}).length) next.tiers[pr] = this.suggestedTiers(pr);
     }
@@ -193,8 +193,12 @@ export class Models extends Domain {
 
   private saveModelSettings(owner: Agent, next: ModelSettings) {
     this.registry.setKv("models.settings", next);
-    const tiers = next.provider ? Object.entries(next.tiers[next.provider] ?? {}).map(([t, m]) => `${t}=${m}`).join(", ") : "";
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "models_set", subject: "models", detail: `${next.provider ? `${PROVIDER_LABEL[next.provider]}: ${tiers || "no tiers"}` : "no provider"}; cap $${next.monthlyCapUsd}/month` });
+    // Activity's row: "Anthropic, a $5 monthly cap", then one line per tier by the model's name, behind the row's fold.
+    const p = next.provider;
+    const list = p ? this.providerList(p) : undefined;
+    const tiers = p ? Object.entries(next.tiers[p] ?? {}).map(([t, m]) => `${t.charAt(0).toUpperCase()}${t.slice(1)}: ${list?.byId.get(m)?.name ?? m}`) : [];
+    const first = `${p ? PROVIDER_LABEL[p] : "No provider set"}, a $${next.monthlyCapUsd.toFixed(2)} monthly cap`;
+    this.registry.addAuthorityEvent({ actor: owner.id, action: "models_set", subject: "models", detail: [first, ...tiers].join("\n") });
     this.logger(`model settings changed by ${owner.id}`);
   }
 
@@ -228,7 +232,7 @@ export class Models extends Domain {
       return this.models(owner);
     }
     const clean = key.trim();
-    if (clean.length < 8 || clean.length > 500 || /\s/.test(clean)) throw new PlatformError("invalid_request", "that doesn't look like an API key");
+    if (clean.length < 8 || clean.length > 500 || /\s/.test(clean)) throw new PlatformError("invalid_request", "that doesn't look like a secret from a model provider");
     const expiry = expiryDate(expiresOn);
     const replacing = this.secrets.get(MODEL_KEYS, p) !== undefined;
     const checked = await this.listProviderModels(p, clean);

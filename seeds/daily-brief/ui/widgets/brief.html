@@ -49,10 +49,10 @@
 
 <template data-size="small">
   <div class="db s"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Send one from Daily Brief.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Open the app to send one.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}</div>
-    <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your tools</li>{{/empty}}</ul></div>
+    <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul></div>
     {{/sent}}
     {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">Not sent: {{why}}</p>{{/failed}}{{/sent}}
   </div>
@@ -60,11 +60,11 @@
 
 <template data-size="medium">
   <div class="db m"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Send one from Daily Brief, or add a schedule for it each morning on its page.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Open the app to send one.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
     {{#failed}}<p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}
-    <div class="msg"><ul>{{#m}}<li>{{t}}</li>{{/m}}{{#empty}}<li class="quiet">Nothing from your tools</li>{{/empty}}</ul>{{#more}}<p class="more">{{more}}</p>{{/more}}</div>
+    <div class="msg"><ul>{{#m}}<li>{{t}}</li>{{/m}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#more}}<p class="more">{{more}}</p>{{/more}}</div>
     {{/sent}}
     {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}{{/sent}}
   </div>
@@ -72,11 +72,11 @@
 
 <template data-size="large">
   <div class="db l"><i class="sun"></i>
-    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Send one from Daily Brief's screen, or add a schedule for send_brief each morning on its page, and the last one shows here.</p>{{/none}}
+    {{#none}}<p class="title">Brief</p><p class="hint">Nothing sent yet. Open the app to send one, or add a schedule in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
     {{#failed}}<p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}
-    <div class="msg"><ul>{{#l}}<li>{{t}}</li>{{/l}}{{#empty}}<li class="quiet">Nothing from your tools</li>{{/empty}}</ul>{{#lMore}}<p class="more">{{lMore}}</p>{{/lMore}}</div>
+    <div class="msg"><ul>{{#l}}<li>{{t}}</li>{{/l}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#lMore}}<p class="more">{{lMore}}</p>{{/lMore}}</div>
     {{/sent}}
     {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{failedWhen}} not sent: {{why}}</p>{{/failed}}{{/sent}}
   </div>
