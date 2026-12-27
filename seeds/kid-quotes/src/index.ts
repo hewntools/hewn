@@ -268,7 +268,7 @@ export const operations = {
       // Their quotes go with them, and the widget forgets any of them it showed.
       const ids = db.prepare("SELECT id FROM quotes WHERE kid_id = ?").all(kid.id).map((r: any) => r.id as number);
       // There's no Undo, so the owner deletes no more than they were told: a quote added meanwhile stops it.
-      if (input.quotes !== undefined && input.quotes !== ids.length) throw new Error(`${kid.name} has ${ids.length === 1 ? "1 quote, so " + kid.name + " stays until that quote is deleted." : `${ids.length} quotes, so ${kid.name} stays until those quotes are deleted.`}`);
+      if (input.quotes !== undefined && input.quotes !== ids.length) throw new Error(`${kid.name} has ${ids.length === 1 ? `1 quote now, so delete ${kid.name} again to delete that quote too.` : `${ids.length} quotes now, so delete ${kid.name} again to delete those quotes too.`}`);
       for (const id of ids) {
         db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
         db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);

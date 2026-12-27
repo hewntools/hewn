@@ -292,7 +292,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
       await page.eval(`document.querySelector("#confirm-yes").click()`);
       const said = await until(() => page.eval<string>(`[...document.querySelectorAll("#toasts .toast")].map((t) => t.textContent).join(" | ")`));
-      assert.equal(said, "Juno has 1 quote, so Juno stays until that quote is deleted.", JSON.stringify(await call("kid-quotes", "list_kids", {})));
+      assert.equal(said, "Juno has 1 quote now, so delete Juno again to delete that quote too.", JSON.stringify(await call("kid-quotes", "list_kids", {})));
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
