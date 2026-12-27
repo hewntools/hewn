@@ -2,7 +2,7 @@
   "id": "plant-log",
   "name": "Plant Log",
   "purpose": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 160,
   "tags": ["plants", "home", "care"],

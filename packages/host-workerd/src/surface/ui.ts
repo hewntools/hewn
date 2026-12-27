@@ -6,6 +6,7 @@
 // as agents, as `ui:<id>` with authority limited to its capability, with a bearer token (never a
 // cookie), and cross-origin (its requests say `Origin: null`).
 import { text } from "@hewntools/core/files.ts";
+import { localOf } from "@hewntools/core/local.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { bindSession, loadOfTicket, recordAsk, takeRenewalLoad } from "./allow-asks.ts";
@@ -41,6 +42,11 @@ export function sameOrigin(site: Site, origin: string): boolean {
 }
 
 const SHIM = '<script src="/_platform/session.js"></script>';
+/** The owner's way of writing dates and time zone, for session.js to give the page as hewn.locale and hewn.timeZone. */
+export const localArgs = (platform: Platform) => {
+  const l = localOf({ timeZone: platform.timezone(), locale: platform.locale() });
+  return `&locale=${encodeURIComponent(l.locale)}&zone=${encodeURIComponent(l.timeZone)}`;
+};
 /** Inject the session shim before any capability script runs. */
 export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + SHIM) : SHIM + html);
 
@@ -134,7 +140,7 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
     // The web client's light or dark (the system's when it has none), for session.js to put on
     // the page before any style loads.
     const theme = /^(?:light|dark)$/.exec(url.searchParams.get("theme") ?? "")?.[0];
-    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${section ? `&section=${section}` : ""}${theme ? `&theme=${theme}` : ""}"><title>Opening…</title>`, {
+    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${section ? `&section=${section}` : ""}${theme ? `&theme=${theme}` : ""}${localArgs(platform)}"><title>Opening…</title>`, {
       status: 200,
       headers: headers({ "content-type": "text/html; charset=utf-8" }),
     });
