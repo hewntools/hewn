@@ -1,0 +1,66 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "This week", drawn by Running Log itself: the week's km in ember, big, and how many runs. The medium size adds a
+     bar for each day, Monday to Sunday (its height the day's km against the week's longest day, today marked, a day
+     with no run an empty slot), and the last run's distance and pace. Hewn fills a size's template with what
+     widget_week@1 returns. The top right corner (36 × 36) stays free for Hewn's icon. No date shows: a widget can't
+     write one in the reader's locale. -->
+<style>
+.rl { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
+  font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ember: light-dark(#b75300, #f89754); --ember-past: light-dark(#d9915a, #b8693a);
+  --slot: light-dark(rgb(30 35 50 / 0.06), rgb(255 255 255 / 0.07));
+  --round: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif; }
+.rl * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+.rl .lbl { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.rl .km { font: 760 40px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ember); white-space: nowrap; }
+.rl .km small { font: 650 15px/1 var(--round); letter-spacing: 0; color: var(--text-2); margin-left: 3px; }
+.rl .n { font: 600 13px/1.2 var(--round); color: var(--text-2); white-space: nowrap; }
+.rl .none { color: var(--text-2); font-weight: 560; }
+
+/* small */
+.rl.s { padding: 12px 14px 14px; }
+.rl.s .lbl { padding-right: 28px; }
+.rl.s .km { margin-top: auto; }
+.rl.s .n { margin-top: 6px; }
+.rl.s .none { margin: auto 0; text-align: center; }
+
+/* medium */
+.rl.m { display: grid; grid-template-columns: 124px 1fr; grid-template-rows: minmax(0, 1fr) auto; column-gap: 16px; padding: 12px 14px 12px; }
+.rl.m .left { display: flex; flex-direction: column; }
+.rl.m .km { margin-top: 10px; }
+.rl.m .n { margin-top: 6px; }
+.rl.m .none { margin-top: 2px; }
+/* The bars start under the icon's corner. */
+.rl.m .bars { display: flex; gap: 6px; padding-top: 30px; }
+.rl.m .day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rl.m .slot { flex: 1; width: 100%; max-width: 20px; display: flex; align-items: flex-end; border-radius: 4px; background: var(--slot); overflow: hidden; }
+.rl.m .slot i { display: block; width: 100%; border-radius: 4px; background: var(--ember-past); }
+.rl.m .day span { font: 600 10px/1 system-ui, sans-serif; color: var(--text-2); }
+.rl.m .today .slot { box-shadow: inset 0 0 0 1.5px var(--ember); }
+.rl.m .today .slot i { background: var(--ember); }
+.rl.m .today span { color: var(--ember); font-weight: 760; }
+.rl.m .last { grid-column: 1 / -1; margin-top: 8px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl.m .last b { color: var(--text); font-weight: 650; }
+</style>
+
+<template data-size="small">
+<div class="rl s">
+  {{#count}}<div class="lbl">This week</div>
+  <div class="km">{{km}}<small>km</small></div>
+  <div class="n">{{runs}}</div>{{/count}}
+  {{^count}}<div class="none">No runs this week.</div>{{/count}}
+</div>
+</template>
+
+<template data-size="medium">
+<div class="rl m">
+  <div class="left">
+    {{#count}}<div class="lbl">This week</div>
+    <div class="km">{{km}}<small>km</small></div>
+    <div class="n">{{runs}}</div>{{/count}}
+    {{^count}}<div class="none">No runs this week.</div>{{/count}}
+  </div>
+  <div class="bars" aria-hidden="true">{{#days}}<div class="day {{#today}}today{{/today}}"><div class="slot">{{#run}}<i style="height:{{h}}%"></i>{{/run}}</div><span>{{letter}}</span></div>{{/days}}</div>
+  {{#last}}<div class="last">Last run <b>{{km}} km</b>, {{pace}} /km</div>{{/last}}
+</div>
+</template>
