@@ -2187,7 +2187,7 @@ try {
       await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+ time\\), so tonight is ready when you look$`)).waitFor();
       return { sheet, row };
     };
-    // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
+    // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
     for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const) {
       for (const scheme of ["light", "dark"] as const) {
         const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
@@ -3260,7 +3260,7 @@ export const operations = {
     await page.goto(`${web}/#/`);
     const tile = page.locator('.tile[aria-label="UI Counter, needs you"]');
     await tile.click();
-    const card = page.locator(".card", { hasText: "It goes live only if you allow it." });
+    const card = page.locator(".card", { hasText: "goes live only if you allow it." });
     await card.waitFor();
     await page.screenshot({ path: shot("held") });
     await card.getByRole("link", { name: "Later" }).click();
@@ -3591,7 +3591,7 @@ export const operations = {
       await row.focus();
       await page.keyboard.press("Enter");
       await page.waitForURL(new RegExp(`#/b/${first}$`));
-      const card = page.locator(".card", { hasText: "It goes live only if you allow it." });
+      const card = page.locator(".card", { hasText: "goes live only if you allow it." });
       await card.getByRole("button", { name: "Don't allow" }).click();
       await card.waitFor({ state: "detached" });
       await page.goto(`${web}/#/accounts`);
@@ -3665,7 +3665,7 @@ export const operations = {
         await tab.addCookies(await page.context().cookies());
         const other = await tab.newPage();
         await other.goto(`${web}/#/b/${second}`);
-        const theirs = other.locator(".card", { hasText: "It goes live only if you allow it." });
+        const theirs = other.locator(".card", { hasText: "goes live only if you allow it." });
         await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
         await theirs.getByRole("button", { name: "Allow", exact: true }).click();
         await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
@@ -3876,7 +3876,7 @@ export const operations = {
     page.on("request", count);
     try {
       await page.goto(`${web}/#/b/${held.buildId}`);
-      const card = page.locator(".card", { hasText: "It passed the checks with a warning." });
+      const card = page.locator(".card", { hasText: "It passed the checks with a warning and goes live only if you allow it." });
       await card.waitFor();
       // The reading starts folded: its row says what it found; Hewn's own warning stays in view, Ask builder to fix under it.
       const look = card.locator("section.look", { hasText: "What the code does" });

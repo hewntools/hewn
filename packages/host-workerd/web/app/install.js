@@ -7,7 +7,7 @@
 // build page; R7 one reason and one way forward when it can't be installed.
 import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
-import { browserZone, go, goAfter, put, routeAgain, settings } from "./frame.js";
+import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
@@ -218,7 +218,7 @@ function refusal(e) {
     (close) => [
       sheetHead(null, newer ? "This app needs a newer Hewn" : "This file can't be installed"),
       h("p", { class: "muted" }, e.message),
-      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Upgrades come by themselves. Try again after the next one.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
+      newer && (settings?.hosted ? h("p", { class: "small muted" }, "Upgrades come by themselves, so try again after the next one.") : [h("div", { class: "small muted" }, "Upgrade, then install it again:"), commandBlock("hewn upgrade")]),
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
     ],
     { width: 440 },
@@ -343,8 +343,9 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       // Each runs in Hewn's time zone, named on its row by its city ("Daily at 6:00 PM (Stockholm time)"); an hourly
       // one runs in every zone alike.
       const zone = settings?.timeZone ?? browserZone();
-      const city = zone && zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1).replaceAll("_", " ") : zone;
-      const inZone = (cadence) => (city && !/^hourly/.test(cadence) ? ` (${city} time)` : "");
+      const city = zone && zone.includes("/") && !zone.startsWith("Etc/") ? zone.split("/").at(-1).replaceAll("_", " ") : "";
+      // A zone with no city (UTC) by its name in words, never its id.
+      const inZone = (cadence) => (!zone || /^hourly/.test(cadence) ? "" : city ? ` (${city} time)` : ` (${zoneWords(zone)})`);
       const suggested = (p.schedules ?? []).map((x) => ({ ...x, on: h("input", { type: "checkbox", class: "switch", checked: true, "aria-label": `${opWords(x.operation)}, ${cadenceText(x.cadence)}` }) }));
       const status = h("div", { class: "small error" });
       // A tool it calls that you don't have: installed first, so Install waits.
@@ -393,7 +394,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       return [
         steps,
         installHead(p, from),
-        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read: code is read only when you ask (Settings › AI). The text above came with the app.")),
+        h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read, since code is read only when you ask (Settings › AI), so the text above came with the app.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && [" at ", h("span", { class: "mono faint" }, findingAt(f))]))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),

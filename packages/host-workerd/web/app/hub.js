@@ -50,8 +50,9 @@ function needsLine(c, modelReady, names) {
   const list = (xs) => xs.flatMap((x, i) => [i > 0 && (i === xs.length - 1 ? " and " : ", "), x]);
   const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  const parts = [uses.length > 0 && ["Uses ", list(uses), "."], works.length > 0 && ["Works with ", list(works), "."], c.needs.model && !modelReady && "You set up the model after install."].filter(Boolean);
-  return h("div", { class: `small hub-needs ${c.needs.model && !modelReady ? "warn-text" : ""}` }, parts.flatMap((x, i) => [i > 0 && " ", x]));
+  // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
+  const line = uses.length > 0 ? ["Uses ", list(uses), works.length > 0 ? [", and works with ", list(works)] : null, "."] : works.length > 0 ? ["Works with ", list(works), "."] : null;
+  return [line && h("div", { class: "small hub-needs" }, line), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */

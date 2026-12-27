@@ -66,7 +66,7 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version, { of: c }), ` from it any more. Anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: [`Nobody can install ${c.name} `, verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
@@ -142,7 +142,7 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               { class: "notice danger info-notice" },
-              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own secrets are" : "secrets are"} in it (below). Remove them, then share again.`),
+              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}, so remove it and share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}, so remove it and share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own secrets are" : "secrets are"} in it (below), so remove them and share again.`),
               h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}. ${where.length > 1 ? "They" : "It"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a secret the app asks for instead.` })) }, "Change…"),
             ),
           h(
@@ -227,7 +227,7 @@ function linkSheet(c, version, license) {
           const field = h("input", { type: "text", class: "mono grow", value: made.url, readOnly: true, "aria-label": "The link" });
           field.addEventListener("focus", () => field.select());
           const copy = h("button", { onclick: () => navigator.clipboard.writeText(made.url).then(() => toast("Link copied"), fail) }, "Copy");
-          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now. It can't be shown again."));
+          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now, as it can't be shown again."));
           put(actions, h("button", { class: "primary", onclick: () => close() }, "Done"));
         } catch (e) {
           status.textContent = e.message;

@@ -433,7 +433,7 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^one of your stored keys \(your Site Connection secret \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^one of your stored secrets \(your Site Connection secret \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.
@@ -601,7 +601,7 @@ test("sharing refuses a key shape, naming its file and line, as it refuses the o
     const check = await t.platform.shareCheck(USER, "running-log", 2);
     assert.deepEqual(check.blocked, { kind: "key", file: "tests/notes.txt", line: 2, label: "Looks like a GitHub token" });
     assert.ok(check.findings.find((f) => f.file === "tests/notes.txt")?.blocks);
-    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token\. Remove it, then share again \(an app with a secret in it doesn't install anywhere\)/);
+    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token, so remove it and share again \(an app with a secret in it doesn't install anywhere\)/);
     await assert.rejects(t.platform.createShareLink(USER, "running-log", { version: 2 }), /looks like a GitHub token/);
   } finally {
     t.cleanup();

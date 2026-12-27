@@ -211,7 +211,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
       keyFill.length > 0 && h("div", { class: "small faint" }, "Secrets are kept encrypted, and agents never see them."),
-      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the Info page of the app.`),
+      h("div", { class: "small faint" }, picks.size ? "Allow gives it what's switched on, and you can take access back on the Info page of the app." : "You can take access back on the Info page of the app."),
     ),
     warning,
     values: () => {
@@ -269,7 +269,7 @@ const DIDNT_FINISH = "the read didn't finish: ";
 /** Why the code wasn't read, as the read panel says it, and its button's words. */
 const unreadWords = (why) =>
   why === NO_READER
-    ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Run a scan" }
+    ? { text: ["The code can't be read because no builder is set up to read it, so choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Run a scan" }
     : why.startsWith(DIDNT_FINISH)
       ? { text: [`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}.`], again: "Read it again" }
       : { text: [`The code wasn't read: ${why}.`], again: "Run a scan" };
@@ -302,7 +302,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
         s.keeps && h("div", { class: "small muted" }, s.keeps),
         s.reaches && h("div", { class: "small muted" }, s.reaches),
         // What the reading left out or cut short, as the install sheet says it.
-        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. Open the files for these.`)),
+        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}, so open the files for these.`)),
         tried.length > 0 && h("div", { class: "small muted" }, `During the checks it tried to reach ${andList(tried)}, which it doesn't declare.`),
         warns.map((f) => {
           const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
@@ -343,7 +343,7 @@ const warningsAsk = (b, all, findings = []) => {
   return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and leave the rest as it is:\n${lines.join("\n")}`;
 };
 /** The card's line under its title: "It passed the checks" (with 2 warnings). */
-const warnedWords = (ws = []) => `It passed the checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""}. It goes live only if you allow it.`;
+const warnedWords = (ws = []) => `It passed the checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""} and goes live only if you allow it.`;
 const changeList = (items) => h("ul", { class: "small stack-sm change-list" }, items.map(([ok, text]) => h("li", { class: ok ? "muted" : "strong" }, `${ok ? "✓" : "•"} ${text}`)));
 
 /** The agent's own words, folded: written for the builder, so not the first thing to read. */
