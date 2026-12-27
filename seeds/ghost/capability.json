@@ -30,7 +30,7 @@
         "description": "Copy the Admin API key of a custom integration in Ghost Admin.",
         "steps": [
           {"text": "Open Ghost Admin, your site's address with /ghost at the end, and sign in."},
-          {"text": "In Settings › Integrations, choose Add custom integration and name it Hewn. [Ghost's guide] shows the way.", "link": "https://ghost.org/integrations/custom-integrations/"},
+          {"text": "In Settings › Integrations, choose Add custom integration and name it Hewn ([Ghost's guide]).", "link": "https://ghost.org/integrations/custom-integrations/"},
           {"text": "Copy its Admin API key."}
         ]
       }
