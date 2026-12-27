@@ -2561,8 +2561,18 @@ try {
     await page.screenshot({ path: shot("schedules") });
   });
 
-  await step("Info: Run on an operation opens the Run view on that operation", async () => {
+  await step("Info: an operation shows its description's first sentence, the rest behind a fold that opens (#652); Run on an operation opens the Run view on that operation", async () => {
     await page.goto(`${web}/#/c/reading-list`);
+    // The fake builder's Reading List is the Running Log seed, renamed: record_run's description is known.
+    if (!real) {
+      const record = page.locator(".info-section", { hasText: "Operations" }).locator("li", { has: page.locator(".mono", { hasText: /^record_run$/ }) });
+      await record.locator(".op-first").getByText("Record one run.", { exact: true }).waitFor();
+      const fold = record.locator("details.op-more");
+      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the rest of record_run's description is open before it's asked for");
+      if (await record.getByText("date defaults to today.", { exact: true }).isVisible()) throw new Error("the rest of record_run's description shows before the fold opens");
+      await fold.getByText("Full description", { exact: true }).click();
+      await record.getByText("date defaults to today.", { exact: true }).waitFor();
+    }
     const second = page.locator(".info-section", { hasText: "Operations" }).locator("li").nth(1);
     const op = (await second.locator(".mono").textContent())!.trim();
     await second.getByRole("button", { name: "Run" }).click();
