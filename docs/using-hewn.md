@@ -77,9 +77,9 @@ After you install an app, the page that says it's ready ends with its widgets, e
 A widget whose app can't run yet says why in one line, with what helps. A line with an amber dot waits on you:
 
 - **Waits for your approval.**, **Needs a secret.**, **Needs a setting.**, **Not signed in.** or **Needs a model.**, with **Set it up** to open Info for the app, where you give it what it needs.
-- **Needs Telegram, so restore it in Settings › Data.**, when you deleted another app it needs (Daily Brief after you deleted Telegram), with **Show**. Restored, its data comes back with it. Once deleted for good, the line says to install it from Official Apps, with **Install it**.
+- **Needs Telegram connection.**, when another app it needs isn't installed (Daily Brief after you deleted Telegram), with **Restore it**, which brings it back with its data. Once it's deleted for good, the button is **Install it**, from Official Apps.
 - **You said no to what it asks for, so it can't run.**, with no dot, and **Set it up** to allow it after all.
-- **Needs a newer Hewn.**, with **Show**, for a version this Hewn can't run: upgrade Hewn, or roll the app back on Info.
+- **Needs a newer Hewn.**, with **Update Hewn…**, for a version this Hewn can't run: upgrade Hewn, or roll the app back on Info.
 - **This widget can't be drawn.**, with **Ask builder to fix this**, when it calls something an installed app no longer has, or an app that is nowhere to install from.
 
 Once it has what it needs, the widget shows live data. The widget preview on Info says the same, and so does the form that runs an operation, with **Review** to give what it needs.

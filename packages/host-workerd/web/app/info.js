@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyLink, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -184,6 +184,11 @@ async function infoPage(id) {
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
+  // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
+  const depRef = (x) => {
+    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => n.id === x && n.name);
+    return t ? dependencyRef(t, 20) : capRef(all.get(x), x);
+  };
   if (!here()) return;
   const usedBy = (cap.usedBy ?? []).map((u) => u.id);
   const version = c.version ?? cap.versions[0]?.version;
@@ -231,7 +236,9 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
   if (update) notices.push(updateBand(update));
-  const shownPending = pending.filter((i) => !denied(i));
+  // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
+  const gone = new Set((cap.status.notInstalled ?? []).map((t) => t.id));
+  const shownPending = pending.filter((i) => !denied(i) && !(i.kind === "capability" && gone.has(i.grant.slice("capability:".length).split("/")[0])));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
@@ -263,7 +270,8 @@ async function infoPage(id) {
   if (cap.status.missingDependencies?.length > 0) {
     const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
     if (line.act === "fix") notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
-    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), dependencyLink(line, "btn sm primary")));
+    // Named with its glyph, the glyph stands in for the notice's square (.named) when there's a name.
+    else notices.push(h("div", { class: `notice warn info-notice${Array.isArray(line.words) ? " named" : ""}` }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
   }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
@@ -587,7 +595,7 @@ async function infoPage(id) {
           h("h1", { class: "title-xl" }, name),
           h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
           // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
-          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => capRef(all.get(x), x))),
+          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => depRef(x))),
           worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),

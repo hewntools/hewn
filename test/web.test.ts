@@ -1290,9 +1290,9 @@ describe("web client (owner surface)", () => {
         platform.archive(USER, "telegram");
         const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
         // Deleted: restored from Settings › Data, its data with it.
-        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true }]);
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true, connection: true }]);
         await platform.purge(USER, "telegram", "telegram");
-        const official = [{ id: "telegram", name: "Telegram", official: true }];
+        const official = [{ id: "telegram", name: "Telegram", official: true, connection: true }];
         assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");
         assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, official);
         // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.

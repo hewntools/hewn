@@ -39,10 +39,10 @@ export interface Readiness {
   /**
    * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
    * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
-   * (the owner restores it, its data with it). The web client adds `official` (it's in Official Apps, to install from
-   * there) and the name from there. Missing when there are none.
+   * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
+   * `official` (it's in Official Apps, to install from there), and the name and kind from there. Missing when there are none.
    */
-  notInstalled?: { id: string; name: string | null; deleted?: true; official?: boolean }[];
+  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -95,7 +95,8 @@ export class Grants extends Domain {
       const row = this.registry.getCapability(this.answerFor(capabilityId, id));
       if (row?.activeVersion && !row.archivedAt) return [];
       const had = this.registry.getCapability(id);
-      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}) }];
+      const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(id)); } catch { return false; } })();
+      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}) }];
     });
     return {
       ready,

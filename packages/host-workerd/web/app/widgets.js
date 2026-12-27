@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, notReadyLine, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, dependencyButton, menuFrom, modal, notReadyLine, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -252,11 +252,11 @@ function widgetTile(e, c, hooks) {
     if (line.act === "fix") return cantDraw(`It depends on operations that no longer exist (${line.broken.join(", ")}).`, true);
     const to = (href) => (ev) => (ev.stopPropagation(), (location.hash = href));
     const button =
-      line.act === "install"
-        ? h("button", { type: "button", class: "jw-button", onclick: to(`#/new/tools/${enc(line.id)}`) }, "Install it")
-        : line.act === "restore"
-          ? h("button", { type: "button", class: "jw-button", onclick: to("#/settings/data") }, "Show")
-          : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, line.act === "show" ? "Show" : "Set it up");
+      line.act === "install" || line.act === "restore"
+        ? dependencyButton(line, "jw-button", () => routeAgain({ once: true }))
+        : line.act === "update"
+          ? h("button", { type: "button", class: "jw-button", onclick: to("#/settings/about") }, "Update Hewn…")
+          : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, "Set it up");
     return e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(line)))
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(line)), h("div", { class: "jw-buttons" }, button));

@@ -1323,10 +1323,12 @@ async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<Sur
   const read = host.shelf ? await host.shelf.tools().then((r) => r.tools, () => null) : [];
   if (read === null) return;
   const shelf = read.filter((t) => ids.has(t.id));
-  const names = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c.name]));
+  const cards = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c]));
   for (const t of gone) {
-    t.official = names.has(t.id);
-    t.name ??= names.get(t.id) ?? null;
+    const card = cards.get(t.id);
+    t.official = !!card;
+    t.name ??= card?.name ?? null;
+    if (card?.kind === "connection") t.connection = true;
   }
 }
 

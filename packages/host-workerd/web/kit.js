@@ -546,16 +546,28 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
 
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
-/** Where another app it needs comes back from (#653, notReadyLine's `restore` and `install`): Settings › Data for a deleted one, Official Apps for the rest. */
-export const dependencyLink = (line, cls) =>
-  line.act === "restore" ? h("a", { class: cls, href: "#/settings/data" }, "Show") : h("a", { class: cls, href: `#/new/tools/${enc(line.id)}` }, "Install it");
+/**
+ * What brings another app it needs back (#653, notReadyLine's `restore` and `install`): Restore it, in one call, for a
+ * deleted one (its data comes back with it); Install it, from Official Apps, for the rest. `again()`, taken as it's
+ * pressed, gives what draws the page again once it's restored.
+ */
+export const dependencyButton = (line, cls, again = () => () => {}) =>
+  line.act === "restore"
+    ? h("button", { type: "button", class: cls, onclick: (ev) => { ev.stopPropagation(); const after = again(); api(`/capabilities/${enc(line.id)}/restore`, { method: "POST" }).then(() => (invalidateCaps(), toast(["Restored ", line.ref()]), after()), fail); } }, "Restore it")
+    : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
+/** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
+export const dependencyRef = (t, size = 16, after = "") => {
+  // The icon is the app's own (its initial, "T"), the words say what it is.
+  const ref = h("span", { class: "cap-ref" }, appIcon({ id: t.id, name: t.name }, { size }), h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
+  return after ? keepWith(ref, after) : ref;
+};
 /**
  * Why an app that isn't ready can't run, as one line (#653): `words` (a string, or parts with an app's icon and name),
  * `waits` when it waits on the owner (the amber dot, as a Needs you row), and what helps: `setup` (Info), `restore`
- * (another app it needs, deleted: Settings › Data, where its data comes back with it), `install` (another app, `id`,
- * from Official Apps), `show` (Info, where a newer Hewn or a roll back is the way) or `fix` (it calls an operation an
- * installed app no longer has, or an app that's nowhere to install from, `broken`: a change fixes it, and a widget can't
- * be drawn). `cap`: the app, for a connection that signs in. Suspended is said elsewhere.
+ * (another app it needs, `id`, deleted: restored with its data, `ref()` drawing it), `install` (another app, from
+ * Official Apps), `update` (a newer Hewn, Settings › About) or `fix` (it calls an operation an installed app no longer
+ * has, or an app that's nowhere to install from, `broken`: a change fixes it, and a widget can't be drawn). The line says
+ * what's missing, and the button what to do. `cap`: the app, for a connection that signs in. Suspended is said elsewhere.
  */
 export const notReadyLine = (status = {}, cap = {}) => {
   const st = status ?? {};
@@ -564,12 +576,12 @@ export const notReadyLine = (status = {}, cap = {}) => {
   const broken = (st.missingDependencies ?? []).filter((d) => !missing.some((t) => t.id === d.split("/")[0]));
   const asks = requiredGrants(st).filter((g) => !(st.declinedGrants ?? []).includes(g));
   const signIn = cap.kind === "connection" && (cap.operations ?? []).some((o) => (typeof o === "string" ? o.split("@")[0] : o?.name) === "connect");
-  if (st.unsupportedAbi) return { words: "Needs a newer Hewn.", act: "show" };
+  if (st.unsupportedAbi) return { words: "Needs a newer Hewn.", act: "update" };
   if (broken.length) return { words: "Depends on operations that no longer exist.", act: "fix", broken };
   if (missing.length) {
     const t = missing.find((x) => x.deleted) ?? missing[0];
-    const how = t.deleted ? "restore it in Settings › Data." : "install it from Official Apps.";
-    return { words: t.name ? ["Needs ", capRef({ id: t.id, name: t.name }, t.id, { size: 16, after: "," }), ` so ${how}`] : `Needs another app, so ${how}`, waits: true, act: t.deleted ? "restore" : "install", id: t.id };
+    const ref = () => (t.name ? dependencyRef(t) : "the app");
+    return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.id, ref };
   }
   if (st.onlySaidNo) return { words: "You said no to what it asks for, so it can't run.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
