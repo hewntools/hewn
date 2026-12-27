@@ -127,9 +127,13 @@ const kindPill = (i) =>
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
-/** Under a model's row: the tier asked for and about what a call costs ("Asked for Light, about $0.002 a call"). */
-const modelSub = (m, req) => {
+/**
+ * Under a model's row: the tier asked for and about what a call costs ("Asked for Light, about $0.002 a call"). With the
+ * tier picker beside it and no cost to add, nothing: the picker already says the tier.
+ */
+const modelSub = (m, req, { picker = false } = {}) => {
   const cost = perCall(tierModel(m, req.tier)?.price);
+  if (!cost && picker) return null;
   return `Asked for ${titleCase(req.tier)}${cost ? `, about ${usd(cost)} a call` : ""}`;
 };
 /** About what one call costs on a model: a typical 1,500 tokens in and 500 out. */
@@ -149,7 +153,7 @@ const tierModel = (m, tier) => {
 function providerKeyBlock(m, onReady) {
   let chosen = m.providers.find((p) => !p.keySet)?.id ?? "anthropic";
   const select = h("select", { class: "provider-select", "aria-label": "Provider" }, m.providers.map((p) => h("option", { value: p.id, selected: p.id === chosen }, PROVIDERS[p.id].label)));
-  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste the secret", "aria-label": "Secret" });
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": "Secret" });
   const status = h("div", { class: "small faint" });
   let timer;
   const check = async () => {
@@ -213,7 +217,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   if (i.kind === "model") {
     if (!model?.tier) return { pill: kindPill(i), main: h("span", {}, `Use ${model?.model ?? "a model"}`), sub: "A specific model", control: sw };
-    return { pill: kindPill(i), main: h("span", {}, "Use a model"), sub: modelSub(m, model), control: tierSelect ?? sw };
+    return { pill: kindPill(i), main: h("span", {}, "Use a model"), sub: modelSub(m, model, { picker: !!tierSelect }), control: tierSelect ?? sw };
   }
   return {
     pill: kindPill(i),
