@@ -175,8 +175,8 @@ export interface OwnWidgetView {
   /** The taps this view declares (its layout's `data-run`, `data-open` and `data-show`), by the id its markup carries in `data-tap`. */
   taps?: OwnTap[];
   /**
-   * The owner's time zone, when its markup has a `<time>` (ABI 2.9): where it's drawn, an instant is written again in
-   * the reader's language, in this zone, as the host wrote it in the owner's.
+   * The owner's time zone, when the markup has a `<time>` (ABI 2.9): where the view is drawn, an instant is written
+   * again in this zone (Home: in the language set under Dates; a chat: in the browser's).
    */
   timeZone?: string;
 }
@@ -507,7 +507,7 @@ function tapErrors(template: string, where: string): { errors: string[]; runs: s
     for (const id of all("data-show")) if (!id.trim()) errors.push(`${where}: data-show names the id of the part it shows`);
     // A date (ABI 2.9): <time datetime="{{when}}" data-format="day-month">, its words the host's.
     const formats = all("data-format");
-    if (formats.length && tag.name !== "time") errors.push(`${where}: data-format goes on a <time>, with the date in its datetime (<time datetime="{{when}}" data-format="day-month">)`);
+    if (formats.length && tag.name !== "time") errors.push(`${where}: data-format goes on a <time>, with the date in the datetime attribute (<time datetime="{{when}}" data-format="day-month">)`);
     if (tag.name === "time" && (formats.length || all("datetime").length)) {
       for (const f of formats) if (!isDateFormat(f)) errors.push(`${where}: data-format="${f}" is one of ${Object.keys(DATE_FORMATS).join(", ")}`);
       if (!formats.length) errors.push(`${where}: a <time> with a datetime says how it's written: data-format="day-month" (one of ${Object.keys(DATE_FORMATS).join(", ")})`);
@@ -789,7 +789,12 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
     // Its dates in words, the owner's (ABI 2.9): what an app that can't run Hewn's script shows, and what's read out.
-    const html = writeDates(filled.html, local);
+    let html: string;
+    try {
+      html = writeDates(filled.html, local);
+    } catch (e) {
+      throw new Error(`filled at ${s}, ${(e as Error).message}`);
+    }
     if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
     const dated = /<time\b/i.test(html);
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone } : {}) };

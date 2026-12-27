@@ -69,6 +69,7 @@ export function dateWords(value: string, format: string, { timeZone, locale }: L
 /**
  * A filled layout's `<time datetime="…" data-format="…">`s with the words for their values, in place of what each held.
  * The values are escaped as any filled value is; a date's characters need no escaping, so one that had any isn't a date.
+ * A value that isn't a date throws: the widget would show a blank where its date goes, and the check says why.
  */
 export function writeDates(html: string, local: Local): string {
   return html.replace(/(<time\b[^>]*>)([\s\S]*?)(<\/time>)/gi, (whole, open: string, _inside: string, close: string) => {
@@ -79,6 +80,7 @@ export function writeDates(html: string, local: Local): string {
     const value = attr("datetime");
     const format = attr("data-format");
     if (value === undefined || format === undefined) return whole;
+    if (!isDateValue(value)) throw new Error(`a <time>'s datetime "${value.slice(0, 40)}" is a date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z")`);
     return `${open}${escapeText(dateWords(value, format, local))}${close}`;
   });
 }

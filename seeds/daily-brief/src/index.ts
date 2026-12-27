@@ -142,8 +142,10 @@ export const operations = {
       const d = new Date(at);
       // In the owner's zone and language (ctx.timeZone, ctx.locale).
       const time = d.toLocaleTimeString(locale, { hour: h24(locale) ? "2-digit" : "numeric", minute: "2-digit", timeZone });
-      if (dayIn(d, timeZone) === dayIn(new Date(), timeZone)) return `Today ${time}`;
-      if (dayIn(d, timeZone) === dayIn(new Date(Date.now() - 86_400_000), timeZone)) return `Yesterday ${time}`;
+      const today = dayIn(new Date(), timeZone);
+      if (dayIn(d, timeZone) === today) return `Today ${time}`;
+      // The calendar day before today's (a day of 23 or 25 hours is still one day back).
+      if (dayIn(d, timeZone) === new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10)) return `Yesterday ${time}`;
       return `${d.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
     };
     // The brief's own lines: the bullets, without the heading.

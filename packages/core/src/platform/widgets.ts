@@ -53,13 +53,15 @@ export class Widgets extends Domain {
     const principal: Agent = agent.kind === "user" ? { id: `widget:${capabilityId}/${name}`, kind: "widget", scopes: new Set(["invoke"]), capabilities: new Set([capabilityId]) } : agent;
     const key = widgetKey(capabilityId, name, input);
     const seen = this.platform.changes.now();
+    // Taken before the run, as the operation and the drawing read them: Settings changed during it leave the view stale.
+    const drawnIn = this.localKey();
     try {
       const r = await this.platform.invoke(principal, { capabilityId, operation: op, operationVersion: Number(v), input }, [principal.id], Date.now() + WIDGET_DEADLINE_MS, { readOnly: true });
       const view = w.layout ? await this.drawn(capabilityId, w, r.result) : (r.result as WidgetOutput);
       const problems = w.layout ? [] : viewErrors(view);
       if (problems.length) throw new PlatformError("invalid_output", `widget ${name} returned something no template can draw`, problems);
       this.registry.putWidgetView(key, capabilityId, view);
-      this.drawnIn.set(key, this.localKey());
+      this.drawnIn.set(key, drawnIn);
       if (this.seen.has(key)) this.seen.set(key, seen);
       return { capabilityId, widget: name, title: w.title, view, at: new Date().toISOString() };
     } catch (e) {
@@ -260,6 +262,7 @@ export class Widgets extends Domain {
     else if (density !== undefined) this.registry.setKv(HOME_DENSITY, density);
     const placedKeys = new Set(clean.flatMap((e) => (e.type === "widget" ? [widgetKey(e.id, e.widget, e.input ?? {})] : [])));
     for (const key of this.seen.keys()) if (!placedKeys.has(key)) this.seen.delete(key);
+    for (const key of this.drawnIn.keys()) if (!placedKeys.has(key)) this.drawnIn.delete(key);
     // Icons keep their place in the capability order too (search, agents' lists); a folder's tools where the folder is.
     // With A–Z on, the order Home shows: the tools and folders shown by name, then those hidden from Home.
     const names = new Map(listed.map((c) => [c.id, c.name]));
@@ -369,6 +372,7 @@ export class Widgets extends Domain {
   /** A tool's cached views are gone (start over, sample data, a purge): so is what they showed. */
   forget(capabilityId: string) {
     for (const key of this.seen.keys()) if (key.startsWith(`${capabilityId}/`)) this.seen.delete(key);
+    for (const key of this.drawnIn.keys()) if (key.startsWith(`${capabilityId}/`)) this.drawnIn.delete(key);
   }
 
   /**

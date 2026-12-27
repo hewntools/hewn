@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The owner's time zone and language (ABI 2.9, #749): ctx.timeZone and ctx.locale, and a widget's <time>.
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { join, resolve } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
@@ -11,6 +13,7 @@ import { dateWords, DEFAULT_LOCAL, localeOf, localeOfPosix, localOf, writeDates,
 import { ownViews, parseLayout, readLayouts } from "@hewntools/core/widgets.ts";
 import { ownerPrefProblems } from "@hewntools/host-workerd/surface/host.ts";
 import { installFrom, setup } from "./helpers.ts";
+import { operations as todoistToday } from "../seeds/todoist-today/src/index.ts";
 
 type Reader = { dateWords: (value: string, format: string, locale: string, timeZone: string) => string | null; DATE_FORMATS: unknown };
 const { dateWords: readerWords, DATE_FORMATS: READER_FORMATS } = (await import(new URL("../packages/ui/src/widget-own.js", import.meta.url).href)) as Reader;
@@ -96,6 +99,52 @@ describe("a widget's <time>", () => {
     for (const format of Object.keys(DATE_FORMATS))
       for (const value of ["2026-12-27", "2026-12-27T17:05:00Z"]) assert.equal(readerWords(value, format, "sv-SE", "Europe/Stockholm"), dateWords(value, format, SE), `${format} ${value}`);
     assert.equal(readerWords("Sunday", "day-month", "en-US", "UTC"), null, "not a date: the host's words stay");
+    assert.equal(readerWords("2026-12-27T17:05:00Z", "time", "en-US", ""), null, "an instant with no zone: the host's words stay, not UTC's hour");
+    assert.equal(readerWords("2026-12-27", "day-month", "en-US", ""), "Dec 27", "a plain date needs no zone");
+  });
+});
+
+describe("the Dates default", () => {
+  test("English as the browser's region writes it: en-SE for a Swedish browser, en-GB for a region without, en-US in the US", () => {
+    // frame.js draws the page, so it can't load here: its englishFor, read from the file.
+    const src = readFileSync(resolve(import.meta.dirname, "../packages/host-workerd/web/app/frame.js"), "utf8");
+    const body = /export const englishFor = (\(tag\) => \{[\s\S]*?\n\});/.exec(src)?.[1];
+    assert.ok(body, "englishFor is in frame.js");
+    const englishFor = new Function(`return ${body}`)() as (tag: string) => string | undefined;
+    assert.equal(englishFor("sv-SE"), "en-SE");
+    assert.equal(englishFor("sv"), "en-SE", "a language alone: its likely region");
+    assert.equal(englishFor("de-DE"), "en-DE");
+    assert.equal(englishFor("en-US"), "en-US");
+    assert.equal(englishFor("es-US"), "en-US");
+    assert.equal(englishFor("en"), "en-US");
+    assert.equal(englishFor("pt-BR"), "en-GB", "Intl has no en-BR");
+    assert.equal(englishFor("not a tag"), undefined);
+    assert.equal(new Intl.DateTimeFormat("en-SE", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(new Date("2026-12-27T17:05:00Z")), "27 December at 17:05", "English words, Swedish order and clock");
+  });
+});
+
+describe("two calls at once", () => {
+  test("each counts its own owner's day, across an await: the zone goes with the call's database handle", async () => {
+    const SEED = resolve(import.meta.dirname, "../seeds/todoist-today");
+    const db = () => {
+      const d = new DatabaseSync(":memory:");
+      for (const f of readdirSync(join(SEED, "migrations")).sort()) d.exec(readFileSync(join(SEED, "migrations", f), "utf8"));
+      return d;
+    };
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    // The first call waits longest on Todoist: the second starts, and ends, while it waits.
+    const ctx = (timeZone: string, wait: number) => ({
+      db: db(),
+      timeZone,
+      locale: "en-US",
+      call: async (_cap: string, op: string) => (await sleep(wait), op.startsWith("list_tasks") ? { tasks: [], next_cursor: null } : { projects: [] }),
+    });
+    const [east, west] = ["Pacific/Kiritimati", "Pacific/Pago_Pago"];
+    const run = (c: ReturnType<typeof ctx>) => (todoistToday["refresh@1"] as (i: object, c: unknown) => Promise<{ today: string }>)({}, c);
+    const [a, b] = await Promise.all([run(ctx(east, 40)), (await sleep(5), run(ctx(west, 1)))]);
+    const dayIn = (zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+    assert.notEqual(dayIn(east), dayIn(west), "UTC+14 and UTC−11 are on different days");
+    assert.deepEqual([a.today, b.today], [dayIn(east), dayIn(west)]);
   });
 });
 
@@ -118,5 +167,23 @@ describe("on a Hewn", () => {
     const dated = sizes.filter((v) => v.html.includes("<time"));
     assert.ok(dated.length && dated.every((v) => v.timeZone === "Pacific/Kiritimati"), "a size with a <time> carries the owner's zone");
     assert.ok(sizes.some((v) => v.html.includes(`data-format="weekday">${weekday}</time>`)), sizes.map((v) => v.html).join("\n"));
+  });
+
+  test("a widget drawn before the owner's time zone or Dates changed is stale on Home, and not once it's drawn again", async () => {
+    t = setup();
+    await installFrom(t.platform, join(resolve(import.meta.dirname, "../seeds"), "habits"));
+    await t.platform.invoke(USER, { capabilityId: "habits", operation: "add_habit", input: { name: "Stretch" } });
+    writeConfig(t.home, { timeZone: "Europe/Stockholm", locale: "en-GB" });
+    t.platform.placeWidget(USER, { id: "habits", widget: "today", size: "medium" });
+    const placed = () => t!.platform.homeLayout(USER).find((e) => e.type === "widget") as { key: string; stale?: boolean };
+    const refresh = () => t!.platform.refreshHomeWidget(USER, placed().key);
+    await refresh();
+    assert.equal(!!placed().stale, false, "drawn in the owner's Settings");
+    writeConfig(t.home, { timeZone: "Europe/Stockholm", locale: "sv-SE" });
+    assert.equal(placed().stale, true, "Dates changed");
+    await refresh();
+    assert.equal(!!placed().stale, false);
+    writeConfig(t.home, { timeZone: "America/New_York", locale: "sv-SE" });
+    assert.equal(placed().stale, true, "the time zone changed");
   });
 });

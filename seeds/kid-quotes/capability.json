@@ -289,7 +289,7 @@
     {
       "name": "widget_kid_quote",
       "version": 2,
-      "description": "The quote widget on Home, as version 1, with the quote's date as a date too (quote.said_on), which its layout writes out in the reader's language. Its plain words are in the owner's.",
+      "description": "The quote widget on Home, as version 1. The day of the quote is a plain date too (quote.said_on), which Hewn writes out in the language set under Dates. The plain words are in the owner's language.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

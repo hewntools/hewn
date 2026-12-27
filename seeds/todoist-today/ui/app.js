@@ -185,8 +185,7 @@
     if (r.error) return toast(r.error);
     data = r.result;
     draw();
-    // An old list (or none), or a day counted in another zone than this browser's: read Todoist again, quietly, which
-    // keeps this zone; what's kept stays if Todoist can't be read.
+    // An old list (or none): read Todoist again, quietly. What's kept stays if Todoist can't be read.
     if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
   })();
 })();

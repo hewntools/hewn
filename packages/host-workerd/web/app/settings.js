@@ -131,9 +131,13 @@ function dateExample(locale) {
 /** Common ways to write dates, after the one set now and the browser's own. */
 const COMMON_LOCALES = ["en-US", "en-GB", "en-AU", "en-CA", "en-IN", "sv-SE", "da-DK", "nb-NO", "fi-FI", "de-DE", "nl-NL", "fr-FR", "es-ES", "es-MX", "it-IT", "pt-PT", "pt-BR", "pl-PL", "cs-CZ", "ja-JP", "ko-KR", "zh-CN"];
 
-/** The languages to pick from: the one set now, the browser's own, and the common ones, each once. */
+/**
+ * The languages to pick from, each once: the one set now, English for this browser's region (the default), the
+ * browser's own languages, and the common ones. Hewn's words are English: a date in another language makes mixed
+ * sentences, which is the owner's pick to make.
+ */
 function dateLocales(current) {
-  const tags = [current, ...(navigator.languages ?? []), ...COMMON_LOCALES].flatMap((t) => {
+  const tags = [current, browserLocale(), ...(navigator.languages ?? []), ...COMMON_LOCALES].filter(Boolean).flatMap((t) => {
     try {
       return Intl.getCanonicalLocales(t);
     } catch {
@@ -158,9 +162,16 @@ function datesSheet(current) {
     build: (close) => {
       const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)} (${name(t)})`)));
       const here = browserLocale();
+      const region = (() => {
+        try {
+          return new Intl.DisplayNames(["en"], { type: "region" }).of(new Intl.Locale(here).region);
+        } catch {
+          return undefined;
+        }
+      })();
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Dates"), select),
-        here && h("button", { class: "link self-start", onclick: () => (select.value = here) }, `Use this browser's language (${dateExample(here)})`),
+        here && h("button", { class: "link self-start", onclick: () => (select.value = here) }, region ? `Use English for ${region} (${dateExample(here)})` : `Use English (${dateExample(here)})`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },

@@ -60,7 +60,7 @@ export interface Ctx {
   /**
    * The owner's language (ABI 2.9), a BCP 47 tag such as "en-GB", from their Settings: what a date or a number in the
    * words an operation writes is formatted with (`Intl.DateTimeFormat(ctx.locale, { timeZone: ctx.timeZone, … })`).
-   * Set on every call. A widget's dates go in its layout's `<time>` instead, which shows in the reader's own language.
+   * Set on every call. A widget's dates go in the layout's `<time>` instead, which Hewn writes out where the widget is drawn.
    */
   locale: string;
 }

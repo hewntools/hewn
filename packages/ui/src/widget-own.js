@@ -145,15 +145,17 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}
 
 /**
  * A `<time>`'s value in words, in `locale`: a plain date as that day, an instant in `timeZone` (the owner's, which
- * the host wrote it in). Null for one that isn't a date or a format that isn't listed: the host's words stay.
+ * the host wrote it in). Null for one that isn't a date, a format that isn't listed, or an instant with no zone
+ * given (written in UTC it would be another hour): the host's words stay.
  */
 export function dateWords(value, format, locale, timeZone) {
   const plain = PLAIN_DATE.test(value);
   if ((!plain && !INSTANT.test(value)) || !Object.hasOwn(DATE_FORMATS, format)) return null;
+  if (!plain && !timeZone) return null;
   const at = new Date(plain ? `${value}T00:00:00Z` : value);
   if (Number.isNaN(at.getTime())) return null;
   try {
-    const options = { ...DATE_FORMATS[format], timeZone: plain ? "UTC" : timeZone || "UTC" };
+    const options = { ...DATE_FORMATS[format], timeZone: plain ? "UTC" : timeZone };
     if (options.hour && /^h2[34]$/.test(new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "")) options.hour = "2-digit";
     return new Intl.DateTimeFormat(locale, options).format(at);
   } catch {
@@ -161,7 +163,7 @@ export function dateWords(value, format, locale, timeZone) {
   }
 }
 
-/** Each `<time>` under `root` written again in the reader's language (the browser's), in the owner's zone for an instant. */
+/** Each `<time>` under `root` written again in `locale` (Home: the language set under Dates; a chat: the browser's), an instant in the owner's zone. */
 export function readerDates(root, timeZone, locale = navigator.language) {
   for (const el of root.querySelectorAll("time[datetime][data-format]")) {
     const words = dateWords(el.getAttribute("datetime"), el.getAttribute("data-format"), locale, timeZone);

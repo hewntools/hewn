@@ -234,7 +234,7 @@
     },
     {
       "name": "widget_today",
-      "description": "Today's habits on Home, with a tick to check off each one, as version 1, with its dates as dates (\"2026-12-27\") that its layout writes out in the reader's language. Its plain words, as text, are in the owner's.",
+      "description": "Today's habits on Home, with a tick to check off each one, as version 1. The dates are plain dates (\"2026-12-27\"), which Hewn writes out in the language set under Dates. The plain words in text are in the owner's language.",
       "version": 2,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

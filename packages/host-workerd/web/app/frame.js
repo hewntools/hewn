@@ -274,14 +274,22 @@ let settings = null;
 const setSettings = (s) => (settings = s);
 /** The browser's time zone: the default for the owner's, until they set one. */
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-/** The browser's language, as a canonical tag ("en-GB"): the default for the owner's, until they set one. */
-const browserLocale = () => {
+/**
+ * The default for the owner's language, until they set one: English as the browser's region writes it ("en-SE" for a
+ * Swedish browser: day before month, 24 hours). Hewn's words are English, so a date in them stays English. A region
+ * Intl has no English for is en-GB, and the US is en-US. A native language is a pick under Dates.
+ */
+export const englishFor = (tag) => {
   try {
-    return Intl.getCanonicalLocales(navigator.language)[0];
+    const region = new Intl.Locale(tag).maximize().region;
+    if (!region || region === "US") return "en-US";
+    const en = `en-${region}`;
+    return new Intl.DateTimeFormat(en).resolvedOptions().locale === en ? en : "en-GB";
   } catch {
     return undefined;
   }
 };
+const browserLocale = () => englishFor(navigator.language);
 const loadSettings = async () => {
   settings = await api("/settings").catch(() => null);
   // Taken from the browser the first time, editable under Settings › General.

@@ -2314,7 +2314,7 @@
     },
     {
       "name": "widget_today",
-      "description": "Today's tasks on Home, as version 1, with a task's time as an instant too (at), which its layout writes out in the reader's language, in the owner's zone. Its plain words are in the owner's.",
+      "description": "Today's tasks on Home, as version 1. A task's time is an instant too (at), which Hewn writes out in the language set under Dates, in the owner's time zone. The plain words are in the owner's language.",
       "version": 2,
       "sideEffect": "read",
       "inputSchema": {
