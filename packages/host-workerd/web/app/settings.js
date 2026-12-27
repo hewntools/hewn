@@ -149,9 +149,12 @@ function dateLocales(current) {
 
 /** Settings › General › Dates: the language apps write dates and times in (ctx.locale). */
 function datesSheet(current) {
+  // In English, as every option: "English for Sweden", "Swedish for Sweden", "German" (a language with no region).
   const name = (tag) => {
     try {
-      return new Intl.DisplayNames([tag], { type: "language" }).of(tag) ?? tag;
+      const l = new Intl.Locale(tag);
+      const language = new Intl.DisplayNames(["en"], { type: "language" }).of(l.language) ?? l.language;
+      return l.region ? `${language} for ${new Intl.DisplayNames(["en"], { type: "region" }).of(l.region) ?? l.region}` : language;
     } catch {
       return tag;
     }
@@ -160,20 +163,14 @@ function datesSheet(current) {
     title: "Dates",
     sub: "Apps write dates and times this way, in what they show and send.",
     build: (close) => {
-      const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)} (${name(t)})`)));
+      const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)}, ${name(t)}`)));
       const here = browserLocale();
-      const region = (() => {
-        try {
-          return new Intl.DisplayNames(["en"], { type: "region" }).of(new Intl.Locale(here).region);
-        } catch {
-          return undefined;
-        }
-      })();
       return [
-        h("label", { class: "field" }, h("span", { class: "label" }, "Dates"), select),
+        // The sheet's title names it: the select carries the name for a screen reader alone.
+        h("label", { class: "field" }, select),
         // Only while another language is set: with the default set, it would offer what's already picked.
-        here && here !== current && h("button", { class: "link self-start", onclick: () => (select.value = here) }, region ? `Use English for ${region} (${dateExample(here)})` : `Use English (${dateExample(here)})`),
-        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates: ${dateExample(select.value)}`)) }, "Save")),
+        here && here !== current && h("button", { class: "link self-start", onclick: () => (select.value = here) }, `Use ${name(here)} (${dateExample(here)})`),
+        sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ locale: select.value }, `Dates set: ${dateExample(select.value)}`)) }, "Save")),
       ];
     },
   });
