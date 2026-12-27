@@ -20,7 +20,7 @@
     "secrets": [
       {
         "name": "TELEGRAM_BOT_TOKEN",
-        "description": "The Telegram secret, from BotFather. Once it's saved, the page of the connection shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
+        "description": "From BotFather in Telegram. Once it's saved, the page of the connection shows a link with a pairing code: open it and press Start, and your chat is the one it sends to.",
         "steps": [
           {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
           {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},

@@ -107,8 +107,10 @@ export function brokenRules(file: string, code: string): Broken[] {
 const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
 
 /**
- * What Info shows from an Official App beside its page: the purpose, the first sentence of each operation description
- * and the version notes (each listing.json versions[].line). Each is checked whole, as one string.
+ * What Hewn shows from an Official App beside its page: in Info, the purpose, the first sentence of each operation
+ * description and the version notes. On the shelf, the install sheet and the Allow sheet: the listing line, what it
+ * keeps and reaches with each finding, the secret card, and each secret description, step and after-save line. Each is
+ * checked whole, as one string.
  */
 export function seedInfoStrings(root: string): Hit[] {
   return readdirSync(join(root, "seeds")).flatMap((id) => {
@@ -116,14 +118,35 @@ export function seedInfoStrings(root: string): Hit[] {
     const out: Hit[] = [];
     try {
       const file = `seeds/${id}/capability.json`;
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")) as { purpose?: string; operations?: { description?: string }[] };
+      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")) as {
+        purpose?: string;
+        operations?: { description?: string }[];
+        requires?: { secrets?: { description?: string; steps?: { text?: string }[]; afterSave?: string }[] };
+      };
       if (m.purpose) out.push({ file, line: 0, text: m.purpose });
+      for (const x of m.requires?.secrets ?? [])
+        for (const text of [x.description, ...(x.steps ?? []).map((st) => st.text), x.afterSave]) if (text) out.push({ file, line: 0, text });
       for (const o of m.operations ?? []) if (o.description) out.push({ file, line: 0, text: FIRST_SENTENCE.exec(o.description.trim())?.[0] ?? o.description });
     } catch {}
     try {
       const file = `seeds/${id}/.hub/listing.json`;
-      const l = JSON.parse(readFileSync(join(dir, ".hub", "listing.json"), "utf8")) as { versions?: { line?: string }[] };
-      for (const v of l.versions ?? []) if (v.line) out.push({ file, line: 0, text: v.line });
+      const l = JSON.parse(readFileSync(join(dir, ".hub", "listing.json"), "utf8")) as {
+        line?: string;
+        versions?: { line?: string }[];
+        summary?: { keeps?: string; reaches?: string; findings?: { title?: string; detail?: string }[] };
+        secret?: { kind?: string; note?: string; can?: { what?: string }[] };
+      };
+      const texts = [
+        l.line,
+        ...(l.versions ?? []).map((v) => v.line),
+        l.summary?.keeps,
+        l.summary?.reaches,
+        ...(l.summary?.findings ?? []).flatMap((f) => [f.title, f.detail]),
+        l.secret?.kind,
+        l.secret?.note,
+        ...(l.secret?.can ?? []).map((c) => c.what),
+      ];
+      for (const text of texts) if (text) out.push({ file, line: 0, text });
     } catch {}
     return out;
   });
@@ -143,7 +166,7 @@ const KNOWN: [file: string, text: string][] = JSON.parse(readFileSync(join(impor
 
 test("the web client's and the Official Apps' words keep the copy rules", (t) => {
   assert.ok(FILES.length > 60, `the files are read (${FILES.length})`);
-  assert.ok(seedInfoStrings(ROOT).length > 200, "what Info shows from the Official Apps is read");
+  assert.ok(seedInfoStrings(ROOT).length > 400, "what Info shows from the Official Apps is read");
   const found = [...FILES.flatMap((f) => brokenRules(relative(ROOT, f), readFileSync(f, "utf8"))), ...brokenInfo(ROOT)];
   const left = [...KNOWN.map(([file, text]) => `${file} ${JSON.stringify(text)}`)];
   const unknown: string[] = [];
@@ -230,18 +253,29 @@ test("the check catches each rule in a string or a page, and lets code, markup a
   assert.deepEqual(caught(`<!-- copy-ok: an example of the old words -->\n<p>Done · 2</p>`, "x.html"), []);
 });
 
-test("what Info shows from an Official App is checked: the purpose, an operation's first sentence and the version notes", () => {
+test("what Hewn shows from an Official App beside its page is checked: Info, the listing and the secret", () => {
   const root = mkdtempSync(join(tmpdir(), "copy-info-"));
   try {
     mkdirSync(join(root, "seeds", "x", ".hub"), { recursive: true });
     writeFileSync(
       join(root, "seeds", "x", "capability.json"),
-      JSON.stringify({ purpose: "Keep plants and its notes", operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }] }),
+      JSON.stringify({
+        purpose: "Keep plants and its notes",
+        operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }],
+        requires: { secrets: [{ description: "The bot's secret", steps: [{ text: "Copy Ghost's key" }] }] },
+      }),
     );
-    writeFileSync(join(root, "seeds", "x", ".hub", "listing.json"), JSON.stringify({ versions: [{ line: "Your apps' lines" }, { line: "Find a place by name" }] }));
+    writeFileSync(join(root, "seeds", "x", ".hub", "listing.json"), JSON.stringify({ versions: [{ line: "Your apps' lines" }, { line: "Find a place by name" }], summary: { findings: [{ title: "A task's text", detail: "Kept" }] }, secret: { kind: "From BotFather · in Telegram" } }));
     assert.deepEqual(
       brokenInfo(root).map((b) => `${b.file} ${b.text}`),
-      ["seeds/x/capability.json Keep plants and its notes", "seeds/x/capability.json List a plant's waterings.", "seeds/x/.hub/listing.json Your apps' lines"],
+      [
+        "seeds/x/capability.json Keep plants and its notes",
+        "seeds/x/capability.json The bot's secret",
+        "seeds/x/capability.json List a plant's waterings.",
+        "seeds/x/.hub/listing.json Your apps' lines",
+        "seeds/x/.hub/listing.json A task's text",
+        "seeds/x/.hub/listing.json From BotFather · in Telegram",
+      ],
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

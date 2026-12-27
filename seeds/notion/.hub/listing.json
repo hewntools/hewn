@@ -25,7 +25,7 @@
       {
         "kind": "warn",
         "title": "Apps and agents read whatever the secret can see in Notion",
-        "detail": "With a personal access token, that is everything you can see in Notion."
+        "detail": "With a personal secret, that is everything you can see in Notion."
       },
       {
         "kind": "ok",
@@ -42,7 +42,7 @@
   },
   "secret": {
     "title": "Notion secret",
-    "kind": "From an internal connection (recommended), or a personal access token",
+    "kind": "Made in Notion, from an internal connection (recommended) or as a personal secret",
     "can": [
       {
         "what": "Databases you share with it",
@@ -50,7 +50,7 @@
         "tone": "yes"
       },
       {
-        "what": "Your whole workspace, with a personal access token",
+        "what": "Your whole workspace, with a personal secret",
         "word": "read, tick off, add",
         "tone": "warn"
       },

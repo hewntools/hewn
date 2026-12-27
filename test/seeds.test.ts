@@ -529,7 +529,7 @@ describe("seeds", () => {
         assert.equal(asked[0].link, "https://github.com/settings/personal-access-tokens/new");
         assert.match(asked.map((x) => x.text).join(" "), /Public repositories\..*Leave every permission off/);
         const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
-        assert.equal(said, "The GitHub secret, made with Public repositories and no permissions.");
+        assert.equal(said, "Made on GitHub with Public repositories and no permissions.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
@@ -1078,7 +1078,7 @@ describe("seeds", () => {
         assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot. Only a message with this code sets the chat it sends to.`);
         assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
         // Not even the owner's error carries the code: errors go to the call log, which agents may read.
-        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot its pairing code") && !e.message.includes(code));
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot the pairing code") && !e.message.includes(code));
         const reader: Agent = { id: "log-reader", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
         const log = JSON.stringify(await t.platform.callLog(reader, "telegram"));
         assert.match(log, /No chat is set yet/, "the failed send is in the log");
@@ -1093,7 +1093,7 @@ describe("seeds", () => {
         updates = [msg(20, eve, "hello?"), msg(21, ada, `/start ${code}`), msg(22, eve, `/start ${code}`)];
         assert.deepEqual(await health(), { status: "connected", detail: "Sends to Ada Lovelace (@ada), as @hewn_test_bot." });
         const confirm = fake.seen.filter((s) => s.method === "sendMessage");
-        assert.deepEqual(confirm.map((s) => [s.body.chat_id, s.body.text]), [[4242, "Hewn sends your messages here now, as @hewn_test_bot. If that isn't you, use forget_chat on this connection's page in Hewn."]], "the chat just bound hears that it is");
+        assert.deepEqual(confirm.map((s) => [s.body.chat_id, s.body.text]), [[4242, "Hewn sends your messages here now, as @hewn_test_bot. If that isn't you, forget the chat in Info on the Telegram connection in Hewn."]], "the chat just bound hears that it is");
         assert.ok(fake.seen.findIndex((s) => s.method === "sendMessage") > fake.seen.findIndex((s) => s.method === "getUpdates" && s.body.offset === 23), "bound and marked read, then told");
         assert.deepEqual(await call("telegram", "pairing_code"), { bound: "Ada Lovelace (@ada)", code: null, link: null, how: "Sends to Ada Lovelace (@ada), as @hewn_test_bot. forget_chat makes a new code." });
 
@@ -1167,7 +1167,7 @@ describe("seeds", () => {
       const agent: Agent = { id: "some-agent", kind: "agent", scopes: new Set(SCOPES), capabilities: "*" };
       const asAgent = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(agent, { capabilityId: "telegram", operation, input })).result as any;
       const fake = fakeTelegram((method) => (method === "getMe" ? { username: "hewn_test_bot" } : []));
-      const notYet = "No chat is set yet: the owner sends @hewn_test_bot its pairing code, shown on this connection's page in Hewn.";
+      const notYet = "No chat is set yet: the owner sends @hewn_test_bot the pairing code, shown on the page of the Telegram connection in Hewn.";
       try {
         const code = (await call("telegram", "pairing_code")).code;
         assert.match(code, /^[A-Z2-9]{8}$/);
@@ -1218,7 +1218,7 @@ describe("seeds", () => {
       try {
         code = (await call("telegram", "pairing_code")).code;
         assert.equal((await health()).status, "connected");
-        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /you blocked the bot or deleted its chat/);
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /you blocked the bot or deleted the chat with it/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
@@ -1365,8 +1365,8 @@ describe("seeds", () => {
       test("a send that failed says what to do: a bot with no token yet is set up, a refused one replaced", () => {
         const log = mock.method(console, "log", () => {});
         try {
-          assert.equal(whyNotSent(new Error("No bot token yet. In Telegram, write /token to @BotFather…")), "Set up Telegram in Connections.");
-          assert.equal(whyNotSent(new Error("Telegram refused the token: it's wrong…")), "Telegram refused the secret. Replace it in Connections.");
+          assert.equal(whyNotSent(new Error("No Telegram secret yet.")), "Set up Telegram in Connections.");
+          assert.equal(whyNotSent(new Error("Telegram refused the secret.")), "Telegram refused the secret. Replace it in Connections.");
           assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "Set up Telegram in Connections.");
         } finally {
           log.mock.restore();
@@ -2673,7 +2673,7 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
         const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0];
-        assert.equal(secret.description, "The Notion secret, from an internal connection with each database shared with it under ••• › Connections, or a personal access token.");
+        assert.equal(secret.description, "Made in Notion from an internal connection, with each database shared with it under ••• › Connections, or as a personal secret.");
         assert.match(secret.steps.map((x: { text: string }) => x.text).join(" "), /internal connection.*••• › Connections/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);

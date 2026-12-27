@@ -15,7 +15,7 @@
     "secrets": [
       {
         "name": "GITHUB_TOKEN",
-        "description": "The GitHub secret, made with Public repositories and no permissions.",
+        "description": "Made on GitHub with Public repositories and no permissions.",
         "steps": [
           {"text": "Open [GitHub's page for a new fine-grained token], and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
           {"text": "Name it Hewn, and choose when it expires."},

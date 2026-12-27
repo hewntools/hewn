@@ -719,7 +719,7 @@
       "name": "widget_ideas",
       "version": 1,
       "sideEffect": "read",
-      "description": "Widget: the best bet (the highest-rated idea not done yet, with the stage it is at) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "description": "Widget: the best bet (the highest-rated idea still in play, with the stage it is at) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object" }
     }

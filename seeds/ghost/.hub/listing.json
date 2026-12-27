@@ -15,7 +15,7 @@
   "summary": {
     "message": "Use posts from your Ghost site in your apps and agents, and have them write drafts for you to finish.",
     "keeps": "Nothing: the connection keeps no data. The secret is kept apart from app data, and the site address as a setting.",
-    "reaches": "Requests go only to your site address, with a token made from the secret that lasts five minutes, to read posts and create drafts.",
+    "reaches": "Requests go only to your site address, with a five-minute token made from the secret, to read posts and create drafts.",
     "findings": [
       {
         "kind": "ok",
@@ -27,7 +27,7 @@
       {
         "kind": "warn",
         "title": "The Ghost secret can do more than this connection does",
-        "detail": "A secret from a custom integration in Ghost can publish and delete. This connection reads and writes drafts, and the secret stays in Hewn, but delete the integration in Ghost if you stop using it."
+        "detail": "A secret from a custom integration in Ghost can publish and delete. This connection reads posts and creates drafts, so delete the integration in Ghost if you stop using it."
       },
       {
         "kind": "ok",

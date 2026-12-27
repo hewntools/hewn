@@ -20,7 +20,7 @@
     "secrets": [
       {
         "name": "TODOIST_TOKEN",
-        "description": "The Todoist secret, from Settings › Integrations › Developer in Todoist.",
+        "description": "From Settings › Integrations › Developer in Todoist.",
         "steps": [
           {"text": "Open [the Developer page of Todoist's settings].", "link": "https://app.todoist.com/app/settings/integrations/developer"},
           {"text": "Choose Copy API token."}

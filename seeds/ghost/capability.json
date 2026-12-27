@@ -27,7 +27,7 @@
     "secrets": [
       {
         "name": "GHOST_ADMIN_API_KEY",
-        "description": "The Ghost secret, from a custom integration in Ghost Admin.",
+        "description": "From a custom integration in Ghost Admin.",
         "steps": [
           {"text": "Open Ghost Admin, your site address with /ghost at the end, and sign in."},
           {"text": "In Settings › Integrations, choose Add custom integration and name it Hewn ([Ghost's guide]).", "link": "https://ghost.org/integrations/custom-integrations/"},

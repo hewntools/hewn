@@ -182,8 +182,8 @@ export const operations = {
 
   "search_places@1": async (input: { query: string; count?: number; language?: string }) => {
     const query = typeof input?.query === "string" ? input.query.trim() : "";
-    if (query.length < 2) throw new Error("Type at least two letters of the place's name.");
-    if (query.length > 100) throw new Error("That's too long for a place's name. Keep it to 100 characters.");
+    if (query.length < 2) throw new Error("Type at least two letters of the name.");
+    if (query.length > 100) throw new Error("That's too long for a place name. Keep it to 100 characters.");
     const count = Math.min(10, Math.max(1, Math.round(Number(input.count ?? 6)) || 6));
     const language = typeof input.language === "string" && /^[a-z]{2}$/.test(input.language) ? input.language : "en";
     const url = `${GEOCODE_URL}?name=${encodeURIComponent(query)}&count=${count}&language=${language}&format=json`;

@@ -41,7 +41,7 @@ async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = 
   const description = String(out.description ?? said.slice(0, 200));
   // A token Telegram doesn't know is 401; one that isn't a token at all is 404.
   if (r.status === 401 || r.status === 404) throw new TelegramError(401, "Telegram refused the secret.");
-  if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat: you blocked the bot or deleted its chat. Open the bot in Telegram and press Start (or unblock it).");
+  if (r.status === 403) throw new TelegramError(403, "Telegram won't deliver to your chat: you blocked the bot or deleted the chat with it. Open the bot in Telegram and press Start (or unblock it).");
   // A webhook holds the bot's messages; or another reader was at them at the same moment.
   if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets its messages somewhere else (a webhook): make a bot of its own for Hewn with /newbot.");
   if (r.status === 409) throw new TelegramError(409, "Another reader was looking at the bot's messages at the same moment: try again in a moment. If it keeps saying so, another program reads them: make a bot of its own for Hewn with /newbot.");
@@ -104,7 +104,7 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
     await api(ctx, "getUpdates", { offset: Math.max(...updates.map((u) => u.update_id)) + 1, limit: 1, timeout: 0 });
     if (bound) {
       // Feedback where the owner pressed Start. It goes to the chat just bound, so it's still only to that chat.
-      if (fresh) await api(ctx, "sendMessage", { chat_id: bound.chat_id, text: `Hewn sends your messages here now, as ${bot}. If that isn't you, use forget_chat on this connection's page in Hewn.` }).catch(() => {});
+      if (fresh) await api(ctx, "sendMessage", { chat_id: bound.chat_id, text: `Hewn sends your messages here now, as ${bot}. If that isn't you, forget the chat in Info on the Telegram connection in Hewn.` }).catch(() => {});
       return { chat: bound, bot, code: null };
     }
     if (updates.length < 100) break;
@@ -117,7 +117,7 @@ async function chat(ctx: Ctx): Promise<{ chat: Chat | null; bot: string; code: s
  * agent or another tool that knew it could bind its own Telegram account before the owner does.
  */
 const owner = (ctx: Ctx) => ctx.caller?.kind === "user";
-const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} its pairing code, shown on this connection's page in Hewn.`;
+const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} the pairing code, shown on the page of the Telegram connection in Hewn.`;
 
 const link = (bot: string, code: string) => (bot.startsWith("@") ? `t.me/${bot.slice(1)}?start=${code}` : null);
 const sendCode = (bot: string, code: string) => {

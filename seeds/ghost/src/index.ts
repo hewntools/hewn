@@ -41,7 +41,7 @@ export async function adminToken(key: string | undefined, now = Date.now()): Pro
   const k = (key ?? "").trim();
   if (!k) throw new GhostError(0, "No Ghost secret yet.");
   const [id, secret] = k.split(":");
-  if (!id || !secret || !/^[0-9a-f]+$/i.test(secret) || secret.length % 2) throw new GhostError(0, "That isn't the Ghost secret: it has an id, a colon and a long hex part.");
+  if (!id || !secret || !/^[0-9a-f]+$/i.test(secret) || secret.length % 2) throw new GhostError(0, "That isn't the Ghost secret, which is an id, a colon and a long hex part.");
   const bytes = new Uint8Array(secret.match(/../g)!.map((h) => parseInt(h, 16)));
   const iat = Math.floor(now / 1000);
   const head = `${b64urlText(JSON.stringify({ alg: "HS256", typ: "JWT", kid: id }))}.${b64urlText(JSON.stringify({ iat, exp: iat + 300, aud: "/admin/" }))}`;

@@ -104,7 +104,7 @@ function changes(r: IssueRow, login: string | null): Change[] {
   const removed = was.filter((l) => !is.includes(l));
   if (added.length) out.push({ kind: "labels", text: `Labelled ${added.join(", ")}` });
   if (removed.length) out.push({ kind: "labels", text: `Unlabelled ${removed.join(", ")}` });
-  if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of its milestone" });
+  if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of the milestone" });
   if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
   return out;
 }

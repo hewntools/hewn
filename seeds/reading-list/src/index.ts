@@ -193,7 +193,7 @@ export const operations = {
     const b = input.book;
     if (db.prepare("SELECT 1 FROM books WHERE id = ?").get(b.bookId)) throw new Error("That book is on the list already.");
     if (!b.title.trim()) throw new Error("A book needs a title.");
-    if (b.pages !== undefined && b.page > b.pages) throw new Error("The page is past the book's last page.");
+    if (b.pages !== undefined && b.page > b.pages) throw new Error("The page is past the last page of the book.");
     db.prepare("INSERT INTO books (id, title, author, status, pages, page, rating, finished_on, added_at, isbn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       b.bookId, b.title.trim(), b.author ?? null, b.status, b.pages ?? null, b.page, b.status === "finished" ? (b.rating ?? null) : null, b.status === "finished" ? (b.finishedOn ?? null) : null, b.addedAt, cleanIsbn(b.isbn ?? null),
     );

@@ -142,10 +142,10 @@ export function whyNotSent(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
   const m = oneLine(e instanceof Error ? e.message : e, 300);
   console.log(`The brief wasn't sent: ${m}`);
-  // The connection's words: "No bot token yet…", "Telegram refused the token…" (401), "Telegram won't deliver to your
+  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret." (401), "Telegram won't deliver to your
   // chat: you blocked the bot…" (403), "No chat is set yet…".
-  if (/no bot token/i.test(m)) return WHY.notReady;
-  if (/refused the token/i.test(m)) return WHY.refused;
+  if (/no (bot token|telegram secret)/i.test(m)) return WHY.notReady;
+  if (/refused the (token|secret)/i.test(m)) return WHY.refused;
   if (/won.t deliver|blocked the bot/i.test(m)) return WHY.blocked;
   if (/no chat is set/i.test(m)) return WHY.unpaired;
   return SENT_GENERIC;
