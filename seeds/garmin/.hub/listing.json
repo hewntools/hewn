@@ -4,12 +4,17 @@
     "Connection",
     "Health"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Reads sleep, activities, steps and recovery, and shows how to get the Garmin secret",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Setup steps for the Garmin secret, and a link to Garmin Connect",
+      "date": "2026-12-27"
     }
   ],
   "summary": {

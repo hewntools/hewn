@@ -3,12 +3,17 @@
   "tags": [
     "Setup"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Set up Hewn and start using your first app, with you and your agents on the first view",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Install a ready app in place, and open it while it installs",
+      "date": "2026-12-27"
     }
   ],
   "summary": {

@@ -4,12 +4,17 @@
     "Connection",
     "Code"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Lists and reads issues, with setup steps for the GitHub secret",
       "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Reads pull requests too, and Hewn Feedback posts issues as you once you sign in",
+      "date": "2026-12-27"
     }
   ],
   "summary": {
