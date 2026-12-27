@@ -889,7 +889,7 @@ function renderDetail(d) {
     const n = detail.data.notes.length;
     const ok = await askConfirm({
       title: `Delete “${short(detail.data.title, 80)}”?`,
-      text: n ? `Its ${plural(n, "note")} ${n === 1 ? "is" : "are"} deleted too.` : "",
+      text: n ? (n === 1 ? "The one note on it is deleted too." : `All ${n} notes on it are deleted too.`) : "",
       ok: "Delete",
     });
     if (!ok) return;
