@@ -13,7 +13,7 @@
     },
     {
       "version": 2,
-      "line": "Dates in your language and time zone, and says which part of Garmin couldn't be read",
+      "line": "Dates in your language and time zone, and a read that fails says which part of Garmin failed",
       "date": "2026-12-27"
     }
   ],

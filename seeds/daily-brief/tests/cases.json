@@ -314,7 +314,7 @@
      }
     ]
    },
-   "telegram/send_message@1": {
+   "telegram/send_message@2": {
     "sent": true,
     "message_id": 77,
     "to": "Ada Lovelace (@ada)"
@@ -362,7 +362,7 @@
   "name": "with nothing from the tools it still goes",
   "operation": "send_brief",
   "calls": {
-   "telegram/send_message@1": {
+   "telegram/send_message@2": {
     "sent": true,
     "message_id": 77,
     "to": "Ada Lovelace (@ada)"
@@ -744,7 +744,7 @@
      }
     ]
    },
-   "telegram/send_message@1": {
+   "telegram/send_message@2": {
     "sent": true,
     "message_id": 5,
     "to": "Ada"

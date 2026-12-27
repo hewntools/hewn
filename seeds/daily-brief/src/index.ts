@@ -200,7 +200,7 @@ export const operations = {
     const by = byWord(ctx.caller?.kind);
     let out: { message_id?: number; to?: string };
     try {
-      out = (await ctx.call("telegram", "send_message@1", { text: brief.html, html: true, ...(input.silent ? { silent: true } : {}) })) as typeof out;
+      out = (await ctx.call("telegram", "send_message@2", { text: brief.html, html: true, ...(input.silent ? { silent: true } : {}) })) as typeof out;
     } catch (e) {
       // Kept as one plain line, so the page and the widget can say why this morning's didn't come and what to do; then
       // the call fails, so a schedule's run does too.

@@ -71,11 +71,11 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read" });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -1290,7 +1290,7 @@ describe("seeds", () => {
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
       assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
-      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
     });
 
     test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {
@@ -1337,7 +1337,7 @@ describe("seeds", () => {
         assert.deepEqual(after.map((s) => s.method), ["sendMessage", "sendMessage", "getMe"], "once it knows the chat, it reads no messages");
         assert.deepEqual(after[0].body, { chat_id: 4242, text: "Build done.", link_preview_options: { is_disabled: true } });
         assert.equal(after[1].body.disable_notification, true);
-        await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@1 inputSchema/);
+        await assert.rejects(call("telegram", "send_message", { text: "x", chat_id: 6666 }), /does not match send_message@2 inputSchema/);
 
         // With html, Telegram reads its formatting. 4096 characters as Telegram shows them: tags don't count, an entity counts as one.
         const formatted = `<b>Habits</b>\n• 1 &lt; 2 &amp; &quot;ok&quot; ${"&amp;".repeat(4096 - 22)}`;

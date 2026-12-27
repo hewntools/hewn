@@ -207,6 +207,12 @@ export const operations = {
     }
   },
 
+  // @2 is @1 with `html` known to be there: an app that sends HTML requires @2, so a Hewn with a Telegram from before
+  // `html` (whose @1 refuses it) offers this update first, rather than the app failing to send.
+  "send_message@2"(input: { text: string; silent?: boolean; html?: boolean }, ctx: Ctx) {
+    return operations["send_message@1"](input, ctx);
+  },
+
   async "send_message@1"(input: { text: string; silent?: boolean; html?: boolean }, ctx: Ctx) {
     const text = input.html ? safeHtml(input.text) : input.text;
     const length = shown(text, !!input.html);

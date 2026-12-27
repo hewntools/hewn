@@ -242,7 +242,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
     let count = 0;
     let me: string | null = null;
     if (number) {
-      const i = (await ctx.call(GITHUB, "get_issue@1", { repo, number })) as GitHubIssue;
+      const i = (await ctx.call(GITHUB, "get_issue@2", { repo, number })) as GitHubIssue;
       if (baseline) {
         // What was said before it was followed doesn't count, as for a repository.
         keep(db, repo, i, true);
@@ -269,7 +269,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
       me = baseline ? null : await login(ctx);
       for (const { number: n } of gone) {
         try {
-          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, me);
+          upsert(db, repo, (await ctx.call(GITHUB, "get_issue@2", { repo, number: n })) as GitHubIssue, false, me);
         } catch (e) {
           // Deleted (404) or gone (410): it goes, unless it's followed on its own. Anything else: the next refresh reads it again.
           if (!/isn't there|answered 410/.test(said(e))) break;
@@ -285,7 +285,7 @@ async function fetchFollow(ctx: Ctx, repo: string, number: number, deadline = Da
         for (const { number: n } of talk) {
           if (Date.now() > deadline) break;
           try {
-            upsert(db, repo, (await ctx.call(GITHUB, "get_issue@1", { repo, number: n })) as GitHubIssue, false, me);
+            upsert(db, repo, (await ctx.call(GITHUB, "get_issue@2", { repo, number: n })) as GitHubIssue, false, me);
           } catch {
             break; // the next refresh reads it again
           }

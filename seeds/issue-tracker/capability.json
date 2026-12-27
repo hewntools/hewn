@@ -21,7 +21,7 @@
         "operations": [
           "get_account@1",
           "list_issues@1",
-          "get_issue@1"
+          "get_issue@2"
         ]
       }
     ]
