@@ -109,12 +109,12 @@ export class Capability extends DurableObject {
    * Run one operation. Errors come back as values (not throws) so the capability's log lines
    * survive the trip back to the platform.
    */
-  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string; sample?: boolean } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null) {
+  async invoke(key: string, input: unknown, secrets: Record<string, string>, caller: { kind: string; id: string; sample?: boolean } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: unknown) => Promise<any>) | null = null, readOnly = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null, local: { timeZone: string; locale: string } | null = null) {
     const lines: string[] = [];
     if (watch) marks.set(lines, watch.reached);
     try {
       const { output, secretUpdates, inserted } = await logs.run(lines, () =>
-        runOperation(mod, key, input, { db: this.db(), secrets, config, caller, call: (id, op, i) => call(id, op, i), ...(model ? { model: (req) => model(req) } : {}), readOnly, reached: () => noteReach(lines), ...(watch ? { watch: watch.names } : {}) }),
+        runOperation(mod, key, input, { db: this.db(), secrets, config, caller, call: (id, op, i) => call(id, op, i), ...(model ? { model: (req) => model(req) } : {}), readOnly, reached: () => noteReach(lines), ...(local ? { local } : {}), ...(watch ? { watch: watch.names } : {}) }),
       );
       return { ok: true as const, output, secretUpdates, logs: capEntries(lines), inserted, ...(reached.has(lines) ? { reached: true as const } : {}) };
     } catch (e) {

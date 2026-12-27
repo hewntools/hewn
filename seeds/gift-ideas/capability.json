@@ -12,9 +12,9 @@
   "widgets": [
     {
       "name": "upcoming",
-      "version": 2,
+      "version": 3,
       "title": "Gifts coming up",
-      "operation": "widget_upcoming@2",
+      "operation": "widget_upcoming@3",
       "layout": "ui/widgets/upcoming.html",
       "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "6h" },
@@ -69,6 +69,7 @@
       }
     },
     {"name":"widget_upcoming","version":2,"description":"The gift year on Home, with the countdown to the next occasion and what's coming up. A ring of the next twelve months has a gift box on each occasion (bought, ideas saved, nothing yet, close), and nothing-ready dates within 21 days and stored suggestion counts are flagged. Returns what its layout (ui/widgets/upcoming.html) is filled with, and its plain words as text. Read-only.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
+    {"name":"widget_upcoming","version":3,"description":"The gift year on Home, as version 2. Each row's date is a plain date too (date, and far past 30 days), which Hewn writes out in the language set under Dates. The plain words, and the months on the ring, are in the owner's language.","sideEffect":"read","inputSchema":{"type":"object","properties":{"today":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false},"outputSchema":{"type":"object"}},
     {
       "name": "add_person",
       "version": 1,

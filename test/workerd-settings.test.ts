@@ -22,6 +22,7 @@ describe("settings with the host's builder", () => {
     assert.equal((await settings({ timeZone: "Europe/Stockholm" })).builder, "remote");
     const s = await settings();
     assert.deepEqual([s.builder, s.intake, s.timeZone], ["remote", "remote", "Europe/Stockholm"]);
+    assert.equal((await settings({ locale: "sv-SE" })).locale, "sv-SE", "Dates: the language dates are written in");
   });
 
   test("a builder the owner didn't choose (stored by 0.4.2) is dropped on start; a chosen one stays", async () => {

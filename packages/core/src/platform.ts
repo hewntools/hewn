@@ -91,8 +91,10 @@ export interface PlatformOptions {
   buildPasses?: () => Pass[];
   /** Which login a Claude Code build on this machine starts with (Settings: claudeRunsOn): its sign-in, or the owner's Anthropic key. Default: the sign-in. */
   claudeRunsOn?: () => "sign-in" | "key";
-  /** The owner's timezone (IANA name) for schedules. Default UTC. */
+  /** The owner's timezone (IANA name) for schedules, and ctx.timeZone (ABI 2.9). Default UTC. */
   timezone?: () => string;
+  /** The owner's language (a BCP 47 tag) for ctx.locale (ABI 2.9). Default en-US. */
+  locale?: () => string;
   /** Called when the next schedule time may have changed (the host re-arms its timer). */
   onSchedulesChanged?: () => void;
   /**
@@ -161,6 +163,7 @@ export class Platform {
   secrets: SecretStore;
   schedules: ScheduleStore;
   timezone: () => string;
+  locale: () => string;
   confirmWaitMs: number;
   logRetentionDays: () => number;
   modelFetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -218,6 +221,7 @@ export class Platform {
     this.secrets = opts.secrets ?? new MemorySecretStore();
     this.schedules = new ScheduleStore(opts.sql);
     this.timezone = opts.timezone ?? (() => "UTC");
+    this.locale = opts.locale ?? (() => "en-US");
     this.confirmWaitMs = opts.confirmWaitMs ?? 60_000;
     this.logRetentionDays = opts.logRetentionDays ?? (() => LOG_RETENTION_DAYS);
     this.modelFetch = opts.modelFetch;

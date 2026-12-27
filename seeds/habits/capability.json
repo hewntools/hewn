@@ -252,14 +252,22 @@
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
       "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_today",
+      "description": "Today's habits on Home, with a tick to check off each one, as version 1. The dates are plain dates (\"2026-12-27\"), which Hewn writes out in the language set under Dates. The plain words in text are in the owner's language.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object" }
     }
   ],
   "widgets": [
     {
       "name": "today",
-      "version": 1,
+      "version": 2,
       "title": "Today",
-      "operation": "widget_today@1",
+      "operation": "widget_today@2",
       "layout": "ui/widgets/today.html",
       "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "15m" }

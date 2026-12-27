@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
 import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
+import { localeOfPosix } from "@hewntools/core/local.ts";
 import { tokenFetch } from "../token-fetch.ts";
 import { askedUrl, httpRequest, httpServer, listening, tcpServer } from "../guarded.ts";
 import { checkFromJson } from "@hewntools/core/checks.ts";
@@ -342,6 +343,7 @@ const hewn :Workerd.Worker = (
     (name = "SUPERVISOR_TOKEN", text = embed "${secrets}/supervisor-token"),
     (name = "SECRETS_KEY", text = embed "${secrets}/secrets-key"),
     (name = "TIMEZONE", fromEnvironment = "HEWN_TIMEZONE"),
+    (name = "LOCALE", fromEnvironment = "HEWN_LOCALE"),
     (name = "PROXY_SECRET", text = embed "${secrets}/proxy-secret"),
     (name = "PROXY_CLIENT_IP", fromEnvironment = "HEWN_PROXY_CLIENT_IP"),
     (name = "REMOTE_JOBS", fromEnvironment = "HEWN_REMOTE_JOBS"),
@@ -1233,7 +1235,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     command: platformCommand,
     // What workerd needs from the system and Hewn's settings; never a secret (`writeSecrets`), nor the rest of this
     // process's environment: another program can read a process's environment.
-    env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
+    env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_LOCALE: localeOfPosix(process.env.LC_ALL || process.env.LANG) ?? "", HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
     secretsDir: () => secretDirs.platform,
     links: () => o.sandbox && noLinks(platformRules.writable, data, "its own workerd"),
     beforeStart: () => {

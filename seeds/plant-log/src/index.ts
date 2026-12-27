@@ -15,6 +15,9 @@ type Ctx = {
   db: Db;
   /** A call from a sample replay (ABI 2.9): its rows are marked, for Remove sample data. */
   sample?: boolean;
+  /** The owner's time zone and language (ABI 2.9). */
+  timeZone?: string;
+  locale?: string;
   model?: { generate(req: object): Promise<{ text: string; json?: unknown }> };
 };
 
@@ -46,7 +49,20 @@ type Lasts = { watered: string | null; fed: string | null; repotted: string | nu
 
 // ---------- dates (owner's local calendar days) ----------
 
-const TIME_ZONE: string | undefined = undefined; // the runtime's own zone: tools don't get the owner's time zone yet
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is the
+ * owner's, so calls running at once agree on it. None (a bad one): the runtime's own. Every read of it comes before
+ * an operation's first await (identify_plant's model call reads no date), so a call can't see another's.
+ */
+let TIME_ZONE: string | undefined;
+const zoneOrNone = (zone: unknown): string | undefined => {
+  if (typeof zone !== "string" || !zone) return undefined;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+};
 const DAY_MS = 86400000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -477,7 +493,7 @@ type PlantFields = {
   notes?: string | null;
 };
 
-export const operations = {
+const ops = {
   "add_plant@1": (input: PlantFields & { name: string; last_watered?: string; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
     const name = cleanName(input.name);
@@ -751,3 +767,8 @@ export function widgetData(plants: Plant[], today: string) {
     weeks,
   };
 }
+
+/** Each operation, the owner's zone set first (TIME_ZONE): the call's ctx.timeZone. */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((TIME_ZONE = zoneOrNone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+) as typeof ops;

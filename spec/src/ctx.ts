@@ -57,6 +57,18 @@ export interface Ctx {
   sample?: boolean;
   /** A model the host runs for the tool (ABI 2.2, with `requires.model`). */
   model?: { generate(req: GenerateRequest): Promise<GenerateResult> };
+  /**
+   * The owner's time zone (ABI 2.9), an IANA name such as "Europe/Stockholm", from their Settings: what "today" is, and
+   * the zone to write a time in. Set on every call, whoever makes it. A tool reads it, never the runtime's own zone,
+   * which needn't be the owner's.
+   */
+  timeZone: string;
+  /**
+   * The owner's language (ABI 2.9), a BCP 47 tag such as "en-GB", from their Settings: what a date or a number in the
+   * words an operation writes is formatted with (`Intl.DateTimeFormat(ctx.locale, { timeZone: ctx.timeZone, … })`).
+   * Set on every call. A widget's dates go in the layout's `<time>` instead, which Hewn writes out where the widget is drawn.
+   */
+  locale: string;
 }
 
 /** The module a tool exports: `operations`, keyed "name@version". */
@@ -74,4 +86,6 @@ export const CTX_MEMBERS: { name: keyof Ctx; since: string; when?: string }[] = 
   { name: "caller", since: "2.0" },
   { name: "model", since: "2.2" },
   { name: "sample", since: "2.9", when: "a sample replay's call" },
+  { name: "timeZone", since: "2.9" },
+  { name: "locale", since: "2.9" },
 ];

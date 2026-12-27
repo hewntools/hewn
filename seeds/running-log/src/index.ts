@@ -12,8 +12,8 @@ type Db = {
   };
   transaction<T>(fn: () => T): T;
 };
-/** `sample`: a call from a sample replay (ABI 2.9), whose runs are marked for Remove sample data. */
-type Ctx = { db: Db; sample?: boolean; call?: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, the owner's time zone and language, and `sample` on a sample replay's calls, whose runs are marked for Remove sample data (ABI 2.9). */
+type Ctx = { db: Db; sample?: boolean; call?: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 type Range = { from?: string; to?: string };
 type RunRow = { id: string; date: string; distance_km: number; duration_seconds: number; notes: string | null; garmin_id: number | null; recorded_at: string };
 /** A run as delete_run gives it back and restore_run takes it. */
@@ -22,7 +22,8 @@ type Activity = { id: number | null; name: string | null; type: string | null; s
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => iso(new Date());
+/** Today in the owner's zone (ctx.timeZone): the runtime's own needn't be theirs. */
+const today = (timeZone?: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 /** `date` (YYYY-MM-DD) moved by `n` calendar days, counted at noon so DST changes don't matter. */
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00`);
@@ -120,11 +121,11 @@ function runOf(r: RunRow): Run {
 }
 
 export const operations = {
-  "record_run@1"(input: { distanceKm: number; durationSeconds: number; date?: string; notes?: string }, { db, sample }: Ctx) {
+  "record_run@1"(input: { distanceKm: number; durationSeconds: number; date?: string; notes?: string }, { db, sample, timeZone }: Ctx) {
     const runId = randomUUID();
     db.prepare(
       "INSERT INTO runs (id, date, distance_km, duration_seconds, notes, recorded_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(runId, input.date ?? today(), input.distanceKm, input.durationSeconds, input.notes ?? null, new Date().toISOString(), sample ? 1 : 0);
+    ).run(runId, input.date ?? today(timeZone), input.distanceKm, input.durationSeconds, input.notes ?? null, new Date().toISOString(), sample ? 1 : 0);
     return { runId };
   },
 
@@ -204,7 +205,7 @@ export const operations = {
     if (lastImportAt) return { connected: true, lastImportAt };
     try {
       if (!ctx.call) throw Object.assign(new Error("no calls"), { code: "not_allowed" });
-      await ctx.call(GARMIN, "list_activities@1", { start: today(), end: today(), limit: 1 });
+      await ctx.call(GARMIN, "list_activities@1", { start: today(ctx.timeZone), end: today(ctx.timeZone), limit: 1 });
       return { connected: true, lastImportAt };
     } catch (e) {
       // There but failing (a refused secret, Garmin down): Get runs from Garmin says why when it's pressed.
@@ -214,7 +215,7 @@ export const operations = {
 
   async "import_runs@1"(_input: Record<string, never>, ctx: Ctx) {
     const { db } = ctx;
-    const end = today();
+    const end = today(ctx.timeZone);
     // Up to tomorrow, so a run already started tomorrow somewhere east of this clock is in it, as Garmin's own default.
     const to = addDays(end, 1);
     const state = db.prepare("SELECT last_end FROM garmin_state WHERE id = 1").get() as { last_end: string | null } | undefined;
@@ -286,8 +287,8 @@ export const operations = {
     return { added, matched, from, to };
   },
 
-  "widget_week@1"(_input: Record<string, never>, { db }: Ctx) {
-    const date = today();
+  "widget_week@1"(_input: Record<string, never>, { db, timeZone, locale }: Ctx) {
+    const date = today(timeZone);
     const monday = addDays(date, -((new Date(`${date}T12:00:00`).getDay() + 6) % 7));
     const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
     const rows = db.prepare("SELECT date, distance_km FROM runs WHERE date >= ? AND date <= ?").all(week[0], week[6]) as { date: string; distance_km: number }[];
@@ -299,7 +300,7 @@ export const operations = {
 
     // The plain words say when the last run was; the drawing shows no date (it can't follow the reader's locale).
     const ago = last ? Math.round((Date.parse(`${date}T12:00:00`) - Date.parse(`${last.date}T12:00:00`)) / 864e5) : 0;
-    const on = (o: Intl.DateTimeFormatOptions) => `on ${new Date(`${last!.date}T12:00:00`).toLocaleDateString("en-GB", o)}`;
+    const on = (o: Intl.DateTimeFormatOptions) => `on ${new Date(`${last!.date}T12:00:00`).toLocaleDateString(locale, o)}`;
     const when = !last ? "" : ago === 0 ? "today" : ago === 1 ? "yesterday" : ago > 1 && ago < 7 ? on({ weekday: "long" }) : on({ day: "numeric", month: "long", year: "numeric" });
     const lastLine = last ? ` Last run ${kmText(last.distance_km)} km ${when}.` : "";
     const text = (count ? `This week: ${kmText(total)} km in ${plural(count, "run")}.` : "No runs this week.") + lastLine;
