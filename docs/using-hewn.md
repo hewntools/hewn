@@ -82,7 +82,7 @@ Home stays up to date while it's open: an app being built fills in as it goes, a
 
 Under the box in **New**, **Install** has **Official Apps** and **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("uses GitHub"), the apps it works with but doesn't need ("works with Reading List") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. It's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page in Official Apps, with:
+**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub"), the apps it works with but doesn't need ("Works with Reading List"), each on a line of its own and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. It's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page in Official Apps, with:
 - its screenshots, light or dark as the page is (a connection has no page: its card shows its icon)
 - the reading of its code
 - its operations

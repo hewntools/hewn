@@ -433,10 +433,12 @@ export class Sharing extends Domain {
       const name = c.displayName ?? c.name;
       for (const [k, value] of Object.entries(this.registry.config(c.id))) out.push({ value, label: `your ${name} setting ${k}`, kind: "setting" });
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
-      for (const s of m?.requires?.secrets ?? []) {
+      // Named as the web names them: "your Notion secret", numbered when the app has two or more ("your Notion secret 2").
+      const secrets = m?.requires?.secrets ?? [];
+      secrets.forEach((s, i) => {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} secret (${s.name})`, kind: "secret" });
-      }
+        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` ${i + 1}` : ""}`, kind: "secret" });
+      });
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
@@ -901,7 +903,7 @@ function refuseBlocked(check: ShareCheck): ShareCheck {
   if (check.blocked?.kind === "secret" || check.blocked?.kind === "key") {
     const keys = check.findings.filter((f) => f.blocks);
     const what = (f: Finding) => (f.kind === "secret" ? `is ${f.label}` : `${f.label[0].toLowerCase()}${f.label.slice(1)}`);
-    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}. Remove ${keys.length > 1 ? "them" : "it"}, then share again${keys.some((f) => f.kind !== "secret") ? " (an app with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
+    throw new PlatformError("conflict", `${keys.map((f) => `${f.file}:${f.line} ${what(f)}`).join("; ")}, so remove ${keys.length > 1 ? "them" : "it"} and share again${keys.some((f) => f.kind !== "secret") ? " (an app with a key in it doesn't install anywhere)" : ""}.`, { blocked: check.blocked });
   }
   if (check.blocked?.kind === "no-sample") throw new PlatformError("conflict", `${check.id} has no sample data (${SAMPLE_FILE}), and an app needs it to be shared. Ask the builder to add some, or write it yourself.`, { blocked: check.blocked });
   return check;

@@ -1,6 +1,5 @@
 [
   ["packages/host-workerd/web/app/connect.js","It connects to Hewn's public address"],
-  ["packages/host-workerd/web/app/hub.js","·"],
   ["packages/host-workerd/web/app/hub.js","tier · asked on first use"],
   ["packages/host-workerd/web/app/hub.js","Operations ·"],
   ["packages/host-workerd/web/app/inbox.js","·"],
