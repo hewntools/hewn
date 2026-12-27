@@ -649,7 +649,12 @@ else render(out.result);                 // { capabilityId, operation, result }
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
 
-`hewn.locale` and `hewn.timeZone` are the owner's way of writing dates (`"en-SE"`) and time zone (`"Europe/Stockholm"`), from Settings › General (since Hewn 0.5.0). A page writes its dates with them, as Home and the widgets do: `new Intl.DateTimeFormat(hewn.locale, { day: "numeric", month: "short", timeZone: hewn.timeZone })`. A plain date (`2026-12-27`) keeps `timeZone: "UTC"`, so the day stays the same in every zone. Either is `undefined` when the page isn't opened from Hewn, and `Intl` then takes the browser's own.
+`hewn.locale` and `hewn.timeZone` are the owner's way of writing dates (`"en-SE"`) and time zone (`"Europe/Stockholm"`), from Settings › General (since Hewn 0.5.0). A page writes its dates with them, as Home and the widgets do:
+
+- An instant: `new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone })`.
+- A plain date (`2026-12-27`): made at midnight UTC with `new Date("2026-12-27")` or `Date.UTC`, and written with `timeZone: "UTC"`, so the day stays the same in every zone.
+
+Either is `undefined` on a page that Hewn serves without its way in (the pictures Hewn takes when it checks a build) or with a value the browser can't read. `Intl` then takes the language and zone of the browser.
 
 `hewn.ask(sheet, options?)` asks the web client to open one of its own sheets over the screen (since Hewn 0.5.0). It's for Hewn's own Get started: for any other tool it resolves to `"refused"`, as it does outside the web client and in a preview (Try it), where `hewn.setup()` and `hewn.allow()` are `"refused"` too. Get started may ask, from the owner's click, for:
 - `"builder"`: who builds tools

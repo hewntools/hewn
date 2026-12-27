@@ -4,7 +4,7 @@
 
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
   /** The screen looks at GitHub when it opens, at most this often. */
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */

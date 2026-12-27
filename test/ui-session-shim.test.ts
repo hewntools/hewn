@@ -34,6 +34,9 @@ function frame(hash: string, { embedded = false, own = "", name = "", fetch = as
     history: { replaceState: (_s: unknown, _t: string, to: string) => (address = to) },
     fetch,
     addEventListener: (t: string, fn: (e: any) => void) => (listeners[t] ??= []).push(fn),
+    removeEventListener: (t: string, fn: (e: any) => void) => (listeners[t] = (listeners[t] ?? []).filter((f) => f !== fn)),
+    setTimeout,
+    clearTimeout,
     navigation: { addEventListener: (_t: string, fn: (e: any) => void) => nav.push(fn) },
     document: { documentElement: { dataset: (own ? { theme: own } : {}) as Record<string, string>, style: { colorScheme: "" } }, querySelector: () => null, head: {} },
     MutationObserver: class {
@@ -217,7 +220,7 @@ describe("UI session shim: the owner's dates (#749)", () => {
     assert.equal(f.address(), "/tools/reading-log/~k3y/#today");
   });
 
-  test("a reload keeps them with the token, and a renewal keeps them too", async () => {
+  test("a reload keeps them with the token", async () => {
     const first = frame(await fromAuth());
     const again = frame("", { name: first.win.name });
     assert.equal(again.win.hewn.locale, "en-SE");
@@ -230,5 +233,20 @@ describe("UI session shim: the owner's dates (#749)", () => {
     assert.equal(f.win.hewn.locale, undefined);
     assert.equal(f.win.hewn.timeZone, undefined);
     assert.equal(frame("#hewn_session=tok").win.hewn.locale, undefined);
+  });
+
+  test("a renewal keeps them beside the new token", async () => {
+    let calls = 0;
+    const fetch = async (u: unknown) => {
+      if (String(u instanceof Request ? u.url : u).endsWith("/api/session")) return Response.json({ session: "tok2" });
+      return new Response("{}", { status: calls++ ? 200 : 401 });
+    };
+    const f = frame(await fromAuth(), { embedded: true, fetch });
+    const answer = f.win.fetch("/api/invoke", { method: "POST", body: "{}" });
+    await new Promise((r) => setTimeout(r, 10));
+    f.message({ hewn: 1, type: "session", ticket: "t2" });
+    assert.equal((await answer).status, 200);
+    assert.equal(f.win.name, "hewn_session:/tools/reading-log/~k3y/:tok2\nen-SE\nEurope/Stockholm");
+    assert.equal(f.win.hewn.locale, "en-SE");
   });
 });
