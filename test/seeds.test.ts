@@ -14,6 +14,7 @@ import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
+import { whyNotSent } from "../seeds/daily-brief/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -1287,7 +1288,7 @@ describe("seeds", () => {
           assert.equal(sent.text, `${heading()}\n\nNothing from your apps today.`, "kept as it reads in Telegram");
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((s: { by: string; to: string; error: null; lines: number }) => [s.by, s.to, s.error, s.lines]), [["you", "Ada Lovelace (@ada)", null, 0]]);
-          assert.match((await call("daily-brief", "widget_brief")).text, /^Brief sent Today \d\d:\d\d to Ada Lovelace \(@ada\): nothing from your apps\.$/);
+          assert.equal((await call("daily-brief", "widget_brief")).text, "Brief sent today to Ada Lovelace (@ada): nothing from your apps.");
         } finally {
           fake.restore();
         }
@@ -1350,12 +1351,25 @@ describe("seeds", () => {
           assert.equal(run.ok, false);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
-          assert.match(kept[0].error, /^Telegram won.t deliver to your chat: you blocked the bot or deleted its chat/, "the connection's own words");
+          assert.equal(kept[0].error, "The bot is blocked. Open it in Telegram and press Start.", "one plain line with what to do, not the connection's words");
           const w = await call("daily-brief", "widget_brief");
           assert.equal(w.failed, true);
+          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked. Open it in Telegram and press Start.", "Today"]);
+          assert.match(w.text, /^The last brief \(today\) wasn't sent\. The bot is blocked\. Open it in Telegram and press Start\. Brief sent today to /);
           assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
         } finally {
           fake.restore();
+        }
+      });
+
+      test("a send that failed says what to do: a bot with no token yet is set up, a refused one replaced", () => {
+        const log = mock.method(console, "log", () => {});
+        try {
+          assert.equal(whyNotSent(new Error("No bot token yet. In Telegram, write /token to @BotFather…")), "Set up Telegram in Connections.");
+          assert.equal(whyNotSent(new Error("Telegram refused the token: it's wrong…")), "Telegram refused the secret. Replace it in Connections.");
+          assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "Set up Telegram in Connections.");
+        } finally {
+          log.mock.restore();
         }
       });
 
@@ -1689,13 +1703,18 @@ describe("seeds", () => {
           await call("todoist-today", "refresh");
           fail = true;
           const r = await call("todoist-today", "refresh");
-          assert.match(r.error, /Todoist refused the secret/);
+          assert.equal(r.error, "Todoist refused the secret. Replace it in Connections.", "one plain line, not the connection's words");
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
-          assert.match(widget.text, / Todoist couldn't be read the last time: Todoist refused the secret.* This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
+          assert.match(widget.text, / Todoist refused the secret\. Replace it in Connections\. This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
+          // A line kept before 0.5.0, in the connection's own words: the widget's text says the plain line instead (#653).
+          const db = new DatabaseSync(join(t.home.capabilities, "todoist-today", "state.db"));
+          db.prepare("UPDATE list SET error = ? WHERE one = 1").run("todoist: HTTP 503 from api.todoist.com: upstream connect error");
+          db.close();
+          assert.match((await call("todoist-today", "widget_today")).text, / Todoist couldn't be read\. This is the list read on /, "a raw line kept from before isn't in the widget's text");
           // Three days on, the kept list isn't today's: the brief says Todoist couldn't be read, and when the last list is from.
           mock.timers.enable({ apis: ["Date"], now: Date.now() + 3 * 86_400_000 });
           try {
@@ -2181,7 +2200,7 @@ describe("seeds", () => {
         fake = garmin((path) => path.startsWith("/hrv-service/"));
         try {
           const r = await call("garmin-trend", "refresh");
-          assert.match(r.error, /Garmin answered 503/);
+          assert.equal(r.error, "Garmin couldn't be read.", "one plain line: the connection's words go to the log");
           assert.equal(r.last_night.hrv_ms, 50, "the HRV kept from before stays");
           assert.equal(r.measures.find((x: { id: string }) => x.id === "steps").now, 8000);
           assert.equal((await call("garmin-trend", "widget_trend")).failed, true);
@@ -2210,14 +2229,14 @@ describe("seeds", () => {
         }
       });
 
-      test("the brief names a night that isn't last night by its date, as the screen does (the watch not synced yet)", async () => {
+      test("the brief names a night that isn't last night by its weekday (the watch not synced yet)", async () => {
         await connect();
         await trendTool();
         const fake = garmin(undefined, 1);
         try {
           const r = await call("garmin-trend", "refresh");
           assert.equal(r.last_night.date, day(-1));
-          const night = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day(-1)}T12:00:00Z`));
+          const night = new Intl.DateTimeFormat("en", { weekday: "long", timeZone: "UTC" }).format(new Date(`${day(-1)}T12:00:00Z`));
           const line = (await call("garmin-trend", "brief_lines")).lines.find((l: { id: string }) => l.id === "last_night");
           assert.equal(line.text, `The night to ${night}: slept 7 h 00 min (score 80), HRV 50 ms (balanced), Body Battery +60.`);
         } finally {
@@ -2239,7 +2258,7 @@ describe("seeds", () => {
         await trendTool();
         const r = await call("garmin-trend", "refresh");
         assert.equal(r.refreshed_at, null);
-        assert.equal(r.error, "The Garmin connection has no secret yet. Add it in Connections.");
+        assert.equal(r.error, "Set up Garmin in Connections.");
         assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
       });
 
@@ -2395,7 +2414,7 @@ describe("seeds", () => {
           assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin refused the secret. Replace it in Connections."]);
           fake.restore();
           fake = garmin(() => [], 503);
-          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read. Try again in a while."]);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read."]);
           assert.deepEqual(await runs(), []);
           assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "no failure kept for Running Log");
           assert.equal((await call("running-log", "garmin_status")).connected, true, "there, but failing: the button stays and says why when pressed");

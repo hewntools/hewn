@@ -5,6 +5,23 @@ const app = document.getElementById("app");
 const toasts = document.getElementById("toasts");
 const datalist = document.getElementById("locations");
 
+/** One plain line for each action that failed. */
+const SAID = {
+  list_plants: "Your plants couldn't be loaded.",
+  get_plant: "This plant couldn't be loaded.",
+  add_plant: "The plant couldn't be added.",
+  update_plant: "The change couldn't be saved.",
+  delete_plant: "The plant couldn't be deleted.",
+  get_photo: "The photo couldn't be loaded.",
+  identify_plant: "The plant couldn't be identified.",
+  log_event: "The entry couldn't be saved.",
+  delete_event: "The entry couldn't be deleted.",
+  water: "The watering couldn't be saved.",
+};
+
+/** identify_plant's own plain lines (src/index.ts), shown as they come. */
+const OWN_LINE = /^(Choose a photo to identify\.|That image couldn't be read\.|That photo is |The plant recognizer |The answer from the plant recognizer )/;
+
 async function call(operation, input = {}) {
   let body;
   try {
@@ -15,10 +32,14 @@ async function call(operation, input = {}) {
     });
     body = await r.json();
   } catch {
-    throw new Error("Couldn't reach your plants. Check your connection and try again.");
+    throw new Error("Couldn't reach your plants.");
   }
   if (!body || body.error || !("result" in body)) {
-    throw new Error((body && (body.message || body.error)) || "Something went wrong. Try again.");
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, body && body.message);
+    const said = String(body?.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
+    // The recognizer's own lines say what to do (a smaller photo, try later): those stay as they are.
+    throw new Error(operation === "identify_plant" && OWN_LINE.test(said) ? said : SAID[operation] ?? "That didn't work.");
   }
   return body.result;
 }
@@ -787,6 +808,8 @@ function wireAddForm() {
       input.feed_every_days = n;
     }
     const last = String(f.get("last_watered") || "");
+    // The server's own check, here first: a failed call says one plain line only.
+    if (last && last > form.querySelector('[name="last_watered"]').dataset.today) return showError(err, "Last watered can't be in the future.");
     if (last) input.last_watered = last;
     if (state.addPhoto) input.photo = state.addPhoto;
     const button = form.querySelector('[type="submit"]');
@@ -1009,7 +1032,7 @@ function saveOnLeave(field, { read, save }) {
   line.setAttribute("aria-live", "polite");
   const clear = () => { field.classList.remove("failed"); line.remove(); };
   const fail = (message, retry) => {
-    if (!field.isConnected) { toast("A change didn't save. Open the plant again and try again."); return; }
+    if (!field.isConnected) { toast("A change didn't save, so open the plant and try again."); return; }
     field.classList.add("failed");
     line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
     if (retry) {
@@ -1235,6 +1258,8 @@ function drawRhythm() {
 async function logEvent(type, text, err) {
   const p = state.plant;
   const date = document.getElementById("log-date")?.value || p.today;
+  // The server's own check, here first: a failed call says one plain line only.
+  if (date > p.today) return showError(err, "Date can't be in the future.");
   const input = { plant_id: p.id, type, date };
   if (text) input.text = text;
   try {
