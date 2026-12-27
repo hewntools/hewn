@@ -104,7 +104,7 @@ function changes(r: IssueRow, login: string | null): Change[] {
   const removed = was.filter((l) => !is.includes(l));
   if (added.length) out.push({ kind: "labels", text: `Labelled ${added.join(", ")}` });
   if (removed.length) out.push({ kind: "labels", text: `Unlabelled ${removed.join(", ")}` });
-  if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of its milestone" });
+  if ((r.seen_milestone ?? null) !== (r.milestone ?? null)) out.push({ kind: "milestone", text: r.milestone ? `In milestone ${r.milestone}` : "Taken out of the milestone" });
   if (r.seen_title !== null && r.seen_title !== r.title) out.push({ kind: "title", text: "Retitled" });
   return out;
 }
@@ -199,7 +199,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   // "GitHub answered 403 for …" (the secret may not read the repository). A status is matched only in those words: an
   // issue's own number (#401 in hewntools/hewn) is in the message too.
   const said = /refused the secret|bad credentials/i.test(message)
-    ? "GitHub refused the secret. Replace it in Connections."
+    ? "GitHub refused the secret, so replace it in Connections."
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
       : /GitHub answered 403\b|can't read it/i.test(message)
