@@ -146,7 +146,8 @@ describe("service and doctor", () => {
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");
       assert.equal(by.Backups.fix, "hewn backup now");
-      assert.match(by.Install.detail, /doesn't build: ERROR: Could not resolve "zod\/v3"/);
+      assert.match(by.Install.detail, /its own code doesn't build$/);
+      assert.equal(by.Install.raw, 'ERROR: Could not resolve "zod/v3"', "the bundler's own words, on a line of their own");
       assert.match(by.Install.fix!, /&& npm ci$/);
       // The tripwire: a Claude Code whose -p would run without the sign-in.
       assert.equal(by["Claude -p"].state, "fail");
@@ -178,7 +179,9 @@ describe("service and doctor", () => {
       const refused = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }), builderSandbox: (cli) => `${cli} --version (Operation not permitted)` });
       const line = refused.find((c) => c.name === "Builder sandbox")!;
       assert.equal(line.state, "fail");
-      assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
+      assert.equal(line.detail, "Codex doesn't run in its sandbox");
+      assert.equal(line.raw, "codex --version (Operation not permitted)", "what it answered, on a line of its own");
+      assert.match(formatChecks([line]), /Codex doesn't run in its sandbox\n {18}codex --version \(Operation not permitted\)\n {16}→ update Hewn/);
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
       // On Linux, a Hewn folder too deep for a run's socket: said, with the fix, and the sandbox isn't tried.
       const deepHome = { ...t.home, root: join(t.home.root, "x".repeat(60)) };
@@ -304,19 +307,22 @@ describe("service and doctor", () => {
       assert.equal(existsSync(ran), false);
       // Agents in the cloud: the public address asked for Hewn's own health (#481).
       const now = new Date("2026-12-22T14:13:05Z");
-      const up = { ...common, now, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain" as const, sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) };
+      // Shown in the terminal's locale and zone: Stockholm here, and New York below.
+      const up = { ...common, now, locale: "en-GB", timeZone: "Europe/Stockholm", health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain" as const, sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) };
       const cloud = async (o: Partial<Parameters<typeof runDoctor>[0]>) => (await runDoctor({ ...up, ...o })).find((c) => c.name === "Cloud agents");
       const probed: string[] = [];
       const reach = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth: async (a) => (probed.push(a), true) });
-      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "https://hewn.example.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://hewn.example.com/mcp" });
+      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "https://hewn.example.com answers from this machine (checked 22 Dec 2026, 15:13): agents in the cloud connect at https://hewn.example.com/mcp" });
       // No URL of the owner's: the tunnel's, when it's up.
       const viaTunnel = await cloud({ publicUrl: async () => null, tunnel: async () => ({ kind: "quick", state: "up", url: "https://abc.trycloudflare.com" }), publicHealth: async (a) => (probed.push(a), true) });
-      assert.equal(viaTunnel?.detail, "https://abc.trycloudflare.com answers from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud connect at https://abc.trycloudflare.com/mcp");
+      assert.equal(viaTunnel?.detail, "https://abc.trycloudflare.com answers from this machine (checked 22 Dec 2026, 15:13): agents in the cloud connect at https://abc.trycloudflare.com/mcp");
       assert.deepEqual(probed, ["https://hewn.example.com", "https://abc.trycloudflare.com"]);
+      const us = await cloud({ locale: "en-US", timeZone: "America/New_York", publicUrl: async () => "https://hewn.example.com", publicHealth: async () => true });
+      assert.match(us!.detail, /\(checked Dec 22, 2026, 9:13\s?AM\)/, "a US terminal reads it as there");
       for (const publicHealth of [async () => false, async () => Promise.reject(new Error("fetch failed"))]) {
         const silent = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth });
         assert.equal(silent?.state, "warn", "a warning: doctor doesn't fail for it");
-        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer from this machine (checked 2026-12-22 14:13 UTC): agents in the cloud likely can't reach this Hewn");
+        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer from this machine (checked 22 Dec 2026, 15:13): agents in the cloud likely can't reach this Hewn");
         assert.equal(silent?.fix, 'docs/troubleshooting.md, Agents: "The public address doesn\'t answer"');
       }
       // None set (a tunnel that isn't up is none): this machine only, never a problem, and nothing is asked.

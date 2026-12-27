@@ -5,18 +5,34 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
-  const fmtWhen = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
+  /** What started a brief that wasn't sent, as a quiet word before "Not sent". One you sent needs none. */
+  const TRIGGER = { schedule: "Scheduled", agent: "From an agent", tool: "From another app" };
+  // A time as the owner's Dates language writes one (Settings, else the browser's): "00:31" on a 24-hour clock, "12:31 AM" on a 12-hour one.
+  const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(globalThis.hewn?.locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
+  const fmtWhen = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", hour: H24 ? "2-digit" : "numeric", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
   const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long" });
 
   const state = { preview: null, sent: [], busy: false };
 
+  /** One plain line for each action that failed. The load lines sit beside a Try again button, and a send that failed shows why beside the brief. */
+  const SAID = {
+    preview: "Today's brief couldn't be loaded.",
+    list_sent: "The sent briefs couldn't be loaded.",
+    set_line: "The line couldn't be changed.",
+    send_brief: "The brief wasn't sent.",
+  };
+
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 
@@ -102,7 +118,8 @@
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
-    if (tried && tried.error) $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent: ${tried.error}`;
+    // The kept reason is one plain line that says what to do (#653).
+    if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent. ${tried.error}`);
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
     $("send").disabled = state.busy;
@@ -129,6 +146,26 @@
   const TODOIST_TODAY = { glyph: ".#.#./#####/#...#/#.#.#/#####", hue: 0 };
   const GARMIN_TREND = { glyph: "....#/...#./.#.#./#.#../#####", hue: 274 };
   const NOTION_BACKLOG = { glyph: "##.##/##.#./...../#.###/..##.", hue: 64 };
+  const TELEGRAM = { glyph: "....#/..##./###../.#.#./..#..", hue: 237 };
+  /**
+   * A kept reason's line in `el`: "Telegram" drawn with its glyph, which takes the place of a notice's own square, and
+   * "Connections" a link to the Telegram connection's page in Hewn. It takes the app's own plain lines only (the
+   * server keeps no other), so no other "Telegram" or "Connections" gets drawn or linked.
+   */
+  function sayNamed(el, line) {
+    const named = line.includes("Telegram") && !!window.hewnCapRef;
+    el.closest(".notice")?.classList.toggle("named", named);
+    el.replaceChildren(
+      ...line.split(/(Telegram|Connections)/).map((part) => {
+        if (part === "Telegram" && named) return window.hewnCapRef("Telegram", TELEGRAM);
+        if (part !== "Connections") return part;
+        const a = document.createElement("a");
+        a.href = "/#/c/telegram";
+        a.textContent = "Connections";
+        return a;
+      }),
+    );
+  }
   const REF = {
     habits: () => window.hewnCapRef("Habits", HABITS),
     "issue-tracker": () => window.hewnCapRef("Issue Tracker", ISSUE_TRACKER),
@@ -197,9 +234,16 @@
       const d = el("details");
       const sum = el("summary");
       sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
-      sum.append(el("span", "sent-meta", s.error ? `Not sent, by ${BY[s.by] || s.by}` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`));
+      // Not sent: what started it as a quiet word, then "Not sent" in red (#653).
+      const meta = el("span", "sent-meta", s.error ? (TRIGGER[s.by] ? `${TRIGGER[s.by]} ` : "") : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`);
+      if (s.error) meta.append(el("span", "sent-not", "Not sent"));
+      sum.append(meta);
       d.append(sum);
-      if (s.error) d.append(el("p", "sent-why", s.error));
+      if (s.error) {
+        const why = el("p", "sent-why");
+        sayNamed(why, s.error);
+        d.append(why);
+      }
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
       d.append(el("pre", "sent-text", s.text.replace(/^Your brief for [^\n]*\n\n?/, "")));
       li.append(d);

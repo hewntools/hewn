@@ -85,9 +85,17 @@ function doneToday(db: DatabaseSync, done: Done[]): Done[] {
 const notionUrl = (id: string) => `https://www.notion.so/${encodeURIComponent(id.replace(/-/g, ""))}`;
 const now = () => new Date().toISOString();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * Why Notion couldn't be read, as the one plain line kept and shown on the page, maybe hours later. The connection's
+ * own words go to the log.
+ */
 const message = (e: unknown) => {
   if ((e as { code?: unknown })?.code === "not_ready") return "Set up Notion in Connections.";
-  return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
+  const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
+  console.log(`Notion couldn't be read: ${m}`);
+  // The Notion connection's words for a secret it won't take (401): "Notion refused the secret…".
+  if (/refused the secret/i.test(m)) return "Notion refused the secret. Replace it in Connections.";
+  return "Notion couldn't be read.";
 };
 const sameId = (a: string, b: string) => a.replace(/-/g, "").toLowerCase() === b.replace(/-/g, "").toLowerCase();
 

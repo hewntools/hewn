@@ -75,9 +75,18 @@ const addDays = (date: string, n: number) => {
   return iso(d);
 };
 const now = () => new Date().toISOString();
+/**
+ * Why Garmin couldn't be read, as the one plain line kept and shown on the page, maybe hours later. The connection's
+ * own words go to the log.
+ */
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "The Garmin connection has no secret yet. Add it in Connections.";
-  return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
+  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Garmin in Connections.";
+  const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
+  console.log(`Garmin couldn't be read: ${m}`);
+  // The Garmin connection's words for a secret it won't take: "Garmin refused the secret…", "Garmin refused the token
+  // it gave for the secret…", "No Garmin secret yet…".
+  if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret. Replace it in Connections.";
+  return "Garmin couldn't be read.";
 };
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -316,8 +325,8 @@ const ops = {
         n.bb_charged !== null ? `Body Battery +${Math.round(n.bb_charged)}` : null,
       ].filter(Boolean);
       // Last night only when it's today's; an older one (the watch not synced yet, a brief before the morning's read)
-      // by its date, as the screen names it.
-      const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
+      // by its weekday: it is yesterday's at most. The weekday is written in the owner's language (ctx.locale), as the dates are.
+      const night = n.date === v.today ? "Last night" : `The night to ${new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${n.date}T12:00:00Z`))}`;
       if (parts.length) lines.push({ id: "last_night", label: "Last night", text: `${night}: ${parts.join(", ")}.` });
     }
     const w = v.weeks[3]!;

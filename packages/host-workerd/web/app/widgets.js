@@ -266,7 +266,7 @@ function widgetTile(e, c, hooks) {
   // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
     const drawn = !!own && !!e.view;
-    const why = e.error ? `Couldn't refresh: ${e.error}` : "";
+    const why = e.error ? "The widget couldn't refresh." : "";
     staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
     staleNote.title = why;
@@ -521,7 +521,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = `Can't show it right now: ${err.message}`;
+      problem = "The widget couldn't be shown.";
     }
     draw();
   };
@@ -582,7 +582,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = `Can't show it right now: ${err.message}`;
+      problem = "The widget couldn't be shown.";
     }
     draw();
   };

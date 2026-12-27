@@ -91,14 +91,25 @@
   }
 
   /* ---------- API ---------- */
+  /** One plain line for each action that failed. */
+  const SAID = {
+    record_run: "The run couldn't be saved.",
+    delete_run: "The run couldn't be deleted.",
+    restore_run: "The run couldn't be put back.",
+    // What the owner fixes (Garmin not connected, its secret refused) comes back as a problem, not thrown.
+    import_runs: "The runs from Garmin couldn't be brought in.",
+  };
+
   async function call(op, input) {
     if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Couldn't connect.");
     let out;
     try { out = await window.hewn.call(op, input || {}); }
     catch (e) { throw new Error("Couldn't connect."); }
-    if (!out) throw new Error("Something went wrong.");
-    // The app's own line, without the "import_runs@1 failed: " Hewn puts before it.
-    if (out.error) throw new Error((out.message || "Something went wrong.").replace(/^[\w-]+@\d+ failed: /, ""));
+    if (!out || out.error) {
+      // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+      console.warn(op, out && out.message);
+      throw new Error(SAID[op] ?? "That didn't work.");
+    }
     return out.result;
   }
 
