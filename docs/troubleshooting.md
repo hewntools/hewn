@@ -24,7 +24,7 @@ For example, with Claude Code missing from `PATH` (trimmed):
 1 problem.
 ```
 
-The log is `~/.hewn/logs/hewn.log` (`<home>/logs/hewn.log` if you set `HEWN_HOME`). `hewn logs <tool>` shows one app's calls.
+The log is `~/.hewn/logs/hewn.log` (`<home>/logs/hewn.log` if you set `HEWN_HOME`). `hewn logs <app>` shows one app's calls.
 
 ## Install and start
 

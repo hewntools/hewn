@@ -422,7 +422,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       const done = await t.platform.settle(b.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
       assert.deepEqual(await importing, { rows: 1 }, "it landed after v3 went live: the column it fills in is there");
-      assert.deepEqual(await rollback, { from: 3, to: 1 }, "after it, from the version it made live");
+      assert.deepEqual(await rollback, { from: 3, to: 1, words: "v3 → v1" }, "after it, from the version it made live");
       const state = await (t.platform as any).runtime.dumpState({ capabilityId: "running-log" });
       assert.equal(state.runs[0].note, "imported");
       assert.equal(active(), 1);

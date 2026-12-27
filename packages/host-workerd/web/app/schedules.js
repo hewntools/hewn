@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, h, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -23,24 +23,6 @@ const inFuture = (iso) => {
   const d = Math.round(s / 86400);
   return d === 1 ? "tomorrow" : `in ${d} days`;
 };
-
-/** Text kept to two lines, with a caret that shows all of it (long text only). */
-function expandable(text, cls = "") {
-  const body = h("span", { class: "clamp-2" }, text);
-  if (text.length <= 90) return h("span", { class: cls }, text);
-  const caret = h("button", { type: "button", class: "caret-btn", "aria-expanded": "false", "aria-label": "Show the whole message" });
-  caret.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const open = caret.getAttribute("aria-expanded") !== "true";
-    caret.setAttribute("aria-expanded", String(open));
-    caret.setAttribute("aria-label", open ? "Show less" : "Show the whole message");
-    body.classList.toggle("clamp-2", !open);
-  });
-  return h("span", { class: `${cls} expandable` }, body, caret);
-}
-
-/** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable". */
-const runFailure = (outcome, operation) => String(outcome).replace(/^\w+: /, "").replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "");
 
 /**
  * One schedule as a row: a switch with its next run (a proposed one offers Enable; one paused after
@@ -82,7 +64,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
       allow ? h("button", { class: "link sm", type: "button", onclick: () => allow() }, "View") : h("a", { class: "link sm", href: `#/c/${enc(c.id)}`, onclick: () => leave() }, "Open Info ›"),
     );
   // Why the last run failed, and when: the tool's own words, without the call's prefixes.
-  const why = failed && expandable(`Last run ${ago(x.lastRunAt)} failed.`, "sub danger-text");
+  const why = failed && failFold(`Last run ${ago(x.lastRunAt)} failed.`, runFailure(x.lastOutcome, x.operation), "sub danger-text");
   const fix = failed && h("button", { class: "link sm", type: "button", onclick: () => (leave(), askFixLatest(c, (f) => f.caller === `schedule:${x.id}`, { caller: `schedule:${x.id}`, operation: x.operation, error: runFailure(x.lastOutcome, x.operation), input: JSON.stringify(x.input ?? {}) }).catch(fail)) }, "Ask builder to fix this");
   // Try again: one run now, as the schedule runs, to see if it was a passing problem or a fix worked.
   const retry =
@@ -95,7 +77,7 @@ function scheduleRow(c, x, after, leave = () => {}, { allow } = {}) {
         try {
           const r = await api(`/schedules/${enc(x.id)}/run`, { method: "POST" });
           waited(false);
-          toast(r.ok ? `${opWords(x.operation)} ran without an error` : "The run failed again.", r.ok ? {} : { dot: "danger" });
+          toast(r.ok ? `${opWords(x.operation)} ran without an error` : failFold("The run failed again.", runFailure(r.outcome, x.operation)), r.ok ? {} : { dot: "danger", ms: 12_000 });
           after();
         } catch (err) {
           waited();

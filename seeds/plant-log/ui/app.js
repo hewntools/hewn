@@ -1375,7 +1375,7 @@ app.addEventListener("click", async (e) => {
     case "delete-plant": {
       const p = state.plant;
       const n = p.events.length;
-      const goes = [n && (n === 1 ? "its one history entry" : `its ${n} history entries`), p.has_photo && "its photo"].filter(Boolean);
+      const goes = [n && (n === 1 ? "the one history entry" : `all ${n} history entries`), p.has_photo && "the photo"].filter(Boolean);
       const ok = await confirmDelete(
         `Delete ${p.name}?`,
         goes.length ? `${cap(goes.join(" and "))} ${goes.length > 1 || n > 1 ? "are" : "is"} deleted too.` : "It can't be undone.",

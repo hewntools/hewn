@@ -54,8 +54,8 @@ export type WidgetOutput = WidgetView | Partial<Record<"small" | "medium" | "lar
  *
  * Dates (ABI 2.9): a date or a time is a `<time datetime="{{when}}" data-format="day-month"></time>`, its value a plain
  * date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z"). The host writes it out, in the owner's language and time
- * zone (`ctx.locale`, `ctx.timeZone`), where it fills the template; where the widget is drawn, Hewn writes it again: on
- * Home in the language set under Dates, in an agent's chat in the reader's browser language. Its words are the host's: whatever the template puts inside the element is replaced. A plain
+ * zone (`ctx.locale`, `ctx.timeZone`), where it fills the template; where the widget is drawn, Hewn writes it again
+ * in the language set under Dates, on Home and in an agent's chat. Its words are the host's: whatever the template puts inside the element is replaced. A plain
  * date has no zone; an instant is written in the owner's. `data-format` is one of {@link DATE_FORMATS}.
  */
 export type WidgetData = Record<string, unknown> & { text?: string };

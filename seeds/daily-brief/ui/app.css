@@ -60,6 +60,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 
 .group { margin-top: var(--s4); }
 .group-name { margin: 0 0 var(--s1); font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
+.group-name-one { white-space: nowrap; }
 .group-none { margin: 0; padding: 10px 0; color: var(--text-2); font-size: var(--fs-sm); border-top: 1px solid var(--border); }
 .line { display: flex; align-items: center; gap: var(--s4); padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; }
 .line-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -561,7 +561,7 @@ describe("web: models for building", () => {
     const change = (await api(`/capabilities/${b.capabilityId}/modify`, { method: "POST", body: { request: "group by week" } })).json;
     assert.equal((await settled(platform, change.buildId)).status, "failed");
     const need = (await api("/inbox")).json.needs.find((n: { buildId?: string }) => n.buildId === change.buildId);
-    assert.deepEqual([need.detail, need.severity, need.action], ["Paused · This build has used 300 points and isn't finished.", "warn", "Continue…"]);
+    assert.deepEqual([need.detail, need.severity, need.action], ["Paused: This build has used 300 points and isn't finished.", "warn", "Continue…"]);
     const tool = async () => (await api("/capabilities")).json.find((c: { id: string }) => c.id === b.capabilityId);
     assert.deepEqual((await tool()).lastBuild, { buildId: change.buildId, status: "failed", builder: "claude", paused: true });
     // Continued: the build that carries it on is the last one, and the Inbox has nothing more to ask.
