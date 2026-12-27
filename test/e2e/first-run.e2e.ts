@@ -3701,7 +3701,7 @@ export const operations = {
         const other = await tab.newPage();
         await other.goto(`${web}/#/b/${second}`);
         const theirs = other.locator(".card", { hasText: "It goes live only if you allow it." });
-        await theirs.getByLabel("API_TOKEN").fill("tok-e2e");
+        await theirs.getByLabel("Secret Echo secret").fill("tok-e2e");
         await theirs.getByRole("button", { name: "Allow", exact: true }).click();
         await other.locator(".card", { hasText: "Secret Echo is ready" }).waitFor();
       } finally {
