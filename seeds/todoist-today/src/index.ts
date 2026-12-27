@@ -259,7 +259,7 @@ const ops = {
     const before = kept(ctx.db);
     const was = before.done.find((d) => d.id === input.id);
     if (!was) throw new Error("That task wasn't ticked off today.");
-    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off, so change its date in Todoist.");
+    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off, so change the date in Todoist.");
     if (!before.saved) await ctx.call(TODOIST, "reopen_task@1", { id: input.id });
     const k = kept(ctx.db);
     const rows = k.rows.filter((r) => r.id !== input.id).concat(was.row ? [was.row] : []);

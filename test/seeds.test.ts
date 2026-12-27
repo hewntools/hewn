@@ -798,7 +798,7 @@ describe("seeds", () => {
         try {
           await call("issue-tracker", "follow_repo", { repo: "u/x" });
           const r = await call("issue-tracker", "refresh");
-          const why = "Your GitHub account couldn't be read, so mentions and replies weren't checked, so look at the GitHub secret under Connections.";
+          const why = "Mentions and replies weren't checked because your GitHub account couldn't be read, so check the GitHub secret under Connections.";
           assert.deepEqual(r.follows, [{ repo: "u/x", number: null, issues: 1, error: why }]);
           const w = await call("issue-tracker", "widget_attention");
           assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
@@ -991,7 +991,7 @@ describe("seeds", () => {
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
           assert.deepEqual(await said(), ["failed", "GitHub refused the secret, so replace it in Connections."]);
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues, so check it in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues, so check the secret in Connections."]);
           answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
           assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
         } finally {

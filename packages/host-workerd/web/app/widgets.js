@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, requiredGrants, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
 import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
@@ -244,10 +244,11 @@ function widgetTile(e, c, hooks) {
       : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
   // An app that waits for the owner to allow what it needs draws nothing yet: the card says so, with the way to Info
   // (the schedule row's words, #653). A strip has room for the words only.
+  const waitWords = () => (c.needsModel ? "Needs a model." : "Waits for your approval.");
   const waits = () =>
     e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Waits for your approval."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, "Waits for your approval."), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitWords()))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitWords()), h("div", { class: "jw-buttons" }, h("button", { type: "button", class: "jw-button", onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/c/${enc(c.id)}`)) }, "Set it up")));
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
@@ -509,8 +510,8 @@ function segmented(options, value, on, { label = "" } = {}) {
 const previewProblem = (err) => {
   const d = err.data?.error === "not_ready" ? (err.data.details ?? {}) : null;
   if (!d || d.suspended) return "The widget couldn't be shown.";
-  if (d.onlySaidNo) return "You said no to what this app asks for.";
-  return d.missingModel && !(d.pendingGrants ?? []).length ? "Needs a model." : "Waits for your approval.";
+  if (d.onlySaidNo) return "You said no to what it asks for, so it can't run.";
+  return d.missingModel && !requiredGrants(d).length ? "Needs a model." : "Waits for your approval.";
 };
 
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
