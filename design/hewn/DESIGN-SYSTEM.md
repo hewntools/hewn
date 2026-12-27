@@ -43,7 +43,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 
 ## Content fundamentals
 - **Say less.** One line beats a paragraph. No onboarding prose, no "Welcome to…". The owner hates bloated AI interfaces.
-  - A description is one sentence; details go behind a fold or a tooltip, on every screen ("fold them", 2026-12-23).
+  - Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut ("fold them", 2026-12-23, and the owner, 2026-12-27).
   - A fold is named for what it holds: **Why** for a reason ("yes folded", 2026-12-27, #785), **How to …** for a step ("How to share the database", the steward's ruling on #793), **Full description** for the rest of an operation's description. Every fold's summary is quiet text at regular weight, so all folds read as one kind of thing.
   - No line says what the title, the line above or a link already says ("Just say Read your inbox with no subtitle", 2026-12-22; "remove 'open its page to install it', its a […] link, and the line right above says to install it").
 - **The fact first, then what to do:** "Depends on ◎ GitHub connection, install it first." (2026-12-22: "this reads backwards").
@@ -93,7 +93,7 @@ Check a screen against this list before its pictures go to the design steward. T
 - **A sketch is the look to port**, with its CSS, not only a layout.
 - **Neutral page and surfaces.** Colour only in the tool's accents, its glyph and its state marks. No tinted cards or form boxes.
 - **One big visual over forms:** a big number, a row of marks, a chart.
-- **Less text.** A one-sentence description; details behind a fold or a tooltip.
+- **Less text.** Every line is one sentence: a description, the second line of a row, a hint, a notice, the text of a confirm, a toast. Details go behind a fold or a tooltip, or are cut (the owner, 2026-12-27).
 - **No half-empty cards.** Use a one-line row where a row will do.
 - **One flow where two steps could be one.** For example, one box that keeps a draft by itself and one Post button, not Save draft and then a separate Post card.
 - **No Hewn, tool or page as actor or owner**, possessive included: not "Hewn's GitHub".
@@ -113,7 +113,7 @@ Check a screen against this list before its pictures go to the design steward. T
   - Words, never ids, nulls or raw errors, and an operation's first sentence in Info.
   - One plain noun per section title, and dates in the owner's locale and time zone.
   - The app, or a page where it is one of the parts of the app, never "screen", and apps, never "tools", in what the owner reads.
-  - `test/copy-rules.test.ts` fails a dot separator, a semicolon, "Authorize", "Hewn's", "screen", "only.", "nothing else", a shown null, an id (sch-…), UTC and a possessive on a thing in the web client's and the Official Apps' strings and pages. Where the pattern is right (code, a prompt to a model, mono text), a `// copy-ok: <why>` comment on the line or the one above says so (in a page, `<!-- copy-ok: <why> -->`).
+  - `test/copy-rules.test.ts` fails a dot separator, a semicolon, "Authorize", "Hewn's", "screen", "only.", "nothing else", a shown null, an id (sch-…), UTC, a possessive on a thing and two sentences on one line in the web client's and the Official Apps' strings and pages. Where the pattern is right (code, a prompt to a model, mono text), a `// copy-ok: <why>` comment on the line or the one above says so (in a page, `<!-- copy-ok: <why> -->`).
 
 ## Visual foundations
 - **Colour.** Ink background (`--bg` oklch 0.17, cool). Surfaces are translucent white over it (glass), with three text levels. A single accent, leaf green `--accent`, used as a **fill** (primary button, live dot, progress). Accent-coloured text uses `--accent-ink`, which darkens in light mode. Status: ok/warn/danger/info, each with a `-soft` fill. Charts: `--c1…--c8`, ordered for stacking, with leaf green first.
