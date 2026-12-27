@@ -74,7 +74,7 @@ function connectDialog(agentId) {
           body,
           h("div", { class: "sheet-title" }, "An agent on your device"),
           commandBlock(m.publicUrl, "Address"),
-          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "Its sign-in opens in your browser: approve it there.", "Claude Code only has a terminal for this. Paste:"),
+          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "The sign-in opens in your browser, so approve it there.", "Claude Code has only a terminal for this, so paste:"),
           commandBlock(`claude mcp add --transport http hewn ${m.publicUrl}`),
           back(),
         );
@@ -89,7 +89,7 @@ function connectDialog(agentId) {
           h("div", { class: "sheet-title" }, desktop ? "Claude Desktop" : cloud ? "claude.ai and ChatGPT" : "Another MCP client"),
           // A hosted Hewn's address, before it's ready: for every agent, as each uses the public one there.
           !address && settings?.hosted
-            ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet. Try again in a minute."))
+            ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet, so try again in a minute."))
             : cloud && !address
             ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.` : "Agents in the cloud need a public address.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
             : commandBlock(address, "Address"),
@@ -97,7 +97,7 @@ function connectDialog(agentId) {
             (desktop
               ? steps("Settings › Connectors › Add custom connector, and paste the address.", "Connect: approve it in Hewn when it asks.", "Paste the text below into Settings › Profile.")
               : cloud
-                ? steps("claude.ai: Settings › Connectors › Add custom connector. ChatGPT: Settings › Connectors › Create.", "Paste the address. Connect, then approve it in Hewn.", "Paste the text below into your profile or custom instructions, so it thinks of Hewn.")
+                ? steps("In claude.ai, Settings › Connectors › Add custom connector, or in ChatGPT, Settings › Connectors › Create.", "Paste the address, press Connect, then approve it in Hewn.", "Paste the text below into your profile or custom instructions, so it thinks of Hewn.")
                 : steps("Add Hewn as a streamable HTTP MCP server with this address.", "It signs in with OAuth: approve it in Hewn when it asks.")),
           cloud && address && m.pointer && commandBlock(m.pointer, "Instructions"),
           back(),

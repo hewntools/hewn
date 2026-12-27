@@ -25,7 +25,7 @@ function addressSheet(remote) {
         ? [
             h("div", { class: "small" }, "1. DNS: an A record at your DNS provider."),
             remote.records.map((r) => commandBlock(`${r.name}  ${r.type}  ${r.value}`, "Record")),
-            h("div", { class: "small" }, `2. HTTPS: a reverse proxy for ${new URL(remote.url).host}, forwarding to Hewn's public listener (keep the Host header; ${CLI} url prints its exact address). Caddy:`),
+            h("div", { class: "small" }, `2. HTTPS: a reverse proxy for ${new URL(remote.url).host}, forwarding to the Hewn public listener (keep the Host header, and ${CLI} url prints the exact address), for example with Caddy:`),
             commandBlock(`${new URL(remote.url).host} {\n  reverse_proxy ${remote.proxyTo}\n}`, "Caddy block"),
             h("div", { class: "small" }, "3. Sign in on your phone or laptop with a link from the server, then add a passkey there:"),
             commandBlock(`${CLI} open --print`),
@@ -47,7 +47,7 @@ async function passkeySheet() {
     ? "Passkeys are added on the device that uses them: sign in there from your account, then add one."
     : remote?.url
       ? `Passkeys are added on the device that uses them: sign in there with ${CLI} open --print, then add one.`
-      : "Passkeys work on the public address. Set one up first.";
+      : "Passkeys work on the public address, so set one up first.";
   return modal(
     (close) => {
       const add = h("button", { class: "primary" }, "Add passkey");
@@ -119,7 +119,7 @@ function backupFolderSheet(s, backups) {
     build: (close) => {
       const input = h("input", { type: "text", class: "code", value: s.backupDir ?? "", placeholder: backups?.dir ?? "", "aria-label": "Backup folder" });
       return [
-        h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "An absolute path, or one that starts with ~/. Another disk is safer.")),
+        h("label", { class: "field" }, h("span", { class: "label" }, "Folder"), input, h("span", { class: "hint" }, "Use an absolute path or one that starts with ~/, on another disk if you can.")),
         h(
           "div",
           { class: "actions flush between" },

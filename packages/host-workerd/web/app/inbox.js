@@ -84,6 +84,7 @@ function needIcon(n, all, size = 36) {
   if (n.kind === "model-key") return providerTile(n.id, size);
   if (n.kind === "release") return brandTile(size);
   if (n.kind === "builder-sign-in") return agentTile("claude-code", n.title, size);
+  // copy-ok: an icon glyph, not text
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
@@ -173,7 +174,7 @@ async function renderInbox() {
     const open = () => (window.open(changelogAt(n.id), "_blank", "noopener"), closeInbox());
     return h(
       "div",
-      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
+      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}, what's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
       h("span", { class: "dot" }),
       needIcon(n, all),
       h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
@@ -213,7 +214,7 @@ async function renderInbox() {
     const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
     return h(
       "div",
-      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Apps. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
+      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `Add ${n.getStarted.name} from Official Apps`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
       h("span", { class: "dot" }),
       bundleTile(n.getStarted, 36),
       // Named with its glyph, as capRef does; from its card, since it isn't installed.

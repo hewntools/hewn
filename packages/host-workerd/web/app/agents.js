@@ -283,7 +283,7 @@ async function modelSheet(t) {
         const pickOther = () => ((radio.checked = true), (chosen = other.value.trim()), fillEffort(effort.value));
         radio.addEventListener("change", pickOther);
         other.addEventListener("input", pickOther);
-        rows.push(h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, "Other…"), h("span", { class: "sub" }, catalog.otherHint ? `By its full name (${catalog.otherHint})` : "By its full name"), other)));
+        rows.push(h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, "Other…"), h("span", { class: "sub" }, catalog.otherHint ? `By the full name (${catalog.otherHint})` : "By the full name"), other)));
       }
       fillEffort(cur.effort);
       const save = h("button", { class: "primary" }, "Save");
@@ -439,7 +439,7 @@ function agentSheet(a, all) {
                       });
                     }),
                 ),
-              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that in Info, on each app.`),
+              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}, which you change in Info on each app.`),
             ];
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
@@ -463,7 +463,7 @@ function agentSheet(a, all) {
       render();
       const disconnect = h("button", { class: "ghost danger" }, "Disconnect");
       disconnect.addEventListener("click", async () => {
-        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access on its next call. It can ask to connect again, and you approve it again.", confirm: "Disconnect", danger: true }))) return;
+        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access from the next call on, and it can ask to connect again for you to approve.", confirm: "Disconnect", danger: true }))) return;
         try {
           await api(`/agents/${enc(a.id)}`, { method: "DELETE" });
           toast(`Disconnected ${a.name}`);
@@ -542,7 +542,7 @@ async function agentRequestSheet(p, { inline } = {}) {
         })(),
       ),
     h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name (replaces “${p.reconnects}”)` : "Name"), name),
-    h("div", { class: "small faint row tight" }, "Check the code matches the one in its browser window:", h("code", { class: "user-code" }, p.userCode)),
+    h("div", { class: "small faint row tight" }, "Check the code matches the one in the browser window the agent opened:", h("code", { class: "user-code" }, p.userCode)),
   );
   const opts = {
     icon: agentTile(p.clientName, p.clientName, 48),

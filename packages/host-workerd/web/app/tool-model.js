@@ -42,7 +42,7 @@ async function quickBuild(start) {
     if (x && ["failed", "cancelled", "review"].includes(x.status)) throw new Error(x.status === "review" ? "The change waits for review in the Inbox" : (x.failure?.title ?? "The change didn't go through"));
     await new Promise((r) => setTimeout(r, 400));
   }
-  throw new Error("The change is taking longer than it should. See it in Activity.");
+  throw new Error("The change is taking longer than it should, so see it in Activity.");
 }
 
 /** This month's spend on a tool's model calls: dollars, or (hosted) the host's unit; `text` says it. */
