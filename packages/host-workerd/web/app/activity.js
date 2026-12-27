@@ -62,9 +62,12 @@ const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, ite
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
 const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) === dayLabel(rowAt) ? null : h("span", { class: "mono faint small" }, clock(at)));
 
+/** An app and one of its operations, as the rest of Activity names them: "◇ Set Counter: Reset". */
+const appOp = (ref, op = "") => (ref ? h("span", {}, ref, op ? `: ${opWords(op)}` : "") : opWords(op));
+
 /** A line in an opened row: a name and whether it failed, more after them, then its time (where it isn't the row's) and its figure, under the row's time. */
-const detailLine = ({ name, failed, more, at, rowAt, figure }) =>
-  h("div", { class: "row-detail-head" }, name && h("span", { class: "mono small" }, name), failed && h("span", { class: "small detail-failed" }, "failed"), more, h("span", { class: "grow" }), otherTime(at, rowAt), h("span", { class: "mono faint small" }, figure));
+const detailLine = ({ name, mono = false, failed, more, at, rowAt, figure }) =>
+  h("div", { class: "row-detail-head" }, name && h("span", { class: mono ? "mono small" : "small" }, name), failed && h("span", { class: "small detail-failed" }, "failed"), more, h("span", { class: "grow" }), otherTime(at, rowAt), h("span", { class: "mono faint small" }, figure));
 
 /** Why a call failed, without what the row already says ("operation_failed: whoami@1 failed: "). */
 const failure = (c) => c.outcome.replace(/^ERROR [a-z_]+: /, "").replace(new RegExp(`^${c.operation.split("@")[0]}(@\\d+)? (failed: )?`), "");
@@ -79,7 +82,7 @@ function callDetail(c, rowAt, alone) {
   const why = failed && h("span", { class: "sub row-detail-error" }, failure(c));
   const via = c.via?.length > 0 && h("span", { class: "faint small" }, `via ${c.via.join(" → ")}`);
   // The row's only call: its name and status are the row's, so its line starts with why it failed.
-  const line = alone ? detailLine({ more: [why, via], at: c.at, rowAt, figure: `${c.ms}ms` }) : [detailLine({ name: c.operation.split("@")[0], failed, more: via, at: c.at, rowAt, figure: `${c.ms}ms` }), why];
+  const line = alone ? detailLine({ more: [why, via], at: c.at, rowAt, figure: `${c.ms}ms` }) : [detailLine({ name: opWords(c.operation), failed, more: via, at: c.at, rowAt, figure: `${c.ms}ms` }), why];
   const el = h("div", { class: "row-detail-item" }, line, pre);
   const show = (...lines) => (put(pre, ...lines), (pre.hidden = false));
   const load = pre && (() => api(`/capabilities/${enc(c.capabilityId)}/calls/${c.logId}`).then((e) => show(...e.lines.map((l) => h("span", { class: l.startsWith("! ") ? "warn" : "" }, `${l}\n`))), () => show("This call is no longer in the log.")));
@@ -129,7 +132,7 @@ function activityRow(g, all, showCap) {
       text = on("Model", h("span", { class: "mono" }, model(x)), x.outcome === "failed" ? h("span", { class: "faint" }, `failed: ${x.error ?? ""}`) : h("span", { class: "faint" }, tokens(x)), h("span", { class: "faint" }, usd(x.costUsd)), ref);
     } else {
       text = on(`${g.items.length} model calls`, h("span", { class: "faint" }, usd(cost)), failed.length ? h("span", { class: "faint" }, `${failed.length} failed`) : "", ref);
-      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: usd(x.costUsd) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
+      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), mono: true, failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: usd(x.costUsd) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
     }
   } else if (g.kind === "build") {
     const what = g.buildKind === "create" ? "Built" : "Changed to";
@@ -182,8 +185,8 @@ function activityRow(g, all, showCap) {
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, opWords(g.detail ?? ""), ref && ["on", ref])),
-      destructive_rejected: () => on(`Stopped ${subject} running`, opWords(g.detail ?? ""), ref && ["on", ref]),
+      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, appOp(ref, g.detail))),
+      destructive_rejected: () => on(`Stopped ${subject} running`, appOp(ref, g.detail)),
       models_set: () => {
         const [first, ...tiers] = (g.detail ?? "").split("\n");
         if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));
