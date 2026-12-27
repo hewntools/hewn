@@ -1319,7 +1319,10 @@ async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<Sur
   const gone = statuses.flatMap((s) => s?.notInstalled ?? []).filter((t) => !t.deleted);
   if (!gone.length) return;
   const ids = new Set(gone.map((t) => t.id));
-  const shelf = host.shelf ? (await host.shelf.tools().catch(() => ({ tools: [] }))).tools.filter((t) => ids.has(t.id)) : [];
+  // Official Apps that couldn't be read say nothing either way: the line offers the install, as before it's known.
+  const read = host.shelf ? await host.shelf.tools().then((r) => r.tools, () => null) : [];
+  if (read === null) return;
+  const shelf = read.filter((t) => ids.has(t.id));
   const names = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c.name]));
   for (const t of gone) {
     t.official = names.has(t.id);

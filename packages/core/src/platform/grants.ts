@@ -121,7 +121,7 @@ export class Grants extends Domain {
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
-              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")} installed again: the owner restores or installs what it needs in the Hewn web client.`
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: the owner ${notInstalled.every((t) => t.deleted) ? "restores what it needs from the deleted apps" : "restores or installs what it needs"} in the Hewn web client.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : connectOperation(manifest) && !required.length && !missingConfig.length

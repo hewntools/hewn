@@ -546,18 +546,17 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
 
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
+/** Where another app it needs comes back from (#653, notReadyLine's `restore` and `install`): Settings › Data for a deleted one, Official Apps for the rest. */
+export const dependencyLink = (line, cls) =>
+  line.act === "restore" ? h("a", { class: cls, href: "#/settings/data" }, "Show") : h("a", { class: cls, href: `#/new/tools/${enc(line.id)}` }, "Install it");
 /**
  * Why an app that isn't ready can't run, as one line (#653): `words` (a string, or parts with an app's icon and name),
  * `waits` when it waits on the owner (the amber dot, as a Needs you row), and what helps: `setup` (Info), `restore`
  * (another app it needs, deleted: Settings › Data, where its data comes back with it), `install` (another app, `id`,
  * from Official Apps), `show` (Info, where a newer Hewn or a roll back is the way) or `fix` (it calls an operation an
  * installed app no longer has, or an app that's nowhere to install from, `broken`: a change fixes it, and a widget can't
- * be drawn). `cap`: the app,
- * for a connection that signs in. Suspended is said elsewhere.
+ * be drawn). `cap`: the app, for a connection that signs in. Suspended is said elsewhere.
  */
-/** Where another app it needs comes back from (#653, notReadyLine's `restore` and `install`): Settings › Data for a deleted one, Official Apps for the rest. */
-export const dependencyLink = (line, cls) =>
-  line.act === "restore" ? h("a", { class: cls, href: "#/settings/data" }, "Show") : h("a", { class: cls, href: `#/new/tools/${enc(line.id)}` }, "Install it");
 export const notReadyLine = (status = {}, cap = {}) => {
   const st = status ?? {};
   // Not installed, and not among the deleted apps or in Official Apps (the web client says which, `official`): nowhere to get it from.

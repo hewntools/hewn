@@ -1307,6 +1307,29 @@ describe("web client (owner surface)", () => {
       }
     });
 
+    test("an app it needs that isn't in Official Apps, removed for good: nowhere to install it from (#653)", async () => {
+      // A copy of Running Log of the owner's own, and Run Feeder calling it.
+      const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
+      cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
+      editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
+      editJson(join(root, "own-feeder", "capability.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
+      for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
+      try {
+        await installFrom(platform, join(root, "own-log"));
+        await installFrom(platform, join(root, "own-feeder"));
+        platform.archive(USER, "own-log");
+        await platform.purge(USER, "own-log", "own-log");
+        const gone = [{ id: "own-log", name: null, official: false }];
+        assert.deepEqual((await api("/capabilities")).json.find((c: any) => c.id === "own-feeder").notReady.notInstalled, gone);
+        assert.deepEqual((await api("/capabilities/own-feeder")).json.status.notInstalled, gone);
+      } finally {
+        platform.archive(USER, "own-feeder");
+        await platform.purge(USER, "own-feeder", "own-feeder");
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
       // Names UI Counter first, optional; Running Log second, needed.
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
