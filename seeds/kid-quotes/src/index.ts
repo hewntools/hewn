@@ -258,6 +258,22 @@ export const operations = {
     });
   },
 
+  "delete_kid@1": (input: { kid: string | number }, ctx: Ctx) => {
+    const { db } = ctx;
+    const kid = findKid(db, input.kid);
+    return db.transaction(() => {
+      // Their quotes go with them, and the widget forgets any of them it showed.
+      const ids = db.prepare("SELECT id FROM quotes WHERE kid_id = ?").all(kid.id).map((r: any) => r.id as number);
+      for (const id of ids) {
+        db.prepare("DELETE FROM widget_shown WHERE quote_id = ?").run(id);
+        db.prepare("UPDATE widget_state SET current_quote_id = NULL, shown_at = NULL WHERE current_quote_id = ?").run(id);
+      }
+      db.prepare("DELETE FROM quotes WHERE kid_id = ?").run(kid.id);
+      db.prepare("DELETE FROM kids WHERE id = ?").run(kid.id);
+      return { deleted: true as const, id: kid.id, name: kid.name, quotes: ids.length };
+    });
+  },
+
   "list_quotes@1": (input: { kid?: string | number; q?: string; year?: number; limit?: number; offset?: number }, ctx: Ctx) => {
     const { db } = ctx;
     const where: string[] = [];

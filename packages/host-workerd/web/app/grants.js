@@ -97,11 +97,11 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
     model && `${until} a model is set up (Settings › AI › Models).`,
   ].filter(Boolean);
 }
-// A row's kind tag, in sentence case: Site, Key, Read, Write, Model, Setting.
+// A row's kind tag, in sentence case: Site, Secret, Read, Write, Model, Setting.
 const kindPill = (i) =>
   i.kind === "capability"
     ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
-    : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Key" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
+    : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
 /** Under a model's row: the tier asked for and about what a call costs ("Asked for Light · about $0.002 a call"). */
