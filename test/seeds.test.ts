@@ -1732,7 +1732,7 @@ describe("seeds", () => {
           try {
             const { lines } = await call("todoist-today", "brief_lines");
             assert.equal(lines.length, 1);
-            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here, and the last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
           } finally {
             mock.timers.reset();
           }
