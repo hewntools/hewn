@@ -2335,7 +2335,7 @@ try {
       const asked = new URL(tab2.url()).searchParams;
       await tab2.close();
       if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
-      await fb.getByText("The text is on your clipboard, so paste it into GitHub's box in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
       const clip = await page.evaluate(() => navigator.clipboard.readText());
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
@@ -2799,6 +2799,39 @@ try {
     await ready.waitFor({ state: "detached" });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await ready.waitFor();
+  });
+
+  await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {
+    // Habits, asking to reach a host: installed, it waits until the owner allows that.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "waiting-streaks", widget: "today", size: "medium" }));
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: "Waits for your approval." });
+      await tile.waitFor();
+      await page.screenshot({ path: shot("widget-waits") });
+      await tile.getByRole("button", { name: "Set it up", exact: true }).click();
+      await page.waitForURL(/#\/c\/waiting-streaks$/);
+      // Info's preview of the widget says the same, not that it couldn't be shown.
+      await page.locator(".widget-preview, .size-pick").getByText("Waits for your approval.", { exact: true }).first().waitFor();
+      if (await page.getByText("The widget couldn't be shown.").count()) throw new Error("Info's preview says it couldn't be shown");
+      // Allowed: Home draws it.
+      await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
+      await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
+      await page.goto(`${web}/#/`);
+      // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
+      await page.locator('iframe[title="Today, Waiting Streaks widget"]:not([hidden])').waitFor();
+      if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
+      if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
+    } finally {
+      // Gone again, so later steps' Home and lists are as they were.
+      await ownerApi("/capabilities/waiting-streaks", "DELETE", { confirm: "waiting-streaks" }).catch(() => {});
+    }
   });
 
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {

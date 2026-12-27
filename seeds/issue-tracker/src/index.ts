@@ -229,7 +229,7 @@ const why = (e: unknown) => {
   if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret, so replace it in Connections.";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
   if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
-  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it. Check it in Connections.";
+  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it, so check the secret in Connections.";
   if (/timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|request wasn't sent/i.test(m)) return "GitHub couldn't be reached.";
   return "GitHub couldn't be read.";
 };

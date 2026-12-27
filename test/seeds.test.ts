@@ -15,7 +15,7 @@ import { readShelf } from "@hewntools/cli/shelf.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
-import { whyNotSent } from "../seeds/daily-brief/src/index.ts";
+import { becauseOf, whyNotSent } from "../seeds/daily-brief/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
@@ -823,7 +823,7 @@ describe("seeds", () => {
           answer = () => Response.json({ message: "Not Found" }, { status: 404 });
           assert.equal(await error(), "It isn't on GitHub, or the secret can't read it.");
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.equal(await error(), "GitHub didn't let the secret read it. Check it in Connections.");
+          assert.equal(await error(), "GitHub didn't let the secret read it, so check the secret in Connections.");
           answer = () => Response.json({ message: "Server Error" }, { status: 500 });
           assert.equal(await error(), "GitHub couldn't be read.");
           assert.equal((await call("issue-tracker", "list_follows")).follows[0].error, "GitHub couldn't be read.");
@@ -843,7 +843,7 @@ describe("seeds", () => {
           answer = () => Response.json({ message: "Server Error" }, { status: 500 });
           assert.equal(await follow(403), "GitHub couldn't be read.");
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.equal(await follow(401), "GitHub didn't let the secret read it. Check it in Connections.");
+          assert.equal(await follow(401), "GitHub didn't let the secret read it, so check the secret in Connections.");
         } finally {
           fake.restore();
         }
@@ -991,7 +991,7 @@ describe("seeds", () => {
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
           assert.deepEqual(await said(), ["failed", "GitHub refused the secret, so replace it in Connections."]);
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues. Check it in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues, so check the secret in Connections."]);
           answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
           assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
         } finally {
@@ -1357,11 +1357,13 @@ describe("seeds", () => {
           assert.equal(run.ok, false);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
-          assert.equal(kept[0].error, "The bot is blocked. Open it in Telegram and press Start.", "one plain line with what to do, not the connection's words");
+          assert.equal(kept[0].error, "The bot is blocked, so open it in Telegram and press Start.", "one plain line with what to do, not the connection's words");
+          assert.deepEqual([kept[0].because, kept[1].because], [" because the bot is blocked, so open it in Telegram and press Start.", ""], "the page joins it to \"… wasn't sent\"");
           const w = await call("daily-brief", "widget_brief");
           assert.equal(w.failed, true);
-          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked. Open it in Telegram and press Start.", "Today"]);
-          assert.match(w.text, /^The last brief \(today\) wasn't sent\. The bot is blocked\. Open it in Telegram and press Start\. Brief sent today to /);
+          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked, so open it in Telegram and press Start.", "Today"]);
+          assert.equal(w.notSent, "Today's brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.", "the widget's line is one sentence");
+          assert.match(w.text, /^The last brief \(today\) wasn't sent because the bot is blocked, so open it in Telegram and press Start\. Brief sent today to /);
           assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
         } finally {
           fake.restore();
@@ -1377,6 +1379,16 @@ describe("seeds", () => {
         } finally {
           log.mock.restore();
         }
+      });
+
+      test("a reason joins \"… wasn't sent\" as one sentence: what to do after \"so\", why after \"because\" (#653)", () => {
+        const line = (why: string | null) => `The brief wasn't sent${becauseOf(why) || "."}`;
+        assert.equal(line("Set up Telegram in Connections."), "The brief wasn't sent, so set up Telegram in Connections.");
+        assert.equal(line("Telegram refused the secret, so replace it in Connections."), "The brief wasn't sent because Telegram refused the secret, so replace it in Connections.");
+        assert.equal(line("The bot is blocked, so open it in Telegram and press Start."), "The brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.");
+        assert.equal(line("Your chat isn't paired yet, so pair it in Connections."), "The brief wasn't sent because your chat isn't paired yet, so pair it in Connections.");
+        assert.equal(line("Telegram didn't take the brief."), "The brief wasn't sent because Telegram didn't take the brief.");
+        assert.equal(line(null), "The brief wasn't sent.");
       });
 
       /** Daily Brief on its own, with the lines `answers` gives by tool (a tool not in it isn't there), and what it sends. */
@@ -1726,7 +1738,7 @@ describe("seeds", () => {
           try {
             const { lines } = await call("todoist-today", "brief_lines");
             assert.equal(lines.length, 1);
-            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here\. The last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
+            assert.match(lines[0].text, /^Todoist couldn't be read for this brief, so today's tasks aren't here, and the last list was read on (\d{1,2} [A-Z][a-z]+|[A-Z][a-z]+ \d{1,2})\.$/);
           } finally {
             mock.timers.reset();
           }
@@ -2206,10 +2218,17 @@ describe("seeds", () => {
         fake = garmin((path) => path.startsWith("/hrv-service/"));
         try {
           const r = await call("garmin-trend", "refresh");
-          assert.equal(r.error, "Garmin couldn't be read.", "one plain line: the connection's words go to the log");
+          assert.equal(r.error, "Heart rate variability and Body Battery couldn't be read from Garmin.", "one plain line naming the part not read: the connection's words go to the log");
           assert.equal(r.last_night.hrv_ms, 50, "the HRV kept from before stays");
           assert.equal(r.measures.find((x: { id: string }) => x.id === "steps").now, 8000);
           assert.equal((await call("garmin-trend", "widget_trend")).failed, true);
+        } finally {
+          fake.restore();
+        }
+        // Two parts not read: "Part of".
+        fake = garmin((path) => path.startsWith("/hrv-service/") || path.startsWith("/sleep-service/"));
+        try {
+          assert.equal((await call("garmin-trend", "refresh")).error, "Part of Garmin couldn't be read.");
         } finally {
           fake.restore();
         }

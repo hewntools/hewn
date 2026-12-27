@@ -313,7 +313,7 @@ const ops = {
       const readOn = dayAndTime(new Date(read), zone).day;
       if (readOn !== date) {
         const on = new Intl.DateTimeFormat(ctx.locale, { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
-        return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here. The last list was read on ${on}.` }] };
+        return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here, and the last list was read on ${on}.` }] };
       }
       list = tasks(ctx.db);
     }

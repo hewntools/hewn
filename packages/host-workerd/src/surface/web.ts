@@ -1336,6 +1336,8 @@ async function capabilityList(platform: Platform, owner: Agent) {
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
       saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
+      // Not ready only for want of a model (no grant it needs is pending): its widget says so, as Info does.
+      needsModel: !c.ready && ((r) => !!r.missingModel && (r.pendingGrants ?? []).every((g) => (r.optionalGrants ?? []).includes(g)))(platform.readiness(c.id)),
       // A failed build the owner discarded isn't shown on the tool (Home's badge, Info's notice): it's put aside.
       lastBuild: last && !last.discardedAt ? { buildId: last.id, status: last.status, builder: last.builder, ...(last.status === "failed" && failureOf(last.id, () => platform.registry.getBuild(last.id)?.log ?? []).paused ? { paused: true } : {}) } : null,
       building: building(c.id),
