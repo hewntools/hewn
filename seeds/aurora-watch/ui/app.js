@@ -471,7 +471,7 @@
 
     const summary = r.empty
       ? `Tonight is dark from ${hhmm(ds)} to ${hhmm(de)}.`
-      : `Kp through the night peaks at ${kps.length ? fmtKp(Math.max(...kps)) : "unknown"} against ${fmtKp(good)} for a good chance here, with cloud at ${f.cloud_avg_pct ?? "unknown"}% on average and dark from ${hhmm(ds)} to ${hhmm(de)}.`;
+      : `Kp through the night ${kps.length ? `peaks at ${fmtKp(Math.max(...kps))}` : "has no forecast"}, with ${fmtKp(good)} needed for a good chance here, cloud at ${f.cloud_avg_pct ?? "unknown"}% on average and dark from ${hhmm(ds)} to ${hhmm(de)}.`;
     return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(summary)}">${o.join("")}</svg>`;
   }
 
@@ -609,7 +609,7 @@
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        ${failed ? `<div class="notice info">Couldn't get tonight's forecast (you may be offline, or NOAA and MET Norway aren't allowed yet), so it's tried again the next time the app opens.</div>` : ""}
+        ${failed ? `<div class="notice info">Couldn't get tonight's forecast (you may be offline, or NOAA and MET Norway aren't allowed yet), and it's tried again the next time the app opens.</div>` : ""}
       </div>`;
     }
 

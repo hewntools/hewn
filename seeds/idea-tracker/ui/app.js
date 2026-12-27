@@ -361,7 +361,7 @@ function renderBoard() {
     boardWrap.replaceChildren(h("div", { class: "first-run" },
       bulbGlyph(),
       h("strong", {}, "No ideas yet"),
-      h("p", {}, "Type one in the box above and press Enter, and with only a title it starts in Raw."),
+      h("p", {}, "Type a title in the box above and press Enter, and it starts in Raw."),
       h("button", { type: "button", class: "primary", onclick: () => qTitle.focus() }, "Add an idea"),
     ));
     return;
@@ -393,7 +393,7 @@ function lane(s, off = false) {
   return h("section", { class: `lane st-${s}${off ? " off-lane" : ""}`, "data-drop": s, "aria-label": LABEL[s] },
     h("h2", {}, h("i", { "aria-hidden": "true" }), LABEL[s], h("span", { class: "n" }, String(ideas.length))),
     h("div", { class: "cards" }, ...ideas.map(card)),
-    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}, and a card dropped here moves to it.`) : "",
+    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}, so drop a card here to move it.`) : "",
   );
 }
 

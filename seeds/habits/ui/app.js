@@ -151,10 +151,12 @@
   function renameBox(h) {
     const failed = state.renameFailed;
     const value = state.renameDraft ?? (failed ? failed.value : h.name);
+    // copy-ok: a line and its button
+    const retry = failed ? `<div class="field-error" id="rename-error" aria-live="polite"><span>Couldn't save.</span><button type="button" data-retry-rename>Try again</button></div>` : "";
     return `<li><div class="field rename${failed ? " failed" : ""}">
       <label class="visually-hidden" for="rename-input">Name of ${esc(h.name)}</label>
       <input type="text" id="rename-input" data-id="${esc(h.habitId)}" maxlength="60" value="${esc(value)}" enterkeyhint="done"${failed ? ' aria-invalid="true" aria-describedby="rename-error"' : ""}>
-      ${failed ? `<div class="field-error" id="rename-error" aria-live="polite"><!-- copy-ok: a line and its button --><span>Couldn't save.</span><button type="button" data-retry-rename>Try again</button></div>` : ""}
+      ${retry}
     </div></li>`;
   }
 
