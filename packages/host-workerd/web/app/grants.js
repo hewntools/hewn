@@ -140,7 +140,8 @@ const inSentence = (label, tool = "") => {
  */
 const siteWords = (description, name, tool = "") => {
   const label = settingLabel(description, name);
-  const site = /^(.+?)(?:'s)? (?:[A-Z]+ )?(?:URL|address|host)$/i.exec(label)?.[1];
+  // Case counts: an acronym before the last word ("Site API URL") goes, a plain word ("Ghost site address") stays.
+  const site = /^(.+?)(?:'s)? (?:[A-Z]{2,} )?(?:URL|[Aa]ddress|[Hh]ost)$/.exec(label)?.[1];
   const lower = (s) => s[0].toLowerCase() + s.slice(1);
   if (!site) return `the site in ${lower(label)}`;
   if (/^(your|the|a|an)\s/i.test(site)) return lower(site);
