@@ -523,14 +523,13 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
    parts in a row (two on a phone). */
 /* Get started's amber and teal, from the system's tokens (each follows the theme). */
-/* A connection's key sheet (#489): where to make the key, then the field, as numbered steps. */
-.key-steps { margin: 0; padding-left: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
-.key-steps > li { display: flex; flex-direction: column; gap: var(--s2); }
 /* The install sheet's buttons stay at its bottom while what's above them scrolls (a short window). */
 /* Edge to edge: out over the sheet's own padding (.dialog's 28px), on its own glass; the top border is the one divider. */
 .install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: inherit; -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 /* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
-.key-steps .btn.link { white-space: normal; overflow-wrap: anywhere; text-align: left; height: auto; }
+.numbered-steps a.link { overflow-wrap: anywhere; }
+/* A key's steps in the Allow sheet's row: room above them, under the key's description. */
+.request-rows .key-numbered { margin-top: var(--s2); }
 dialog .sheet-steps { flex-wrap: wrap; }
 /* A sheet's steps read as words, in the UI's font (#679), each number a little quieter than its step. */
 .sheet-steps .pill { font-family: var(--font); letter-spacing: normal; }
@@ -824,7 +823,14 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .inbox-row.link:focus-visible { background: var(--surface-2); }
 /* The row naming Get started after an update: what it does, in words, where the others have a chevron. */
 .get-started-row .get-started-add { flex: none; color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
-.review-more > summary { cursor: pointer; color: var(--text-2); }
+/* A description past its first sentence (the review sheet; an operation's, #652): a quiet fold under it, its text as written. */
+.review-more > summary, .op-more > summary { cursor: pointer; color: var(--text-2); }
+.op-more { margin-top: 2px; }
+/* An operation's row: Run and its pill on the name's line, open or closed (the row grows down, they stay). */
+.list > li.op-row { align-items: flex-start; }
+.op-more > summary { width: fit-content; }
+.op-more > p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.op-first { overflow-wrap: anywhere; }
 
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */
 .spec-step > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }

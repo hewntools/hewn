@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -262,7 +262,7 @@ async function infoPage(id) {
   // ---- the sections, each the thing itself with its actions inline ----
 
   // The first few operations; the rest behind Show all, so a big tool still fits on one page.
-  const opRow = (op) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), op.description && h("span", { class: "sub clip-1" }, op.description)), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
+  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
   let allOps = false;
   const opList = h("ul", { class: "list" });
   const drawOps = () =>
@@ -740,7 +740,7 @@ async function connectionPage(c, cap, all, agents, calls) {
             h(
               "ul",
               { class: "list" },
-              ops.filter((o) => o.name !== "health").map((op) => h("li", {}, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), h("span", { class: "sub" }, op.description)), sidePill(op.sideEffect), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
+              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
               healthRow,
             ),
             { order: 1 },

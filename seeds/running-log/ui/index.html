@@ -40,51 +40,53 @@
       </article>
     </section>
 
-    <section class="entry" aria-labelledby="log-h">
-      <div class="entry-head">
-        <h2 id="log-h">New run</h2>
-        <button type="button" class="chip plain repeat" id="repeat" hidden></button>
-      </div>
-      <form id="run-form" novalidate autocomplete="off">
-        <div class="field f-date">
-          <div class="date-row">
-            <label class="label" for="f-date">Date</label>
-            <div class="quick" role="group" aria-label="Quick date">
-              <button type="button" class="qd" data-days="0" aria-pressed="true">Today</button>
-              <button type="button" class="qd" data-days="1" aria-pressed="false">Yesterday</button>
+    <div class="entry-col">
+      <section class="entry" aria-labelledby="log-h">
+        <div class="entry-head">
+          <h2 id="log-h">New run</h2>
+          <button type="button" class="chip plain repeat" id="repeat" hidden></button>
+        </div>
+        <form id="run-form" novalidate autocomplete="off">
+          <div class="field f-date">
+            <div class="date-row">
+              <label class="label" for="f-date">Date</label>
+              <div class="quick" role="group" aria-label="Quick date">
+                <button type="button" class="qd" data-days="0" aria-pressed="true">Today</button>
+                <button type="button" class="qd" data-days="1" aria-pressed="false">Yesterday</button>
+              </div>
             </div>
+            <input type="date" id="f-date" name="date" required>
           </div>
-          <input type="date" id="f-date" name="date" required>
-        </div>
-        <div class="dial">
-          <label class="dial-cell">
-            <span class="label">Distance</span>
-            <span class="dial-input">
-              <input type="text" id="f-dist" name="distance" inputmode="decimal" placeholder="5.0" required aria-describedby="form-error">
-              <span class="unit" aria-hidden="true">km</span>
-            </span>
-          </label>
-          <label class="dial-cell">
-            <span class="label">Time</span>
-            <span class="dial-input">
-              <input type="text" id="f-time" name="time" placeholder="28:30" required aria-describedby="form-error">
-            </span>
-          </label>
-        </div>
-        <label class="field note-field">
-          <span class="label">Note</span>
-          <input type="text" id="f-note" name="notes" placeholder="How did it feel?" maxlength="280">
-        </label>
-        <div class="notice danger" id="form-error" role="alert" hidden></div>
-        <div class="form-actions">
-          <div class="preview idle" id="preview" aria-live="polite">
-            <span class="pv-label">Pace</span>
-            <span class="pv-value" id="pv-value">–</span><span class="pv-unit">/km</span>
+          <div class="dial">
+            <label class="dial-cell">
+              <span class="label">Distance</span>
+              <span class="dial-input">
+                <input type="text" id="f-dist" name="distance" inputmode="decimal" placeholder="5.0" required aria-describedby="form-error">
+                <span class="unit" aria-hidden="true">km</span>
+              </span>
+            </label>
+            <label class="dial-cell">
+              <span class="label">Time</span>
+              <span class="dial-input">
+                <input type="text" id="f-time" name="time" placeholder="28:30" required aria-describedby="form-error">
+              </span>
+            </label>
           </div>
-          <button type="submit" class="primary lg" id="save">Save run</button>
-        </div>
-      </form>
-    </section>
+          <label class="field note-field">
+            <span class="label">Note</span>
+            <input type="text" id="f-note" name="notes" placeholder="How did it feel?" maxlength="280">
+          </label>
+          <div class="notice danger" id="form-error" role="alert" hidden></div>
+          <div class="form-actions">
+            <div class="preview idle" id="preview" aria-live="polite">
+              <span class="pv-label">Pace</span>
+              <span class="pv-value" id="pv-value">–</span><span class="pv-unit">/km</span>
+            </div>
+            <button type="submit" class="primary lg" id="save">Save run</button>
+          </div>
+        </form>
+      </section>
+    </div>
 
     <section class="trace" aria-labelledby="trace-h">
       <div class="trace-head">
@@ -123,8 +125,11 @@
         <button type="button" class="ghost" id="show-all" hidden>Show all runs</button>
       </div>
     </section>
+
+    <div class="garmin" id="garmin" hidden></div>
   </main>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="/_platform/cap-ref.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

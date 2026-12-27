@@ -1034,9 +1034,19 @@ try {
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub's token" });
+      const key = page.locator("dialog[open]", { hasText: "GitHub secret" });
       await key.waitFor({ timeout: 60_000 });
-      if ((await key.getByRole("link", { name: /Open github\.com\/settings\/personal-access-tokens\/new/ }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
+      if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
+      await key.getByText("Paste the token here.", { exact: true }).waitFor();
+      await key.getByLabel("GitHub secret").waitFor();
+      if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
+      // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
+      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com\.$/ }).waitFor();
+      const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
+      if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
+      else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
+      if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
@@ -2452,6 +2462,35 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Telegram's Allow sheet shows its secret's steps: each link on its words with its host after them, a bot username to copy, \"Paste the token here.\", the box named for the app, and what's left after Save (#732)", async () => {
+    await page.goto(`${web}/#/new/tools/telegram`);
+    await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
+    await page.locator("dialog[open]", { hasText: "Install Telegram" }).getByRole("button", { name: "Install", exact: true }).click();
+    await page.waitForURL(/#\/b\//);
+    try {
+      const sheet = page.locator("dialog[open]", { hasText: "Allow Telegram" });
+      await sheet.getByPlaceholder("Paste value").waitFor({ timeout: 120_000 });
+      const steps = sheet.locator("ol.key-numbered > li");
+      // The link is on its words, and its host follows it in the same step: the owner sees where it goes.
+      const botFather = steps.filter({ has: page.getByRole("link", { name: "BotFather ↗" }) });
+      if (!(await botFather.innerText()).includes("BotFather ↗ t.me")) throw new Error(`BotFather's step: "${await botFather.innerText()}"`);
+      if ((await sheet.getByRole("link", { name: "BotFather ↗" }).getAttribute("href")) !== "https://t.me/BotFather") throw new Error("BotFather's link");
+      const name = (await sheet.locator(".command-block > span").first().innerText()).trim();
+      if (!/^hewn_[a-z]+_[a-z0-9]{5}_bot$/.test(name)) throw new Error(`the bot username offered: "${name}"`);
+      const last = steps.last();
+      await last.getByText("Paste the token here.", { exact: true }).waitFor();
+      await last.getByRole("textbox", { name: "Telegram secret" }).waitFor();
+      await last.getByText("Once it's saved, open its page to pair your chat.", { exact: true }).waitFor();
+      if (/[[\]]/.test(await sheet.innerText())) throw new Error("a step's [ ] reached the sheet");
+      await sheet.getByRole("button", { name: "Not now", exact: true }).click();
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["telegram"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["telegram", "telegram"] }).catch(() => {});
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
@@ -2518,6 +2557,103 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Habits: ⋯ › Rename makes the name a box that saves when it's left, Escape leaves it as it was; ⋯ › Delete… asks with its check-ins counted and deletes it with them; a done tick on its Home widget unchecks in place (#668)", async () => {
+    const installed = await sv.admin("install", { name: "Habits", purpose: "Check off a few daily habits", dir: resolve(import.meta.dirname, "../../seeds/habits"), wait: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await okJson("approve", ownerApi("/capabilities/habits/grants/approve", "POST"));
+      const run = (operation: string, input: unknown) => okJson(operation, ownerApi("/capabilities/habits/invoke", "POST", { operation, input }));
+      const walk = (await run("add_habit", { name: "Walk" })).result.habitId;
+      const read = (await run("add_habit", { name: "Read" })).result.habitId;
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+      for (const n of [0, 1, 2]) await run("check_in", { habitId: read, date: ago(n) });
+      await run("check_in", { habitId: walk, date: ago(0) });
+      await page.goto(`${web}/#/app/habits`);
+      const app = page.frameLocator(".app-frame");
+      const tile = (name: string) => app.locator("button.habit", { hasText: name });
+      await tile("Walk").waitFor();
+
+      // Rename: a box in the tile's place; Escape puts it back as it was, nothing saved.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      const box = app.locator("#rename-input");
+      const renames: string[] = [];
+      page.on("request", (r: any) => r.method() === "POST" && /\/tools\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
+      await box.fill("Walk the dog");
+      await box.press("Escape");
+      await tile("Walk").waitFor();
+      await page.waitForTimeout(600);
+      const named = async () => (await run("get_day", {})).result.habits.map((h: { name: string }) => h.name).join();
+      if ((await named()) !== "Walk,Read" || renames.length) throw new Error(`Escape saved: ${await named()} (${renames.length} saves)`);
+      // Leaving the box saves it (no Save button), and the tile has the new name.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk the dog");
+      await box.press("Tab");
+      await tile("Walk the dog").waitFor();
+      if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // A save that fails says so at the box, once, with Try again; Try again saves it.
+      renames.length = 0;
+      await app.getByRole("button", { name: "More for Walk the dog" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk");
+      await page.route("**/tools/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
+      await box.press("Enter");
+      await app.locator(".field.rename.failed .field-error").getByText("Couldn't save.", { exact: true }).waitFor();
+      await page.waitForTimeout(800);
+      if (renames.length !== 1) throw new Error(`a failed save was sent ${renames.length} times`);
+      await page.unroute("**/tools/habits/*/api/invoke");
+      await app.getByRole("button", { name: "Try again" }).click();
+      await tile("Walk").waitFor();
+      if ((await named()) !== "Walk,Read") throw new Error(`Try again didn't save: ${await named()}`);
+      // Enter saves too.
+      await app.getByRole("button", { name: "More for Walk" }).click();
+      await app.getByRole("menuitem", { name: "Rename" }).click();
+      await box.fill("Walk the dog");
+      await box.press("Enter");
+      await tile("Walk the dog").waitFor();
+      if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+
+      // Delete…: asks, saying its check-ins go with it; Cancel keeps it, Delete deletes both.
+      await app.getByRole("button", { name: "More for Read" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      const ask = app.locator("dialog#confirm[open]");
+      await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
+      await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await ask.waitFor({ state: "detached" });
+      await app.getByRole("button", { name: "More for Read" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      await ask.getByRole("button", { name: "Delete", exact: true }).click();
+      await tile("Read").waitFor({ state: "detached" });
+      if ((await named()) !== "Walk the dog") throw new Error(`not deleted: ${await named()}`);
+
+      // The widget on Home: a done tick unchecks it there, without opening the app.
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));
+      await page.goto(`${web}/#/`);
+      const frame = async () => {
+        for (let i = 0; i < 60; i++) {
+          const f = page.frames().find((x: any) => x.url().includes("widget-frame"));
+          if (f && (await f.locator('[aria-label="Uncheck Walk the dog"]').count())) return f;
+          await page.waitForTimeout(250);
+        }
+        throw new Error("the widget has no Uncheck tap");
+      };
+      const frame0 = async () => page.frames().find((x: any) => x.url().includes("widget-frame"))!;
+      await (await frame()).locator('[aria-label="Uncheck Walk the dog"]').click();
+      for (let i = 0; i < 40 && (await run("get_day", {})).result.habits[0].done; i++) await page.waitForTimeout(250);
+      if ((await run("get_day", {})).result.habits[0].done) throw new Error("the widget's tap didn't uncheck it");
+      if (!/#\/$/.test(page.url())) throw new Error(`the tap opened ${page.url()}`);
+      // The widget redraws with it open again.
+      for (let i = 0; i < 40 && !(await (await frame0()).locator('[aria-label="Check in Walk the dog"]').count()); i++) await page.waitForTimeout(250);
+      if (!(await (await frame0()).locator('[aria-label="Check in Walk the dog"]').count())) throw new Error("the widget didn't redraw with the tick open");
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
+    }
+  });
+
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
@@ -2560,8 +2696,18 @@ try {
     await page.screenshot({ path: shot("schedules") });
   });
 
-  await step("Info: Run on an operation opens the Run view on that operation", async () => {
+  await step("Info: an operation shows its description's first sentence, the rest behind a fold that opens (#652); Run on an operation opens the Run view on that operation", async () => {
     await page.goto(`${web}/#/c/reading-list`);
+    // The fake builder's Reading List is the Running Log seed, renamed: record_run's description is known.
+    if (!real) {
+      const record = page.locator(".info-section", { hasText: "Operations" }).locator("li", { has: page.locator(".mono", { hasText: /^record_run$/ }) });
+      await record.locator(".op-first").getByText("Record one run.", { exact: true }).waitFor();
+      const fold = record.locator("details.op-more");
+      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the rest of record_run's description is open before it's asked for");
+      if (await record.getByText("date defaults to today.", { exact: true }).isVisible()) throw new Error("the rest of record_run's description shows before the fold opens");
+      await fold.getByText("Full description", { exact: true }).click();
+      await record.getByText("date defaults to today.", { exact: true }).waitFor();
+    }
     const second = page.locator(".info-section", { hasText: "Operations" }).locator("li").nth(1);
     const op = (await second.locator(".mono").textContent())!.trim();
     await second.getByRole("button", { name: "Run" }).click();

@@ -21,7 +21,7 @@ An agent you let make new apps can make a connection too. While it waits for [yo
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
-- **a key** (API token), with where to find it in the service
+- **a secret**, such as an API token, with numbered steps for getting it in the service. Each step's link shows its site after it, such as **BotFather ↗** t.me, so you see where it goes before you open it
 - **settings** that aren't secret, such as your server's address
 - **a sign-in**, for services you sign in to with a username and password instead of a key: Hewn walks you through it step by step, with the code the service sends if it sends one
 
@@ -79,8 +79,8 @@ Hewn's own Telegram connection sends messages to you, and does nothing else:
 - `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
-1. In Telegram, write `/newbot` to [@BotFather](https://t.me/BotFather), and pick a name and a username for your bot.
-2. Paste the token BotFather gives you in **Set up** on the connection's page in Connections.
+1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
+2. Paste the token BotFather gives you, and choose **Save**.
 3. Click the connection on Connections. Its health, under **Operations**, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
 4. Open the connection's page again. Your bot tells you in Telegram that it sends there now, and the page says **Sends to** and your name in Telegram ("Sends to Ada Lovelace (@ada), as @your_bot").
 
@@ -117,7 +117,7 @@ Garmin lets a key last a year at most. When it has run out (or you revoked it), 
 
 Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
-On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
+On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), bring your runs into [Running Log](#running-log), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
 ### Garmin Trend
 
@@ -129,6 +129,19 @@ Garmin Trend, in Official Apps, shows how training and recovery are trending, fr
 - **Refresh:** the page reads Garmin again when you open it, if the last read was over half an hour ago, and **Refresh** reads it at any time. Its install sheet suggests a schedule for `refresh` each morning at 07:00: Garmin's data comes a day at a time, so once a day has the widget ready with last night's numbers. The last 28 days read stay in the app, a row a day, without Garmin's ids: a day older than that is deleted at the next read. When part of Garmin can't be read, the rest is read and the page says what wasn't.
 - **Your agents and Daily Brief:** `trend` gives agents you allow the same numbers the page draws. [Daily Brief](#daily-brief) gets two lines: last night, and the trend.
 - **Your day:** the four weeks end on today in your time zone, the one your browser sends when the page opens.
+
+It writes nothing to Garmin.
+
+### Running Log
+
+Running Log, in Official Apps, keeps your runs, and works without Garmin. With the Garmin connection installed and allowed, your runs come in from Garmin:
+- **Get runs from Garmin:** the button under your runs on Running Log's page brings them in. Until you have the connection, a **Connect Garmin** link to Connections takes its place.
+- **What comes in:** your runs, trail runs, treadmill runs and track runs, each with its date, distance, time, and Garmin's name for it as its note. Rides, walks and other activities stay out. A run from Garmin has a "Garmin" chip on its row.
+- **Which days:** the first time, the last 30 days. After that, from 2 days before the last time up to today, so a run you upload late still comes in.
+- **No doubles:** a run that's already in comes in once. A run you typed in yourself on the same day, within 10% of Garmin's distance, counts as Garmin's and keeps your numbers.
+- **Deleted stays deleted:** a run from Garmin you delete doesn't come back at the next import. **Undo** puts it back.
+- **On a schedule:** to bring them in each morning, add a schedule for `import_runs` in Running Log's **Info › Schedules** with **+ Add schedule**.
+- **On Home:** its widget shows this week's km and how many runs. The medium size adds a bar for each day, Monday to Sunday, and your last run's distance and pace.
 
 It writes nothing to Garmin.
 
