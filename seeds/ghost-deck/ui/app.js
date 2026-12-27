@@ -113,7 +113,8 @@
     if (next) $("next").innerHTML = `Next: “${esc(next.title)}” <span class="when">${esc(goesOut(next.published_at))}</span>.`;
     $("drafts").innerHTML = data.drafts.map(row).join("");
     for (const s of $("drafts").querySelectorAll(".ghost-ref")) s.replaceWith(ghostRef());
-    $("unread").hidden = !unread;
+    // Before the first read, a failed one says it once: in the alert, not again under it.
+    $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = unread || data.drafts.length > 0;
     const rest = n - data.drafts.length;
     $("more").hidden = rest <= 0;
@@ -121,7 +122,9 @@
     // Only a line that needs you: posts saved here, or a read three hours or more ago (a refresh runs hourly).
     $("fetched").textContent = data.saved ? "These are made-up posts." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Ghost read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    $("fetch-error-text").textContent = data.error ? `Ghost couldn't be read. ${data.error.charAt(0).toUpperCase()}${data.error.slice(1)}` : "";
+    // One sentence: the reason is the first sentence of what the connection said, after a colon.
+    const why = data.error ? data.error.split(/(?<=\.)\s/)[0].replace(/\.$/, "") : "";
+    $("fetch-error-text").textContent = why ? `Ghost couldn't be read: ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}.` : "";
   }
 
   async function refresh(quiet) {

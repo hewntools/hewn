@@ -2359,7 +2359,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Ghost Deck from Official Apps: its page shows the drafts as Ghost gives them, newest change first, each with Open in Ghost to the Ghost editor in a new tab, then the last post and the next scheduled one (#769)", async () => {
+  await step("Ghost Deck from Official Apps: its page shows the drafts as Ghost gives them, each with Open in Ghost to the Ghost editor in a new tab, then the last post and the next scheduled one (#769)", async () => {
     const seeds = resolve(import.meta.dirname, "../../seeds");
     await sv.admin("install", { name: "Ghost", purpose: "Read posts on a Ghost site and write drafts", dir: resolve(seeds, "ghost"), wait: true });
     await sv.admin("install", { name: "Ghost Deck", purpose: "The Ghost drafts waiting", dir: resolve(seeds, "ghost-deck"), wait: true });

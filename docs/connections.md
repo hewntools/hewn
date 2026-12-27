@@ -225,10 +225,11 @@ On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for 
 ### Ghost Deck
 
 Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
-- **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with its day and time.
+- **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
 - **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed and **Open in Ghost**, which opens it in the Ghost editor. Ghost Deck only reads: nothing is written to Ghost.
 - **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
 - **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app; when Ghost can't be read, the page and the widget say so and show it.
+- **Your agents:** `get_deck` gives agents you allow the drafts, the last post and the next scheduled one, and `refresh` reads Ghost again.
 - **Your day:** days and times are counted in your time zone and written in your language (Settings › General).
 
 ## Health

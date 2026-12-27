@@ -2,7 +2,7 @@
   "id": "ghost-deck",
   "name": "Ghost Deck",
   "purpose": "See the Ghost drafts waiting, how long since your last post and what's scheduled next.",
-  "description": "Drafts, scheduled posts and the last published post come through the Ghost connection's list_posts; the last read is kept, and the widget draws from it. Nothing is written to Ghost: each draft opens in Ghost's editor, to be finished there.",
+  "description": "Drafts, scheduled posts and the last published post come through the Ghost connection's list_posts; the last read is kept, and the widget draws from it. Nothing is written to Ghost: each draft opens in the Ghost editor, to be finished there.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 225,
@@ -106,7 +106,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [
@@ -175,7 +175,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -251,7 +251,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -320,7 +320,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [
@@ -439,7 +439,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [
@@ -508,7 +508,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -584,7 +584,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -653,7 +653,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [
@@ -831,7 +831,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [
@@ -900,7 +900,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -976,7 +976,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                    "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                   },
                   "excerpt": {
                     "type": [
@@ -1045,7 +1045,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "Where the owner opens it in Ghost's editor; null for a saved post."
+                  "description": "Where the owner opens it in the Ghost editor; null for a saved post."
                 },
                 "excerpt": {
                   "type": [

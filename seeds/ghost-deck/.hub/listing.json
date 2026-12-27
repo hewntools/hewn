@@ -14,13 +14,13 @@
   ],
   "summary": {
     "message": "See the Ghost drafts waiting, how long since your last post and what's scheduled next.",
-    "keeps": "The drafts, scheduled posts and last post last read from Ghost, when they were read, and your time zone are kept in the app.",
+    "keeps": "The drafts, scheduled posts and last post last read from Ghost, and when they were read, are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
         "title": "Nothing is written to Ghost",
-        "detail": "Posts are only listed, through the Ghost connection. Each draft opens in Ghost's editor to be finished there.",
+        "detail": "Posts are only listed, through the Ghost connection. Each draft opens in the Ghost editor to be finished there.",
         "file": "capability.json",
         "line": 22
       },

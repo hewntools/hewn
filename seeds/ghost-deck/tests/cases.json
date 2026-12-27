@@ -144,7 +144,11 @@
       "next": {
         "title": "A year of running",
         "when": "$any",
-        "at": "$any"
+        "at": "$any",
+        "today": false,
+        "tomorrow": false,
+        "week": true,
+        "later": false
       },
       "top": [
         {

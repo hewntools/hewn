@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ghost Deck: the drafts waiting on a Ghost site, how long since the last post went out, and what's scheduled next,
 // read through the Ghost connection's list_posts. Ghost keeps the posts; this app keeps what it last read (the widget
-// draws from it) and the owner's time zone. Nothing is written to Ghost: a draft opens in Ghost's editor.
+// draws from it). Nothing is written to Ghost: a draft opens in the Ghost editor.
 import type { DatabaseSync } from "node:sqlite";
 
 /** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
@@ -72,7 +72,9 @@ function view(db: DatabaseSync, zone: string | undefined) {
   const last = r.last_post ? (JSON.parse(r.last_post) as Post) : null;
   const today = dayIn(zone, new Date());
   const lastDay = last?.published_at && !Number.isNaN(time(last.published_at)) ? dayIn(zone, new Date(last.published_at)) : null;
-  const scheduled = JSON.parse(r.scheduled) as Post[];
+  // A scheduled post whose time has passed went out: it isn't next any more, even before Ghost is read again.
+  const kept = JSON.parse(r.scheduled) as Post[];
+  const scheduled = kept.filter((p) => !(time(p.published_at) <= Date.now()));
   return {
     today,
     refreshed_at: r.refreshed_at,
@@ -84,7 +86,7 @@ function view(db: DatabaseSync, zone: string | undefined) {
     days_since_last_post: lastDay ? Math.max(0, daysBetween(lastDay, today)) : null,
     next_scheduled: scheduled[0] ?? null,
     scheduled,
-    scheduled_total: r.scheduled_total,
+    scheduled_total: Math.max(scheduled.length, r.scheduled_total - (kept.length - scheduled.length)),
   };
 }
 
@@ -186,7 +188,7 @@ export const operations = {
     const next = (() => {
       if (!v.next_scheduled || !at || Number.isNaN(time(at))) return null;
       const days = daysBetween(v.today, dayIn(zone, new Date(at)));
-      return { title: v.next_scheduled.title, at: new Date(at).toISOString(), when: when(at, ctx), today: days <= 0, tomorrow: days === 1, week: days > 1 && days < 7, later: days >= 7 };
+      return { title: v.next_scheduled.title, at: new Date(at).toISOString(), when: when(at, ctx), today: days === 0, tomorrow: days === 1, week: days > 1 && days < 7, later: days >= 7 };
     })();
     const top = v.drafts.slice(0, 3).map((d) => ({ title: d.title, ago: ago(d.updated_at, zone, v.today) }));
     return {
