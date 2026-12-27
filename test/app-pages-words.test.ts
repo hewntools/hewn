@@ -207,9 +207,32 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
       assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
+      // Nothing to show while the read fails: no "0 open" or "Nothing open." it never read.
+      assert.equal(await page.eval<string>(`[document.querySelector("#count").parentElement.hidden, document.querySelector("#calm").hidden].join(" ")`), "true true");
       error = "Notion couldn't be read.";
       await page.goto(site.url, 800);
       assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Todoist Today: a failed read with nothing read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "todoist"));
+    t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
+    t.platform.approveGrants(USER, "todoist");
+    await installFrom(t.platform, resolve(SEEDS, "todoist-today"));
+    t.platform.approveGrants(USER, "todoist-today");
+    const base = await call("todoist-today", "list_today", {});
+    const site = await serve("todoist-today", (op) => (op === "list_today" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: false, error: "Todoist couldn't be read." } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      const seen = await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(seen, "ring=true today-group=true unread=true calm=true");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
