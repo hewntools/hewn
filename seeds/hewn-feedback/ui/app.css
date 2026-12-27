@@ -102,6 +102,8 @@ button.tick:hover { color: var(--open); background: var(--surface-2); }
 
 @media (max-width: 640px) {
   .fb { padding-top: var(--s5); gap: var(--s5); }
+  /* What's missing for posting from here: a sentence that wraps, read from the start of the box. */
+  #post-setup { text-align: start; }
   .count { font-size: 76px; }
   .count-word { font-size: 26px; }
   .strip { gap: 12px 14px; }

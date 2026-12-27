@@ -135,6 +135,26 @@
     return state.keeping;
   }
 
+  /**
+   * What's missing for Post to post from here, as one sentence: the sign-in on the GitHub connection, and Hewn Feedback
+   * being allowed to post (its optional post_access and create_issue, turned down at install), each a link to where it's
+   * done. Without that allowance the page can't tell whether the sign-in is done, so it names both.
+   */
+  function drawSetup() {
+    const allowed = state.postingAllowed !== false;
+    if ($("post-setup").dataset.allowed === String(allowed)) return;
+    $("post-setup").dataset.allowed = String(allowed);
+    const signIn = [h("a", { href: "/#/c/github" }, "Sign in"), " on ", ...githubConnection(14)];
+    $("post-setup").replaceChildren(...signIn, ...(allowed ? [] : [" and ", h("a", { href: "/#/c/hewn-feedback" }, "allow posting"), " in Info"]), " to post from Hewn.");
+  }
+
+  /** Whether Hewn Feedback may post through the GitHub connection: neither post_access nor create_issue waits to be allowed. */
+  async function lookForAllowance() {
+    const m = await hewn.manifest().catch(() => null);
+    const waiting = [...(m?.status?.pendingGrants ?? []), ...(m?.status?.declinedGrants ?? [])];
+    state.postingAllowed = !waiting.some((g) => /^capability:github\/(post_access|create_issue)@/.test(g));
+  }
+
   function drawBox() {
     const parts = typed();
     const link = postLink(parts);
@@ -152,7 +172,7 @@
     // there; without it, the page's other line says following needs it).
     const setup = !direct && state.data?.github?.status === "ok";
     $("post-setup").hidden = !setup;
-    if (setup && !$("post-setup").childNodes.length) $("post-setup").replaceChildren(h("a", { href: "/#/c/github" }, "Sign in for posting"), " on ", ...githubConnection(14), " to post from Hewn.");
+    if (setup) drawSetup();
     $("new").hidden = boxDraft() === null && empty();
   }
 
@@ -307,8 +327,10 @@
     const g = state.data?.github;
     if (!g || g.status !== "ok" || state.data.post?.direct || Date.now() - postingLookedAt < LOOK_FOR_POSTING_MS) return;
     postingLookedAt = Date.now();
+    await lookForAllowance();
     const r = await call("check_posting", {});
     if (r.result?.direct) await load();
+    else drawBox();
   }
 
   async function refresh(quiet) {
@@ -499,6 +521,8 @@
   (async () => {
     await load();
     // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
+    await lookForAllowance();
+    drawBox();
     if (due()) await refresh(true);
     else await lookForPosting();
   })();

@@ -1759,7 +1759,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     id.startsWith("ui:") ? `from the ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "from an app you ran" : schedule ? `from a schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "from a schedule" : null;
   for (const c of confirmationsOf(platform, owner)) {
     const operation = c.operation.split("@")[0];
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: from(c.agentId, c.schedule) ? `${operation} ${from(c.agentId, c.schedule)} waits for you` : `${who(c.agentId)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: from(c.agentId, c.schedule) ? `${operation[0].toUpperCase()}${operation.slice(1).replace(/_/g, " ")} ${from(c.agentId, c.schedule)} waits for you` : `${who(c.agentId)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
   }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.

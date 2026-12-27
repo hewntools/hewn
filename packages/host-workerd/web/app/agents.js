@@ -18,6 +18,7 @@ import {
   h,
   kindTag,
   modal,
+  opWords,
   pickerSheet,
   rememberAgents,
   requestRows,
@@ -599,7 +600,7 @@ async function confirmationSheet(c) {
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: asker ? `${who} wants to ${words}` : [`${words[0].toUpperCase()}${words.slice(1)} `, ...caller.from, " waits for you"],
+    title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
     rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),

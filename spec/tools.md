@@ -359,7 +359,7 @@ A version that widens which operations get a secret, or makes one no longer opti
 
 ### A secret's setup steps (since 2.9)
 
-A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
+A secret can say how to get it, as `steps`: one to eight short sentences, each with an optional `link` (`https://`). Put the words the link goes on in square brackets, as in `"Open [BotFather], and press Start."`: the sheet shows them as the link, with ↗ and the link's host after them (`BotFather ↗ t.me`), so every link shows where it goes. A button on the service's own page goes in `**…**`, named as it shows there (`"Choose **Authorize hewntools** on GitHub."`): the sheet shows it bold. The sheets that ask for the secret show the steps numbered, with "Paste the token here." (or "the key") as the last, and no description above them. Keep `description` to what the secret is, for agents and for a sheet without steps.
 
 A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_username` is a fresh Telegram bot username that's likely free, such as `hewn_family_k7q2m_bot`.
 

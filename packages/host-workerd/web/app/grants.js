@@ -53,10 +53,12 @@ const keyLink = (href) => h("a", { class: "link self-start", href, target: "_bla
 const stepText = (s) => {
   const p = stepParts(s);
   // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
-  if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
+  if (!s.link || !p.host) return h("span", {}, bold(p.before), bold(p.words), bold(p.after));
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
-  return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
+  return h("span", {}, bold(p.before), a, " ", h("bdi", { class: "faint" }, p.host), bold(p.after));
 };
+/** A button on the service's own page, named as it shows there ("Choose **Authorize hewntools** on GitHub."): bold. */
+const bold = (t) => t.split(/\*\*([^*]+)\*\*/).map((x, k) => (k % 2 ? h("strong", {}, x) : x));
 
 /**
  * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
