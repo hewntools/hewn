@@ -3,7 +3,8 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, modal, opDescription, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
@@ -58,9 +59,9 @@ const secretTile = (size) => bundleTile({ id: "secret", name: "secret", icon: { 
 
 /**
  * Secret, on a connection's page: what it is, what it lets the connection do and not, a line more when it needs one,
- * where the owner pastes it (in Hewn, not in a tool), and where to make one.
+ * and where to make one.
  */
-function secretCard(k, name) {
+function secretCard(k) {
   return h(
     "div",
     { class: "card info-section secret-card" },
@@ -68,7 +69,6 @@ function secretCard(k, name) {
     h("div", { class: "row tight" }, secretTile(40), h("div", { class: "grow col" }, h("span", { class: "strong" }, k.title), h("span", { class: "small muted" }, k.kind))),
     h("div", { class: "secret-grid" }, k.can.flatMap((r) => [h("span", {}, r.what), h("span", { class: `secret-word ${r.tone}` }, r.word)])),
     k.note && h("div", { class: "small muted" }, k.note),
-    h("div", { class: "small muted" }, `Paste it under Connections › ${name} › Set up once it's installed. Only this connection can use it.`),
     h("a", { class: "link sm self-start", href: k.where, target: "_blank", rel: "noopener noreferrer" }, "Where to make one ›"),
   );
 }
@@ -262,10 +262,13 @@ async function hubToolPage(id, q) {
   // The tools it names, by name with their glyphs.
   const names = { all: new Map(all.map((c) => [c.id, c])), shelf };
   const needs = [
-    ...t.needs.hosts.map((x) => h("li", {}, h("span", { class: "pill" }, "host"), h("div", { class: "grow" }, h("span", {}, x)))),
-    t.needs.model && h("li", {}, h("span", { class: "pill accent" }, "model"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
-    ...t.needs.tools.map((x) => h("li", {}, h("span", { class: "pill accent" }, "app"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
-    ...(t.worksWith ?? []).map((x) => h("li", {}, h("span", { class: "pill" }, "app"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
+    // Tagged in sentence case, as the Allow sheet tags them (#709).
+    ...t.needs.hosts.map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, x)))),
+    // A host the owner sets (a Ghost site's address): named in a sentence by its setting's description, without its example.
+    ...(t.needs.settingHosts ?? []).map((x) => h("li", {}, kindTag("Site"), h("div", { class: "grow" }, h("span", {}, `${settingLabel(x.description, x.name)}, which you set after install.`)))),
+    t.needs.model && h("li", {}, kindTag("Model", "accent"), h("div", { class: "grow" }, h("span", {}, "Use a model"), h("span", { class: "sub" }, `${titleCase(t.needs.model)} tier · asked on first use`))),
+    ...t.needs.tools.map((x) => h("li", {}, kindTag("App", "accent"), h("div", { class: "grow" }, h("span", {}, "Uses ", toolRef(x, names))))),
+    ...(t.worksWith ?? []).map((x) => h("li", {}, kindTag("App"), h("div", { class: "grow" }, h("span", {}, "Works with ", toolRef(x, names)), h("span", { class: "sub" }, "Optional")))),
   ].filter(Boolean);
   const shot = (n) => {
     const alt = `${t.name}: ${n === "screen" ? "its page" : "its widget"}`;
@@ -298,7 +301,7 @@ async function hubToolPage(id, q) {
         h(
           "div",
           { class: "stack-md" },
-          t.secretCard && secretCard(t.secretCard, t.name),
+          t.secretCard && secretCard(t.secretCard),
           h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "What it needs")), h("ul", { class: "list" }, needs.length ? needs : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Nothing outside the app is needed.")))),
           // A version opens its code, as a version does in Info.
           h(

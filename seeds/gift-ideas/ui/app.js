@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gift ideas UI: the gift year ring, what's coming up, quick "Save idea", people and a person sheet.
 import { linkHtml } from "./link.js";
+import { birthdayValue, priceText } from "./birthday.js";
 
 const WINDOW_DAYS = 90;
 const YEAR_DAYS = 366;
@@ -51,21 +52,6 @@ function noteDate(iso) {
   return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
 }
 
-// A price in the currency of the region the browser's language names (en-GB, sv-SE). A plain number when it names
-// none (a bare "en"), or one whose currency isn't known here: prices are kept without a currency.
-const CURRENCY = {
-  SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", CH: "CHF",
-  JP: "JPY", CN: "CNY", IN: "INR", PL: "PLN", CZ: "CZK", HU: "HUF", MX: "MXN", BR: "BRL", ZA: "ZAR", KR: "KRW", SG: "SGD",
-  ...Object.fromEntries(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"].map((r) => [r, "EUR"])),
-};
-const moneyFmt = (() => {
-  let region = "";
-  try { region = new Intl.Locale(navigator.language).region ?? ""; } catch {}
-  const currency = CURRENCY[region];
-  return currency
-    ? new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
-    : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-})();
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
@@ -156,16 +142,28 @@ function toast(message, action) {
   setTimeout(() => el.remove(), action ? 7000 : 3500);
 }
 
-function showError(form, message) {
+function showError(form, message, fields = []) {
   const box = $("[data-error]", form);
   box.textContent = message;
   box.classList.remove("hidden");
+  markBirthday(form, fields);
 }
 
 function clearError(form) {
   const box = $("[data-error]", form);
   box.textContent = "";
   box.classList.add("hidden");
+  markBirthday(form, []);
+}
+
+/** Turns red only the birthday boxes an error names ("month", "day", "year"). */
+function markBirthday(root, fields) {
+  for (const f of ["month", "day", "year"]) {
+    const box = $(`[name=b_${f}]`, root);
+    if (!box) continue;
+    if (fields.includes(f)) box.setAttribute("aria-invalid", "true");
+    else box.removeAttribute("aria-invalid");
+  }
 }
 
 // ---------------------------------------------------------------- birthday fields
@@ -184,18 +182,7 @@ function birthdayFields(container, value) {
 
 /** "" when left empty, "MM-DD" or "YYYY-MM-DD"; throws when half filled in. */
 function readBirthday(form) {
-  const m = form.elements.b_month.value;
-  const d = form.elements.b_day.value.trim();
-  const y = form.elements.b_year.value.trim();
-  if (!m && !d && !y) return "";
-  if (!m || !d) throw new Error("Pick both a month and a day for the birthday, or leave it empty.");
-  const p = (n) => String(n).padStart(2, "0");
-  const md = `${p(Number(m))}-${p(Number(d))}`;
-  if (y) {
-    if (!/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
-    return `${y}-${md}`;
-  }
-  return md;
+  return birthdayValue(form.elements.b_month.value, form.elements.b_day.value, form.elements.b_year.value);
 }
 
 // ---------------------------------------------------------------- state and rendering
@@ -513,7 +500,7 @@ function bindFirstForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     button.disabled = true;
     try {
       await call("add_person", { name, ...(birthday ? { birthday } : {}) });
@@ -551,7 +538,7 @@ function bindPersonForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     const relation = form.elements.relation.value.trim();
     button.disabled = true;
     try {
@@ -706,7 +693,7 @@ async function renderPerson(id) {
     return `<li>
       ${box(state)}
       <div class="grow"><span>${esc(g.idea)}${link}</span>${sub.length ? `<span class="sub">${esc(sub.join(" "))}</span>` : ""}</div>
-      ${g.price !== null && g.price !== undefined ? `<span class="price">${moneyFmt.format(g.price)}</span>` : ""}
+      ${g.price !== null && g.price !== undefined ? `<span class="price">${priceText(g.price)}</span>` : ""}
       <div class="actions-inline">${buttons}</div>
     </li>`;
   };
@@ -820,10 +807,12 @@ function saveOnLeave(field, { read, save }) {
   const line = document.createElement("div");
   line.className = "field-error";
   line.setAttribute("aria-live", "polite");
-  const clear = () => { field.classList.remove("failed"); line.remove(); };
-  const fail = (message, retry) => {
+  const clear = () => { field.classList.remove("failed"); markBirthday(field, []); line.remove(); };
+  const fail = (message, retry, fields) => {
     if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save. Open it again and try again."); return; }
-    field.classList.add("failed");
+    // A birthday error names its boxes: only those turn red, not the whole field.
+    if (fields?.length) markBirthday(field, fields);
+    else field.classList.add("failed");
     line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
     if (retry) {
       const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
@@ -834,7 +823,7 @@ function saveOnLeave(field, { read, save }) {
   };
   async function run() {
     let value;
-    try { value = read(); } catch (err) { fail(err.message, false); return; }
+    try { value = read(); } catch (err) { fail(err.message, false, err.fields); return; }
     if (value === saved) { clear(); return; }
     clear();
     const done = saving.then(() => save(value));

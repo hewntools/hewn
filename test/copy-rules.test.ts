@@ -21,6 +21,17 @@ const FILES = [
   ...readdirSync(join(ROOT, "seeds")).flatMap((id) => (statSync(join(ROOT, "seeds", id)).isDirectory() && readdirSync(join(ROOT, "seeds", id)).includes("ui") ? walk(join(ROOT, "seeds", id, "ui")) : [])),
 ].filter((f) => /\.(js|html)$/.test(f) && !NOT_SHOWN.has(relative(ROOT, f)));
 
+/** Words whose 's isn't a thing's: contractions, people, and time. */
+const NOT_A_THING = "it|that|what|there|here|who|let|he|she|where|how|one|someone|anyone|everyone|everybody|anybody|nobody|somebody|else|other|another|owner|user|person|people|child|kid|friend|author|maintainer|today|tomorrow|yesterday|tonight|week|month|year|day|night|morning|evening|hour|minute|second";
+/** Plurals whose s' isn't a thing's: people, and time. */
+const NOT_THINGS = "users|owners|others|people|friends|kids|children|authors|maintainers|days|weeks|months|years|hours|minutes";
+const POSSESSIVE = new RegExp(
+  `\\b[Ii]ts\\s+\\p{L}` +
+    `|(?<![‘'])\\b(?!(?:${NOT_THINGS})['’])\\p{L}+s['’](?=\\s+\\p{L})` +
+    `|(?<!\\p{L})(?!(?:${NOT_A_THING})['’]s\\b)\\p{Ll}[\\p{Ll}-]*['’]s\\b`,
+  "u",
+);
+
 export const RULES: { name: string; re: RegExp }[] = [
   { name: "a dot separator (layout separates)", re: /·/ },
   // A semicolon in a sentence: followed by a space and a word, or ending a string ("…; " joins).
@@ -28,12 +39,17 @@ export const RULES: { name: string; re: RegExp }[] = [
   { name: "Authorize (the word is Allow)", re: /\bauthori[sz]/i },
   { name: "Hewn's (Hewn is never an owner)", re: /\bHewn['’]s\b/ },
   // A phone's screen lock and Home Screen, and a screen reader, are what they say.
-  { name: "screen (the app, or its page)", re: /(?<!\bHome )\bscreens?\b(?! lock| reader)/i },
+  { name: "screen (the app, or the page of the app)", re: /(?<!\bHome )\bscreens?\b(?! lock| reader)/i },
   { name: "only. (no reassurance)", re: /\bonly\./ },
   { name: "nothing else (no reassurance)", re: /\bnothing else\b/i },
   { name: "null (a field that's null is left out)", re: /\bnull\b/ },
   { name: "an id (sch-…)", re: /\bsch-[\da-f]/ },
   { name: "UTC (your time zone)", re: /\bUTC\b/ },
+  // No possessive on a thing (the owner, 2026-12-27): "its X", "Xs' Y", and 's on a word in lower case. A name's is
+  // fine ("Ghost's guide", "iPhone's"), people keep theirs (the owner's, users'), a contraction isn't one (it's,
+  // that's), and neither is a time phrase (today's brief, two weeks' time). Not caught: a thing in capitals at the start
+  // of a label ("Bot's secret"), and a plural cut off by an interpolation (`apps' ${n}`).
+  { name: "a possessive on a thing (of or from, or name it)", re: POSSESSIVE },
 ];
 
 /** Calls and keys whose one-word string is shown: an element's text, a toast, a label. */
@@ -89,9 +105,10 @@ export function brokenRules(file: string, code: string): Broken[] {
 const broken = (file: string, code: string) => brokenRules(file, code).map((b) => `${b.file}:${b.line} ${b.rule} in ${JSON.stringify(b.text)}`);
 
 /**
- * What the web client said when the check came in, before the rest of its copy pass (#650): each a file and a string,
- * once for each rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never
- * goes on it. The web client's copy pass (#650) empties it, and then #654 is done.
+ * What the web client said when the check came in, before the rest of its copy pass (#650), and what the web client
+ * and the Official Apps said when the rule of no possessive on a thing came in: each a file and a string, once for each
+ * rule it breaks. A string fixed can come off the list (until it does, the check notes it), and a new one never goes on
+ * it. The web client's copy pass (#650) and the Official Apps' sweep empty it, and then #654 is done.
  */
 const KNOWN: [file: string, text: string][] = JSON.parse(readFileSync(join(import.meta.dirname, "copy-rules-known.json"), "utf8"));
 
@@ -114,6 +131,10 @@ test("the web client's and the Official Apps' words keep the copy rules", (t) =>
   );
   // A fixed string's entry is a note, not a failure: pull requests that fix copy would each fail on their next merge of
   // the release. The copy pass that empties the list takes out what's stale.
+  // Except a lone separator ("·", ";"): any span of it in that file matches the entry, so one left over lets a new dot
+  // through (Info's "· uses ◇ GitHub" went unseen that way, #653). The fix that removes the separator takes the entry off.
+  const bare = left.filter((e) => !/[\p{L}\p{N}]/u.test(e.slice(e.indexOf(" "))));
+  assert.deepEqual(bare, [], "a lone separator fixed: take its entry off test/copy-rules-known.json, or a new one in that file goes unseen");
   for (const e of left) t.diagnostic(`fixed, can come off test/copy-rules-known.json: ${e}`);
 });
 
@@ -133,6 +154,13 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     ['h("p", {}, `Last run: null`)', "null"],
     [`h("p", {}, "schedule:sch-ac8d6aa2")`, "an id"],
     [`h("p", {}, "Runs at 09:30 UTC")`, "UTC"],
+    [`h("p", {}, "Open its page")`, "a possessive"],
+    [`h("p", {}, "Its data is kept.")`, "a possessive"],
+    [`h("p", {}, "Your apps' lines")`, "a possessive"],
+    [`h("p", {}, "Paste the bot's secret")`, "a possessive"],
+    [`h("p", {}, "Your site’s address")`, "a possessive"],
+    [`h("p", {}, "Your apps’ lines")`, "a possessive"],
+    [`h("p", {}, "Open the re-run's log")`, "a possessive"],
   ] as const) assert.match(caught(code).join("\n"), new RegExp(`^${rule}`), code);
   // Words that only look like CSS, escapes, entities and a "<" that isn't markup are still read.
   assert.match(caught(`toast("Size: up to 5 MB; an app's file")`).join(), /^a semicolon/);
@@ -160,6 +188,10 @@ test("the check catches each rule in a string or a page, and lets code, markup a
     'h("div", { style: `height: ${h}px; width: ${w}px` })',
     `h("p", {}, "Add it to your Home Screen. A screen reader reads it.")`,
     `h("p", {}, "Face ID or the screen lock")`,
+    `h("p", {}, "Follow Ghost's guide. Today's brief is sent. It's done, and that's all.")`,
+    `h("p", {}, "The owner's note, and someone else's work, kept since yesterday's run")`,
+    `h("p", {}, "It’s here. Let’s see what's there and here's why. Claude Code's guide, the iPhone's lock, users' notes, in two weeks' time.")`,
+    `h("p", {}, "Open 'Settings' and then Apps")`,
     `// copy-ok: an example of the old words\nh("p", {}, "Open its screen")`,
   ]) assert.deepEqual(caught(code), [], code);
   assert.deepEqual(caught(`<style>a { color: red; }</style><script>if (a === null) b();</script><p>Done&nbsp;today</p>`, "x.html"), []);
