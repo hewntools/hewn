@@ -55,9 +55,9 @@ let uid = 0;
 const nextId = (p) => `${p}${++uid}`;
 
 // ---- formatting ----
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const dateOnly = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const rtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
+const dateTime = new Intl.DateTimeFormat(globalThis.hewn?.locale, { dateStyle: "medium", timeStyle: "short", timeZone: globalThis.hewn?.timeZone });
+const dateOnly = new Intl.DateTimeFormat(globalThis.hewn?.locale, { dateStyle: "medium", timeZone: globalThis.hewn?.timeZone });
 
 function ago(iso) {
   const t = Date.parse(iso);
@@ -72,8 +72,8 @@ function ago(iso) {
 
 const fullDate = (iso) => dateTime.format(new Date(iso));
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
 
 // A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
 // with the year only when it isn't this year's.

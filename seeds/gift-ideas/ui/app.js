@@ -29,20 +29,21 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+/** Today in the owner's zone (Settings › General), else the browser's. */
 function localToday() {
-  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
   return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
 }
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-const longTodayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const monthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
-const shortMonthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-const monthShortFmt = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
-const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
-const noteRtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-const noteDayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-const noteDayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
+const longTodayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const monthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", timeZone: "UTC" });
+const shortMonthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const monthShortFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" });
+const weekdayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", timeZone: "UTC" });
+const noteRtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
+const noteDayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const noteDayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
 // with the year only when it isn't this year's.
@@ -53,7 +54,7 @@ function noteDate(iso) {
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
+  new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
 function utcOf(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -596,7 +597,7 @@ function occasionDate(date) {
   if (/^\d{2}-\d{2}$/.test(date)) return shortMonthDayFmt.format(new Date(utcOf(`2000-${date}`)));
   return onceFmt.format(new Date(utcOf(date)));
 }
-const onceFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const onceFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 // An occasion of your own goes at once, with Undo in a toast: Undo adds it back as it was, for the same person.
 async function deleteOccasions(btn, ids) {
