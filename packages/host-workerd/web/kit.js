@@ -209,7 +209,8 @@ export const withCommand = (text) => {
 /** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable": the tool's own words, without the call's prefixes. */
 export const runFailure = (outcome, operation = "") => {
   const said = String(outcome ?? "").replace(/^\w+: /, "");
-  return operation ? said.replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "") : said;
+  // Any call's prefix too: a widget's error names its operation (widget_notes@1), not the widget.
+  return (operation ? said.replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "") : said).replace(/^[\w-]+@\d+ failed: /, "");
 };
 
 /**
