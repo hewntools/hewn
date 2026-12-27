@@ -1,6 +1,6 @@
 ### New
 
-- **Plant Log keeps the photo a plant was identified from** and shows it as the plant's picture on its page. **Replace photo…** in the plant's ⋯ menu changes it. Deleting a plant deletes its photo too. Agents can read the picture through `get_photo`.
+- **Plant Log keeps the photo a plant was identified from** and shows it as the plant's picture on its page. **Replace photo…** in the plant's ⋯ menu changes it. Deleting a plant deletes its photo too. Agents get the picture as base64 data through `get_photo`.
 
 ### Changes
 

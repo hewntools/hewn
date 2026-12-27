@@ -38,14 +38,14 @@ In a terminal, the install script goes on to `hewn setup`, which asks three thin
 - **The agents on this machine** (Claude Code, Codex, OpenCode): Hewn is registered with each, and each signs in, for you to approve.
 - **Claude Code's sign-in for builds,** when Claude Code is on this machine and not signed in for Hewn yet.
 
-Then it offers to open Get started in your browser. Installed with npm, or said no to a step? Run `hewn setup` again: it skips what's done. A script's install, with no terminal, asks nothing and prints the commands.
+Then it offers to open Get started in your browser. Installed with npm, or said no to a step? Run `hewn setup` again: it skips what's done. A script's install, with no terminal, asks nothing and prints the commands. When Hewn already runs in a terminal (`hewn serve`), the background step says so and is skipped: stop that Hewn first with Ctrl-C, then run `hewn setup` again.
 
 The same, one at a time:
 
 ```sh
 hewn service install    # runs in the background, starts at login, restarts if it stops
 hewn setup --agents claude-code,codex,opencode   # registers Hewn with these agents; they sign in
-hewn builder sign-in claude   # if Claude Code builds your tools: signs it in once for this Hewn
+hewn builder sign-in claude   # if Claude Code builds your apps: signs it in once for this Hewn
 hewn doctor             # checks everything: each problem comes with the fix
 hewn open               # opens Hewn in your browser, signed in
 ```
@@ -76,8 +76,9 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
 - **Start with something ready**:
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
+  - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
-  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on what the app can do without opens it with that way back too.
 - **Build an app**:
   - Choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
   - Then describe your first app in the box beside it.
@@ -110,7 +111,7 @@ A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, 
 - A backup folder
 - Anonymous usage counts
 
-**Set it up** on a step opens the same sheet as in Settings, over Get started. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
+**Set it up** on a step opens the same sheet as in Settings, over Get started. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 

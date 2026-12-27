@@ -197,6 +197,27 @@ async function hewnAnswers(ms = 0): Promise<boolean> {
   }
 }
 
+/**
+ * Why the service can't be installed now, or undefined: a Hewn running, not as the service, for this home (its
+ * supervisor's pid, the one that wrote supervisor.json) or any other on this port. `again`: the command to run after.
+ */
+async function runningBeside(again: string): Promise<string | undefined> {
+  const st = service.status();
+  const info = supervisorInfo(home);
+  // `kill 0` sends nothing: it only asks whether the pid is there. A pid used again since isn't that Hewn.
+  const alive = !!info?.pid && (() => {
+    try {
+      return process.kill(info.pid, 0), staleSupervisor(info.pid, info.start) === undefined;
+    } catch {
+      return false;
+    }
+  })();
+  // This home's workerd left from a stopped run answers too: the service's start stops it (doctor says the same).
+  const leftover = alive ? undefined : leftoverWorkerd(home.root);
+  const answers = !alive && leftover === undefined && (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false));
+  return service.runningBeside({ serviceRunning: st.running, busLost: st.busLost === true, homeRoot: home.root, port, pid: alive ? info!.pid : undefined, leftover, answers, again });
+}
+
 /** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Get started. */
 async function firstSetup() {
   const docker = process.env.HEWN_CONTAINER === "docker";
@@ -207,6 +228,8 @@ async function firstSetup() {
     background: {
       // This Hewn's service: one installed for another home (HEWN_HOME) doesn't count.
       done: () => docker || (service.installed()?.homeRoot === home.root && service.status().running),
+      // A Hewn running in a terminal holds the port: the service's Hewn couldn't start beside it.
+      blocked: () => runningBeside("hewn setup"),
       run: async () => {
         try {
           service.install(service.defaultSpec(home.root, port));
@@ -250,7 +273,7 @@ function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<str
   if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
-  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+  return a.keys.some((k) => k.name === x) ? `use the secret ${x}` : `use your stored ${x}`;
 }
 
 /** "a", "a and b", "a, b and c". */
@@ -401,18 +424,10 @@ async function main() {
     case "service": {
       const sub = args[0] ?? "status";
       if (sub === "install") {
-        // A Hewn for this home already running, not as the service (in a terminal): the service would start a second
-        // one on its port, which can't start. That one stops first.
-        const info = supervisorInfo(home);
-        const alive = !!info?.pid && (() => {
-          try {
-            return process.kill(info.pid, 0), true;
-          } catch {
-            return false;
-          }
-        })();
-        if (alive && !service.status().running && !flag("force"))
-          throw new Error(`Hewn is running for ${home.root} (pid ${info!.pid}), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn service install again.`);
+        // A Hewn already running, not as the service (in a terminal): the service would start a second one on its port,
+        // which can't start. That one stops first.
+        const beside = flag("force") ? undefined : await runningBeside("hewn service install");
+        if (beside) throw new Error(beside);
         service.install(service.defaultSpec(home.root, port), { force: flag("force") });
         console.log(`✔ Hewn installed as a ${service.KIND} service: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
       } else if (sub === "uninstall") {
@@ -757,7 +772,7 @@ async function main() {
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the screen", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "its page", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
           console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
@@ -820,7 +835,7 @@ async function main() {
       }
       if (check.blocked?.kind === "no-sample") {
         process.exitCode = 1;
-        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and a tool needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
+        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and an app needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
       }
       const file = resolve(option("out") ?? out.name);
       writeFileSync(file, Buffer.from(out.bundle, "base64"));
@@ -1263,7 +1278,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   if (sub === "list") {
     const m = await c.call("models");
     const prov = m.providers.find((p: any) => p.id === (a ?? m.provider));
-    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} key yet: hewn models key <provider>`);
+    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models key <provider>`);
     for (const y of prov.models) console.log(`  ${y.id.padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
     return;
   }

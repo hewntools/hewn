@@ -73,6 +73,8 @@ export function cleanIsbn(raw: unknown): string | null {
 // Its answer redirects to archive.org's storage, so those hosts are declared too.
 const COVER_URL = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
 const MAX_COVER_BYTES = 1024 * 1024;
+/** How long a cover may take: well inside the 30 seconds a call gets. */
+const COVER_TIMEOUT_MS = 8000;
 /** A response's body, read until it passes `max` bytes: one past it comes back as nothing (it isn't kept). */
 async function readUpTo(res: Response, max: number): Promise<Buffer> {
   if (!res.body) return Buffer.alloc(0);
@@ -224,21 +226,29 @@ export const operations = {
     const kept = coverOf(db, b.isbn);
     if (!kept) {
       let res: Response;
+      // Open Library down, erring or stalled: a quiet answer, nothing kept, so the next call asks again. Its own time
+      // limit ends well inside the call's, which would otherwise fail the call.
       try {
-        res = await fetch(COVER_URL(b.isbn));
+        res = await fetch(COVER_URL(b.isbn), { signal: AbortSignal.timeout(COVER_TIMEOUT_MS) });
       } catch {
-        throw new Error("Couldn't reach Open Library for the cover. Try again later.");
+        return { bookId: b.id, cover: null, unavailable: true };
       }
       const now = new Date().toISOString();
       if (res.status === 404) {
         db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, NULL, NULL, ?) ON CONFLICT(isbn) DO NOTHING").run(b.isbn, now);
       } else if (!res.ok) {
-        throw new Error("Couldn't get the cover from Open Library right now. Try again later.");
+        await res.body?.cancel();
+        return { bookId: b.id, cover: null, unavailable: true };
       } else {
         const type = (res.headers.get("content-type") ?? "").split(";")[0].trim();
         // One that says it's too big isn't read at all; one that doesn't say is read only up to the limit.
         const said = Number(res.headers.get("content-length") ?? NaN);
-        const bytes = said > MAX_COVER_BYTES ? Buffer.alloc(0) : await readUpTo(res, MAX_COVER_BYTES);
+        let bytes: Buffer;
+        try {
+          bytes = said > MAX_COVER_BYTES ? Buffer.alloc(0) : await readUpTo(res, MAX_COVER_BYTES);
+        } catch {
+          return { bookId: b.id, cover: null, unavailable: true }; // the time limit ran out while the picture came
+        }
         const image = /^image\/(jpeg|png|webp|gif)$/.test(type) && bytes.length > 0 && bytes.length <= MAX_COVER_BYTES;
         // Two fetches of one cover at once: the first written stays.
         db.prepare("INSERT INTO covers (isbn, media_type, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(isbn) DO NOTHING").run(

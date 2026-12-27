@@ -5,7 +5,7 @@
   "expect": {
    "none": true,
    "failed": false,
-   "text": "No brief sent yet. Send one from Daily Brief, or add a schedule in Info › Schedules."
+   "text": "No brief sent yet. Send one from Daily Brief, or schedule Send brief in Info › Schedules."
   }
  },
  {
@@ -703,6 +703,57 @@
      "on": false
     }
    ]
+  }
+ },
+ {
+  "name": "a line with < & and \" in it: kept as the app wrote it, and the message has its HTML too",
+  "operation": "preview",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Missed: <b>Tea</b> & \"milk\"."
+     }
+    ]
+   }
+  },
+  "expect": {
+   "text": "$any",
+   "html": "$any",
+   "lines": [
+    {
+     "tool": "habits",
+     "text": "Missed: <b>Tea</b> & \"milk\".",
+     "on": true
+    }
+   ]
+  }
+ },
+ {
+  "name": "sending goes through the Telegram connection",
+  "operation": "send_brief",
+  "calls": {
+   "habits/brief_lines@1": {
+    "lines": [
+     {
+      "id": "yesterday",
+      "label": "How yesterday went",
+      "text": "Missed: <b>Tea</b> & \"milk\"."
+     }
+    ]
+   },
+   "telegram/send_message@1": {
+    "sent": true,
+    "message_id": 5,
+    "to": "Ada"
+   }
+  },
+  "expect": {
+   "sent": true,
+   "lines": 1,
+   "to": "Ada"
   }
  }
 ]

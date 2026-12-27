@@ -881,7 +881,8 @@ try {
     const steps = getStarted().getByRole("list", { name: "Set up" });
     const row = steps.locator("li[data-step='background']");
     await row.getByText("Hewn runs in the background").waitFor();
-    await row.getByText("Run this in a terminal on the machine Hewn runs on:").waitFor();
+    // Hewn in the terminal stops first: the service's Hewn can't start beside it.
+    await row.getByText("In the terminal where Hewn runs, press Ctrl-C, then run:").waitFor();
     if ((await row.locator("code").textContent()) !== "hewn service install") throw new Error(`the command: ${await row.locator("code").textContent()}`);
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
@@ -2372,7 +2373,7 @@ try {
     try {
       const build = await install("hewn-feedback", "Hewn Feedback");
       const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
-      await sheet.getByText("· optional").first().waitFor({ timeout: 120_000 });
+      await sheet.getByText(/^Optional: /).first().waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
       await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();
@@ -2594,6 +2595,12 @@ try {
       await box.press("Tab");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Left by Tab, focus stays where it went: not pulled back to the tile, and not dropped.
+      const focused = () => app.locator(":focus").evaluate((el: Element) => el.outerHTML.slice(0, 120)).catch(() => "nothing");
+      const onTile = () => tile("Walk the dog").evaluate((el: Element) => el === document.activeElement);
+      // Focus lands with the redraw that follows the save: asked until it's somewhere, for up to 5 seconds.
+      for (let i = 0; i < 50 && (await focused()) === "nothing"; i++) await page.waitForTimeout(100);
+      if ((await onTile()) || (await focused()) === "nothing") throw new Error(`after Tab, focus is on ${await focused()}`);
       // A save that fails says so at the box, once, with Try again; Try again saves it.
       renames.length = 0;
       await app.getByRole("button", { name: "More for Walk the dog" }).click();
@@ -2615,12 +2622,17 @@ try {
       await box.press("Enter");
       await tile("Walk the dog").waitFor();
       if ((await named()) !== "Walk the dog,Read") throw new Error(`not renamed: ${await named()}`);
+      // Enter puts focus back on the tile.
+      for (let i = 0; i < 50 && !(await onTile()); i++) await page.waitForTimeout(100);
+      if (!(await onTile())) throw new Error(`after Enter, focus is on ${await focused()}`);
 
       // Delete…: asks, saying its check-ins go with it; Cancel keeps it, Delete deletes both.
       await app.getByRole("button", { name: "More for Read" }).click();
       await app.getByRole("menuitem", { name: /^Delete/ }).click();
       const ask = app.locator("dialog#confirm[open]");
       await ask.getByText("Delete “Read”?", { exact: true }).waitFor();
+      // The sheet is named by its question, for a screen reader too.
+      await app.getByRole("alertdialog", { name: "Delete “Read”?" }).waitFor();
       await ask.getByText("Its 3 check-ins are deleted too.", { exact: true }).waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
@@ -2629,6 +2641,17 @@ try {
       await ask.getByRole("button", { name: "Delete", exact: true }).click();
       await tile("Read").waitFor({ state: "detached" });
       if ((await named()) !== "Walk the dog") throw new Error(`not deleted: ${await named()}`);
+      // Deleted by an agent while the sheet asks: the owner's Delete says it's gone already, in words.
+      const stretch = (await run("add_habit", { name: "Stretch" })).result.habitId;
+      await page.reload();
+      await tile("Stretch").waitFor();
+      await app.getByRole("button", { name: "More for Stretch" }).click();
+      await app.getByRole("menuitem", { name: /^Delete/ }).click();
+      await ask.getByText("Delete “Stretch”?", { exact: true }).waitFor();
+      await run("delete_habit", { habitId: stretch });
+      await ask.getByRole("button", { name: "Delete", exact: true }).click();
+      await app.getByText("“Stretch” was deleted already.", { exact: true }).waitFor();
+      await tile("Stretch").waitFor({ state: "detached" });
 
       // The widget on Home: a done tick unchecks it there, without opening the app.
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "habits", widget: "today", size: "medium" }));
@@ -3745,7 +3768,7 @@ export const operations = {
     await page.goto(`${web}/#/b/${b.buildId}`);
     const card = page.locator(".card", { hasText: "It wants to" });
     const row = card.locator(".review-allow li", { hasText: other.name });
-    await row.getByText("· optional").waitFor();
+    await row.getByText(/^Optional: /).waitFor();
     await row.locator("input.switch").uncheck();
     await page.waitForTimeout(300);
     if (await card.getByText("stops working").count()) throw new Error("switching off an optional tool warns that it stops working");

@@ -55,6 +55,7 @@ Issue Tracker, in Official Apps, follows issues on GitHub through this connectio
   - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
   - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
+  - When the account can't be read, mentions and replies aren't checked. The page, the widget and Daily Brief's line say so instead of "nothing needs you", and **Following** says to check the GitHub secret under **Connections**.
 - **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
 - **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
@@ -74,7 +75,7 @@ It posts nothing to GitHub: no agent can post through it.
 ## Hewn's Telegram connection
 
 Hewn's own Telegram connection sends messages to you, and does nothing else:
-- **send_message:** a message, as plain text, to your own chat with your bot. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
+- **send_message:** a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - **pairing_code:** the one-time code that sets your chat, and the link that sends it (only for you).
 - **forget_chat:** forgets your chat and makes a new code, for when it should send to another Telegram account.
 
@@ -96,8 +97,9 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 
 With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
 - **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+- **The message:** each app's name in bold, with its lines under it. A web address in a line is a link.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
-- **Schedule:** the brief goes when you press **Send now** or a schedule runs it. To get it each morning, add a schedule in **Info › Schedules**.
+- **Schedule:** the brief goes when you press **Send now** or a schedule runs it. Its install sheet suggests a daily 07:00 schedule for `send_brief`, on unless you turn it off, so the brief comes each morning. Change or add one in **Info › Schedules**.
 
 Apps you build yourself aren't in the brief. To add your own apps to it, open **Change…** on Daily Brief and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
@@ -177,7 +179,7 @@ Hewn's own Notion connection reads your databases, ticks items off and adds item
 - **list_databases:** the databases it can see, with their properties; a status has its groups too (To-do, In progress, Complete)
 - **list_items:** a database's items, with their properties as plain values and whether each is done, by the same rule as **mark_done**; it can list only the items not done, or only those done
 - **mark_done:** marks an item done, by its checkbox or its status (the first option in the status's **Complete** group), and changes nothing else on it; an item already done is left as it is
-- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the first option in its **To-do** group
+- **mark_undone:** the undo of **mark_done**: clears the checkbox, or sets the status to the option you give it (the one **mark_done** said it had before), else to the first option in its **To-do** group
 - **add_item:** adds an item with its title and, if you give them, other properties; a select takes one of its options, and adds none
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
@@ -194,7 +196,7 @@ On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), 
 
 Notion Backlog, in Official Apps, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **Pick a database:** its page lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
-- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back.
+- **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back: its checkbox is cleared, or its status is set back to the one it had before.
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
 - **Refresh:** the page reads Notion again when you open it. Its install sheet suggests a schedule for `refresh` every hour, so the widget keeps up with what changed in Notion. The last list read stays in the app (titles, links and the property shown); when Notion can't be read, the list stays and the page says why.
 - **Your agents and Daily Brief:** `backlog`, `tick` and `add` give agents you allow the same list and the same two actions. `tick` takes only an open item of the backlog's database; any other page is refused and left as it is. [Daily Brief](#daily-brief) gets a line: how many items are open, and the next three.

@@ -14,11 +14,18 @@ const MISSING = "9780441478125";
 const BIG = "9780306406157";
 /** One that doesn't say its size and sends more than the limit: reading stops past it. */
 const ENDLESS = "9780262033848";
+/** One Open Library answers with an error for. */
+const ERRING = "9780131103627";
+/** One Open Library never answers for, and one whose picture stops coming: only the time limit ends them. */
+const STALLED = "9780132350884";
+const STALLED_BODY = "9780596517748";
 
 describe("Reading List: covers by ISBN (#689)", () => {
   let t: ReturnType<typeof setup>;
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
+  /** Open Library unreachable: every fetch to it fails. */
+  let down = false;
   const call = async (operation: string, input: Record<string, unknown>) => (await t.platform.invoke(USER, { capabilityId: "reading-list", operation, input })).result as any;
 
   before(async () => {
@@ -30,6 +37,15 @@ describe("Reading List: covers by ISBN (#689)", () => {
       const url = String(input instanceof Request ? input.url : input);
       if (!url.startsWith("https://covers.openlibrary.org/")) return realFetch(input, init);
       asked.push(url);
+      if (down) throw new TypeError("fetch failed");
+      if (url.includes(`/isbn/${ERRING}-M.jpg`)) return new Response("", { status: 503 });
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      const aborted = () => new Promise<never>((_, no) => signal?.addEventListener("abort", () => no(signal.reason), { once: true }));
+      if (url.includes(`/isbn/${STALLED}-M.jpg`)) return aborted();
+      if (url.includes(`/isbn/${STALLED_BODY}-M.jpg`)) {
+        const body = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); }, pull: () => aborted() });
+        return new Response(body, { status: 200, headers: { "content-type": "image/jpeg" } });
+      }
       // A moment's wait, so two fetches at once both ask before either keeps what came.
       await new Promise((r) => setTimeout(r, 20));
       if (url.includes(`/isbn/${FOUND}-M.jpg`)) return new Response(JPEG, { status: 200, headers: { "content-type": "image/jpeg" } });
@@ -112,6 +128,43 @@ describe("Reading List: covers by ISBN (#689)", () => {
     assert.equal(await covers(), kept, "Persuasion still has that ISBN: its cover stays");
     await call("set_isbn", { bookId: persuasion, isbn: null });
     assert.equal(await covers(), kept - 1, "no book has it now: it goes");
+  });
+
+  test("Open Library down or erring gets a quiet answer, keeps nothing, and is asked again next time", async () => {
+    const { bookId } = await call("add_book", { title: "The C Programming Language", isbn: ERRING });
+    assert.deepEqual(await call("fetch_cover", { bookId }), { bookId, cover: null, unavailable: true });
+    assert.deepEqual(await call("fetch_cover", { bookId }), { bookId, cover: null, unavailable: true });
+    assert.equal(asked.filter((u) => u.includes(ERRING)).length, 2, "nothing is kept: the next call asks again");
+    assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === bookId).cover, "not_fetched");
+    const { bookId: other } = await call("add_book", { title: "Design Patterns", isbn: "9780201633610" });
+    down = true;
+    try {
+      assert.deepEqual(await call("fetch_cover", { bookId: other }), { bookId: other, cover: null, unavailable: true });
+    } finally {
+      down = false;
+    }
+    assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === other).cover, "not_fetched");
+    await call("fetch_cover", { bookId: other });
+    assert.equal(asked.filter((u) => u.includes("9780201633610")).length, 2, "once it's back, the next call asks again");
+  });
+
+  test("a stalled Open Library ends at the cover's own time limit, well inside the call's, as unavailable", async () => {
+    // The limit asked for is kept; a short one stands in for it, so the test doesn't wait 8 seconds.
+    const realTimeout = AbortSignal.timeout;
+    const limits: number[] = [];
+    AbortSignal.timeout = (ms: number) => (limits.push(ms), realTimeout.call(AbortSignal, 50));
+    try {
+      for (const [title, isbn] of [["Clean Code", STALLED], ["JavaScript: The Good Parts", STALLED_BODY]]) {
+        const { bookId } = await call("add_book", { title, isbn });
+        const started = Date.now();
+        assert.deepEqual(await call("fetch_cover", { bookId }), { bookId, cover: null, unavailable: true }, title);
+        assert.ok(Date.now() - started < 5000, `${title} ended at the limit`);
+        assert.equal((await call("list_books", {})).books.find((b: any) => b.bookId === bookId).cover, "not_fetched");
+      }
+    } finally {
+      AbortSignal.timeout = realTimeout;
+    }
+    assert.ok(limits.length >= 2 && limits.every((ms) => ms >= 5000 && ms <= 10_000), `a limit well inside the call's 30 seconds: ${limits}`);
   });
 
   test("a cover that's too big isn't kept, whether Open Library says its size or not", async () => {

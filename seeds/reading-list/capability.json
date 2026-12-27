@@ -219,7 +219,7 @@
     },
     {
       "name": "fetch_cover",
-      "description": "Get a book's cover from Open Library, by its ISBN. A cover is fetched once and kept; cover is null when the book has no ISBN or Open Library has no cover for it.",
+      "description": "Get a book's cover from Open Library, by its ISBN. A cover is fetched once and kept. cover is null when the book has no ISBN or Open Library has no cover for it. When Open Library can't be reached or answers with an error, cover is null, unavailable is true and nothing is kept, so a later call asks again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -240,7 +240,8 @@
               "media_type": { "type": "string" },
               "image": { "type": "string", "description": "Base64 image data" }
             }
-          }
+          },
+          "unavailable": { "type": "boolean", "description": "True when Open Library couldn't be reached or answered with an error. Nothing was kept: ask again later." }
         }
       }
     },

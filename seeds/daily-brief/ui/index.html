@@ -16,7 +16,8 @@
         <h1 id="day">Today's brief</h1>
         <p class="dawn-sub" id="dawn-sub"></p>
       </div>
-      <div class="bubble" id="bubble" aria-live="polite">
+      <!-- The Telegram message as it goes: app names in it are its words, with no glyph (data-bare-name). -->
+      <div class="bubble" id="bubble" aria-live="polite" data-bare-name>
         <p class="skeleton bubble-skeleton"></p>
       </div>
       <div class="send-row">
@@ -40,9 +41,9 @@
       <p class="hint own">Open <b>Change…</b> to add your own apps to the brief.</p>
     </section>
 
-    <section class="block" aria-labelledby="morning-h">
+    <section class="block" id="morning" aria-labelledby="morning-h">
       <h2 id="morning-h">Schedule</h2>
-      <p class="hint">To get it each morning, add a schedule in <b>Info › Schedules</b>.</p>
+      <p class="hint">Schedule <b>Send brief</b> in <b>Info › Schedules</b> to get it each morning.</p>
     </section>
 
     <section class="block" aria-labelledby="sent-h">

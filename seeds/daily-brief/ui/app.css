@@ -41,6 +41,8 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .bubble-lines li { margin: 3px 0; overflow-wrap: anywhere; }
 .bubble-lines li::marker { color: var(--sun); }
 .bubble-lines li.quiet { list-style: none; margin-left: -1.1em; color: var(--text-2); }
+.bubble-lines li.title { list-style: none; margin-left: -1.1em; }
+.bubble-lines li.title:not(:first-child) { margin-top: 10px; }
 .bubble-skeleton { height: 70px; margin: 0; }
 
 .send-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); margin-top: var(--s4); }
