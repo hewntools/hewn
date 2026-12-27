@@ -124,15 +124,16 @@ export type VersionLabel = { number: string; forked: boolean; base: ForkBase };
 /**
  * #672, #731 The number the owner sees for each version of an installed app (from Official Apps, a file or a link), by
  * its own number. A version installed or updated from somewhere is the number it came with ("4"). The owner's changes
- * make it a fork with numbers of its own, counted from the installed version they were made from: the first change
- * is "1", then "2" (the owner's ruling of 2026-12-27 on #784: "Forked", the fork's own number, no minor numbers). A
- * change after a rollback counts on with the fork of the installed version its base came from. Each label keeps that
- * base: Info's "Forked from Official App [v4]", and the update piece of 0.5.1, read it. Null for a tool none of whose
+ * make it a fork with numbers of its own: the first change is "1", then "2" (the owner's ruling of 2026-12-27 on #784:
+ * "Forked", the fork's own number, no minor numbers). An app's fork counts once and never starts over (the steward,
+ * #784): a change after a restore or an update goes on from its last number, whatever version it was made from, so
+ * no two of its versions show the same fork number. Each label keeps the installed version its change came from (its
+ * base): Info's "Forked from Official App [v4]", and the update piece of 0.5.1, read it. Null for a tool none of whose
  * versions was installed: its own numbers are the ones shown, as for a version made before one was (not in the map).
  */
 export function versionLabels(registry: Registry, capabilityId: string): Map<number, VersionLabel> | null {
   const labels = new Map<number, VersionLabel>();
-  const forks = new Map<number, number>();
+  let fork = 0;
   for (const v of registry.versionMakers(capabilityId)) {
     // A build request's record of where an install came from (ToolSource, as the install wrote it).
     const source = (v.builder === "bundle" ? v.request?.source : undefined) as Partial<ToolSource> | undefined;
@@ -142,18 +143,16 @@ export function versionLabels(registry: Registry, capabilityId: string): Map<num
     }
     const from = v.baseVersion === null ? undefined : labels.get(v.baseVersion);
     if (!from) continue;
-    const n = (forks.get(from.base.own) ?? 0) + 1;
-    forks.set(from.base.own, n);
-    labels.set(v.version, { number: String(n), forked: true, base: from.base });
+    fork += 1;
+    labels.set(v.version, { number: String(fork), forked: true, base: from.base });
   }
   return labels.size ? labels : null;
 }
 
 /** #731 The number a change of version `live` would get: the next of its fork. Null when it has none (not installed). */
 export function nextLabel(labels: Map<number, VersionLabel> | null, live: number | null | undefined): string | null {
-  const base = live ? labels?.get(live)?.base : undefined;
-  if (!base) return null;
-  return String([...labels!.values()].filter((l) => l.forked && l.base.own === base.own).length + 1);
+  if (!live || !labels?.get(live)) return null;
+  return String([...labels.values()].filter((l) => l.forked).length + 1);
 }
 
 export class Domain {

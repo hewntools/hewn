@@ -2540,11 +2540,14 @@ try {
       const install = page.locator("main li").nth(1);
       await install.locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
       await install.getByText("Installed from Official Apps", { exact: true }).waitFor();
-      // Info: "Forked" in place of the Official pill, then "Forked from Official App" and their number.
+      // No Forked on Versions: it names the app, so it's the top bar's alone (the steward, #784).
+      if (await page.locator("main li .pill", { hasText: /^Forked$/ }).count()) throw new Error("Versions marks a version Forked");
+      // Info: the fork's v1, then "Forked from Official App" and their number, in place of the Official pill; no Forked tag.
       await page.goto(`${web}/#/c/habits`);
-      const infoHead = page.locator(".info-page .row.tight.wrap", { has: page.locator(".pill", { hasText: /^Forked$/ }) });
-      await infoHead.getByText("Forked from Official App").waitFor();
-      await infoHead.locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      const infoHead = page.locator(".info-page .row.tight.wrap", { has: page.getByText("Forked from Official App") });
+      await infoHead.locator(".pill.ver", { hasText: /^v1$/ }).first().waitFor();
+      await infoHead.locator(".row.tight", { hasText: "Forked from Official App" }).locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      if (await page.locator(".info-page .pill", { hasText: /^Forked$/ }).count()) throw new Error("Info has a Forked tag");
       if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a fork is still marked Official");
       // Nor an origin pill: the line says it.
       if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a fork's Info has an origin pill");
@@ -4257,8 +4260,8 @@ export const operations = {
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Share… isn't on the live version");
     await sheet.locator("li", { hasText: "Anyone with it can install this version" }).getByRole("button", { name: "Create…" }).click();
-    // The fork's own number, v1 (its v2 behind it), and Forked after it (#731).
-    const link = page.locator("dialog[open]", { hasText: "Link to Shared Log v1 Forked" });
+    // The fork's own number, v1 (its v2 behind it), alone: Forked is the top bar's (#731, the steward on #784).
+    const link = page.locator("dialog[open]", { has: page.locator(".sheet-title", { hasText: /^Link to Shared Log v1$/ }) });
     await link.getByRole("button", { name: "7 days" }).and(link.locator("[aria-pressed=true]")).waitFor();
     await link.getByRole("button", { name: "Never" }).click();
     await link.getByText("Anyone with this link can install this app until you revoke it.").waitFor();
@@ -10566,9 +10569,10 @@ export const operations = {
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
-      // A version's page of a tool with a long name: the way back to the tool, its name, stays inside the screen.
+      // A version's page of a tool with a long name: the way back to the tool, its name in the top bar (the steward, #784),
+      // stays inside the screen.
       await p.goto(`${web}/#/c/ui-counter/v/1`);
-      const back = p.locator(".side-back .cap-ref");
+      const back = p.locator(".topbar-left .glass-bar a .cap-ref");
       await back.waitFor();
       const named = (await back.textContent())!.trim();
       const rename = (to: string) =>
@@ -10580,31 +10584,23 @@ export const operations = {
       await rename(long);
       try {
         await p.reload();
-        await p.locator(".side-back .cap-ref", { hasText: long }).waitFor();
+        await p.locator(".topbar-left .glass-bar a .cap-ref", { hasText: long }).waitFor();
         await p.waitForTimeout(500);
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
-        // Its way back, the tool's name, ends in … inside its row, which doesn't scroll (#311), at 390 and 360 px.
+        // Its way back, the tool's name, ends in … clear of the bar's actions, and the version's four parts sit in one row,
+        // at 390 and 360 px.
         for (const width of [390, 360]) {
           await p.setViewportSize({ width, height: 844 });
           await p.waitForTimeout(300);
-          const back = await p.evaluate(() => {
-            const link = document.querySelector(".side-list > .side-back") as HTMLElement;
+          const bar = await p.evaluate(() => {
+            const link = document.querySelector(".topbar-left .glass-bar a") as HTMLElement;
             const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
-            return { rowOver: link.parentElement!.scrollWidth - link.parentElement!.clientWidth, right: link.getBoundingClientRect().right, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow };
+            const parts = [...document.querySelectorAll(".side-list > button")].map((b) => Math.round(b.getBoundingClientRect().top));
+            return { right: link.getBoundingClientRect().right, actions: document.querySelector(".topbar-right")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, rows: new Set(parts).size, parts: parts.length };
           });
-          if (back.rowOver > 0 || back.right > width || !back.nameCut || back.ending !== "ellipsis") throw new Error(`a version page's way back on a ${width} px phone: ${JSON.stringify(back)}`);
+          if (bar.right > bar.actions || !bar.nameCut || bar.ending !== "ellipsis" || bar.parts !== 4 || bar.rows !== 1) throw new Error(`a version page's way back and parts on a ${width} px phone: ${JSON.stringify(bar)}`);
         }
-        // On a desktop it stays in its column, ending in … before the page beside it (#316); the whole name is its title.
-        await p.setViewportSize({ width: 1280, height: 800 });
-        await p.waitForTimeout(300);
-        const column = await p.evaluate(() => {
-          const link = document.querySelector(".side-list > .side-back") as HTMLElement;
-          const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
-          const list = link.parentElement!;
-          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, title: link.title };
-        });
-        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.ending !== "ellipsis" || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
         await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser

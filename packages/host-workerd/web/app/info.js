@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, forkedPill, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -66,12 +66,12 @@ function statusPills(c, cap, all) {
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
     // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
-    // (the owner changed an installed app, #731): "Forked" in place of Official or the origin pill (the top bar has its
-    // own number), then
-    // where it was forked from and the number it came with ("Forked from Official App [v4]", "Forked from a file [v3]",
-    // "Forked from example.com [v3]"; the steward, #784). Any other: its number, and its origin pill below.
+    // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
+    // with ("Forked from Official App [v4]", "Forked from a file [v3]", "Forked from example.com [v3]"), in place of
+    // Official or the origin pill. Forked names the app, so its tag is the top bar's alone (the steward, #784). Any
+    // other: its number, and its origin pill below.
     cap.forkedFrom
-      ? [verChip(cap.shown ?? c.version), forkedPill(), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
+      ? [verChip(cap.shown ?? c.version), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
       : cap.official
         ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
         : latest && verChip(cap.shown ?? c.version ?? latest.version),

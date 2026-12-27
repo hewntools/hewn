@@ -170,6 +170,28 @@ describe("updates from Official Tools (#472)", () => {
     assert.deepEqual([...t.platform.versionLabels(id)!], [[1, { number: `${n}`, forked: false, base: first }], [2, { number: `${n + 1}`, forked: false, base: { own: 2, version: n + 1, from: "hub" } }], [3, { number: "1", forked: true, base: first }]]);
   });
 
+  test("a fork counts once per app, across the versions it was made from: no two of its versions show the same number (#784)", async () => {
+    // Two changes (the fork's v1, v2), Restore to the install, the update offered again and taken, then a change: v3.
+    const id = await install(SEEDS, "plant-log", "Plant Log Across");
+    const n = SEEDS.find((x) => x.id === "plant-log")!.listing.version;
+    const sample = JSON.parse(text(SEEDS.find((x) => x.id === "plant-log")!.files["sample/calls.json"]));
+    const change = async (calls: number) => {
+      const b = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(sample.slice(0, calls)))).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+    };
+    await change(1);
+    await change(2);
+    assert.equal(t.platform.nextLabel(id), "3");
+    await t.platform.rollback(USER, id, 1);
+    const shelf = later(SEEDS, "plant-log", "Photos");
+    assert.equal(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === id).length, 1, "back on the install, the update is offered again");
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, shelf, id)).buildId)).status, "promoted");
+    await change(1);
+    const labels = [...t.platform.versionLabels(id)!].map(([own, l]) => [own, l.number, l.forked, l.base.version]);
+    assert.deepEqual(labels, [[1, `${n}`, false, n], [2, "1", true, n], [3, "2", true, n], [4, `${n + 1}`, false, n + 1], [5, "3", true, n + 1]]);
+    assert.equal(t.platform.nextLabel(id), "4");
+  });
+
   test("an update that would lose rows fails the check as any version would, and the tool stays on its version", async () => {
     const id = await install(SEEDS, "habits", "Habits");
     const shelf = later(SEEDS, "habits", "Starts afresh", (f) => ({ ...f, "migrations/099_drop.sql": bytes("DROP TABLE habits;\n") }));

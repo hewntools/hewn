@@ -2,7 +2,7 @@
 // A tool's versions (U3) and one version (U4): what led to it, kept for the tool's life (the
 // conversation with the intake, the spec the builder worked from, the builder's log), its files
 // in the code browser, Continue from here and Restore, under Info's top bar.
-import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, forkedPill, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
+import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
 import { buildModelWords, installedFrom, updated } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
@@ -40,21 +40,11 @@ function fromOfficial(v) {
  * ("Installed from Official Apps"). The owner's changes since are a fork's, each with the fork's own chip ("[v2] Adds a
  * pace chart", #731). Restore works on the app's own numbers behind the chips.
  */
-/**
- * #784 A version's chip, with Forked after a fork's, so the fork's [v1] and the install's [v1] can be told apart: as one
- * item for a row, or inline in a sentence (`inline`), as the Restore dialog's title and body are.
- */
-const forkChip = (v, opts = {}, inline = false) => {
-  const chip = verChip(v.label ?? v.version, opts);
-  if (!v.forked) return chip;
-  return inline ? [chip, " ", forkedPill()] : h("span", { class: "row tight" }, chip, forkedPill());
-};
-
 function versionRow(c, v, active, all) {
   const from = fromOfficial(v);
   const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
   const live = v.version === active;
-  const chip = forkChip(v, { live });
+  const chip = verChip(v.label ?? v.version, { live });
   // One from Official Apps says how in a whole line of its own that wraps, with when at the right, so a phone shows
   // all of it (the steward, #731).
   if (from) return h("li", {}, chip, h("div", { class: "grow" }, h("span", {}, from)), h("span", { class: "sub version-when" }, ago(v.createdAt)), details);
@@ -76,10 +66,7 @@ async function load(id) {
 }
 
 /** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
-const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }));
-/** Back to the tool's Info: the tool itself, at the top left of the page. In the side list, where a long name ends in
- *  …, its title is the whole name. */
-const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: cls === "side-back" ? (c?.name ?? id) : undefined }, "‹", capRef(c, id, { size: 28 }));
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }), { named: version !== undefined });
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
@@ -141,8 +128,8 @@ async function versionPage(id, n, q) {
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
   const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
-  // The tool on top, as the way back to its Info; then the version's parts.
-  const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
+  // The version's parts, in one row on a phone: the way back to the tool is the top bar's (the steward, #784).
+  const drawMenu = () => put(menu, PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.
   const show = async (k) => {
     part = k;
@@ -168,10 +155,13 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
+          // One sentence (the steward, #784): a version installed or updated from somewhere says from where, as its row in
+          // Versions does; a refusal says why in words (rollbackTo).
+          const chip = () => verChip(v.label ?? v.version);
+          const from = fromOfficial(v) && installedFrom(v);
           const ok = await confirmDialog({
-            title: ["Restore ", forkChip(v, {}, true), "?"],
-            // One sentence (the steward, #784 round 1); a refusal says why in words (rollbackTo).
-            body: [capRef(c, c.id, { size: 18 }), " goes back to the code of ", forkChip(v, {}, true), ", and the data stays as it is."],
+            title: from ? ["Restore ", chip(), ` ${from}?`] : ["Restore ", chip(), "?"],
+            body: [capRef(c, c.id, { size: 18 }), from ? ` goes back to the code ${v.kind === "create" ? "installed" : "updated"} ${from} ` : " goes back to the code of ", chip(), ", and the data stays as it is."],
             confirm: "Restore",
           });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
@@ -184,7 +174,7 @@ async function versionPage(id, n, q) {
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
   const text = changed(v) || cap.name;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, forkChip(v, { live: v.version === active }), " ", text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(
