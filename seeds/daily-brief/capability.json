@@ -328,6 +328,10 @@
                     "null"
                   ],
                   "description": "Why it wasn't sent; null when it was."
+                },
+                "because": {
+                  "type": "string",
+                  "description": "The reason as it follows \"… wasn't sent\" in one sentence (\" because the bot is blocked, so …\"); empty when it was sent."
                 }
               }
             }

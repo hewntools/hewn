@@ -74,6 +74,8 @@ A widget shows an app's data at a glance: today's habits, tonight's aurora forec
 
 After you install an app, the page that says it's ready ends with its widgets, each with **Add to Home…**, which opens Add a widget for it, where you pick its size. Once it's added, the widget shows **On Home**. While the app has data of its own, each widget shows live.
 
+A widget whose app waits for your approval reads **Waits for your approval.**, with **Set it up** to open Info for the app, where you allow what it needs. Once allowed, the widget draws its data.
+
 Home stays up to date while it's open: an app being built fills in as it goes, and an app an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home isn't updated, and with **Home keeps updating** set to a time in Settings › General, neither is a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 
 <a id="official-tools"></a>

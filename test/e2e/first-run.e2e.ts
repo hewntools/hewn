@@ -2341,7 +2341,7 @@ try {
       const asked = new URL(tab2.url()).searchParams;
       await tab2.close();
       if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
-      await fb.getByText("The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
       const clip = await page.evaluate(() => navigator.clipboard.readText());
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
@@ -2824,9 +2824,10 @@ try {
       await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
       await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
       await page.goto(`${web}/#/`);
-      await page.locator('.tile-widget[data-key] iframe, .tile-widget[data-key] .jw').first().waitFor();
-      for (let i = 0; i < 40 && (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()); i++) await page.waitForTimeout(250);
+      // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
+      await page.locator('iframe[title="Today, Waiting Habits widget"]:not([hidden])').waitFor();
       if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
+      if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
     } finally {
       // Gone again, so later steps' Home and lists are as they were.
       await ownerApi("/capabilities/waiting-habits", "DELETE", { confirm: "waiting-habits" }).catch(() => {});

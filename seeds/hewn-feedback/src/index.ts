@@ -203,7 +203,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
       : /GitHub answered 403\b|can't read it/i.test(message)
-        ? "GitHub didn't let the secret read your issues. Check it in Connections."
+        ? "GitHub didn't let the secret read your issues, so check it in Connections."
         : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request|request wasn't sent/i.test(message)
           ? "GitHub couldn't be reached."
           : "GitHub couldn't be read.";

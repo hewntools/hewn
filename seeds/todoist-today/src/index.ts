@@ -255,7 +255,7 @@ export const operations = {
     const before = kept(ctx.db);
     const was = before.done.find((d) => d.id === input.id);
     if (!was) throw new Error("That task wasn't ticked off today.");
-    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off. Change its date in Todoist.");
+    if (was.row?.recurring) throw new Error("A repeating task moves on to its next date when it's ticked off, so change its date in Todoist.");
     if (!before.saved) await ctx.call(TODOIST, "reopen_task@1", { id: input.id });
     const k = kept(ctx.db);
     const rows = k.rows.filter((r) => r.id !== input.id).concat(was.row ? [was.row] : []);
@@ -309,7 +309,7 @@ export const operations = {
       const readOn = dayAndTime(new Date(read), zone).day;
       if (readOn !== date) {
         const on = new Intl.DateTimeFormat(undefined, { timeZone: zone, day: "numeric", month: "long" }).format(new Date(read));
-        return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here. The last list was read on ${on}.` }] };
+        return { lines: [{ id: "today", label: "Due today", text: `Todoist couldn't be read for this brief, so today's tasks aren't here, and the last list was read on ${on}.` }] };
       }
       list = tasks(ctx.db);
     }

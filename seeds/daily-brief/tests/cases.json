@@ -5,7 +5,7 @@
   "expect": {
    "none": true,
    "failed": false,
-   "text": "No brief has been sent yet, and the schedule in Info › Schedules sends one each morning."
+   "text": "No brief has been sent yet."
   }
  },
  {

@@ -117,14 +117,14 @@
     const { databases, hint } = r.result;
     if (!databases.length) {
       $("pick-hint").hidden = false;
-      $("pick-hint").textContent = hint || "No database is shared yet. In Notion, open a database, then ••• › Connections, and add the connection.";
+      $("pick-hint").textContent = hint || "No database is shared yet, so open one in Notion and add the connection under ••• › Connections.";
       return;
     }
     $("dbs").innerHTML = databases
       .map((d, n) => {
         const current = data?.database && data.database.id.replace(/-/g, "") === d.id.replace(/-/g, "");
         if (!d.done_properties.length)
-          return `<li class="db"><h2>${esc(d.title)}</h2><p class="none">It has no checkbox or status to mark an item done. Add one in Notion to use it here.</p></li>`;
+          return `<li class="db"><h2>${esc(d.title)}</h2><p class="none">It has no checkbox or status to mark an item done, so add one in Notion to use it here.</p></li>`;
         const kind = (t) => ({ multi_select: "multi-select", rich_text: "text", people: "person" })[t] ?? t;
         const opt = (p, sel) => `<option value="${esc(p.name)}"${sel ? " selected" : ""}>${esc(p.name)}${p.name.toLowerCase() === kind(p.type) ? "" : ` (${esc(kind(p.type))})`}</option>`;
         return `<li class="db" data-id="${esc(d.id)}">

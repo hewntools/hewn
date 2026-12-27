@@ -181,7 +181,7 @@
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
     $("after").textContent = link.fits
       ? "Press Submit on GitHub's page to post it."
-      : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.";
+      : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it, then press Submit there.";
     $("after").hidden = false;
     const box = state.box;
     (async () => {
@@ -274,7 +274,7 @@
     if (github.status === "missing") {
       box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet. Add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet, so add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
       box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));

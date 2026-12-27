@@ -252,14 +252,16 @@ function widgetTile(e, c, hooks) {
   const gone = () =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the app."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app. Remove it in Edit Home."));
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app, so remove it in Edit Home."));
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
-    if (!c.ready && !c.saidNo && !e.view) return (own = null), (cant = true), put(slot, waits());
+    // A suspended app says so on its own tile and in Info: not this.
+    if (!c.ready && !c.saidNo && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
-      if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
+      // An error kept from while it waited for approval ("… is not ready") isn't a failure once it's ready: its refresh is on the way.
+      if (!view && e.error && !(c.ready && /\bis not ready$/.test(e.error))) return (own = null), (cant = true), put(slot, cantDraw());
       own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
       // The drawing's number, for a tap that waits for it.
@@ -500,6 +502,17 @@ function segmented(options, value, on, { label = "" } = {}) {
   return el;
 }
 
+/**
+ * Why a preview has nothing to draw, in the words Info's run form uses (tool.js): an app that isn't ready waits for
+ * the owner's approval (#653), unless the owner said no or it only needs a model. Anything else couldn't be shown.
+ */
+const previewProblem = (err) => {
+  const d = err.data?.error === "not_ready" ? (err.data.details ?? {}) : null;
+  if (!d || d.suspended) return "The widget couldn't be shown.";
+  if (d.onlySaidNo) return "You said no to what this app asks for.";
+  return d.missingModel && !(d.pendingGrants ?? []).length ? "Needs a model." : "Waits for your approval.";
+};
+
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const slot = h("div", { class: "widget-slot" });
@@ -528,8 +541,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      // Not ready: the app waits for the owner to allow what it needs (Info says what), as on Home (#653).
-      problem = err.data?.error === "not_ready" ? "Waits for your approval." : "The widget couldn't be shown.";
+      problem = previewProblem(err);
     }
     draw();
   };
@@ -590,8 +602,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      // Not ready: the app waits for the owner to allow what it needs (Info says what), as on Home (#653).
-      problem = err.data?.error === "not_ready" ? "Waits for your approval." : "The widget couldn't be shown.";
+      problem = previewProblem(err);
     }
     draw();
   };
