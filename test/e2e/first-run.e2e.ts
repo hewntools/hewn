@@ -2380,6 +2380,54 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
+  await step("Ghost Deck from Official Apps: its page shows the drafts as Ghost gives them, each card opening the draft in the Ghost editor in a new tab, then the last post and the next scheduled one (#769)", async () => {
+    const seeds = resolve(import.meta.dirname, "../../seeds");
+    await sv.admin("install", { name: "Ghost", purpose: "Read posts on a Ghost site and write drafts", dir: resolve(seeds, "ghost"), wait: true });
+    await sv.admin("install", { name: "Ghost Deck", purpose: "The Ghost drafts waiting", dir: resolve(seeds, "ghost-deck"), wait: true });
+    // No Ghost site is reached from a test: the deck's own calls are answered here, as a read from Ghost leaves it.
+    const SITE = "https://blog.example.com";
+    const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const draft = (id: string, title: string, days: number) => ({ id, title, slug: id, status: "draft", url: `${SITE}/p/${id}/`, edit_url: `${SITE}/ghost/#/editor/post/${id}`, excerpt: `About ${title}`, tags: ["Notes"], updated_at: at(days), published_at: null });
+    const drafts = [draft("000000000000000000000001", "Notes from the coast", -1), draft("000000000000000000000002", "On writing in public", -4)];
+    const next = { ...draft("000000000000000000000003", "A year of running", 3), status: "scheduled", edit_url: `${SITE}/ghost/#/editor/post/000000000000000000000003`, published_at: at(3) };
+    const last = { ...draft("000000000000000000000004", "Ten small tools", -6), status: "published", published_at: at(-6) };
+    const deck = { today: at(0).slice(0, 10), refreshed_at: at(0), saved: false, error: null, drafts, drafts_total: 2, last_post: last, days_since_last_post: 6, next_scheduled: next, scheduled: [next], scheduled_total: 1 };
+    await page.context().route("**/tools/ghost-deck/**/api/invoke", (route: any) => {
+      const { operation } = JSON.parse(route.request().postData() ?? "{}");
+      return ["get_deck", "refresh"].includes(String(operation).split("@")[0]) ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: deck }) }) : route.continue();
+    });
+    await page.context().route(`${SITE}/**`, (route: any) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Ghost</title>" }));
+    try {
+      await page.goto(`${web}/#/app/ghost-deck`);
+      const fb = page.frameLocator(".app-frame");
+      await fb.getByText("Last post 6 days ago.", { exact: true }).waitFor();
+      const titles = await fb.locator(".d-title").allTextContents();
+      if (JSON.stringify(titles) !== JSON.stringify(["Notes from the coast", "On writing in public"])) throw new Error(`the drafts: ${JSON.stringify(titles)}`);
+      for (const d of drafts) {
+        // The whole card is the link: the title is inside it, and there's no button of its own.
+        const link = fb.getByRole("link", { name: `Open “${d.title}” in Ghost`, exact: true });
+        if ((await link.getAttribute("href")) !== d.edit_url || (await link.getAttribute("target")) !== "_blank") throw new Error(`${d.title}'s card: ${await link.evaluate((a: HTMLAnchorElement) => a.outerHTML)}`);
+        if (!(await link.locator(".d-title").innerText()).includes(d.title)) throw new Error(`${d.title}'s card doesn't hold its title`);
+      }
+      if (await fb.getByText("Open in", { exact: false }).count()) throw new Error("an Open in Ghost button is still on a card");
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), fb.locator("a.draft", { hasText: "Notes from the coast" }).click()]);
+      await tab.waitForLoadState();
+      if (tab.url() !== drafts[0]!.edit_url) throw new Error(`the new tab: ${tab.url()}`);
+      await tab.close();
+      const nextLine = (await fb.locator("#next").innerText()).trim();
+      if (!nextLine.startsWith("Next: “A year of running” on ") || !nextLine.endsWith(".")) throw new Error(`the next line: ${nextLine}`);
+    } finally {
+      await page.context().unroute("**/tools/ghost-deck/**/api/invoke");
+      await page.context().unroute(`${SITE}/**`);
+      for (const id of ["ghost-deck", "ghost"]) {
+        await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
+        await sv.admin("call", { method: "purge", args: [id, id] }).catch(() => {});
+      }
+    }
+    await page.goto(`${web}/#/new`);
+    await page.locator(".start-options").waitFor();
+  });
+
   await step("a tool with only an optional ask opens its sheet as the install ends: Not now opens the tool, the ask waits in the Inbox, and the sheet doesn't open again on its build's page (#656)", async () => {
     // GitHub, for Hewn Feedback to ask for: a tool it works with but doesn't need.
     const install = async (id: string, name: string) => {

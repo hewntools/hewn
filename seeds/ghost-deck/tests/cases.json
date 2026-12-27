@@ -1,0 +1,304 @@
+[
+  {
+    "name": "nothing read yet",
+    "operation": "get_deck",
+    "expect": {
+      "refreshed_at": null,
+      "error": null,
+      "saved": false,
+      "drafts": [],
+      "drafts_total": 0,
+      "last_post": null,
+      "days_since_last_post": null,
+      "next_scheduled": null
+    }
+  },
+  {
+    "name": "nothing read yet: the widget says so",
+    "operation": "widget_deck",
+    "expect": {
+      "unread": true,
+      "shown": "–",
+      "drafts": 0,
+      "top": [],
+      "next": null,
+      "text": "Ghost not read yet"
+    }
+  },
+  {
+    "name": "Ghost can't be read yet: the error says to set it up, nothing else changes",
+    "operation": "refresh",
+    "calls": {},
+    "expect": {
+      "error": "$any",
+      "refreshed_at": null,
+      "drafts": []
+    }
+  },
+  {
+    "name": "posts saved here: drafts newest change first, the next scheduled soonest first, the days since the last post; no links to Ghost",
+    "operation": "save_posts",
+    "input": {
+      "posts": [
+        {
+          "id": "d1",
+          "title": "Notes from the coast",
+          "status": "draft",
+          "days": -5,
+          "tags": [
+            "Travel"
+          ]
+        },
+        {
+          "id": "d2",
+          "title": "Why I stopped using a to-do app",
+          "status": "draft",
+          "days": -1,
+          "excerpt": "Three weeks with a paper list."
+        },
+        {
+          "id": "d3",
+          "title": "",
+          "status": "draft",
+          "days": -20
+        },
+        {
+          "id": "s1",
+          "title": "The winter reading list",
+          "status": "scheduled",
+          "days": 6
+        },
+        {
+          "id": "s2",
+          "title": "A year of running",
+          "status": "scheduled",
+          "days": 2
+        },
+        {
+          "id": "p1",
+          "title": "Spring in the allotment",
+          "status": "published",
+          "days": -40
+        },
+        {
+          "id": "p2",
+          "title": "Ten small tools I use every day",
+          "status": "published",
+          "days": -12
+        }
+      ]
+    },
+    "expect": {
+      "saved": true,
+      "refreshed_at": null,
+      "drafts_total": 3,
+      "drafts": [
+        {
+          "id": "d2",
+          "title": "Why I stopped using a to-do app",
+          "excerpt": "Three weeks with a paper list.",
+          "edit_url": null,
+          "url": null
+        },
+        {
+          "id": "d1",
+          "tags": [
+            "Travel"
+          ]
+        },
+        {
+          "id": "d3",
+          "title": "Untitled"
+        }
+      ],
+      "last_post": {
+        "id": "p2",
+        "title": "Ten small tools I use every day"
+      },
+      "days_since_last_post": 12,
+      "next_scheduled": {
+        "id": "s2",
+        "title": "A year of running"
+      },
+      "scheduled": [
+        {
+          "id": "s2"
+        },
+        {
+          "id": "s1"
+        }
+      ],
+      "scheduled_total": 2
+    }
+  },
+  {
+    "name": "the widget: drafts waiting, days since the last post, the next scheduled post, the newest drafts",
+    "operation": "widget_deck",
+    "expect": {
+      "unread": false,
+      "failed": false,
+      "drafts": 3,
+      "shown": "3",
+      "word": "drafts waiting",
+      "since": "Last post 12 days ago",
+      "next": {
+        "title": "A year of running",
+        "when": "$any",
+        "at": "$any",
+        "today": false,
+        "tomorrow": false,
+        "week": true,
+        "later": false,
+        "short": "A year of running"
+      },
+      "top": [
+        {
+          "title": "Why I stopped using a to-do app",
+          "ago": "yesterday"
+        },
+        {
+          "title": "Notes from the coast",
+          "ago": "5 days ago"
+        },
+        {
+          "title": "Untitled",
+          "ago": "20 days ago"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a refresh reads Ghost: only each list's own status is kept, drafts newest change first, an editor link only when it's a web address",
+    "operation": "refresh",
+    "calls": {
+      "ghost/list_posts@1": {
+        "page": 1,
+        "pages": 1,
+        "total": 5,
+        "posts": [
+          {
+            "id": "a1",
+            "title": "On slow mornings",
+            "slug": "on-slow-mornings",
+            "status": "draft",
+            "url": "https://blog.example.com/p/a1/",
+            "edit_url": "https://blog.example.com/ghost/#/editor/post/a1",
+            "excerpt": null,
+            "tags": [
+              "Life"
+            ],
+            "updated_at": "2026-01-03T09:00:00.000Z",
+            "published_at": null
+          },
+          {
+            "id": "a2",
+            "title": "Bad link",
+            "slug": "bad-link",
+            "status": "draft",
+            "url": null,
+            "edit_url": "javascript:alert(1)",
+            "excerpt": "",
+            "tags": [],
+            "updated_at": "2026-01-04T09:00:00.000Z",
+            "published_at": null
+          },
+          {
+            "id": "b1",
+            "title": "Out next week",
+            "slug": "out-next-week",
+            "status": "scheduled",
+            "url": null,
+            "edit_url": "https://blog.example.com/ghost/#/editor/post/b1",
+            "excerpt": null,
+            "tags": [],
+            "updated_at": "2026-01-02T09:00:00.000Z",
+            "published_at": "2099-01-10T08:00:00.000Z"
+          },
+          {
+            "id": "c1",
+            "title": "Older post",
+            "slug": "older-post",
+            "status": "published",
+            "url": "https://blog.example.com/older-post/",
+            "edit_url": "https://blog.example.com/ghost/#/editor/post/c1",
+            "excerpt": null,
+            "tags": [],
+            "updated_at": "2026-01-05T09:00:00.000Z",
+            "published_at": "2025-11-01T08:00:00.000Z"
+          },
+          {
+            "id": "c2",
+            "title": "Newest post",
+            "slug": "newest-post",
+            "status": "published",
+            "url": "https://blog.example.com/newest-post/",
+            "edit_url": "https://blog.example.com/ghost/#/editor/post/c2",
+            "excerpt": null,
+            "tags": [],
+            "updated_at": "2025-12-01T09:00:00.000Z",
+            "published_at": "2025-12-01T08:00:00.000Z"
+          }
+        ]
+      }
+    },
+    "expect": {
+      "error": null,
+      "saved": false,
+      "drafts_total": 2,
+      "drafts": [
+        {
+          "id": "a2",
+          "title": "Bad link",
+          "edit_url": null,
+          "excerpt": null
+        },
+        {
+          "id": "a1",
+          "edit_url": "https://blog.example.com/ghost/#/editor/post/a1",
+          "tags": [
+            "Life"
+          ]
+        }
+      ],
+      "last_post": {
+        "id": "c2",
+        "title": "Newest post"
+      },
+      "next_scheduled": {
+        "id": "b1",
+        "title": "Out next week"
+      },
+      "scheduled_total": 1
+    }
+  },
+  {
+    "name": "a refresh that fails keeps what was read, with why",
+    "operation": "refresh",
+    "calls": {},
+    "expect": {
+      "error": "$any",
+      "drafts_total": 2,
+      "drafts": [
+        {
+          "id": "a2"
+        },
+        {
+          "id": "a1"
+        }
+      ],
+      "last_post": {
+        "id": "c2"
+      }
+    }
+  },
+  {
+    "name": "the widget says Ghost couldn't be read, and still shows what was read",
+    "operation": "widget_deck",
+    "expect": {
+      "failed": true,
+      "unread": false,
+      "drafts": 2,
+      "word": "drafts waiting"
+    }
+  }
+]

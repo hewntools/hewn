@@ -53,7 +53,7 @@ describe("seeds", () => {
       // Nor a tool whose data is the owner's own, from an account or their place (Hewn Feedback: the owner's own issues
       // on GitHub): with Start with sample data ticked, made-up rows would mix with real ones. Its pictures
       // and tests replay .hub/shots.json instead, or a stand-in on the test host.
-      const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "aurora-watch"];
+      const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "ghost-deck", "aurora-watch"];
       assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
