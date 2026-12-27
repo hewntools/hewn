@@ -1798,8 +1798,8 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
     // opens Connections, at its row; a sign-in, the sign-in.
     const setup = x.health.status === "needs_setup";
-    // As its page words it (accounts.js healthWords): a secret the service turned down is Refused, in red, as a broken
-    // one is; a sign-in that ran out is Expired.
+    // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
+    // what the service said, else Refused; a sign-in that ran out is Expired.
     const refused = x.health.status === "expired" && !x.signIn;
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
     needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? word, severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });

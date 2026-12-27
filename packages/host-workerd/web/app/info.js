@@ -302,7 +302,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`${secretLabel(i.grant.slice(7), cap.name, cap.requires?.secrets?.length)} replaced`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -636,8 +636,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
-  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
-  const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);

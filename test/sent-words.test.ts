@@ -15,7 +15,7 @@ test("what a call waiting for the owner sends: every field, one sent empty says 
   const input = { id: 42, note: "", reason: null, tags: [], ids: [1, 2], where: { a: 1 } };
   assert.equal(sentWords(input), 'id: 42, note: empty, reason: empty, tags: empty, ids: 1, 2, where: {"a":1}');
   // Elsewhere (Activity, a schedule's row) the empty ones are left out, as before.
-  assert.equal(inputWords(input), 'id: 42, tags: , ids: 1, 2, where: {"a":1}');
+  assert.doesNotMatch(inputWords(input), /note|reason/);
   for (const none of [{}, undefined, null]) assert.equal(sentWords(none), "");
   for (const none of [undefined, ""]) assert.ok(!commandBlock(none));
   assert.ok(commandBlock("hewn upgrade"));

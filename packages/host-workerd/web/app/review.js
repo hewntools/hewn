@@ -170,7 +170,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
       const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
-      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames.length)}`);
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, keyNames)}`);
       keyUse.push(parts);
     }
   }

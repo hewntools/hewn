@@ -56,8 +56,10 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
       const label = `${cap.name} secret`;
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
+      // Saved, nothing wrong: said quietly, not as an alert.
+      const saved = h("div", { class: "small muted" });
       const save = h("button", { class: "primary", disabled: true }, "Save");
-      input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = "")));
+      input.addEventListener("input", () => ((save.disabled = !input.value.trim()), (said.textContent = ""), (saved.textContent = "")));
       const id = enc(cap.id);
       save.addEventListener("click", async () => {
         const waited = buttonWaits(save, "Checking…");
@@ -81,11 +83,11 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           // replaced secret's sheet is done; a first set-up's says so and stays.
           if (health.status === "needs_setup" && named) {
             waited(false);
-            toast("Secret saved", { dot: "ok" });
+            toast(`${label} saved`);
             return close(true);
           }
           waited();
-          if (health.status === "needs_setup") said.textContent = "Secret saved. It's checked once the rest is set up.";
+          if (health.status === "needs_setup") saved.textContent = `${label} saved. Its page in Connections shows what's left.`;
           else if (health.status === "expired") {
             // Refused: what the service said, and the field ready for the next paste.
             said.textContent = health.detail ?? `${cap.name} didn't take it.`;
@@ -107,7 +109,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           "ol",
           { class: "numbered-steps" },
           secret.steps?.length ? secretStepItems(secret.steps) : h("li", {}, h("div", {}, h("span", {}, secret.description || `Make a ${word} on ${cap.name}.`), href && keyLink(href))),
-          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
+          h("li", {}, h("div", {}, h("span", {}, pasteStep(secret.name)), input, said, saved, secret.afterSave && h("span", { class: "small faint" }, secret.afterSave))),
         ),
         // On a first set-up, where Save approves what the connection asks for: Replace… approves the secret only (#743).
         !named && hosts.length > 0 && h("div", { class: "small faint" }, "After Save, the ", capRef(tile ?? cap, cap.id, { size: 14 }), ` connection can reach ${andList(hosts)}.`),

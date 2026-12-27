@@ -68,8 +68,11 @@ function keyName(name, tool = "") {
   return said.join(" ") || name;
 }
 
-/** A secret as its box is named: "<app> secret" (the ruling, 2026-12-26), or by its own name when its app has two or more. */
-const secretLabel = (name, app, count = 1) => (count > 1 ? keyName(name, app) : `${app} secret`);
+/**
+ * A secret as its box and its row are named (the owner's ruling, "Secrets everywhere"): "Telegram secret", numbered in
+ * the order of `names` (its app's secrets) when there are two or more: "Notion secret 2".
+ */
+const secretLabel = (name, app, names = [name]) => `${app} secret${names.length > 1 ? ` ${names.indexOf(name) + 1}` : ""}`;
 
 /**
  * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
@@ -367,11 +370,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
-      // Its box is named for its app ("Telegram secret"), or by its own name when it has two.
-      const secretCount = items.filter((i) => i.kind === "secret").length;
+      // Its box is named for its app ("Telegram secret"), numbered when it has two or more.
+      const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (signIn) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretLabel(name, c.name, secretCount), oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Set · paste to replace", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
         secrets.set(name, input);
         return input;
       };
@@ -420,7 +423,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").length)} replaced`);
+                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);
