@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -223,8 +223,9 @@ async function infoPage(id) {
   const shownNeeded = shownPending.filter((i) => !i.optional);
   if (shownPending.length === 1 && oneTap(shownPending[0]) && !missingConfig.length) {
     const i = shownPending[0];
-    // One sentence that wraps as a whole, the operation in brackets kept on one line; on a phone, Deny and Allow go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), ".", i.kind === "capability" && opSummary(i) && h("span", { class: "faint" }, ` ${opSummary(i)}`), i.optional && h("span", { class: "faint" }, " Optional.")), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
+    // One sentence that wraps as a whole ("Wants to read ◎ Habits (optional)."): what it does is on its row under Allowed.
+    // On a phone, Deny and Allow go below.
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
@@ -285,7 +286,7 @@ async function infoPage(id) {
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
     // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
-    const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" ? i.description : "")?.replace(/\.$/, "") ?? "";
+    const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" && i.description ? summaryOf(i.description) : "")?.replace(/\.$/, "") ?? "";
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.

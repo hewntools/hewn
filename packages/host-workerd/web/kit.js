@@ -516,7 +516,7 @@ export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((
 export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
   const c = cap ?? { id: fallbackId, name: fallbackId };
   const ref = h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
-  // The punctuation right after a name stays on its line: no line starts with a comma.
+  // The punctuation right after a name stays on its line: no line starts with a comma. A list goes through refList.
   return after ? keepWith(ref, after) : ref;
 }
 /** A name and the punctuation right after it, on one line. */

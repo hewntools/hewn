@@ -246,7 +246,7 @@ try {
         const got = await page.evaluate((theme: string) => {
           const ref = document.querySelector(".drawer-head .cap-ref")!.outerHTML;
           const places: Record<string, string> = {
-            notice: `<div class="notice warn install-first"><span class="grow">Depends on <a href="#">${ref} connection</a>, install it first.</span></div>`,
+            notice: `<div class="notice warn install-first"><span class="grow">Depends on <span class="cap-ref-with"><a href="#">${ref} connection</a>,</span> install it first.</span></div>`,
             "notice, a note's": `<div class="notice info new-tool-note"><span class="grow">It needed ${ref} built from New app first.</span></div>`,
             paragraph: `<p>A sentence that names ${ref} in its middle, as a sheet does.</p>`,
             "small line": `<p class="small">Fixes ${ref} in a small line.</p>`,

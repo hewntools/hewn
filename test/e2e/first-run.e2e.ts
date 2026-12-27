@@ -2138,7 +2138,7 @@ try {
       if (await one.getByRole("button", { name: "Turn off updates for this app" }).count()) throw new Error("the sheet from the tool's page offers turning updates off");
       await one.getByRole("button", { name: "Close" }).click();
       await one.waitFor({ state: "detached" });
-      // One that needs a tool the owner doesn't have: the band names it, with Install it first, and has no Update.
+      // One that needs a tool the owner doesn't have: the band names it, with install it first, and has no Update.
       offered = { ...offer, missing: ["running-log"] };
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/c/kid-quotes`);

@@ -106,10 +106,9 @@ function firstLine(c, names = {}) {
     const x = shelf.find((t) => t.id === id);
     return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
   };
-  // As andList joins them: "A, B and C".
+  // As andList joins them: "A, B and C", each comma kept with the name before it.
   const ns = c.missing.map(link);
-  const list = ns.flatMap((n, i) => [i === 0 ? "" : i === ns.length - 1 ? " and " : ", ", n]).filter((x) => x !== "");
-  return ["Depends on ", ...list, `, ${installFirst(ns)}`];
+  return ["Depends on ", ...refList(ns, ","), ` ${installFirst(ns)}`];
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
