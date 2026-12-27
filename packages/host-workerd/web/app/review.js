@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, inSentence, perCall, secretInSentence, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, secretLabel, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -95,13 +95,13 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   let modelReady = !a.modelProblem;
   // Every secret it asks for, set or not: one of two or more is named so the owner can tell them apart.
   const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
-  // Numbered among all the version declares (`secretNames`), so a second one asked for alone is still "Tally secret 2".
-  const numbered = a.secretNames ?? keyNames;
+  // Two or more among all the version declares (`secretNames`), so a second one asked for alone is still named in words.
+  const allSecrets = a.secretNames ?? keyNames;
   // What's still empty, by the words the rows use: a setting by its label, a secret as Hewn names it ("the Tally
-  // secret"; one of two or more by its number, "Tally secret 2").
+  // secret"; one of two or more says which, "the Tally secret (Webhook token)").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : secretInSentence(n, name, numbered);
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name, allSecrets)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -148,7 +148,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     fields.set(name, { input, key: true });
     return input;
   };
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: numbered };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: allSecrets };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {

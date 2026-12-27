@@ -97,7 +97,7 @@ export interface BuildReview {
     keys: { name: string; description: string }[];
     signIn?: true;
     model?: ModelRequirement;
-    /** In a view: every secret the version declares when it has two or more, in their order, for each to be numbered as Allowed to numbers them. */
+    /** In a view: every secret the version declares when it has two or more, in their order, for the card to name each in words, as Allowed to does, even when only one is asked for. */
     secretNames?: string[];
     /** In a view: why a model it asks for can't run yet. */
     modelProblem?: string;

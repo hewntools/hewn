@@ -2,7 +2,7 @@
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
 import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, enc, fail, h, invalidateCaps, kindTag, modal, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
-import { keyName, secretInSentence, secretLabel } from "./secret-words.js";
+import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
 import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretInSentence, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -64,8 +64,8 @@ function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings =
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
-    // A missing one of two or more by its number among all of them (`allSecrets`), as its row on the page has it.
-    secrets.length && `add ${andList(secrets.map((s) => secretInSentence(s, name, allSecrets.length ? allSecrets : secrets)))}`,
+    // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
+    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, allSecrets.length ? allSecrets : secrets)))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);

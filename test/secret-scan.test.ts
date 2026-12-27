@@ -458,7 +458,7 @@ describe("the owner's stored keys", () => {
     }
   });
 
-  test("an app with two secrets: the one that turned up is numbered, as its rows are, in its label and the Inbox, and the number is kept", async () => {
+  test("an app with two secrets: the one that turned up is named so the owner can tell it from the other, in its label, the Inbox and Look…", async () => {
     await installFrom(t.platform, fixture("secret-lookup"));
     await t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "tr0ub4dor-and-3-more-words");
     await t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "a-fake-api-token-for-the-test-9");
@@ -476,24 +476,23 @@ describe("the owner's stored keys", () => {
         r.on("error", rej);
         r.end();
       });
-    type Need = { kind: string; detail: string; secrets?: string; secretCount?: number; numbered?: boolean };
+    type Need = { kind: string; detail: string; secrets?: string; secretCount?: number };
     const lockItem = async () => (JSON.parse((await http("/api/inbox")).body).needs as Need[]).find((n) => n.kind === "key-lock")!;
     try {
       cookie = String((await new Promise<{ headers: Record<string, unknown> }>((res) => request({ host: "127.0.0.1", port, path: `/auth?ticket=${t.platform.createWebTicket(USER)}`, headers: { host: `hewn.localhost:${port}` } }, (m) => (m.resume(), res({ headers: m.headers }))).end())).headers["set-cookie"]).split(";")[0];
-      // One of the two, the second in its order: its label numbers it, and the Inbox keeps the number.
+      // One of the two: its label says which ("API token"), and the Inbox carries it through.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9"), capabilityId: "running-log", request: "a fixture" })).buildId);
-      assert.deepEqual(t.platform.keyLocks(USER)["claude-code"].keys, ["your Secret Lookup secret 2"]);
+      assert.deepEqual(t.platform.keyLocks(USER)["claude-code"].keys, ["your Secret Lookup secret (API token)"]);
       const one = await lockItem();
-      assert.equal(one.detail, "Your Secret Lookup secret 2 turned up in work by claude-code, so change it, and claude-code waits until you look");
-      assert.equal(one.secrets, "Secret Lookup secret 2");
-      assert.equal(one.numbered, true);
+      assert.equal(one.detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so change it, and claude-code waits until you look");
+      assert.equal(one.secrets, "Secret Lookup secret (API token)");
       assert.equal(one.secretCount, undefined, "one secret: Look… says it");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
-      // Both: "secrets 1 and 2", and Look… says them.
+      // Both: each named in full, and Look… says them.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
       const both = await lockItem();
-      assert.equal(both.detail, "Your Secret Lookup secrets 1 and 2 turned up in work by claude-code, so change them, and claude-code waits until you look");
-      assert.equal(both.secrets, "Secret Lookup secrets 1 and 2");
+      assert.match(both.detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so change them, and claude-code waits until you look$/);
+      assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), String(both.secrets));
       assert.equal(both.secretCount, 2);
     } finally {
       await new Promise((r) => server.close(r));

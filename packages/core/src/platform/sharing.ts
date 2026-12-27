@@ -258,6 +258,33 @@ export function readable(all: Files): Omit<SummaryInput, "manifest"> {
   return { files, cut };
 }
 
+const ACRONYMS = new Set(["API", "ID", "URL", "SSH", "AWS", "IMAP", "SMTP", "HTTP", "HTTPS", "PAT", "OAUTH"]);
+/**
+ * A secret by the person's words, not its variable's, as the web says it (secret-words.js keyName): WEBHOOK_TOKEN is
+ * "Webhook token", GITHUB_TOKEN of GitHub "GitHub token". A word that is the app's name is written as the app writes it.
+ */
+export function secretWords(name: string, app = ""): string {
+  const own = new Map(app.split(/\s+/).filter(Boolean).map((w) => [w.toUpperCase(), w]));
+  const whole = app.replace(/\s+/g, "").toUpperCase();
+  const said = name.split(/[_\s]+/).filter(Boolean).map((word, k) => {
+    const w = word.toUpperCase();
+    if (whole && k === 0 && w === whole) return app;
+    if (own.has(w)) return own.get(w)!;
+    if (ACRONYMS.has(w)) return w === "OAUTH" ? "OAuth" : w;
+    return k === 0 ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase();
+  });
+  return said.join(" ") || name;
+}
+
+/** One of an app's secrets by its own part, its app's name in front of it gone (secret-words.js ownPart): TALLY_WEBHOOK_TOKEN of Tally is "Webhook token". */
+export function secretOwnPart(name: string, app = ""): string {
+  const parts = app.split(/\s+/).filter(Boolean).map((w) => w.toUpperCase());
+  const words = name.split(/[_\s]+/).filter(Boolean);
+  const up = words.map((w) => w.toUpperCase());
+  const cut = parts.length && up[0] === parts.join("") ? 1 : parts.length && parts.every((w, i) => up[i] === w) ? parts.length : 0;
+  return secretWords(words.length > cut ? words.slice(cut).join("_") : name, app);
+}
+
 export class Sharing extends Domain {
   // ---------- Share… ----------
 
@@ -433,13 +460,13 @@ export class Sharing extends Domain {
       const name = c.displayName ?? c.name;
       for (const [k, value] of Object.entries(this.registry.config(c.id))) out.push({ value, label: `your ${name} setting ${k}`, kind: "setting" });
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
-      // Named as the web names them: "your Notion secret". An app with two or more numbers them in their order, as its
-      // Allowed to does ("your Tally secret 2"), for the owner to know which one to change.
+      // Named as the web names them: "your Notion secret". An app with two or more says which, by its name in words
+      // ("your Tally secret (Webhook token)"), for the owner to know which one to change.
       const secrets = m?.requires?.secrets ?? [];
-      secrets.forEach((s, i) => {
+      for (const s of secrets) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` ${i + 1}` : ""}`, kind: "secret" });
-      });
+        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` (${secretOwnPart(s.name, name)})` : ""}`, kind: "secret" });
+      }
     }
     for (const p of MODEL_PROVIDERS) {
       const value = this.secrets.get(MODEL_KEYS, p);
