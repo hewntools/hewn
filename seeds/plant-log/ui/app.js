@@ -288,7 +288,7 @@ function loadImage(src) {
 // The photo for the recognizer is up to 1280 px; the plant keeps a 640 px copy as its picture.
 async function downscalePhoto(file, sizes = [1280]) {
   if (!file.type || !file.type.startsWith("image/")) {
-    throw new Error("That file isn't a photo. Choose an image.");
+    throw new Error("That file isn't a photo, so choose an image.");
   }
   if (file.size > MAX_PHOTO_BYTES) {
     throw new Error("That photo is over 30 MB, so try a smaller one.");
@@ -323,7 +323,7 @@ async function downscalePhoto(file, sizes = [1280]) {
       canvas.width = width;
       canvas.height = height;
       const g = canvas.getContext("2d");
-      if (!g) throw new Error("This browser couldn't prepare the photo. Try another one.");
+      if (!g) throw new Error("This browser couldn't prepare the photo, so try another one.");
       g.fillStyle = "white";
       g.fillRect(0, 0, width, height);
       g.drawImage(img, 0, 0, width, height);
@@ -353,12 +353,12 @@ async function identifyPhoto(file, resultsEl) {
 
 function showCandidates(resultsEl, errorEl, res, keep, onPick) {
   if (res.not_a_plant) {
-    resultsEl.innerHTML = `<div class="notice info">That photo doesn't look like a plant. Try a photo of the whole plant in good light.</div>`;
+    resultsEl.innerHTML = `<div class="notice info">That photo doesn't look like a plant, so try a photo of the whole plant in good light.</div>`;
     return;
   }
   const candidates = Array.isArray(res.candidates) ? res.candidates : [];
   if (!candidates.length) {
-    resultsEl.innerHTML = `<div class="notice info">Couldn't tell which plant this is. Try a clearer photo.</div>`;
+    resultsEl.innerHTML = `<div class="notice info">Couldn't tell which plant this is, so try a clearer photo.</div>`;
     return;
   }
   resultsEl.innerHTML = `
@@ -640,7 +640,7 @@ function scheduleHtml(list) {
         .join("");
       return `
       <div class="sched-row">
-        <a class="sched-name" href="#plant-${p.id}"><span>${esc(p.name)}</span><span class="sr">: water ${esc(say.join(", ") || "not in the next two weeks")}${feed.size ? `. Feed ${esc([...feed.keys()].map((d) => (d === 0 ? "today" : dateLabel(dates[d], today))).join(", "))}` : ""}</span></a>
+        <a class="sched-name" href="#plant-${p.id}"><span>${esc(p.name)}</span><span class="sr">: water ${esc(say.join(", ") || "not in the next two weeks")}${feed.size ? `, feed ${esc([...feed.keys()].map((d) => (d === 0 ? "today" : dateLabel(dates[d], today))).join(", "))}` : ""}</span></a>
         ${cells.replace(/<span class="cell/g, '<span aria-hidden="true" class="cell')}
         ${water.size ? "" : `<span class="sched-later" aria-hidden="true">Next ${esc(dateLabel(p.next_water, today))} →</span>`}
       </div>`;
@@ -995,7 +995,7 @@ function renderPlant() {
       document.getElementById("identify-plant-results"),
       document.getElementById("identify-plant-error"),
       async (c, keep) => {
-        if (!c.species) throw new Error("The recognizer didn't suggest a botanical name. Try another photo.");
+        if (!c.species) throw new Error("The recognizer didn't suggest a botanical name, so try another photo.");
         await call("update_plant", { id: p.id, species: c.species, photo: keep });
         state.photos.set(p.id, `data:${keep.media_type};base64,${keep.image}`);
         toast(`Species added: ${c.species}`);
