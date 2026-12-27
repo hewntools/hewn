@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, forkedPill, h, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, opWords, requiredGrants, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -562,7 +562,7 @@ async function appPage(id, q) {
     // This screen's own failure (its calls run as ui:<id>), not an agent's or a schedule's.
     const f = (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find((x) => x.caller === `ui:${c.id}`);
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
-    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, "A call from this page failed."), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
+    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("div", { class: "grow" }, failFold("A call from this page failed.", runFailure(f.error, f.operation))), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
   // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
   // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock

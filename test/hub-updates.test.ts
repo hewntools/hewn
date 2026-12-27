@@ -286,7 +286,7 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
   test("one Inbox row for the tools that have an update; Update makes the next version; the row goes", async () => {
     const list = (await http("/api/hub-updates")).json;
     assert.deepEqual(list.map((u: any) => [u.capabilityId, u.from, u.to, u.line]), [["kid-quotes", 1, 2, "Says who said it"]]);
-    assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
+    assert.deepEqual(await updatesRow(), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] });
     // Told, not taken: nothing updated by itself.
     assert.equal(t.platform.registry.getCapability("kid-quotes")!.activeVersion, 1);
 

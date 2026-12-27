@@ -2116,7 +2116,7 @@ try {
       // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
         const r = await (await sendOn(route)).json();
-        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "Updates · 1", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
     try {
@@ -2148,7 +2148,7 @@ try {
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
-      const updRow = page.locator(".inbox-row", { hasText: "Updates · 1" });
+      const updRow = page.locator(".inbox-row", { hasText: "1 update" });
       await updRow.getByRole("button", { name: "Not now" }).waitFor();
       await updRow.click();
       const sheet = page.locator("dialog.upd-sheet");
@@ -9339,7 +9339,7 @@ export const operations = {
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
-          // The mark says only "The widget couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
+          // The mark says "The widget couldn't refresh." (#653) and why under it, which fits either way: what's measured here is a tooltip
           // with no room on either side, so each is as wide as a tooltip gets (set again on a tip a widget's redraw
           // brings), and the window's resize measures them again.
           await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
@@ -9404,7 +9404,8 @@ export const operations = {
         });
         const before = await told();
         const why = before.tip;
-        if (!/^The widget couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        // The line, then why on its own line, in words: no error code or operation name (the owner's "yes folded").
+        if (!/^The widget couldn't refresh\../.test(why ?? "") || /\w+_\w+: |@\d/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
