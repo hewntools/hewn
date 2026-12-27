@@ -103,7 +103,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // The cards name the tools a draft uses, so the map comes first.
     const [b, ctx, m] = await Promise.all([api(`/builds/${enc(buildId)}`), api(`/builds/${enc(buildId)}/context`), caps().catch(() => all)]);
     all = m;
-    put(earlierEl, h("div", { class: "small faint earlier-label" }, "The conversation that made ", verChip(b.resultVersion ?? "?", { of: cap })), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
+    put(earlierEl, h("div", { class: "small faint earlier-label" }, b.resultVersion ? ["The conversation that made ", verChip(b.resultVersion, { of: cap })] : "The conversation that made this app"), conversationNodes(ctx.conversation ?? [], { mode: b.kind === "create" ? "create" : "modify", cap, all, version: b.resultVersion }));
     earlierEl.hidden = false;
     // A long conversation comes back above: the box is where you go on, so that's where it lands.
     requestAnimationFrame(() => (composer.scrollIntoView({ block: "end" }), input.focus()));
@@ -939,7 +939,7 @@ function modelChip() {
     const other = !cat.other ? null : h("input", { type: "text", class: "mono sm", placeholder: cat.otherHint ? `Another: ${cat.otherHint}` : "Another model, by name", "aria-label": "Another model, by name" });
     other?.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), other.value.trim() && pick(other.value.trim())));
     // A model that failed lately says so (the list can't tell on its own).
-    const sub = (m) => [m.description?.replace(/\.$/, ""), m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(". ");
+    const sub = (m) => [m.description?.replace(/\.$/, ""), m.failed && `didn't run ${ago(m.failed.at)}`].filter(Boolean).join(". ");
     return [
       row(curModel.label, sub(curModel), { checked: true }),
       efforts.length > 0 && h("label", { class: "mm-effort" }, h("span", { class: "row between" }, h("span", {}, "Effort"), value), slider),
