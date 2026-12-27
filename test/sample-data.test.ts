@@ -10,6 +10,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { bytes } from "@hewntools/core/files.ts";
 import { type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
 import { editJson, setup } from "./helpers.ts";
+import { startTestHost } from "./workerd-helpers.ts";
 
 const KID_QUOTES = resolve(import.meta.dirname, "../seeds/kid-quotes");
 
@@ -109,4 +110,22 @@ describe("a version with sample data", () => {
     assert.equal(b.status, "failed");
     assert.match(b.log.join("\n"), /remove_sample_data@1 removed \d+ rows after the sample data, but sample_rows@1 counted 7: the count is what the removal deletes/);
   });
+});
+
+test("on the workerd host too: validation counts and removes on a copy, and Start over with sample data marks the rows", async () => {
+  const h = await startTestHost();
+  const dir = mkdtempSync(join(tmpdir(), "hewn-sample-"));
+  try {
+    cpSync(KID_QUOTES, dir, { recursive: true });
+    rmSync(join(dir, ".hub"), { recursive: true });
+    const b = await h.sv.admin("install", { name: "Kid Quotes", purpose: "x", dir, wait: true });
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.match(b.log.join("\n"), /sample data replays/);
+    await h.sv.admin("start-over", { capabilityId: "kid-quotes", confirm: "kid-quotes", sample: true });
+    assert.deepEqual((await h.sv.admin("invoke", { capabilityId: "kid-quotes", operation: "sample_rows", input: {} })).result, { rows: 7 });
+    assert.deepEqual((await h.sv.admin("invoke", { capabilityId: "kid-quotes", operation: "remove_sample_data", input: {} })).result, { removed: 7, quotes: 5, kids: 2 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    await h.stop();
+  }
 });
