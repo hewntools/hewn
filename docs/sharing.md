@@ -90,6 +90,8 @@ Installing runs the app's own tests, as for any build, but no builder: the code 
 
 Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any app; nothing pulls updates from where it came.
 
+Once you change it, it's a fork with numbers of its own, from v1, as an [Official App you change](using-hewn.md#updates) is: Info then says "Forked from a file v7". Shared on, a version goes as the number you see on it, the fork's or the one it came with, and whoever installs it sees that number.
+
 A file is refused before anything installs, with the reason, if it:
 
 - isn't a shared Hewn app

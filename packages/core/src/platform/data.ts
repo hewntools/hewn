@@ -87,7 +87,7 @@ export class Data extends Domain {
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${from} → v${to}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${this.platform.shownNumber(capabilityId, from)} → v${this.platform.shownNumber(capabilityId, to)}`, owner.id);
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
     return { from, to };
   }

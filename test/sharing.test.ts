@@ -394,6 +394,15 @@ describe("sharing: a tool as a file", () => {
     const base = { own: 1, version: 2, from: "file" };
     assert.deepEqual([...other.platform.versionLabels("running-log")!], [[1, { number: "2", forked: false, base }], [2, { number: "1", forked: true, base }]]);
     assert.equal(other.platform.nextLabel("running-log"), "2");
+    // #784 Shared on, each goes as the number its owner sees: the install as the file's v2, the fork as its v1. Activity
+    // says the same, and a restore names both.
+    const sharedAs = async (version: number) => unpackBundle((await other!.platform.shareBundle(USER, "running-log", version)).bundle).sidecar.tool.version;
+    assert.equal(await sharedAs(1), 2, "the install, at the number it came with");
+    assert.equal(await sharedAs(2), 1, "the fork, at its own number");
+    const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
+    assert.ok(shared.some((d) => d.startsWith("v2 as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
+    await other.platform.rollback(USER, "running-log", 1);
+    assert.ok(other.platform.registry.lifecycleEvents().some((e) => e.action === "rollback" && e.detail === "v1 → v2"), "from the fork's v1 to the file's v2");
   });
 
   test("a zip made by another tool installs when its entries are stored (directory entries, extra fields, data descriptors)", async () => {
