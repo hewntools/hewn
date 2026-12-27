@@ -2335,7 +2335,7 @@ try {
       const asked = new URL(tab2.url()).searchParams;
       await tab2.close();
       if (asked.get("title") !== "A long one" || !/^\(The text is on your clipboard/.test(asked.get("body") ?? "")) throw new Error(`the long one's tab: ${JSON.stringify([...asked])}`);
-      await fb.getByText("The text is on your clipboard, so paste it into GitHub's box in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
+      await fb.getByText("The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.", { exact: true }).waitFor();
       const clip = await page.evaluate(() => navigator.clipboard.readText());
       if (clip !== long.trim()) throw new Error(`the clipboard holds ${clip.length} characters, not the text's ${long.trim().length}`);
       // The first draft is in the list, and opens into the box again.
@@ -2487,7 +2487,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's counts on from it (v3.1); no dot stands between a word and the chip (#672)", async () => {
+  await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's makes a fork with its own number (v1) and a Forked tag (#731); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
     const head = page.locator(".info-head");
@@ -2520,31 +2520,37 @@ try {
       await page.goto(`${web}/#/c/habits/versions`);
       const row = page.locator("main li").first();
       await row.locator(".pill.ver.live", { hasText: official }).waitFor();
-      await row.getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
+      await row.getByText("Installed from Official Apps", { exact: true }).waitFor();
       // The app's own top bar: the outline chip, with Official Apps' number as on Info.
       await page.goto(`${web}/#/app/habits`);
       await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
-      // Changed by the owner (its widget taken off, a quick change): its number counts on from Official Apps' (the
-      // owner's ruling), in the top bar and in Versions, which says what it was changed from.
+      // Changed by the owner (its widget taken off, a quick change): a fork, with its own number, v1, and "Forked" after
+      // it (the owner's ruling on #784, #731), in the top bar; Info says where it was forked from.
       const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
       for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
-      await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}\\.1$`) }).waitFor();
+      await page.locator(".topbar .pill.ver", { hasText: /^v1$/ }).waitFor();
+      await page.locator(".topbar .app-title .pill:not(.ver)", { hasText: /^Forked$/ }).waitFor();
       await page.goto(`${web}/#/c/habits/versions`);
-      const changed = page.locator("main li").first();
-      await changed.locator(".pill.ver.live", { hasText: `${official}.1` }).waitFor();
-      // Said in a line of its own, whole and in sentence case, with when at the right: no dot (the steward, #731).
-      await changed.getByText(`Changed from Official App version ${official.slice(1)}`, { exact: true }).waitFor();
-      await changed.locator(".version-when").waitFor();
-      if ((await changed.innerText()).includes("·")) throw new Error(`a changed Official App's row has a dot: ${await changed.innerText()}`);
-      await page.locator("main li").nth(1).getByText(`Installed from Official Apps, version ${official.slice(1)}`).waitFor();
-      // Info: the changed number, and no Official pill (the owner changed it).
+      // The fork's v1, live, over the version from Official Apps with their number.
+      const fork = page.locator("main li").first();
+      await fork.locator(".pill.ver.live", { hasText: /v1$/ }).waitFor();
+      if ((await fork.innerText()).includes("·")) throw new Error(`a fork's row has a dot: ${await fork.innerText()}`);
+      const install = page.locator("main li").nth(1);
+      await install.locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      await install.getByText("Installed from Official Apps", { exact: true }).waitFor();
+      // No Forked on Versions: it names the app, so it's the top bar's alone (the steward, #784).
+      if (await page.locator("main li .pill", { hasText: /^Forked$/ }).count()) throw new Error("Versions marks a version Forked");
+      // Info: the fork's v1, then "Forked from Official App" and their number, in place of the Official pill; no Forked tag.
       await page.goto(`${web}/#/c/habits`);
-      await page.locator(".info-page .pill.ver", { hasText: `${official}.1` }).first().waitFor();
-      if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a changed app is still marked Official");
-      // Nor where it came from: Versions says it.
-      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a changed app's Info says where it came from");
+      const infoHead = page.locator(".info-page .row.tight.wrap", { has: page.getByText("Forked from Official App") });
+      await infoHead.locator(".pill.ver", { hasText: /^v1$/ }).first().waitFor();
+      await infoHead.locator(".row.tight", { hasText: "Forked from Official App" }).locator(".pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
+      if (await page.locator(".info-page .pill", { hasText: /^Forked$/ }).count()) throw new Error("Info has a Forked tag");
+      if (await page.locator(".info-page .pill.accent", { hasText: /^Official$/ }).count()) throw new Error("a fork is still marked Official");
+      // Nor an origin pill: the line says it.
+      if (await page.locator(".info-page .pill", { hasText: /from Official/ }).count()) throw new Error("a fork's Info has an origin pill");
     } finally {
       await sv.admin("call", { method: "archive", args: ["habits"] }).catch(() => {});
       await sv.admin("call", { method: "purge", args: ["habits", "habits"] }).catch(() => {});
@@ -2793,6 +2799,39 @@ try {
     await ready.waitFor({ state: "detached" });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await ready.waitFor();
+  });
+
+  await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {
+    // Habits, asking to reach a host: installed, it waits until the owner allows that.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
+    cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    try {
+      await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "waiting-streaks", widget: "today", size: "medium" }));
+      await page.goto(`${web}/#/`);
+      const tile = page.locator(".tile-widget", { hasText: "Waits for your approval." });
+      await tile.waitFor();
+      await page.screenshot({ path: shot("widget-waits") });
+      await tile.getByRole("button", { name: "Set it up", exact: true }).click();
+      await page.waitForURL(/#\/c\/waiting-streaks$/);
+      // Info's preview of the widget says the same, not that it couldn't be shown.
+      await page.locator(".widget-preview, .size-pick").getByText("Waits for your approval.", { exact: true }).first().waitFor();
+      if (await page.getByText("The widget couldn't be shown.").count()) throw new Error("Info's preview says it couldn't be shown");
+      // Allowed: Home draws it.
+      await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
+      await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
+      await page.goto(`${web}/#/`);
+      // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
+      await page.locator('iframe[title="Today, Waiting Streaks widget"]:not([hidden])').waitFor();
+      if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
+      if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
+    } finally {
+      // Gone again, so later steps' Home and lists are as they were.
+      await ownerApi("/capabilities/waiting-streaks", "DELETE", { confirm: "waiting-streaks" }).catch(() => {});
+    }
   });
 
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
@@ -4209,7 +4248,8 @@ export const operations = {
     const changed = await sv.admin("modify", { capabilityId: "shared-log", request: "a second version", wait: true });
     if (changed.status !== "promoted") throw new Error(changed.log?.join("\n"));
     await page.goto(`${web}/#/c/shared-log`);
-    await page.locator(".pill", { hasText: "from a file · Running Log v1" }).waitFor();
+    // Changed since it came from the file: a fork, and Info says where from, with the number it came with (#731).
+    await page.locator(".info-page .row.tight", { hasText: /^Forked from a file v1$/ }).waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     let sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     // v2 is the scripted builder's copy of the Running Log seed, with the seed's own sample data.
@@ -4244,13 +4284,15 @@ export const operations = {
     await page.goto(`${web}/#/c/shared-log`);
     // The router holds the version page (with its own Share…) until Info is ready: wait for Info.
     await page.locator("main.version-layout").waitFor({ state: "detached" });
-    await page.locator(".pill", { hasText: "from a file · Running Log v1" }).waitFor();
+    // Changed since it came from the file: a fork, and Info says where from, with the number it came with (#731).
+    await page.locator(".info-page .row.tight", { hasText: /^Forked from a file v1$/ }).waitFor();
     await page.getByRole("button", { name: "Share…" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Share… isn't on the live version");
     await sheet.locator("li", { hasText: "Anyone with it can install this version" }).getByRole("button", { name: "Create…" }).click();
-    const link = page.locator("dialog[open]", { hasText: "Link to Shared Log v2" });
+    // The fork's own number, v1 (its v2 behind it), alone: Forked is the top bar's (#731, the steward on #784).
+    const link = page.locator("dialog[open]", { has: page.locator(".sheet-title", { hasText: /^Link to Shared Log v1$/ }) });
     await link.getByRole("button", { name: "7 days" }).and(link.locator("[aria-pressed=true]")).waitFor();
     await link.getByRole("button", { name: "Never" }).click();
     await link.getByText("Anyone with this link can install this app until you revoke it.").waitFor();
@@ -10559,9 +10601,10 @@ export const operations = {
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`#/${s} is ${w} px wide on a 390 px phone`);
       }
-      // A version's page of a tool with a long name: the way back to the tool, its name, stays inside the screen.
+      // A version's page of a tool with a long name: the way back to the tool, its name in the top bar (the steward, #784),
+      // stays inside the screen.
       await p.goto(`${web}/#/c/ui-counter/v/1`);
-      const back = p.locator(".side-back .cap-ref");
+      const back = p.locator(".topbar-left .glass-bar a .cap-ref");
       await back.waitFor();
       const named = (await back.textContent())!.trim();
       const rename = (to: string) =>
@@ -10573,31 +10616,23 @@ export const operations = {
       await rename(long);
       try {
         await p.reload();
-        await p.locator(".side-back .cap-ref", { hasText: long }).waitFor();
+        await p.locator(".topbar-left .glass-bar a .cap-ref", { hasText: long }).waitFor();
         await p.waitForTimeout(500);
         const w = await p.evaluate(() => document.documentElement.scrollWidth);
         if (w > 390) throw new Error(`a version's page of a tool with a long name is ${w} px wide on a 390 px phone`);
-        // Its way back, the tool's name, ends in … inside its row, which doesn't scroll (#311), at 390 and 360 px.
+        // Its way back, the tool's name, ends in … clear of the bar's actions, and the version's four parts sit in one row,
+        // at 390 and 360 px.
         for (const width of [390, 360]) {
           await p.setViewportSize({ width, height: 844 });
           await p.waitForTimeout(300);
-          const back = await p.evaluate(() => {
-            const link = document.querySelector(".side-list > .side-back") as HTMLElement;
+          const bar = await p.evaluate(() => {
+            const link = document.querySelector(".topbar-left .glass-bar a") as HTMLElement;
             const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
-            return { rowOver: link.parentElement!.scrollWidth - link.parentElement!.clientWidth, right: link.getBoundingClientRect().right, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow };
+            const parts = [...document.querySelectorAll(".side-list > button")].map((b) => Math.round(b.getBoundingClientRect().top));
+            return { right: link.getBoundingClientRect().right, actions: document.querySelector(".topbar-right")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, rows: new Set(parts).size, parts: parts.length };
           });
-          if (back.rowOver > 0 || back.right > width || !back.nameCut || back.ending !== "ellipsis") throw new Error(`a version page's way back on a ${width} px phone: ${JSON.stringify(back)}`);
+          if (bar.right > bar.actions || !bar.nameCut || bar.ending !== "ellipsis" || bar.parts !== 4 || bar.rows !== 1) throw new Error(`a version page's way back and parts on a ${width} px phone: ${JSON.stringify(bar)}`);
         }
-        // On a desktop it stays in its column, ending in … before the page beside it (#316); the whole name is its title.
-        await p.setViewportSize({ width: 1280, height: 800 });
-        await p.waitForTimeout(300);
-        const column = await p.evaluate(() => {
-          const link = document.querySelector(".side-list > .side-back") as HTMLElement;
-          const name = link.querySelector(".cap-ref > span:last-child") as HTMLElement;
-          const list = link.parentElement!;
-          return { listOver: list.scrollWidth - list.clientWidth, nameEnd: name.getBoundingClientRect().right, mainStart: document.querySelector(".settings-main")!.getBoundingClientRect().left, nameCut: name.scrollWidth > name.clientWidth, ending: getComputedStyle(name).textOverflow, title: link.title };
-        });
-        if (column.listOver > 0 || column.nameEnd > column.mainStart || !column.nameCut || column.ending !== "ellipsis" || column.title !== long) throw new Error(`a version page's way back on a desktop: ${JSON.stringify(column)}`);
         await p.setViewportSize({ width: 390, height: 844 });
         // The tool's own bar, on its screen and its Run view (#230): the name ends in … inside its cell, clear of •••, the
         // version pill whole, and the page as wide as the screen (a long name made it about twice as wide). In a browser
@@ -10611,7 +10646,7 @@ export const operations = {
             await q.locator(".app-title > span", { hasText: long }).waitFor();
             await q.waitForTimeout(500);
             const bar = await q.evaluate(() => {
-              const pill = document.querySelector(".app-title > .pill") as HTMLElement;
+              const pill = document.querySelector(".app-title > .pill.ver") as HTMLElement;
               return {
                 page: document.documentElement.scrollWidth,
                 title: document.querySelector(".topbar-center")!.getBoundingClientRect().right,
@@ -10680,9 +10715,13 @@ export const operations = {
     await page.locator(".inbox-panel", { hasText: "Building" }).waitFor({ timeout: 10_000 });
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/run/reading-list`);
-    const pill = page.locator(".app-title .pill");
+    // The version chip, not the Forked pill beside it (#784). An app installed with a number of its own (from Official
+    // Apps, a file or a link) gets the fork's on its next change (v1 for the first), which the list says as `next`;
+    // any other counts on from the number shown.
+    const pill = page.locator(".app-title .pill.ver");
     await pill.waitFor();
-    const before = Number((await pill.textContent())!.slice(1));
+    const next = (await okJson("the tools", ownerApi("/capabilities"))).find((c: any) => c.id === "reading-list").next as string | null;
+    const before = next ? Number(next) - 1 : Number((await pill.textContent())!.slice(1)); // the changes after it count on from it
     // Marked: a reload of the page would lose the mark.
     await page.locator(".with-drawer").evaluate((e: Element) => e.setAttribute("data-e2e", "same"));
     // A poll on this page while it builds, then the build ends: the next poll sees it gone.

@@ -74,6 +74,8 @@ A widget shows an app's data at a glance: today's habits, tonight's aurora forec
 
 After you install an app, the page that says it's ready ends with its widgets, each with **Add to Home…**, which opens Add a widget for it, where you pick its size. Once it's added, the widget shows **On Home**. While the app has data of its own, each widget shows live.
 
+A widget whose app waits for your approval reads **Waits for your approval.**, with **Set it up** to open Info for the app, where you allow what it needs. Once allowed, the widget shows live data.
+
 Home stays up to date while it's open: an app being built fills in as it goes, and an app an agent made or changed elsewhere shows up within a few seconds. While its tab is hidden, Home isn't updated, and with **Home keeps updating** set to a time in Settings › General, neither is a Home nobody has touched for that long (no pointer, key, touch or scroll): it shows **Tap to refresh** (**Click to refresh** with a mouse), which catches up.
 
 <a id="official-tools"></a>
@@ -114,7 +116,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 - **Update** makes the app's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
 - A new version that asks for more (another host, or an app you have) waits for you to allow it, as any new version does. One that needs an app you don't have names it, with a link, in place of **Update**: install that app first, and **Update** comes back.
-- An app you changed, through your builder, an agent or a quick change such as its model's tier, is yours: it gets no update. Rolled back to the version it came with from Official Apps, it gets the update again.
+- An app you changed, through your builder, an agent or a quick change such as its model's tier, is a fork: it gets no update. Restored in **Versions** to the version it came with, it shows the Official number again, without **Forked**, and gets the update again. A change after that goes on from the fork's last number.
 
 ## Search and commands
 

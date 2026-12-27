@@ -55,7 +55,7 @@
     <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}</div>
     <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul></div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">{{notSent}}</p>{{/failed}}{{/sent}}
   </div>
 </template>
 
@@ -64,10 +64,10 @@
     {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
-    {{#failed}}<p class="bad">{{notSent}} {{why}}</p>{{/failed}}
+    {{#failed}}<p class="bad">{{notSent}}</p>{{/failed}}
     <div class="msg"><ul>{{#m}}<li>{{t}}</li>{{/m}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#more}}<p class="more">{{more}}</p>{{/more}}</div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}}</p>{{/failed}}{{/sent}}
   </div>
 </template>
 
@@ -76,9 +76,9 @@
     {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules.</p>{{/none}}
     {{#sent}}
     <div class="head"><p class="when">{{when}}</p><p class="to">{{to}}</p></div>
-    {{#failed}}<p class="bad">{{notSent}} {{why}}</p>{{/failed}}
+    {{#failed}}<p class="bad">{{notSent}}</p>{{/failed}}
     <div class="msg"><ul>{{#l}}<li>{{t}}</li>{{/l}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul>{{#lMore}}<p class="more">{{lMore}}</p>{{/lMore}}</div>
     {{/sent}}
-    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}} {{why}}</p>{{/failed}}{{/sent}}
+    {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad">{{notSent}}</p>{{/failed}}{{/sent}}
   </div>
 </template>

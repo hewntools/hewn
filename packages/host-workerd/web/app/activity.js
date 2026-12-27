@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, verOf, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -49,14 +49,8 @@ const modelName = (id) => {
   const c = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
   return c ? `Claude ${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}.${c[3]}` : m;
 };
-/**
- * An install or an update from Official Apps, a file or a link, as Versions says it: Official Apps' number in words
- * ("Installed from Official Apps, version 3"), any other with its chip ("Installed from a file" v1).
- */
-const installedWords = (g, c) => {
-  const verb = g.buildKind === "modify" ? "Updated" : "Installed";
-  return g.installed === "from Official Apps" ? `${verb} from Official Apps, version ${verOf(c, g.version)}` : [`${verb} ${g.installed}`, verChip(g.version, { of: c })];
-};
+/** An install or an update from Official Apps, a file or a link, as Versions says it, with its chip: "Installed from Official Apps" v3 (#731). */
+const installedWords = (g, c) => [`${g.buildKind === "modify" ? "Updated" : "Installed"} ${g.installed}`, verChip(g.version, { of: c })];
 const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, items);
 
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */

@@ -186,7 +186,7 @@
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
     $("after").textContent = link.fits
       ? "Press Submit on GitHub's page to post it."
-      : "The text is on your clipboard, so paste it into GitHub's box in place of the line that asks for it, then press Submit there.";
+      : "The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.";
     $("after").hidden = false;
     const box = state.box;
     (async () => {

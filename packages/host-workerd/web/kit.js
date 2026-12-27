@@ -140,23 +140,31 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/** A version still to come of app `c`: past every one it has (`labels` lists them all). */
+const yetToCome = (c, n) => Number(n) > Math.max(...Object.keys(c.labels).map(Number));
+
 /**
- * #672 The number version `n` of app `c` shows: for an app from Official Apps, Official Apps' number ("3"), and each
- * change after it counts on from that ("3.1"), as the list gives it (`labels`). A version still to come is a change of
- * the live one, as the server counts it (versionLabels): it counts on from the live version's Official number, after
- * the changes of it there are already. Any other app's, or one before it came from Official Apps: its own number.
+ * #672, #731 The number version `n` of app `c` shows: for an installed app, the list's (`labels`): the number it came
+ * with ("4"), or a fork's own once the owner changed it ("1", "2"; the owner's ruling, "Forked", no minor numbers). A
+ * version still to come is the next change of the live one (`next`). Any other app's, or one before it was installed:
+ * its own number.
  */
 export function verOf(c, n) {
   const labels = c?.labels;
   if (!labels || !Number.isFinite(Number(n))) return n;
   if (labels[n]) return labels[n];
-  const top = Math.max(...Object.keys(labels).map(Number));
-  const live = labels[c.version];
-  if (Number(n) <= top || !live) return n;
-  const base = String(live).split(".")[0];
-  const since = Math.max(0, ...Object.values(labels).map(String).filter((l) => l.split(".")[0] === base).map((l) => Number(l.split(".")[1] ?? 0)));
-  return `${base}.${since + Number(n) - top}`;
+  return yetToCome(c, n) && c.next ? String(Number(c.next) + Number(n) - Math.max(...Object.keys(labels).map(Number)) - 1) : n;
 }
+
+/** #731 Whether version `n` of app `c` is a fork's: one the list marks (`forks`), or one still to come of an installed app. */
+export function forkOf(c, n) {
+  if (!c?.labels || !Number.isFinite(Number(n))) return false;
+  if (c.labels[n]) return (c.forks ?? []).includes(Number(n));
+  return yetToCome(c, n) && !!c.next;
+}
+
+/** #731 The "Forked" tag of an installed app the owner changed: a plain pill, not a version, right after its chip. */
+export const forkedPill = () => h("span", { class: "pill" }, "Forked");
 
 /**
  * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
@@ -601,7 +609,8 @@ export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = fal
   if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action ? ms : Math.min(ms, 4000));
   return el;
 }
-export const fail = (e) => toast(e.message || String(e), { dot: "danger" });
+/** An error as a toast: its words when the page put them (`words`, a sentence with a tool's glyph in it), else its message. */
+export const fail = (e) => toast(e?.words ?? (e?.message || String(e)), { dot: "danger" });
 
 // ---------- dialogs ----------
 
