@@ -609,7 +609,7 @@
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        ${failed ? `<div class="notice info">Couldn't get tonight's forecast (you may be offline, or NOAA and MET Norway aren't allowed yet), and it's tried again the next time the app opens.</div>` : ""}
+        ${failed ? `<div class="notice info">Tonight's forecast couldn't be fetched, so check that you're online and that NOAA and MET Norway are allowed.</div>` : ""}
       </div>`;
     }
 

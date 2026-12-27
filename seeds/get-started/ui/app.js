@@ -353,7 +353,7 @@ const KEY_KEPT = {
 
 /** After Allow: what happens now, and where it changes later. */
 function setSentence() {
-  return ["These are set, and you can change them later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
+  return ["These are set, and you change them in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), " and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
 }
 
 const SCREENS = {
