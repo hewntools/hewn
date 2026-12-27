@@ -13,6 +13,7 @@ import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
+import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -1747,21 +1748,6 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
-  // The secrets as the owner knows them, from their labels: "your Tally secret" and "your GitHub secret" make "Tally and
-  // GitHub secrets". One of an app's two or more keeps its number, as its rows show it: "Tally secret 2", and two of one
-  // app "Tally secrets 1 and 2". A label of another shape, or none, makes no name ("one of your secrets").
-  const secretsWords = (labels: string[] = []) => {
-    const parts = labels.map((l) => /^your (.+?) secret(?: (\d+))?$/.exec(l));
-    if (!labels.length || parts.some((p) => !p)) return null;
-    const ms = parts as RegExpExecArray[];
-    if (ms.every((m) => !m[2])) return { words: `${andList([...new Set(ms.map((m) => m[1]))])} ${labels.length > 1 ? "secrets" : "secret"}`, numbered: false };
-    const apps = [...new Set(ms.map((m) => m[1]))];
-    const each = apps.map((app) => {
-      const nums = [...new Set(ms.filter((m) => m[1] === app).map((m) => m[2]).filter(Boolean))].sort((x, y) => Number(x) - Number(y));
-      return nums.length > 1 ? `${app} secrets ${andList(nums)}` : nums.length ? `${app} secret ${nums[0]}` : `the ${app} secret`;
-    });
-    return { words: andList(each), numbered: true };
-  };
   // Who, in a sentence: an agent still connected by its name, one disconnected by the name it had when it was locked
   // out, and "an agent" only when no name is known (never its id).
   const agentWords = (id: string, known?: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : known ?? "an agent");

@@ -488,6 +488,9 @@ describe("the owner's stored keys", () => {
       assert.equal(one.secrets, "Secret Lookup secret 2");
       assert.equal(one.numbered, true);
       assert.equal(one.secretCount, undefined, "one secret: Look… says it");
+      // The Recent row names it the same way.
+      const lockEvent = () => t.platform.registry.lifecycleEvents(50).find((e) => e.action === "key-lock")!;
+      assert.equal(lockEvent().detail, "Your Secret Lookup secret 2 turned up in work by claude-code, so claude-code waits until you look");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       // Both: "secrets 1 and 2", and Look… says them.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
@@ -495,6 +498,7 @@ describe("the owner's stored keys", () => {
       assert.equal(both.detail, "Your Secret Lookup secrets 1 and 2 turned up in work by claude-code, so change them, and claude-code waits until you look");
       assert.equal(both.secrets, "Secret Lookup secrets 1 and 2");
       assert.equal(both.secretCount, 2);
+      assert.equal(lockEvent().detail, "Your Secret Lookup secrets 1 and 2 turned up in work by claude-code, so claude-code waits until you look");
     } finally {
       await new Promise((r) => server.close(r));
     }
