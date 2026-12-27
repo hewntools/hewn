@@ -1946,7 +1946,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
     const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it today to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
