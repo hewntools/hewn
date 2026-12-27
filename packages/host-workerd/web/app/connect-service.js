@@ -4,7 +4,7 @@
 // "not-now", never a value.
 import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -53,7 +53,8 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
     (close) => {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
       // value" in its box, no label.
-      const label = secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).map((s) => s.name));
+      // One with a name of its own (ABI 2.9 `label`) is called that, and the others are numbered without it.
+      const label = secret.label ?? secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name));
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       // Saved, nothing wrong: said quietly, not as an alert.
@@ -128,7 +129,9 @@ async function setUp(capId, steps) {
   const health = await api(`/capabilities/${enc(capId)}/health`).catch(() => null);
   if (health?.status === "connected") return true;
   const cap = await api(`/capabilities/${enc(capId)}`);
-  const signIn = cap.operations.some((o) => o.name === "connect");
+  // A secret it needs that its sign-in fills (an optional one, ABI 2.9, isn't needed): Hewn's usual sheet, then Sign in.
+  const fills = signInNames(cap);
+  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
   const keyOnly = !signIn && !cap.status.missingConfig.length && (cap.requires?.secrets?.length ?? 0) > 0 && !cap.requires?.model;
   return keyOnly ? keySheet(cap, { steps, tile: (await caps(true)).get(capId) }) : grantsSheet(capId);
 }

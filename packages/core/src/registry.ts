@@ -59,6 +59,8 @@ export interface BuildReview {
     key: string;
     description: string;
     sideEffect: string;
+    /** It acts in the owner's name outside Hewn (ABI 2.9): it waits for the owner unless they start it. */
+    hitl?: true;
     /** Its input fields (none: it takes no input). */
     inputs?: string[];
     /** What it returned in its first passing test case, as JSON (shortened). */
@@ -97,7 +99,7 @@ export interface BuildReview {
     keys: { name: string; description: string }[];
     signIn?: true;
     model?: ModelRequirement;
-    /** In a view: every secret the version declares when it has two or more, in their order, for the card to name each in words, as Allowed to does, even when only one is asked for. */
+    /** Every secret the version declares (without a `label`) when it has two or more, in their order, for the card to name each in words, as Allowed to does, even when only one is asked for. */
     secretNames?: string[];
     /** In a view: why a model it asks for can't run yet. */
     modelProblem?: string;

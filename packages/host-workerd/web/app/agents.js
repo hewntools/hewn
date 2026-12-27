@@ -2,11 +2,11 @@
 // Agents: the ones that use your tools, and the ones that work for Hewn (who builds tools, on
 // which model).
 import {
-  actorLabel,
   ago,
   andList,
   api,
   appIcon,
+  callerOf,
   capRef,
   caps,
   chip,
@@ -18,6 +18,7 @@ import {
   h,
   kindTag,
   modal,
+  opWords,
   pickerSheet,
   rememberAgents,
   requestRows,
@@ -28,6 +29,7 @@ import {
   sheetHead,
   skeleton,
   toast,
+  cadenceWords,
 } from "../kit.js";
 import { mmss } from "./build.js";
 import { nextLook } from "./builder-watch.js";
@@ -562,14 +564,22 @@ async function agentRequestSheet(p, { inline } = {}) {
 /**
  * L3 An agent's destructive call, as a Request: what it wants to delete, on which tool and with
  * what input, its note, and a timer; Stop or Allow once. The agent is blocked until you decide.
- * With two or more of that agent's calls of that operation waiting, Allow all N allows them all
+ * With two or more of that agent's destructive calls of that operation waiting, Allow all N allows them all (never hitl calls: one each)
  * (each stays its own call in Activity); never across agents or operations.
  */
 async function confirmationSheet(c) {
   const [all, waiting] = await Promise.all([caps().catch(() => new Map()), api("/confirmations").catch(() => [])]);
-  const alike = waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
+  const hitl = !!c.hitl;
+  // A destructive hitl call waits once, as hitl, and reads as danger with both tags.
+  const destructive = c.sideEffect === "destructive";
+  // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
+  const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  const who = actorLabel(c.agentId, all);
+  // A hitl call is named for where it came from (a page, the owner's Run, a schedule), never "You": the owner hasn't
+  // said yes to it yet. The title names an app with its glyph, a toast in words.
+  const caller = callerOf(c, all, { size: 20, words: cadenceWords });
+  const who = caller.text;
+  const asker = caller.agent;
   const [op] = c.operation.split("@");
   const ids = sentWords(c.input);
   const words = op.replace(/_/g, " ");
@@ -579,28 +589,28 @@ async function confirmationSheet(c) {
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
     await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
-    toast(approve ? `${who} may run it now` : "Stopped it");
+    toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
     close(approve);
   };
   const allowAll = async (close) => {
     await api("/confirmations/all", { method: "POST", body: { ids: [c.id, ...alike.map((x) => x.id)] } });
-    toast(`${who} may run all ${alike.length + 1} now`);
+    toast(asker ? `${who} may run all ${alike.length + 1} now` : `The ${alike.length + 1} calls run now`);
     pollInbox();
     close(true);
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: `${who} wants to ${words}`,
+    title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
     alsoAccept: alike.length > 0 && `Allow all ${alike.length + 1}`,
     onAlsoAccept: allowAll,
-    danger: true,
+    danger: destructive,
     onAccept: decide(true),
     onDecline: decide(false),
   }).finally(() => clearInterval(t));

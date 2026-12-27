@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// hitl operations (ABI 2.9): they act in the owner's name outside Hewn, so only the owner's own start runs one at once
+// (their first call, or a hitl call inside one they started or allowed). Every other start waits for the owner each
+// time: an agent, a schedule, a call through a write, another tool's page, and the tool's own page, whose call the owner
+// allows on Hewn's confirm sheet (the owner's route, never the page's). And a connection's second secret (ABI 2.9):
+// optional, given to the operations it names alone, filled by its sign-in step.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import type { AddressInfo, Server } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
+import { PlatformError } from "@hewntools/core/errors.ts";
+import { confirmWords, contractBreaks, validateManifest } from "@hewntools/core/manifest.ts";
+import { editJson, FIXTURES, installFrom, serve, setup } from "./helpers.ts";
+
+const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
+const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", additionalProperties: false, required, properties });
+const counted = { type: "object", required: ["count"], properties: { count: { type: "integer" } } };
+const page = (id: string, capabilities: Set<string> | "*" = new Set([id])): Agent => ({ id: `ui:${id}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities });
+
+/** ui-counter plus a hitl write `post` (each post adds one), with its confirm words, and a hitl destructive `retract` (adds one too). */
+function poster(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
+  cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+  editJson(join(dir, "capability.json"), (m) => {
+    m.id = "poster";
+    m.name = "Poster";
+    m.abi = "2.9";
+    m.operations.push({ name: "post", description: "Post somewhere public", version: 1, sideEffect: "write", hitl: true, confirm: { title: "Post {title}?", summary: "As {who}", action: "Post" }, inputSchema: obj({ title: { type: "string" }, who: { type: "string" } }, ["title"]), outputSchema: counted });
+    m.operations.push({ name: "retract", description: "Take a public post down", version: 1, sideEffect: "destructive", hitl: true, inputSchema: obj({ title: { type: "string" } }, ["title"]), outputSchema: counted });
+  });
+  writeFileSync(
+    join(dir, "src", "index.ts"),
+    `import type { DatabaseSync } from "node:sqlite";
+type Ctx = { db: DatabaseSync };
+const count = (db: DatabaseSync) => (db.prepare("SELECT n FROM counter WHERE id = 1").get() as { n: number }).n;
+const add = (db: DatabaseSync) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) });
+export const operations = {
+  "increment@1": (_: unknown, { db }: Ctx) => add(db),
+  "get@1": (_: unknown, { db }: Ctx) => ({ count: count(db) }),
+  // "take a while": 1.5 s first, for the fresh deadline a yes gives (never made by the schema fuzz).
+  "post@1": async (i: { title?: string }, { db }: Ctx) => (i?.title === "take a while" && (await new Promise((r) => setTimeout(r, 1500))), add(db)),
+  "retract@1": (_: unknown, { db }: Ctx) => add(db),
+};
+`,
+  );
+  return dir;
+}
+
+/** A tool that reaches poster's post through a write (write_post) and through a hitl of its own (hitl_post). */
+function relay(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-relay-"));
+  const input = obj({ title: { type: "string" } }, ["title"]);
+  writeFileSync(
+    join(dir, "capability.json"),
+    JSON.stringify({
+      id: "relay", name: "Relay", purpose: "Test: reaches a hitl operation of another tool.", abi: "2.9",
+      requires: { capabilities: [{ id: "poster", operations: ["post@1"] }] },
+      operations: [
+        { name: "write_post", description: "Post, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
+      ],
+    }),
+  );
+  cpSync(join(FIXTURES, "run-feeder", "src"), join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "index.ts"), `type Ctx = { call: (id: string, op: string, input?: unknown) => Promise<any> };
+export const operations = {
+  "write_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+  "hitl_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+};
+`);
+  cpSync(join(FIXTURES, "run-feeder", "tests"), join(dir, "tests"), { recursive: true });
+  writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "proxies", operation: "write_post", input: { title: "a" }, calls: { "poster/post@1": { count: 1 } }, expect: { count: 1 } }]));
+  return dir;
+}
+
+describe("hitl: only the owner's own start runs it at once", () => {
+  let t: ReturnType<typeof setup>;
+  const dirs: string[] = [];
+  before(async () => {
+    t = setup();
+    t.platform.confirmWaitMs = 200;
+    dirs.push(poster(), relay());
+    for (const d of dirs) await installFrom(t.platform, d);
+    t.platform.approveGrants(USER, "relay");
+  });
+  after(() => {
+    t.cleanup();
+    for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  });
+  const count = async () => ((await t.platform.invoke(USER, { capabilityId: "poster", operation: "get" })).result as { count: number }).count;
+  const waiting = () => t.platform.confirmations(USER);
+  const clear = () => {
+    for (const c of waiting()) t.platform.decideConfirmation(WEB_USER, c.id, false);
+  };
+
+  test("the owner's first call runs it, in Hewn and the CLI, and a hitl inside a hitl they started runs too", async () => {
+    const at = await count();
+    await t.platform.invoke(WEB_USER, { capabilityId: "poster", operation: "post", input: { title: "a" } });
+    await t.platform.invoke(USER, { capabilityId: "poster", operation: "post", input: { title: "b" } });
+    await t.platform.invoke(USER, { capabilityId: "relay", operation: "hitl_post", input: { title: "c" } });
+    assert.equal(await count(), at + 3);
+    assert.equal(waiting().length, 0, "nobody asked");
+  });
+
+  test("an agent's call waits, as does a write's, another tool's page, and its own page", async () => {
+    const at = await count();
+    const waits = (agent: Agent, capabilityId: string, operation: string, title: string) =>
+      assert.rejects(t.platform.invoke(agent, { capabilityId, operation, input: { title } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/), `${agent.id} ${capabilityId}/${operation}`);
+    await waits(t.claude, "poster", "post", "agent");
+    // The owner's own start, through a write: a hitl reached through anything but a hitl waits.
+    await waits(USER, "relay", "write_post", "owner through a write");
+    await waits(page("relay"), "relay", "write_post", "page through a write");
+    await waits(page("relay", "*"), "poster", "post", "another tool's page");
+    await waits(page("poster"), "poster", "post", "its own page");
+    assert.equal(await count(), at, "nothing ran");
+    const asked = waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.sideEffect, c.hitl]);
+    assert.deepEqual(asked.sort(), [
+      ["claude-code", "poster", "post@1", "write", true],
+      ["user", "poster", "post@1", "write", true],
+      ["ui:poster", "poster", "post@1", "write", true],
+      ["ui:relay", "poster", "post@1", "write", true],
+      ["ui:relay", "poster", "post@1", "write", true],
+    ].sort());
+    // One yes is for one hitl call: Allow all doesn't cover two, though one caller made both of one operation.
+    const two = waiting().filter((c) => c.agentId === "ui:relay");
+    assert.throws(() => t.platform.approveConfirmations(USER, two.map((c) => c.id)), code("invalid_request", /one at a time/));
+    clear();
+  });
+
+  test("a schedule can't run a hitl, and a hitl its operation reaches waits", async () => {
+    assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
+    assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
+    const s = t.platform.createSchedule(USER, { capabilityId: "relay", operation: "write_post", input: { title: "scheduled" }, cadence: "daily 09:00" });
+    const at = await count();
+    const r = await t.platform.runScheduleNow(USER, s.id);
+    assert.equal(r.ok, false);
+    assert.match(r.outcome, /^awaiting_confirmation: /);
+    assert.equal(await count(), at);
+    assert.ok(waiting().some((c) => c.agentId === `schedule:${s.id}`));
+    t.platform.deleteSchedule(USER, s.id);
+    clear();
+  });
+
+  test("its page's call: allowed on the owner's route, it runs once; the next identical call waits again; Cancel refuses it", async () => {
+    t.platform.confirmWaitMs = 5000;
+    const at = await count();
+    const call = t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } });
+    await new Promise((r) => setTimeout(r, 50));
+    const [c] = waiting();
+    assert.equal(c.agentId, "ui:poster");
+    // What Hewn's sheet shows: the operation's own words, filled from the input, on one line.
+    assert.deepEqual(c.confirm, { title: "Post Hello there?", summary: "As me", action: "Post" });
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    assert.equal(((await call).result as { count: number }).count, at + 1);
+    t.platform.confirmWaitMs = 200;
+    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("awaiting_confirmation"), "a yes is for one call");
+    t.platform.decideConfirmation(WEB_USER, waiting()[0].id, false);
+    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("forbidden", /the owner rejected poster\/post@1/));
+    assert.equal(await count(), at + 1);
+    assert.throws(() => t.platform.decideConfirmation(page("poster"), c.id, true), /owner/);
+  });
+
+  test("an agent's hitl, once allowed, runs the hitl it reaches without asking again", async () => {
+    t.platform.confirmWaitMs = 5000;
+    const at = await count();
+    const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "via relay" } });
+    await new Promise((r) => setTimeout(r, 50));
+    const [c] = waiting();
+    assert.deepEqual([c.capabilityId, c.operation], ["relay", "hitl_post@1"]);
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    await call;
+    assert.equal(await count(), at + 1);
+    assert.equal(waiting().length, 0, "one ask for the chain");
+    t.platform.confirmWaitMs = 200;
+  });
+
+  test("a hitl call the owner said yes to runs on a fresh deadline, and so do the calls it makes: a late yes leaves the old one too short", async () => {
+    const at = await count();
+    const input = { title: "take a while" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+    // Called again with 1 s left of its chain: post@1, reached through it, takes 1.5 s, on the deadline the yes gave.
+    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }, undefined, Date.now() + 1000);
+    assert.equal(await count(), at + 1);
+    assert.equal(waiting().length, 0);
+  });
+
+  test("a destructive hitl waits once, by the hitl rule: its own page's call too, and an agent's call runs on one yes", async () => {
+    const at = await count();
+    // The owner's own first call runs at once, as for any hitl.
+    await t.platform.invoke(WEB_USER, { capabilityId: "poster", operation: "retract", input: { title: "mine" } });
+    assert.equal(waiting().length, 0);
+    // Its page's call waits (a destructive call alone wouldn't), and so does an agent's: one wait each, never two.
+    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true], ["ui:poster", "destructive", true]]);
+    t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true);
+    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } });
+    assert.equal(await count(), at + 2);
+    assert.deepEqual(waiting().map((c) => c.agentId), ["ui:poster"], "the agent's call ran on its one yes");
+    clear();
+  });
+});
+
+describe("the owner's route decides, the page can't", () => {
+  let t: ReturnType<typeof setup>;
+  let server: Server;
+  let port: number;
+  let cookie = "";
+  let dir = "";
+  const http = (path: string, o: { method?: string; headers?: Record<string, string>; body?: unknown; cookie?: boolean } = {}) =>
+    new Promise<{ status: number; body: string; json: any }>((res, rej) => {
+      const r = request(
+        { host: "127.0.0.1", port, path, method: o.method ?? "GET", headers: { host: `hewn.localhost:${port}`, ...(cookie && o.cookie !== false ? { cookie } : {}), ...(o.body !== undefined ? { "content-type": "application/json" } : {}), ...o.headers } },
+        (m) => {
+          let body = "";
+          m.on("data", (d) => (body += d));
+          m.on("end", () => {
+            let json: unknown;
+            try {
+              json = JSON.parse(body);
+            } catch {}
+            res({ status: m.statusCode!, body, json });
+          });
+        },
+      );
+      r.on("error", rej);
+      r.end(o.body !== undefined ? JSON.stringify(o.body) : undefined);
+    });
+  before(async () => {
+    t = setup();
+    t.platform.confirmWaitMs = 200;
+    dir = poster();
+    await installFrom(t.platform, dir);
+    server = await serve(t.platform, t.home);
+    port = (server.address() as AddressInfo).port;
+    cookie = await new Promise<string>((res, rej) =>
+      request({ host: "127.0.0.1", port, path: `/auth?ticket=${t.platform.createWebTicket(USER)}`, headers: { host: `hewn.localhost:${port}` } }, (m) => (m.resume(), res(String(m.headers["set-cookie"]).split(";")[0]))).on("error", rej).end(),
+    );
+  });
+  after(async () => {
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("the page's call waits; the page's session can't list or decide; the owner's route allows it", async () => {
+    const open = await http("/api/capabilities/poster/open", { method: "POST", body: {}, headers: { "x-hewn-ui": "1" } });
+    const ticket = new URL(open.json.url, "http://x").searchParams.get("ticket")!;
+    const auth = await http(`/tools/poster/auth?ticket=${ticket}`, { cookie: false });
+    const session = /#hewn_session=([^&"]+)/.exec(auth.body)?.[1];
+    assert.ok(session, auth.body);
+    const base = `/tools/poster/~${t.platform.uiKey("poster")}/`;
+    const asPage = { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" };
+    const posted = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
+    assert.equal(posted.json?.error, "awaiting_confirmation", posted.body);
+    const list = await http("/api/confirmations", { headers: { "x-hewn-ui": "1" } });
+    const c = (list.json as { id: string; agentId: string; confirm: { title: string } }[]).find((x) => x.agentId === "ui:poster")!;
+    assert.equal(c.confirm.title, "Post From the page?");
+    // The page's session can't list what waits for the owner, on the page's routes or Hewn's.
+    for (const path of [`${base}api/confirmations`, "/api/confirmations"]) {
+      const listed = await http(path, { cookie: false, headers: asPage });
+      assert.ok(listed.status >= 400, `${path}: ${listed.status}`);
+      assert.ok(!listed.body.includes(c.id), path);
+    }
+    for (const path of [`${base}api/confirmations/${c.id}`, `/api/confirmations/${c.id}`]) {
+      const tried = await http(path, { method: "POST", cookie: false, body: { approve: true }, headers: asPage });
+      assert.ok(tried.status >= 400, `${path}: ${tried.status}`);
+    }
+    assert.equal(t.platform.confirmations(USER)[0].status, "pending");
+    const yes = await http(`/api/confirmations/${c.id}`, { method: "POST", body: { approve: true }, headers: { "x-hewn-ui": "1" } });
+    assert.equal(yes.status, 200, yes.body);
+    const again = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
+    assert.equal(again.status, 200, again.body);
+  });
+});
+
+describe("hitl in the manifest", () => {
+  const base = () => ({
+    id: "x", name: "X", purpose: "Test.", abi: "2.9",
+    operations: [{ name: "post", description: "Post", version: 1, sideEffect: "write", hitl: true, inputSchema: obj({ title: { type: "string" } }), outputSchema: { type: "object" } } as Record<string, unknown>],
+  });
+  test("confirm words name input properties, and only a hitl operation has them, write or destructive", () => {
+    const ok = base();
+    ok.operations[0].confirm = { title: "Post {title}?" };
+    assert.deepEqual(validateManifest(ok, "x"), []);
+    const unknown = base();
+    unknown.operations[0].confirm = { title: "Post {nope}?" };
+    assert.match(validateManifest(unknown, "x").join("\n"), /nope/);
+    const write = base();
+    delete write.operations[0].hitl;
+    write.operations[0].confirm = { title: "Post?" };
+    assert.match(validateManifest(write, "x").join("\n"), /post@1: "confirm" is only for an operation with "hitl": true, .*add "hitl": true, or remove "confirm"/);
+    // An agent's destructive call is confirmed on the banner, not Hewn's confirm sheet: no confirm words for it either.
+    const destructive = base();
+    delete destructive.operations[0].hitl;
+    destructive.operations[0].sideEffect = "destructive";
+    destructive.operations[0].confirm = { title: "Delete?" };
+    assert.match(validateManifest(destructive, "x").join("\n"), /"confirm" is only for an operation with "hitl": true/);
+    // A destructive hitl is one: it has them.
+    const both = base();
+    both.operations[0].sideEffect = "destructive";
+    both.operations[0].confirm = { title: "Delete {title}?" };
+    assert.deepEqual(validateManifest(both, "x"), []);
+    const older = base();
+    older.abi = "2.8";
+    assert.match(validateManifest(older, "x").join("\n"), /2\.9/);
+  });
+  test("a read can't be hitl: refused, with what to do instead", () => {
+    const read = base();
+    read.operations[0].sideEffect = "read";
+    assert.deepEqual(validateManifest(read, "x"), ['post@1: "hitl" is only for a write or destructive operation, one that acts in the owner\'s name outside Hewn; this one reads: make it "write", or remove "hitl"']);
+  });
+  test("confirm words: filled on one line, cut short; without them the operation's words and Run", () => {
+    const op = { name: "post_issue", description: "", version: 1, sideEffect: "write", hitl: true, inputSchema: {}, outputSchema: {} } as never;
+    assert.deepEqual(confirmWords(op, {}), { title: "Post issue?", summary: null, action: "Run" });
+    const long = confirmWords({ ...(op as object), confirm: { title: "Post {t}?", summary: "“{t}”" } } as never, { t: `a\n\n${"b".repeat(300)}` });
+    assert.ok(!long.title.includes("\n") && long.title.length <= 120, long.title);
+    assert.ok(long.summary!.length <= 160);
+    // Only the input's own properties fill a {name}: {constructor} isn't Object's, and an absent one is empty.
+    const named = (title: string, input: unknown) => confirmWords({ ...(op as object), confirm: { title } } as never, input).title;
+    assert.equal(named("Post {constructor}{toString}?", {}), "Post ?");
+    assert.equal(named("Post {constructor}?", { constructor: "c" }), "Post c?");
+    assert.equal(named("Post {t}?", { t: () => 1 }), "Post ?", "nothing JSON can write: empty, never a throw");
+    // Bidi, zero-width and control characters are dropped, so the line reads as it shows.
+    assert.equal(named("Post {t}?", { t: "a\u202eb\u2066c\u200bd\u0000e\u007ff" }), "Post abcdef?");
+    // Cut short by whole characters: never half of a surrogate pair.
+    const cut = confirmWords({ ...(op as object), confirm: { title: "{t}" } } as never, { t: "😀".repeat(200) }).title;
+    assert.equal(cut, `${"😀".repeat(79)}…`);
+    assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(cut), "no lone high surrogate");
+  });
+});
+
+/** secret-echo with a second, optional secret given to `extra` alone, and filled by its sign-in step. */
+function twoSecrets(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-two-secrets-"));
+  cpSync(join(FIXTURES, "secret-echo"), dir, { recursive: true });
+  editJson(join(dir, "capability.json"), (m) => {
+    m.abi = "2.9";
+    m.requires.secrets.push({ name: "EXTRA", label: "Secret for posting", description: "For extra", optional: true, signIn: true, operations: ["extra@1", "connect@1"] });
+    m.operations.push(
+      { name: "extra", description: "Uses the extra secret", version: 1, sideEffect: "write", inputSchema: obj({ rotate: { type: "boolean" } }), outputSchema: { type: "object", required: ["secretNames"], properties: { secretNames: { type: "array" } } } },
+      { name: "connect", description: "Sign in for the extra secret", version: 1, sideEffect: "write", inputSchema: obj({ state: { type: "string" } }), outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } },
+    );
+  });
+  writeFileSync(
+    join(dir, "src", "index.ts"),
+    `type Ctx = { secrets: Record<string, string>; updateSecret: (name: string, value: string) => void };
+export const operations = {
+  "health@1": (_: unknown, ctx: Ctx) => (ctx.secrets.API_TOKEN ? { status: "connected" } : { status: "broken", detail: "no token" }),
+  "whoami@1"(input: { rotate?: boolean }, ctx: Ctx) {
+    if (input.rotate) ctx.updateSecret("EXTRA", "taken-by-whoami");
+    return { tokenLength: (ctx.secrets.API_TOKEN ?? "").length, prefix: (ctx.secrets.API_TOKEN ?? "").slice(0, 4), secretNames: Object.keys(ctx.secrets) };
+  },
+  "extra@1"(input: { rotate?: boolean }, ctx: Ctx) {
+    if (input.rotate) ctx.updateSecret("EXTRA", "rotated-by-extra");
+    return { secretNames: Object.keys(ctx.secrets) };
+  },
+  "connect@1"(_: unknown, ctx: Ctx) {
+    ctx.updateSecret("EXTRA", "signed-in");
+    return { status: "connected" };
+  },
+};
+`,
+  );
+  editJson(join(dir, "tests", "cases.json"), (c) => c.push({ name: "extra", operation: "extra", input: {}, secrets: { API_TOKEN: "t", EXTRA: "e" }, expect: { secretNames: ["API_TOKEN", "EXTRA"] } }));
+  return dir;
+}
+
+describe("a second secret, optional and given to its operations alone", () => {
+  let t: ReturnType<typeof setup>;
+  let dir = "";
+  before(async () => {
+    t = setup();
+    dir = twoSecrets();
+    await installFrom(t.platform, dir);
+    t.platform.approveGrants(USER, "secret-echo");
+  });
+  after(() => {
+    t.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const names = async (operation: string, input = {}) => ((await t.platform.invoke(USER, { capabilityId: "secret-echo", operation, input })).result as { secretNames: string[] }).secretNames;
+
+  test("ready without it: never asked for, never missing", () => {
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "main-token-value");
+    const r = t.platform.readiness("secret-echo");
+    assert.equal(r.ready, true, JSON.stringify(r));
+    assert.deepEqual(r.missingSecrets, []);
+  });
+
+  test("its sign-in fills it; only the operations it names see it, and only theirs keep a new value", async () => {
+    assert.deepEqual(await names("extra"), ["API_TOKEN"], "not set yet");
+    await t.platform.invoke(USER, { capabilityId: "secret-echo", operation: "connect", input: {} });
+    assert.deepEqual((await names("whoami")).sort(), ["API_TOKEN"], "whoami isn't given it");
+    assert.deepEqual((await names("extra")).sort(), ["API_TOKEN", "EXTRA"]);
+    await names("whoami", { rotate: true });
+    assert.equal(t.platform.secrets.get("secret-echo", "EXTRA"), "signed-in", "whoami's update isn't kept");
+    await names("extra", { rotate: true });
+    assert.equal(t.platform.secrets.get("secret-echo", "EXTRA"), "rotated-by-extra");
+  });
+
+  test("its page row: its own label, optional, filled by signing in", async () => {
+    const { connections } = await t.platform.accounts(USER);
+    const extra = connections.find((c) => c.id === "secret-echo")!.secrets.find((s) => s.name === "EXTRA")!;
+    assert.deepEqual([extra.label, extra.optional, extra.signIn], ["Secret for posting", true, true]);
+  });
+
+  test("a secret given to an operation that isn't the connection's own is refused", () => {
+    const m = structuredClone(t.platform.activeManifest("secret-echo"));
+    m.requires!.secrets![1].operations = ["nope@1"];
+    assert.match(validateManifest(m, "secret-echo").join("\n"), /nope@1/);
+  });
+});
+
+describe("changing a hitl or a second secret", () => {
+  let t: ReturnType<typeof setup>;
+  let dir = "";
+  before(async () => {
+    t = setup();
+    dir = twoSecrets();
+    await installFrom(t.platform, dir);
+    t.platform.approveGrants(USER, "secret-echo");
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
+  });
+  after(() => {
+    t.cleanup();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const change = async (edit: (m: any) => void) => {
+    t.queue((ws) => editJson(join(ws, "capability.json"), edit));
+    return t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "change" })).buildId);
+  };
+
+  test("hitl turned on (or off) breaks the contract: refused, a new version of the operation instead", () => {
+    const m = t.platform.activeManifest("secret-echo");
+    const hitl = structuredClone(m);
+    hitl.operations.find((o) => o.name === "extra")!.hitl = true;
+    const words = (on: string) => [`extra@1: hitl turned ${on} (a published operation keeps it as it was: add a new version of the operation instead)`];
+    assert.deepEqual(contractBreaks(m, hitl), words("on"));
+    assert.deepEqual(contractBreaks(hitl, m), words("off"));
+    // The sideEffect rules stay as they were.
+    const deletes = structuredClone(hitl);
+    deletes.operations.find((o) => o.name === "extra")!.sideEffect = "destructive";
+    assert.deepEqual(contractBreaks(hitl, deletes), ["extra@1: sideEffect changed write -> destructive"]);
+  });
+
+  test("on Full auto, a second secret given to more operations, no longer optional, or new waits for the owner", async () => {
+    for (const [what, edit] of [
+      ["given to health too", (m: any) => m.requires.secrets[1].operations.push("health@1")],
+      ["no longer optional", (m: any) => delete m.requires.secrets[1].optional],
+      ["a new optional secret", (m: any) => m.requires.secrets.push({ name: "THIRD", description: "A third", optional: true, operations: ["connect@1"] })],
+    ] as const) {
+      const held = await change(edit);
+      assert.equal(held.status, "review", `${what}: ${held.log.join("\n")}`);
+      await t.platform.rejectBuild(USER, held.buildId);
+    }
+  });
+});

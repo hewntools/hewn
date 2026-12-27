@@ -223,3 +223,18 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     }
   });
 });
+
+describe("Connections' word for a connection the service refused", () => {
+  test("Refused when a pasted secret is there, though the connection signs in for another (GitHub's secret for posting); Expired only when it signs in for every secret", async () => {
+    Object.assign(globalThis, { document: globalThis.document ?? { addEventListener() {}, hidden: false }, window: globalThis.window ?? { addEventListener() {} } });
+    const { signsIn } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { signsIn: (s?: { signIn?: boolean }[]) => boolean };
+    // GitHub: the pasted GITHUB_TOKEN, and the optional secret for posting its sign-in fills.
+    assert.equal(signsIn([{}, { signIn: true }]), false);
+    // A connection whose sign-in fills its one secret (or all of them).
+    assert.equal(signsIn([{ signIn: true }]), true);
+    assert.equal(signsIn([{ signIn: true }, { signIn: true }]), true);
+    // No secret, or none signed in for.
+    assert.equal(signsIn([]), false);
+    assert.equal(signsIn([{}]), false);
+  });
+});

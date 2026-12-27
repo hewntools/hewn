@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -29,7 +29,8 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [] } = {})
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
+  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among the others.
+  return h("span", {}, i.secretLabel ?? secretLabel(i.grant.slice(7), tool, secrets));
 }
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
@@ -42,17 +43,32 @@ const keyLink = (href) => h("a", { class: "link self-start", href, target: "_bla
 const stepText = (s) => {
   const p = stepParts(s);
   // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
-  if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
+  if (!s.link || !p.host) return h("span", {}, bold(p.before), bold(p.words), bold(p.after));
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
-  return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
+  return h("span", {}, bold(p.before), a, " ", h("bdi", { class: "faint" }, p.host), bold(p.after));
 };
+/** A button on the service's own page, named as it shows there ("Choose **Authorize hewntools** on GitHub."): bold. */
+const bold = (t) => t.split(/\*\*([^*]+)\*\*/).map((x, k) => (k % 2 ? h("strong", {}, x) : x));
 
 /**
  * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
  * the value it offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
  */
-const secretStepItems = (steps) =>
-  steps.map((s) => h("li", {}, h("div", {}, stepText(s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"))));
+/** A sign-in's code to type on the service's page, with Copy: one short line, set level with the button (app.css). */
+const signInCode = (code) => {
+  const block = commandBlock(code, "Code");
+  block.classList.add("sign-in-code");
+  return block;
+};
+
+const secretStepItems = (steps, { code, link } = {}) => {
+  // A sign-in's own page (ABI 2.9, needs_input `link`) in place of the first step's link, and its code at the step that
+  // shows it (`sign_in_code`).
+  const first = link ? steps.findIndex((s) => s.link) : -1;
+  return steps.map((s, k) =>
+    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
+  );
+};
 
 /**
  * What a tool or connection that doesn't run yet needs, as one instruction: "Allow api.github.com and add the GitHub
@@ -158,9 +174,14 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
   ].filter(Boolean);
 }
 // A row's kind tag, in sentence case: Site, Secret, Read, Write, Model, Setting.
+// A hitl operation (ABI 2.9, it acts in the owner's name outside Hewn) gets the hitl tag right after its kind's,
+// wherever it's asked for.
 const kindPill = (i) =>
   i.kind === "capability"
-    ? kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent")
+    ? [
+        kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
+        i.hitl && kindTag("HITL", "warn"),
+      ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
 const TIERS = ["light", "standard", "strong", "max"];
@@ -241,9 +262,10 @@ function settingRow(x, onInput) {
  * another tool's operation, a model or a key. A host, an operation (and, with `modelSwitch`, a model) not allowed yet
  * gets a switch, on unless `declined` has it (said no before): `picks` collects them, and a switch left off is a no.
  * `keyField(name)`: a key's field, or null (a connection that signs in, a key already stored); `model`: what it asks
- * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch.
+ * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
+ * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], signIn = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -261,10 +283,11 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   return {
     pill: kindPill(i),
     main: grantText(i, all, { tool, secrets }),
-    // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
+    // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does, unless
+    // every one on the sheet is (one line under the rows says it then).
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored has its description instead; a sign-in's says where it comes from).
-    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? (signIn ? "Filled in when you sign in" : i.description) : null,
+    sub: i.kind === "capability" ? `${i.optional && !allOptional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? (signIn ? "Filled in when you sign in" : i.description) : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };
@@ -308,9 +331,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const [cap, all] = await Promise.all([api(`/capabilities/${id}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const items = cap.authorization?.items ?? [];
-  // A connection with a sign-in step gets its secrets by signing in (after authorizing), not by pasting.
-  const signIn = cap.kind === "connection" && cap.operations.some((o) => o.name === "connect");
-  const missingSecrets = new Set(signIn ? [] : cap.status.missingSecrets);
+  // A secret its sign-in step fills comes by signing in (after authorizing), not by pasting; the rest are pasted here.
+  // An optional one (ABI 2.9) is nothing to set up: it's added on the connection's page.
+  const fills = signInNames(cap);
+  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
+  const missingSecrets = new Set(cap.status.missingSecrets.filter((n) => !fills.has(n)));
   // What readiness counts as missing: unset, or a host setting whose value isn't a host.
   const missingConfig = (cap.authorization?.config ?? []).filter((x) => cap.status.missingConfig.includes(x.name));
   const modelReq = cap.requires?.model;
@@ -319,15 +344,16 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   // No usable provider: the key block, even when the grant itself is approved.
   // Hosted: the host runs tools' model calls; no key to give.
   const needsKey = !!modelReq && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
-  const pending = items.filter((i) => !i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey));
+  const pending = items.filter((i) => !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
   // Its sign-in runs its connect operation, which needs its settings: until they're set, the toast names them instead.
   const thenSignIn = async (ready) => {
     if (!signIn || ready) return ready;
     const { status } = await api(`/capabilities/${id}`);
-    return status.missingSecrets.length && !status.missingConfig.length ? signInDialog(capId) : ready;
+    const left = status.missingSecrets.filter((n) => fills.has(n));
+    return left.length && !status.missingConfig.length ? signInDialog(capId, left[0]) : ready;
   };
 
-  if (!pending.length && !missingConfig.length && signIn && cap.status.missingSecrets.length) return signInDialog(capId);
+  if (!pending.length && !missingConfig.length && signIn) return signInDialog(capId, cap.status.missingSecrets.find((n) => fills.has(n)));
   const requests = cap.authorization?.requests ?? [];
   const requestedBy = requests[0]?.requestedBy ?? cap.versions?.[0]?.requestedBy;
 
@@ -402,17 +428,20 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         config.set(x.name, input);
         return row;
       };
-      // Its box is named for its app ("Telegram secret"), numbered when it has two or more.
-      const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+      // Its box is named for its app ("Telegram secret"), with which one in words when it has two or more.
+      const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
       const keyField = (name) => {
-        if (signIn) return null;
+        if (fills.has(name)) return null;
         const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
         secrets.set(name, input);
         return input;
       };
       const tierSelect =
         modelReq?.tier && h("select", { class: "tier-select", "aria-label": "Tier", onchange: (e) => (tier = e.target.value) }, TIERS.map((t) => h("option", { value: t, selected: t === tier }, `${titleCase(t)} tier`)));
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, signIn });
+      // Every other app's operation asked for here is optional: one line under the rows says so, not "Optional: " on each.
+      const toolRows = pending.filter((i) => i.kind === "capability");
+      const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();
@@ -423,6 +452,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
         cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
         rows,
+        allOptional && h("div", { class: "small faint" }, capRef(c, c.id, { size: 14 }), ` runs without ${toolRows.length === 1 ? "this" : "these"}.`),
         keyBlock,
         signIn
           ? h("div", { class: "small faint" }, "Next, you sign in to the service here, and agents never see the password.")
@@ -445,7 +475,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
@@ -454,7 +484,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
+                toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);
@@ -489,16 +519,27 @@ function approvedSheet(capId, c, cap, items, all, close) {
   return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
 }
 
+/** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */
+function signInNames(cap) {
+  if (cap.kind !== "connection" || !cap.operations.some((o) => o.name === "connect")) return new Set();
+  const secrets = cap.requires?.secrets ?? [];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
+}
+
 /**
  * I4 Sign in to a connection's service: a stepped Form (the connection's own steps: account, then
  * a code…), one step per screen, ending on a check mark and its health. Nothing typed here is
  * stored by the browser.
  */
-async function signInDialog(capId) {
+async function signInDialog(capId, secretName) {
   const [cap, all] = await Promise.all([api(`/capabilities/${enc(capId)}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const op = cap.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0];
   if (!op) return false;
+  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words.
+  const secret = (cap.requires?.secrets ?? []).find((s) => s.signIn && (!secretName || s.name === secretName));
+  if (secret) return secretSignIn(capId, c, op, secret);
   return modal(
     (close) => {
       const sub = h("div", { class: "small faint" });
@@ -558,6 +599,80 @@ async function signInDialog(capId) {
       };
       step(op.inputSchema, undefined, undefined, 0);
       return [h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`), sub)), body];
+    },
+    { width: 440 },
+  ).then(Boolean);
+}
+
+/**
+ * Sign in for one secret (ABI 2.9 `signIn`), in three steps. First what it's for (its description), and Continue
+ * starts the connection's sign-in step. Then, for a device sign-in, the secret's own steps numbered, with the service's
+ * page (`link`) and the code to type there (`code`, with Copy), and Continue asks again, with the step's line when it
+ * asks once more (the code not used yet, or run out: Back gets a new one). Last, a check mark and what it brings
+ * (`afterSave`). Nothing typed here is stored by the browser.
+ */
+function secretSignIn(capId, c, op, secret) {
+  return modal(
+    (close) => {
+      const body = h("div", { class: "stack-md" });
+      const head = h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`)));
+      const fieldsOf = (schema) =>
+        Object.entries(schema?.properties ?? {})
+          .filter(([name]) => name !== "state")
+          .map(([name, sch]) => {
+            const hidden = sch.format === "password" || sch.writeOnly || /pass|token|secret|key/i.test(name);
+            const input = h("input", { type: hidden ? "password" : "text", autocomplete: hidden ? "current-password" : "off", spellcheck: "false" });
+            return { name, sch, input, el: h("label", { class: "field" }, h("span", { class: "label" }, sch.title ?? name), input) };
+          });
+      const send = async (button, input) => {
+        const waited = buttonWaits(button);
+        try {
+          const r = await api(`/capabilities/${enc(capId)}/connect`, { method: "POST", body: { input } });
+          waited(false);
+          if (r.status === "needs_input") return code(r);
+          invalidateCaps();
+          done();
+        } catch (err) {
+          waited();
+          fail(err);
+        }
+      };
+      const read = (fields, input) => {
+        for (const f of fields) if (f.input.value !== "") input[f.name] = f.sch.type === "integer" || f.sch.type === "number" ? Number(f.input.value) : f.input.value;
+        return input;
+      };
+      const start = () => {
+        const fields = fieldsOf(op.inputSchema);
+        const go = h("button", { class: "primary", type: "submit" }, "Continue");
+        put(body, h("form", { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, {}))) }, h("p", {}, secret.description), fields.map((f) => f.el), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Not now"), go)));
+        (fields[0]?.input ?? go).focus();
+      };
+      const code = (r) => {
+        const fields = fieldsOf(r.inputSchema);
+        const go = h("button", { class: "primary", type: "submit" }, "Continue");
+        const steps = secret.steps?.length ? secret.steps : [];
+        put(
+          body,
+          h(
+            "form",
+            { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, r.state ? { state: r.state } : {}))) },
+            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link })),
+            !steps.length && r.code && signInCode(r.code),
+            r.message && h("div", { class: "notice", role: "status" }, h("span", {}, r.message)),
+            fields.map((f) => f.el),
+            sheetActions(h("button", { type: "button", onclick: start }, "Back"), go),
+          ),
+        );
+        go.focus();
+      };
+      const done = () =>
+        put(
+          body,
+          h("div", { class: "signed-in" }, h("span", { class: "check-mark", "aria-hidden": "true" }, "✓"), h("div", { class: "col" }, h("span", { class: "strong" }, `Signed in to ${c.name}`), secret.afterSave && h("span", { class: "small muted" }, secret.afterSave))),
+          sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done")),
+        );
+      start();
+      return [head, body];
     },
     { width: 440 },
   ).then(Boolean);
