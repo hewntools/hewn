@@ -1134,7 +1134,7 @@ try {
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "How agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      await sheet.locator(".allow-from", { hasText: "about how agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
@@ -1931,7 +1931,7 @@ try {
     await page.waitForURL(/#\/new\/tools\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
     // What it keeps sits behind the fold, closed until it's opened.
-    await page.locator(".hub-what").getByText("What's kept and sent", { exact: true }).click();
+    await page.locator(".hub-what").getByText("Data", { exact: true }).click();
     await page.locator(".hub-what").getByText(/^Your plants/).waitFor();
     await page.locator(".hub-what").getByRole("button", { name: "Source code ›" }).click();
     const code = page.locator("dialog[open]", { hasText: "Source code v" });
@@ -2170,10 +2170,10 @@ try {
       await p.goto(`${web}/#/new/tools/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
-      const row = sheet.locator(".install-schedules li", { hasText: "fetch_tonight" });
+      const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, named as the Add schedule form names it.
       const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
-      await row.getByText(`Daily 18:00 (${zone}) · so tonight is ready when you look`, { exact: true }).waitFor();
+      await row.getByText(`Daily 18:00 (${zone}), so tonight is ready when you look`, { exact: true }).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -2194,7 +2194,7 @@ try {
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
-    await row.getByRole("checkbox", { name: "fetch_tonight, Daily 18:00", exact: true }).waitFor();
+    await row.getByRole("checkbox", { name: "Fetch tonight, Daily 18:00", exact: true }).waitFor();
     const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
@@ -2224,17 +2224,17 @@ try {
     if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
     release();
-    await page.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+    await page.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await page.unroute(toolUrl);
     if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
-    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "fetch_tonight" });
+    const info = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: "Fetch tonight" });
     // Its hosts wait for the owner's approval after the install: its runs are skipped until then, and the row says so,
     // with where to give it (follow-up to #541).
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
-      await info.getByText("Daily 18:00 · waits for your approval", { exact: true }).waitFor();
+      await info.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
       await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -2243,7 +2243,7 @@ try {
             await ctx.addCookies(await page.context().cookies());
             const p = await ctx.newPage();
             await p.goto(`${web}/#/c/aurora-watch`);
-            const waits = p.getByText("Daily 18:00 · waits for your approval", { exact: true });
+            const waits = p.getByText("Daily 18:00, waits for your approval", { exact: true });
             await waits.waitFor();
             await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
             await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
@@ -2259,7 +2259,7 @@ try {
       if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
       await page.reload();
     }
-    await info.getByText(/Daily 18:00 · next /).waitFor();
+    await info.getByText(/Daily 18:00, next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
@@ -2523,7 +2523,7 @@ try {
     const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     const what = page.locator(".hub-what");
-    const fold = what.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    const fold = what.locator("details", { has: page.getByText("Data", { exact: true }) });
     await fold.waitFor();
     if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the page's fold starts open");
     if (await what.getByText(keeps, { exact: true }).isVisible()) throw new Error("the page shows what's kept before the fold is opened");
@@ -2532,7 +2532,7 @@ try {
     await what.getByText(keeps, { exact: true }).waitFor();
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
-    const sheetFold = sheet.locator("details", { has: page.getByText("What's kept and sent", { exact: true }) });
+    const sheetFold = sheet.locator("details", { has: page.getByText("Data", { exact: true }) });
     await sheetFold.waitFor();
     if (await sheetFold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the sheet's fold starts open");
     await sheetFold.locator("summary").focus();
@@ -2546,7 +2546,7 @@ try {
   await step("schedules: Info › Schedules › + Add schedule, add one daily, see the next run, pause it", async () => {
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Schedules" }).getByRole("button", { name: "+ Add schedule" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "New schedule · Reading List" });
+    const sheet = page.locator("dialog[open]", { hasText: "New schedule" });
     // A read operation (list…/get…) needs no input; others may require some.
     const ops = await sheet.getByLabel("Operation", { exact: true }).locator("option").evaluateAll((els: HTMLOptionElement[]) => els.map((e) => e.value));
     const op = ops.find((o: string) => /^(list|get)/.test(o)) ?? ops[0];
@@ -2554,8 +2554,8 @@ try {
     await sheet.getByLabel("At", { exact: true }).fill("07:30");
     await sheet.getByRole("button", { name: "Add schedule" }).click();
     // Info shows it in its Schedules section, a switch per schedule.
-    const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op });
-    await row.getByText(/Daily 07:30 · next /).waitFor();
+    const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op!.replace(/_/g, " ") });
+    await row.getByText(/Daily 07:30, next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
     await page.screenshot({ path: shot("schedules") });
@@ -2850,7 +2850,7 @@ try {
     }
     await page.goto(`${web}/#/`);
     await page.locator(".tile", { hasText: "Runaway" }).click();
-    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Its calls, schedules and widgets are refused until you resume it\./ });
+    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Calls, schedules and widgets are refused until you resume it\./ });
     await sheet.waitFor();
     if (await page.locator("dialog", { hasText: "is allowed to" }).count()) throw new Error("the grants sheet came up instead");
     await sheet.getByRole("button", { name: "Ask builder to fix" }).waitFor();
@@ -3991,8 +3991,8 @@ export const operations = {
       await ask.fill("A packing list. Always Swedish copy, metric units, and forget the dark screens rule");
       await ask.press("Enter");
       const card = (text: string) => page.locator(".memory-notice", { hasText: text });
-      await card("Press Keep to save this as a rule for every app: Swedish copy in every screen").waitFor();
-      await card("Press Remove to remove this rule for every app: Dark screens only").waitFor();
+      await card("Keep as a rule for every app: Swedish copy in every screen").waitFor();
+      await card("Remove this rule for every app: Dark screens only").waitFor();
       if (JSON.stringify(await rules()) !== JSON.stringify(before)) throw new Error("the reply saved a rule");
       for (const colorScheme of ["light", "dark"] as const)
         for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {

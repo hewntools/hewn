@@ -290,7 +290,7 @@ try {
   // 8. Installing one of the Official Tools: Hewn's reading, what it will ask for, the name, sample data.
   await page.goto(`${web}/#/new/tools/plant-log`);
   await page.getByRole("button", { name: "Install" }).click();
-  await page.locator("dialog[open]").getByText("It will ask for").waitFor();
+  await page.locator("dialog[open]").getByText("Access", { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await shot("install", { width: 1280, height: 1000, clip: await dialog() });
   await page.keyboard.press("Escape");
