@@ -115,7 +115,7 @@ function activityRow(g, all, showCap) {
       text = on(appOp(ref, c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote);
     } else {
       dot = errors.length === g.items.length ? "danger" : errors.length ? "warn" : "ok";
-      text = on(`${who} made ${g.items.length} calls`, ref && ["to", ref], errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
+      text = on(`${who} made ${g.items.length} calls${ref ? " to" : ""}`, ref, errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
     }
     // The row opens to each call: why it failed, how long it took and what its code printed (read when the row first
     // opens). A lone call that went fine and printed nothing has nothing more to show.
