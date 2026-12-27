@@ -136,16 +136,20 @@ const inSentence = (label, tool = "") => {
 };
 /**
  * The site a host setting points at, in a sentence: "Ghost site address" (or "Your Ghost site's address") is "your Ghost
- * site". A word of the tool's own name, or one in a label of more words, keeps its capital: it's a name.
+ * site", and "Mail host" "your mail host". A word of the tool's own name keeps its capital, and so does a name of more
+ * words ("Acme Corp site"): it's a name. Without the tool's name, a label of more words is kept as it is.
  */
 const siteWords = (description, name, tool = "") => {
   const label = settingLabel(description, name);
   // Case counts: an acronym before the last word ("Site API URL") goes, a plain word ("Ghost site address") stays.
-  const site = /^(.+?)(?:'s)? (?:[A-Z]{2,} )?(?:URL|[Aa]ddress|[Hh]ost)$/.exec(label)?.[1];
+  const m = /^(.+?)(?:'s)? (?:[A-Z]{2,} )?(URL|[Aa]ddress|[Hh]ost)$/.exec(label);
   const lower = (s) => s[0].toLowerCase() + s.slice(1);
-  if (!site) return `the site in ${lower(label)}`;
+  if (!m) return `the site in ${lower(label)}`;
+  // "URL" and "address" say how it's written, and go; "host" is what it is, and stays.
+  const site = /^host$/i.test(m[2]) ? `${m[1]} host` : m[1];
   if (/^(your|the|a|an)\s/i.test(site)) return lower(site);
-  return `your ${tool ? inSentence(site, tool) : /\s/.test(site) ? site : inSentence(site)}`;
+  const named = site.split(/\s+/).slice(1).some((w) => /^\p{Lu}/u.test(w));
+  return `your ${named ? site : tool ? inSentence(site, tool) : /\s/.test(site) ? site : inSentence(site)}`;
 };
 // end of setting words
 /** A declared host as the owner reads it: "api.example.com", "any site ending in .example.com", "the host in FEED (example.com)". */

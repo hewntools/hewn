@@ -209,7 +209,10 @@ describe("a setting by its words", () => {
     assert.equal(w.inSentence("Todoist project", "Todoist Today"), "Todoist project");
     assert.equal(w.siteWords("Ghost site address, e.g. https://example.ghost.io", "GHOST_API_URL"), "your Ghost site");
     assert.equal(w.siteWords("Ghost site address, e.g. https://example.ghost.io", "GHOST_API_URL", "Ghost"), "your Ghost site", "a word of the tool's name keeps its capital");
-    assert.equal(w.siteWords("Blog site address", "BLOG", "Ghost"), "your blog site");
+    assert.equal(w.siteWords("Blog site address", "BLOG", "Ghost"), "your blog site", "a plain word starting a sentence is lower case in one");
+    assert.equal(w.siteWords("Acme Corp site address, e.g. https://x.example", "ACME", "Ghost"), "your Acme Corp site", "a name of more words keeps its capitals");
+    assert.equal(w.siteWords("Site API URL", "SITE_URL", "Ghost"), "your site");
+    assert.equal(w.siteWords("Mail host", "MAIL_HOST", "Mailer"), "your mail host", "a host is still a host");
     assert.equal(w.siteWords("Your Ghost site's address", "GHOST_API_URL"), "your Ghost site");
     assert.equal(w.siteWords("Site URL", "SITE_URL"), "your site");
     assert.equal(w.siteWords("The feed", "FEED"), "the site in the feed");
