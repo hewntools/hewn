@@ -147,6 +147,11 @@ export class Invocation extends Domain {
     // the page that asked for them does, unless it was the page's own refresh.
     const sideEffect = readChain ? "read" : sideEffectOf(manifest, req);
     const endCall = readChain ? undefined : this.platform.activity.call();
+    // An agent's call of the tool's Remove sample data: its data is copied aside first, as the owner's Remove on Info does.
+    if (!readChain && manifest.sampleData && abiAtLeast(manifest, "2.9")) {
+      const op = resolveOperation(manifest, req.operation, req.operationVersion);
+      if (opKey(op.name, op.version) === manifest.sampleData.remove) await this.d.data.keepSampleCopy(cap.id);
+    }
     try {
       executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "), { raw: true });
     } catch (e) {
