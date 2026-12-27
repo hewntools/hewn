@@ -40,7 +40,7 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
 
-Call chains have 30 seconds, with up to 120 seconds of model waiting excluded; widgets have 15 seconds. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails naming the operation and the test, so split heavy computation across calls. Nothing runs after a call returns or runs out of time: await all work before returning. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls. Batch long work and report progress for later calls.
+Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls.
 
 ### capability.json
 
@@ -50,9 +50,10 @@ Keep `id` equal to the app's id: for a change, the `capabilityId` you packed; fo
 
 - `read`: changes nothing.
 - `write`: records or changes data.
-- `destructive`: removes or irreversibly overwrites data. Agent calls require owner confirmation, including through other capabilities; these operations cannot be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
+- `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
+- `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner outside Hewn (posting, messaging). It runs at once only when the owner starts it, else waits for the owner each time, its page too (Hewn asks: don't ask first), and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?, "action"?}`, `{name}` an input.
 
-Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 for books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. The hue colours the icon tile and leads the UI palette; the design system derives light and dark shades from it.
+Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 

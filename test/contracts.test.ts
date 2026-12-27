@@ -204,7 +204,7 @@ describe("the owner's other capabilities' contracts", () => {
     const skill = Buffer.byteLength(readFileSync(new URL("../skills/build-a-hewn-app/SKILL.md", import.meta.url), "utf8"));
     assert.ok(
       skill <= OPENCODE_READ - 512,
-      `skills/build-a-hewn-app/SKILL.md comes to ${skill} bytes: ${OPENCODE_READ - skill} to spare of OpenCode's ${OPENCODE_READ}, under the 512 this test keeps. The Skill has grown: cut it, or move a part to a page it links.`,
+      `skills/build-a-hewn-app/SKILL.md comes to ${skill} bytes: ${OPENCODE_READ - skill} to spare of OpenCode's ${OPENCODE_READ}, under the 512 this test keeps. SKILL.md is made from spec/builder-brief.md (npm run skill): cut the brief, or move a part of it to a page it links.`,
     );
   });
 

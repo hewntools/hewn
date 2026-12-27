@@ -22,10 +22,21 @@ const SCHEDULED = 10;
 const DAY = 86_400_000;
 
 const now = () => new Date().toISOString();
-const message = (e: unknown) => {
+/**
+ * Why Ghost couldn't be read, as the one plain line kept and shown on the page, maybe hours later. The connection's
+ * own words go to the log.
+ */
+function message(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return "Set up Ghost in Connections.";
-  return String((e as { message?: unknown })?.message ?? e).slice(0, 500);
-};
+  const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
+  console.log(`Ghost couldn't be read: ${m}`);
+  // The Ghost connection's words for a key it won't take (401 or 403): "Ghost refused the secret…".
+  if (/refused the secret/i.test(m)) return "Ghost refused the secret, so replace it in Connections.";
+  return "Ghost couldn't be read.";
+}
+/** The plain lines `message` keeps. Any other line kept shows as the last. */
+const PLAIN = ["Set up Ghost in Connections.", "Ghost refused the secret, so replace it in Connections.", "Ghost couldn't be read."];
+const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : PLAIN[2]);
 
 /** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
 function knownZone(zone: unknown): string | undefined {
@@ -79,7 +90,7 @@ function view(db: DatabaseSync, zone: string | undefined) {
     today,
     refreshed_at: r.refreshed_at,
     saved: !!r.saved,
-    error: r.error,
+    error: plainLine(r.error),
     drafts: JSON.parse(r.drafts) as Post[],
     drafts_total: r.drafts_total,
     last_post: last,

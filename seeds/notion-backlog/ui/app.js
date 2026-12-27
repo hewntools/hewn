@@ -176,8 +176,9 @@
     $("count").textContent = String(data.count);
     // One list (#682): the open items, each ticked off today in its place.
     $("items").innerHTML = (data.list ?? data.items).map(card).join("");
-    // A failed read with nothing to show: the notice only, no "0 open" or "Nothing open." it never read.
-    const blank = !!data.error && data.count === 0;
+    // Nothing ever read and the read fails (as on Garmin Trend): the notice only, no "0 open" or "Nothing open." A list
+    // read empty before keeps both.
+    const blank = !!data.error && data.refreshed_at === null && !data.saved;
     $("count").parentElement.hidden = blank;
     $("calm").hidden = blank || (data.refreshed_at === null && !data.saved) || data.count > 0;
     // Only a line that needs you: a sample list, or one read a day or more ago.
@@ -257,8 +258,8 @@
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
 
-  // The eyebrow names Notion with its glyph, as Hewn names a connection.
-  if (window.hewnCapRef) $("from").replaceChildren("From ", window.hewnCapRef("Notion", { ...NOTION, size: 16 }));
+  // The eyebrow names the service, so it carries Notion's own mark (the one on the head's link), not the connection glyph.
+  $("from").replaceChildren("From ", $("db-out").querySelector(".mark").cloneNode(true), "Notion");
 
   (async () => {
     const r = await call("backlog", {});

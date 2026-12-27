@@ -7,6 +7,10 @@ import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { sampleOrNull } from "../bundle.ts";
 import { abiAtLeast, type CapabilityManifest, opKey } from "../manifest.ts";
+import type { CodeRef, ExecutionTarget } from "../ports.ts";
+import { deadlineOf } from "../deadline.ts";
+import { localOf } from "../local.ts";
+import { CALL_DEADLINE_MS } from "./invocation.ts";
 import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
 import { freeName, nameTaken, slugify } from "./builds.ts";
@@ -188,7 +192,7 @@ export class Data extends Domain {
       }
     }
     const m = active.row.manifest;
-    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") ? await this.sampleOp(owner, capabilityId, m.sampleData.count, { record: false, readOnly: true }).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
+    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") && !this.platform.readiness(capabilityId).suspended ? await this.sampleOp(owner, active, m.sampleData.count, true).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
     return {
       tables,
       rows: Object.values(tables).reduce((n, x) => n + x, 0),
@@ -201,26 +205,87 @@ export class Data extends Domain {
 
   /**
    * Remove sample data (#667, ABI 2.9): the tool's own `sampleData.remove`, called for the owner, which deletes only the
-   * rows its sample data wrote. One entry in Activity says how many went.
+   * rows its sample data wrote. The data is copied to a `backup:remove-sample-<time>` state first (the newest three are
+   * kept, as Start over keeps its own), so a removal that took too much can be undone by hand. One entry in Activity
+   * says how many went.
    */
-  async removeSample(owner: Agent, capabilityId: string): Promise<{ removed: number }> {
+  async removeSample(owner: Agent, capabilityId: string): Promise<{ removed: number; backup: string | null }> {
     requireOwner(owner);
+    this.visibleActive(owner, capabilityId);
+    // Not while a version is backed up, migrated and made live: after it, on the version live then.
+    return this.platform.promotionLock(capabilityId, () => this.removeSampleNow(owner, capabilityId), `sample data is being removed from ${capabilityId}`);
+  }
+
+  private async removeSampleNow(owner: Agent, capabilityId: string): Promise<{ removed: number; backup: string | null }> {
     const cap = this.visibleActive(owner, capabilityId);
-    const m = (await this.loadVersion(capabilityId, cap.activeVersion!)).row.manifest;
+    const active = await this.loadVersion(capabilityId, cap.activeVersion!);
+    const m = active.row.manifest;
     if (!m.sampleData || !abiAtLeast(m, "2.9")) throw new PlatformError("invalid_request", `${capabilityId} has no sample data to remove`);
-    const r = (await this.sampleOp(owner, capabilityId, m.sampleData.remove)) as { removed?: unknown } | undefined;
+    const suspended = this.platform.readiness(capabilityId).suspended;
+    if (suspended) throw new PlatformError("not_ready", `${capabilityId} is suspended: ${suspended.reason}. It runs again once the owner resumes it`);
+    // A call as any other, for the idle report: Hewn stays awake while it runs.
+    const endCall = this.platform.activity.call();
+    let backup: string | null;
+    let r: { removed?: unknown } | undefined;
+    try {
+      backup = await this.keepSampleCopy(owner, active);
+      r = (await this.sampleOp(owner, active, m.sampleData.remove)) as { removed?: unknown } | undefined;
+    } finally {
+      endCall();
+    }
     const removed = typeof r?.removed === "number" ? r.removed : 0;
-    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
-    return { removed };
+    this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}${backup ? ", a backup kept" : ""}`, owner.id);
+    this.logger(`${capabilityId}: sample data removed by ${owner.id} (${removed} rows, backup ${backup})`);
+    return { removed, backup };
   }
 
   /**
-   * One of the tool's `sampleData` operations ("name@N"), called as the owner: its result. Info's count isn't recorded
-   * (every look at Info would be a call in the log) and may only read; the removal is, as the owner's own action.
+   * The tool's data copied aside before its sample data is removed, by the owner on Info or by an agent's call of
+   * `sampleData.remove` (invoke): `backup:remove-sample-<time>`, the newest three kept, as Start over keeps its own.
+   * None when there is no data, or no sample data left to remove (its count is 0), so removals that take nothing
+   * never push out a copy that holds some.
    */
-  private async sampleOp(owner: Agent, capabilityId: string, key: string, opts?: { record?: boolean; readOnly?: boolean }): Promise<unknown> {
+  async keepSampleCopy(owner: Agent, active: { row: { manifest: CapabilityManifest }; code: CodeRef }): Promise<string | null> {
+    const m = active.row.manifest;
+    const capabilityId = m.id;
+    if (!m.sampleData || !(await this.runtime.hasState({ capabilityId }))) return null;
+    const rows = await this.sampleOp(owner, active, m.sampleData.count, true).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => undefined);
+    if (rows === 0) return null;
+    const old = await this.runtime.listStates(capabilityId, "backup:remove-sample-");
+    let at = Date.now();
+    while (old.includes(`backup:remove-sample-${at}`)) at++;
+    const backup = `backup:remove-sample-${at}`;
+    await this.runtime.copyState({ capabilityId }, { capabilityId, scratch: backup });
+    const kept = [...old, backup].sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
+    for (const name of kept.slice(3)) await this.runtime.dropState({ capabilityId, scratch: name });
+    return backup;
+  }
+
+  /**
+   * One of the tool's `sampleData` operations ("name@N") on its live data, for the owner: its result. Run as a sample
+   * replay's calls are, with nothing granted (no secrets, network, other tools or model), and not through invoke, so a
+   * tool that isn't ready yet (no model chosen, a host not allowed) still counts and removes its sample data (#776).
+   * Info's count may only read.
+   */
+  private async sampleOp(owner: Agent, active: { row: { manifest: CapabilityManifest }; code: CodeRef }, key: string, readOnly = false): Promise<unknown> {
     const [operation, version] = key.split("@");
-    return (await this.platform.invoke(owner, { capabilityId, operation, operationVersion: Number(version), input: {} }, undefined, undefined, opts)).result;
+    const m = active.row.manifest;
+    const config = this.registry.config(m.id);
+    const target: ExecutionTarget = {
+      capabilityId: m.id,
+      code: active.code,
+      state: { capabilityId: m.id },
+      secrets: {},
+      config: Object.fromEntries((m.config ?? []).filter((c) => config[c.name] !== undefined).map((c) => [c.name, config[c.name]])),
+      caller: { kind: owner.kind, id: owner.id },
+      deadline: deadlineOf(Date.now() + CALL_DEADLINE_MS, CALL_DEADLINE_MS),
+      local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
+      ...(readOnly ? { readOnly: true } : {}),
+    };
+    return (await this.d.validation.replayCall(m, target, { operation, version: Number(version) }, readOnly ? "to count its sample data" : "to remove its sample data")).result;
   }
 
   /**
