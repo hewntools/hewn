@@ -182,7 +182,7 @@ const SERVICES = [
     toolHue: 205,
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
-    key: "a read-only token",
+    key: "a read-only secret",
     reaches: "api.github.com",
     access: "Issues in the repositories you follow are read.",
     data: "Your repositories",
@@ -202,7 +202,7 @@ const SERVICES = [
     toolHue: 0,
     shows: "Tick off or add today's and overdue tasks, in the app or on Home.",
     lede: "Your Todoist tasks for today show up in an app on Home.",
-    key: "a personal token",
+    key: "a personal secret",
     reaches: "api.todoist.com",
     access: "Your tasks are read, and one is ticked off or added when you do it.",
     data: "Your tasks",
@@ -223,7 +223,7 @@ const SERVICES = [
     toolHue: 274,
     shows: "See how your training, sleep and recovery trend over four weeks.",
     lede: "Your Garmin data shows up as a four-week trend in an app on Home.",
-    key: "a Personal API key",
+    key: "a personal secret",
     reaches: "personal.connectapi.garmin.com",
     access: "Your activities, sleep and recovery are read.",
     data: "Your activities, sleep and recovery",
@@ -245,7 +245,7 @@ const SERVICES = [
     toolHue: 64,
     shows: "Work through one Notion database as a backlog, in the app or on Home.",
     lede: "One of your Notion databases shows up as a backlog in an app on Home.",
-    key: "an integration token",
+    key: "an integration secret",
     reaches: "api.notion.com",
     access: "The databases you share are read, and an item is ticked off or added when you do it.",
     data: "Your databases",
@@ -494,7 +494,7 @@ const SCREENS = {
       const answer = await window.hewn.ask("connect", { service: x.id });
       start.disabled = false;
       if (answer === "done") return go({ screen: "agents", done: [`connect-${x.id}`] });
-      said.textContent = answer === "not-now" ? "Stopped there, and what's done stays done." : `Connect ${x.name} in Connections.`;
+      said.textContent = answer === "not-now" ? "Stopped here." : `Connect ${x.name} in Connections.`;
     });
     const step = (n, title, sub) => el("li", {}, el("span", { class: "num" }, String(n)), el("div", { class: "col" }, el("span", {}, title), sub && el("span", { class: "small muted" }, sub)));
     return [

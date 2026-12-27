@@ -64,7 +64,6 @@
   ["packages/host-workerd/web/app/agents.js","Check the code matches the one in its browser window:"],
   ["packages/host-workerd/web/app/build.js","waiting its turn"],
   ["packages/host-workerd/web/app/build.js","No builder ran: press Update on the app's page to try once more."],
-  ["packages/host-workerd/web/app/build.js","This app doesn't have a page. You and your agents use it through its operations."],
   ["packages/host-workerd/web/app/connect.js","Its sign-in opens in your browser: approve it there."],
   ["packages/host-workerd/web/app/home.js",", an app's last build failed"],
   ["packages/host-workerd/web/app/hub.js","its page"],

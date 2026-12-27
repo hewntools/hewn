@@ -1029,7 +1029,7 @@ try {
       await install.getByText("Reach api.github.com").waitFor();
       await install.getByText("GITHUB_TOKEN").first().waitFor();
       await install.getByRole("button", { name: "Cancel" }).click();
-      await getStarted().getByText("Stopped there, and what's done stays done").waitFor();
+      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
       const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
       if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
       // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
@@ -1051,7 +1051,7 @@ try {
       if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
       await page.screenshot({ path: shot("get-started-connect-key") });
       await key.getByRole("button", { name: "Not now" }).click();
-      await getStarted().getByText("Stopped there, and what's done stays done").waitFor();
+      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
       // Again: the connection is there, so the token sheet comes next, with no install sheet.
       await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
       await key.waitFor();
@@ -1332,7 +1332,7 @@ try {
 
     // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
     await setUp("A model secret, for apps that think").click();
-    await dialog("A model secret").getByText("Anthropic").click();
+    await dialog("Model secret").getByText("Anthropic").click();
     const key = dialog("Anthropic secret");
     await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
@@ -3732,11 +3732,9 @@ export const operations = {
     const yes = card.getByRole("button", { name: "Allow", exact: true });
     if (!(await yes.isDisabled())) throw new Error("Allow is on with CITY empty");
     // Why Allow is off, in the warning beside it.
-    // A change: it waits for CITY, and the version live now keeps working.
+    // A change: it waits for CITY, in one sentence.
     const warning = card.locator(".notice.warn", { hasText: "until your city is filled in" });
-    // The tool is named with its glyph (an icon with no pixel glyph has its letters: the pattern lets them be).
-    await warning.getByText(/^Allow waits until your city is filled in, and \S* ?UI Counter keeps working as it is meanwhile\.$/).waitFor();
-    await warning.locator(".cap-ref", { hasText: "UI Counter" }).waitFor();
+    await warning.getByText("Allow waits until your city is filled in.", { exact: true }).waitFor();
     // Switched off, the warning names what won't work (and the row says so); back on, neither does.
     await hostRow.locator("input.switch").uncheck();
     // A change to a tool that works now: switched off, the whole tool stops (a tool not ready takes no calls).

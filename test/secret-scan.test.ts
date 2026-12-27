@@ -433,7 +433,8 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^Your Site Connection secret turned up in work claude-code had a hand in, so change it: claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^Your Site Connection secret turned up in work by claude-code, so change it, and claude-code waits until you look$/);
+      assert.equal((item as { secrets?: string }).secrets, "Site Connection secret");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.
@@ -442,7 +443,7 @@ describe("the owner's stored keys", () => {
       t.platform.updateAgent(USER, "claude-code", "revoke");
       const after = JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string }[];
       const still = after.find((n) => n.kind === "key-lock")!;
-      assert.match(still.detail, /turned up in work claude-code \(disconnected\) had a hand in, so change it/);
+      assert.match(still.detail, /^Your Site Connection secret turned up in work by an agent \(disconnected\), so change it, and an agent waits until you look$/);
     } finally {
       await new Promise((r) => server.close(r));
     }

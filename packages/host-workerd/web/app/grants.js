@@ -288,7 +288,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does.
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
     // missing and has a field (one stored, or a sign-in, has its description instead).
-    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description : null,
+    sub: i.kind === "capability" ? `${i.optional ? "Optional: " : ""}${opWords(i.grant.split("/").at(-1))}` : i.kind === "secret" && !withSteps ? i.description || (tool ? keyName(secretName, tool) : null) : null,
     extra: secretName ? (withSteps ? keyStepsAnd(i.steps, field, secretName, i.afterSave) : field && i.afterSave && keyMissing(secretName) ? h("div", { class: "col" }, field, h("span", { class: "small faint" }, i.afterSave)) : field) : null,
     control: sw,
   };

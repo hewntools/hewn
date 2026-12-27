@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, inSentence, keyName, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, secretLabel, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -96,7 +96,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   // What's still empty, by the words the rows use: a setting by its label, a secret as its row names it ("the Webhook token").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : `the ${keyName(n, name)}`;
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -117,16 +117,11 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     const stops = wontRun(name, { wants: off.filter((g) => !optional.has(g)).map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
     const lines = [
       ...stops,
-      // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
-      // version live now keeps working meanwhile.
+      // Allow waits for a value it can't run without: the warning says why the button is off, in one sentence.
       ...(empty.length
         ? [
             isChange
-              ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
-                [
-                  `Allow waits until ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in`,
-                  ...(stops.length ? ["."] : [", and ", capRef(all?.get(b.capabilityId) ?? { id: b.capabilityId, name }, b.capabilityId), " keeps working as it is meanwhile."]),
-                ]
+              ? `Allow waits until ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in.`
               : `${wontRun(name, { unset: empty }, all)[0].replace(/\.$/, "")}, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),
@@ -148,7 +143,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     fields.set(name, { input, key: true });
     return input;
   };
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
@@ -210,7 +205,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       fillRows.length > 0 && [h("div", { class: "eyebrow" }, "Fill in"), requestRows(fillRows)],
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
-      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the app's Info page.`),
     ),
     warning,
     values: () => {
@@ -270,7 +264,7 @@ const unreadWords = (why) =>
   why === NO_READER
     ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Read the code" }
     : why.startsWith(DIDNT_FINISH)
-      ? { text: [oneStop(`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}`)], again: "Read it again" }
+      ? { text: ["The read didn't finish."], again: "Read it again" }
       : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Read the code" };
 /**
  * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head

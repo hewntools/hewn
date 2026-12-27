@@ -2047,8 +2047,8 @@ export class Builds extends Domain {
     for (const a of locked) locks[a] = { buildId: build.id, capabilityId: build.capabilityId, at: now, keys: [...new Set(keys)] };
     this.registry.setKv("keylocks", locks);
     for (const a of locked) {
-      const name = this.agentStore.list().find((x) => x.id === a)?.name ?? a;
-      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `One of your secrets turned up in work ${name} had a hand in: it can't build until you look`, a);
+      const name = this.agentStore.list().find((x) => x.id === a)?.name ?? "an agent";
+      this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `One of your secrets turned up in work by ${name}, so ${name} waits until you look`, a);
       this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored keys`);
     }
     // Their other builds in flight stop (queued, waiting, building); one already validating meets the lock there.

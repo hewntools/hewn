@@ -1411,6 +1411,8 @@ export interface InboxItem {
   agentId?: string;
   /** "key-lock": the agent's name, for the dialog. */
   agentName?: string;
+  /** A key lock: the secrets that turned up, as the owner knows them ("Tally secret"), when Hewn can name them. */
+  secrets?: string;
   buildId?: string;
   title: string;
   detail: string;
@@ -1726,8 +1728,36 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
+  // The secrets as the owner knows them: labels "your Tally secret", "your Tally secret 2", "your GitHub secret" make
+  // "Tally and GitHub secrets"; a label of another shape, or none, makes no name ("one of your secrets").
+  const secretsWords = (labels: string[] = []) => {
+    const names = labels.map((l) => /^your (.+?) secret(?: \d+)?$/.exec(l)?.[1]);
+    if (!labels.length || names.some((n) => !n)) return null;
+    return `${andList([...new Set(names as string[])])} ${labels.length > 1 ? "secrets" : "secret"}`;
+  };
+  // Who, in a sentence: an agent no longer known by name is "an agent", not its id.
+  const agentWords = (id: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : "an agent");
+  const keyLockNeed = (agentId: string, l: { buildId: string; capabilityId: string; at: string; keys?: string[] }) => {
+    const what = secretsWords(l.keys);
+    const by = agentWords(agentId);
+    const many = (l.keys?.length ?? 1) > 1;
+    return {
+      kind: "key-lock" as const,
+      id: agentId,
+      agentId,
+      agentName: by,
+      secrets: what ?? undefined,
+      buildId: l.buildId,
+      capabilityId: l.capabilityId,
+      title: nameOf(l.capabilityId),
+      detail: `${what ? `Your ${what}` : "One of your secrets"} turned up in work by ${by}${agents.has(agentId) ? "" : " (disconnected)"}, so change ${what && many ? "them" : "it"}, and ${by} waits until you look`,
+      severity: "danger" as const,
+      action: "Look…",
+      at: l.at,
+    };
+  };
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
-    needs.push({ kind: "key-lock", id: agentId, agentId, agentName: who(agentId), buildId: l.buildId, capabilityId: l.capabilityId, title: nameOf(l.capabilityId), detail: `${l.keys?.length ? andList(l.keys).replace(/^./, (x) => x.toUpperCase()) : "One of your secrets"} turned up in work ${who(agentId)}${agents.has(agentId) ? "" : " (disconnected)"} had a hand in, so change ${(l.keys?.length ?? 1) > 1 ? "them" : "it"}: ${who(agentId)} can't build, and your own changes to its work wait, until you look`, severity: "danger", action: "Look…", at: l.at });
+    needs.push(keyLockNeed(agentId, l));
   for (const p of platform.pendingAgents(owner))
     needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))

@@ -122,7 +122,7 @@ async function openNeed(n) {
       const who = n.agentName ?? n.agentId;
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
-        body: `One of your stored secrets turned up in the files of work it had a hand in, on ${n.title}, and that failed build's log says where. Change that secret where you got it, since a secret turning up there can be how an agent confirms a guess. Until you let it build again, it can't build or hand over an app, and your changes to its work wait too. If you didn't expect this, disconnect it on Agents.`,
+        body: `Change ${n.secrets ? `the ${n.secrets}` : "that secret"} where you got ${/secrets$/.test(n.secrets ?? "") ? "them" : "it"}, then let ${who} build again.`,
         confirm: "Let it build again",
         cancel: "Not now",
       });
