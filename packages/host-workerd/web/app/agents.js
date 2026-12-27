@@ -437,7 +437,7 @@ function agentSheet(a, all) {
                       });
                     }),
                 ),
-              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that in Info, on each app.`),
+              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}, which you change in Info on each app.`),
             ];
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
@@ -461,7 +461,7 @@ function agentSheet(a, all) {
       render();
       const disconnect = h("button", { class: "ghost danger" }, "Disconnect");
       disconnect.addEventListener("click", async () => {
-        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access on its next call. It can ask to connect again, and you approve it again.", confirm: "Disconnect", danger: true }))) return;
+        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access from the next call on, and it can ask to connect again for you to approve.", confirm: "Disconnect", danger: true }))) return;
         try {
           await api(`/agents/${enc(a.id)}`, { method: "DELETE" });
           toast(`Disconnected ${a.name}`);

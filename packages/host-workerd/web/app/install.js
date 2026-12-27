@@ -138,7 +138,7 @@ const findingAt = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;
 /** What your builder's reading left out or cut short (too long, or not text): it read the rest. */
 const unreadNote = (unread) =>
   unread?.length > 0 &&
-  h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}. Open Source code for these.`));
+  h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Open Source code for the files that weren't read: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}.`));
 
 /**
  * What a tool keeps and where its data goes, under its one sentence: folded, closed until the owner opens it (the owner,

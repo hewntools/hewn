@@ -94,16 +94,15 @@ const RETRY = "Set it up";
  * since (all of them "not found"), no answer, or the API's own words. Ends with the retry.
  */
 function whyNone(e, c) {
-  const again = [" Press ", h("b", {}, RETRY), " again."];
-  if (e?.status === 404) return ["This request has expired, was already answered, or ", capRef(c, c.id, { size: 18 }), " was changed since.", ...again];
-  if (e instanceof TypeError || e?.status === 0) return ["No answer came back. Check that Hewn is running, then press ", h("b", {}, RETRY), " again."];
+  if (e?.status === 404) return ["This request has expired, was already answered, or ", capRef(c, c.id, { size: 18 }), " was changed since, so press ", h("b", {}, RETRY), " again."];
+  if (e instanceof TypeError || e?.status === 0) return ["No answer came back, so check that Hewn is running, then press ", h("b", {}, RETRY), " again."];
   return e?.message ?? String(e);
 }
 
 /** Why a change wasn't set, in the owner's words: the agent gone since the confirm opened, no answer, or the API's own words. */
 function whyNot(r, e) {
   if (r.agent && e?.status === 404) return `${r.what} isn't connected any more`;
-  if (e instanceof TypeError) return "No answer came back. Check that Hewn is running, then try again";
+  if (e instanceof TypeError) return "No answer came back, so check that Hewn is running, then try again";
   return e?.message ?? String(e);
 }
 

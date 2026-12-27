@@ -467,7 +467,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       }
       // H4: a quick change (manifest only): no builder, no steps.
       if (b.builder === "keep" || b.request?.manifestOnly)
-        return put(card, head(appIcon(c, { size: 56 }), [`${c.name} `, b.resultVersion && verChip(b.resultVersion, { of: c })], `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}. No builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
+        return put(card, head(appIcon(c, { size: 56 }), [`${c.name} `, b.resultVersion && verChip(b.resultVersion, { of: c })], `${titleCase(String(b.request?.request ?? "changed").replace(/^use /, "uses "))}, with no builder needed.`, kindTag("quick change", "ok")), h("div", { class: "row tight" }, h("a", { class: "btn primary", href: `#/c/${enc(c.id)}` }, "Done")));
       // H3: widgets only: each in every size it offers, and Add to Home.
       if (b.kind === "widgets") {
         const w = (detail?.widgets ?? []).filter((x) => !b.request?.request || String(b.request.request).includes(x.title));
@@ -698,7 +698,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
             "div",
             { class: "col" },
             h("span", { class: "strong" }, hasScreen ? "See it run" : "No page"),
-            h("span", { class: "small muted" }, !hasScreen ? "This app doesn't have a page. You and your agents use it through its operations." : b.review.sample === false ? [previewOf, ". It has no sample data, so it starts empty."] : [previewOf, " on sample data"]),
+            h("span", { class: "small muted" }, !hasScreen ? "This app has no page, and you and your agents use it through operations." : b.review.sample === false ? [previewOf, ", with no sample data, so it starts empty"] : [previewOf, " on sample data"]),
           ),
           tryIt,
         ),
@@ -792,7 +792,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
 
     // Cancel while the builder works.
     cancelBtn.addEventListener("click", async () => {
-      if (!(await confirmDialog({ title: "Cancel this build?", body: "The builder stops. You can start it again later.", confirm: "Cancel build", cancel: "Keep building", danger: true }))) return;
+      if (!(await confirmDialog({ title: "Cancel this build?", body: "The builder stops, and you can start it again later.", confirm: "Cancel build", cancel: "Keep building", danger: true }))) return;
       try {
         const v = await api(`/builds/${enc(id)}/cancel`, { method: "POST" });
         // The stream's own end ends the card: closed as the cancel answers, it could race the stream's last events, and

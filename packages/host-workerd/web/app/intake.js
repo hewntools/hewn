@@ -250,7 +250,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   // and the next message starts a new one. Elsewhere, + New.
   const startOver = threadMode
     ? h("button", { type: "button", class: "ghost sm", hidden: true, onclick: async () => {
-          if (await confirmDialog({ title: "Start over?", body: "The conversation stays in the thread. Your next message starts a new one.", confirm: "Start over" })) setAside();
+          if (await confirmDialog({ title: "Start over?", body: "The conversation stays in the thread, and your next message starts a new one.", confirm: "Start over" })) setAside();
         } }, "Start over")
     : h("button", { type: "button", class: "ghost sm", hidden: true, "aria-label": "New conversation", onclick: () => askNew().catch(fail) }, "+ New");
   const heading = embedded
@@ -265,11 +265,11 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
         const c = m.get(b.capabilityId);
         const who = actorLabel(b.requestedBy, m);
         const whose = who === "You" ? "your" : `${who}'s`;
-        const what = b.kind === "create" ? `${whose} new app, ` : `${whose} change to `;
         const still = held ? b.status === "review" : b.status === "failed" && !b.retriedAs;
+        const what = `${whose} ${still ? (held ? "held " : "failed ") : ""}${b.kind === "create" ? "new app " : "change to "}`;
         heldRow.classList.toggle("warn", !still);
         heldRow.classList.toggle("info", still);
-        const state = held ? (still ? ". It waits for you." : ". It no longer waits for you.") : still ? ". It failed." : ". It was fixed or retried since.";
+        const state = still ? "." : held ? ", no longer held." : ", fixed or retried since.";
         put(heldRow, h("span", { class: "grow" }, held ? `Continues ${what}` : `Fixes ${what}`, capRef(c, b.capabilityId), state), h("a", { href: `#/b/${enc(held ?? fixing)}` }, "View ›"));
         heldRow.hidden = false;
       })
@@ -352,7 +352,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     } else if (reply.kind === "widgets") {
       // Remembered as text, so a follow-up ("make the second one bigger") can refer to them.
       messages.push(turnOf(reply));
-      if (!reply.proposals.length) say("them", "No widgets to suggest for this. Say what you'd like to see.");
+      if (!reply.proposals.length) say("them", "No widgets to suggest for this, so say what you'd like to see.");
       else showProposal(...proposalCard("widgets", reply.proposals, ctx));
     } else if (reply.kind === "ideas") {
       // Remembered in full, so "build the first two" or "make #3 simpler" revises them rather than starting over.
@@ -623,7 +623,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   };
   /** Start over: a note ends the conversation going on, with no build; what's above stays in the thread. */
   const setAside = () => {
-    const text = "Started over. What's above doesn't go with your next message.";
+    const text = "Started over, and what's above doesn't go with your next message.";
     // Its last proposal is set aside too: no Build from here (a reload draws it read-only, as it does a built one).
     latest?.card.querySelectorAll("[data-until-built]").forEach((e) => e.remove());
     messages.length = 0;
@@ -728,7 +728,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     if (dropped) {
       const back = !!dropped.text && !input.value.trim();
       if (back) ((input.value = dropped.text), keepDraft(), grow(), syncSend());
-      thread.append((stoppedNote = h("div", { class: "small faint" }, dropped.stopped ? "Stopped." : back ? "No reply came. Your message is back in the box." : "No reply came.")));
+      thread.append((stoppedNote = h("div", { class: "small faint" }, dropped.stopped ? "Stopped." : back ? "No reply came, so your message is back in the box." : "No reply came.")));
     }
     heading.hidden = t.entries.length > 0;
     startOver.hidden = !messages.length;
@@ -1199,9 +1199,9 @@ function newToolNote(d, readOnly = false, kept = true) {
     caps(true)
       .then((all) => {
         const c = [...all.values()].find((x) => x.id === slug(d.name) || x.name.toLowerCase() === d.name.toLowerCase());
-        if (c?.version) (el.classList.replace("info", "ok"), put(el, h("span", { class: "grow" }, capRef(c), " is built. Send a message to go on with this change.")));
-        else if (c?.building) put(el, h("span", { class: "grow" }, capRef(c), " is being built. Come back once it's ready."));
-        else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet. Come back once it is."));
+        if (c?.version) (el.classList.replace("info", "ok"), put(el, h("span", { class: "grow" }, capRef(c), " is built, so send a message to go on with this change.")));
+        else if (c?.building) put(el, h("span", { class: "grow" }, capRef(c), " is being built, so come back once it's ready."));
+        else if (c) put(el, h("span", { class: "grow" }, capRef(c), " isn't live yet, so come back once it is."));
       })
       .catch(() => {});
   // Looked up again as its tab shows, while it's the chat's latest: replaced by a later proposal (folded away) or gone

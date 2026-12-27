@@ -133,7 +133,7 @@ if (signedOut) {
     if (!yes) return;
     if (!new URLSearchParams(location.search).has(WENT_ON)) return goOn("/");
     history.replaceState(null, "", "/");
-    note("You're signed in, but this page came from a link Hewn doesn't follow, or this browser held Hewn's cookie back. Reload to open Hewn; if this comes back, allow cookies for this site.");
+    note("You're signed in, but this page came from a link Hewn doesn't follow or the browser held the Hewn cookie back, so reload, and if this message comes back, allow cookies for this site.");
   });
 
   const button = document.getElementById("passkey");
@@ -141,7 +141,7 @@ if (signedOut) {
   const show = (text) => ((error.textContent = text), (error.hidden = false));
   if (button && !passkeysSupported()) {
     button.disabled = true;
-    show("This browser can't use passkeys. Sign in with a link instead.");
+    show("This browser can't use passkeys, so sign in with a link instead.");
   }
   button?.addEventListener("click", async () => {
     button.disabled = true;
@@ -151,7 +151,7 @@ if (signedOut) {
       // The page asked for (#114): the web client at its #/… address; from an address that isn't a page, Home. Each try
       // is a click, so no guard here.
       if (await hasSession()) return goOn(location.pathname === "/" ? `/${location.search}${location.hash}` : "/");
-      show("Signed in, but this browser didn't keep Hewn's cookie. Allow cookies for this site, then try again.");
+      show("Signed in, but this browser didn't keep the Hewn cookie, so allow cookies for this site and try again.");
     } catch (e) {
       show(passkeyError(e));
     }

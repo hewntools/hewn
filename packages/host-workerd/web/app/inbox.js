@@ -122,7 +122,16 @@ async function openNeed(n) {
       const who = n.agentName ?? n.agentId;
       const ok = await confirmDialog({
         title: `Let ${who} build again?`,
-        body: `One of your stored secrets turned up in the files of work it had a hand in, on ${n.title}, and that failed build's log says where. Change that secret where you got it, since a secret turning up there can be how an agent confirms a guess. Until you let it build again, it can't build or hand over an app, and your changes to its work wait too. If you didn't expect this, disconnect it on Agents.`,
+        body: [
+          h("p", {}, `One of your stored secrets turned up in the files of work it had a hand in, on ${n.title}, so change that secret where you got it.`),
+          h(
+            "details",
+            { class: "small review-more" },
+            h("summary", {}, "Why, and what waits"),
+            // copy-ok: a fold body, where details go
+            h("p", {}, "The log of that failed build says where it turned up. A secret turning up there can be how an agent confirms a guess. Until you let it build again, it can't build or hand over an app, and your changes to its work wait too. If you didn't expect this, disconnect it on Agents."),
+          ),
+        ],
         confirm: "Let it build again",
         cancel: "Not now",
       });
@@ -172,7 +181,7 @@ async function renderInbox() {
     const open = () => (window.open(changelogAt(n.id), "_blank", "noopener"), closeInbox());
     return h(
       "div",
-      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}. What's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
+      { class: "inbox-row link release-row", role: "link", tabindex: 0, "aria-label": `${n.title}, what's new, in a new tab`, onclick: open, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open()) },
       h("span", { class: "dot" }),
       needIcon(n, all),
       h("div", { class: "grow" }, h("span", { class: "title" }, n.title), h("span", { class: "small muted clip-1" }, n.detail)),
@@ -212,7 +221,7 @@ async function renderInbox() {
     const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
     return h(
       "div",
-      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `${n.getStarted.name} is in Official Apps. Add ${n.getStarted.name}`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
+      { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `Add ${n.getStarted.name} from Official Apps`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },
       h("span", { class: "dot" }),
       bundleTile(n.getStarted, 36),
       // Named with its glyph, as capRef does; from its card, since it isn't installed.

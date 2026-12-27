@@ -346,7 +346,7 @@ function widgetTile(e, c, hooks) {
     try {
       let r = await send(false);
       if (r.confirm) {
-        if (!(await confirmDialog({ title: `${b.label}?`, body: [`Runs ${b.operation.split("@")[0]} on `, capRef(c, c.id), ". It changes or removes data, and can't be undone."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        if (!(await confirmDialog({ title: `${b.label}?`, body: [`This runs ${b.operation.split("@")[0]} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
         r = await send(true);
       }
       Object.assign(e, r);
@@ -393,7 +393,7 @@ function widgetTile(e, c, hooks) {
       let r = await send(false);
       if (r.confirm) {
         running(false);
-        if (!(await confirmDialog({ title: `${words}?`, body: [`Runs ${t.run.split("@")[0]} on `, capRef(c, c.id), ". It changes or removes data, and can't be undone."], confirm: words, danger: true }))) return;
+        if (!(await confirmDialog({ title: `${words}?`, body: [`This runs ${t.run.split("@")[0]} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: words, danger: true }))) return;
         running(true);
         r = await send(true);
       }

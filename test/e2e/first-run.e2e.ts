@@ -1070,7 +1070,7 @@ try {
         try {
           await field.fill("github_pat_e2e");
           await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token. It's saved: press Save to check again." }).waitFor();
+          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached to check the token, but it's saved, so press Save to check again." }).waitFor();
           if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
           if (!(await key.isVisible())) throw new Error("the token sheet closed");
         } finally {
@@ -1264,7 +1264,7 @@ try {
       await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
-      await none.getByText("This request has expired, was already answered, or Get started was changed since. Press Set it up again.").waitFor({ timeout: 15_000 });
+      await none.getByText("This request has expired, was already answered, or Get started was changed since, so press Set it up again.").waitFor({ timeout: 15_000 });
       if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
       // Its pictures, light and dark, on a desktop and a phone.
       for (const colorScheme of ["light", "dark"] as const)
@@ -3070,7 +3070,7 @@ try {
     const save = page.getByRole("button", { name: "Save" });
     await page.locator("dialog").getByText("Who reviews", { exact: true }).waitFor();
     await save.click();
-    await page.getByText("Saved. Set who reviews before it runs.").waitFor();
+    await page.getByText("Saved, so set who reviews before it runs.").waitFor();
     const half = await sv.admin("readiness", { capabilityId: "repo-counter" });
     if (half.ready || half.missingConfig.join() !== "REVIEWER") throw new Error(`after a Save with REVIEWER empty: ${JSON.stringify(half)}`);
     const need = await inboxNeed("repo-counter");
@@ -3104,7 +3104,7 @@ try {
     if (await page.locator("dialog").getByText(/UPSTREAM_REPO|before it runs/).count()) throw new Error("the sheet names a setting by its variable, or what's unset");
     await page.screenshot({ path: shot("authorize-unset") });
     await authorize.click();
-    await page.getByText("Allowed. Set the upstream repository and who maintains it before it runs.").waitFor();
+    await page.getByText("Allowed, so set the upstream repository and who maintains it before it runs.").waitFor();
     const r = await sv.admin("readiness", { capabilityId: "upstream-counter" });
     if (r.ready || r.pendingGrants.length || r.missingConfig.join() !== "UPSTREAM_REPO,MAINTAINER") throw new Error(`after Authorize: ${JSON.stringify(r)}`);
     const need = await inboxNeed("upstream-counter");
@@ -3125,7 +3125,7 @@ try {
     await deny.waitFor();
     if (await page.locator("dialog").getByText("before it runs").count()) throw new Error("a Deny of everything asks for the settings");
     await deny.click();
-    const said = page.locator(".toast", { hasText: "Said no to 2 things." });
+    const said = page.locator(".toast", { hasText: /Said no to 2 things, so .*won't run until you allow them\./ });
     await said.waitFor();
     if ((await said.innerText()).includes("before it runs")) throw new Error(`the toast asks for the settings: ${await said.innerText()}`);
     const declined = await inboxNeed("declined-counter");
@@ -4328,7 +4328,7 @@ export const operations = {
       await page.waitForFunction(() => /Fix what made the last build fail/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
       if (!/test cases failed|didn't pass/.test(text)) throw new Error(`the box: ${text}`);
-      await page.locator(".drawer .held-context", { hasText: "it failed" }).waitFor();
+      await page.locator(".drawer .held-context", { hasText: "failed change to" }).waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: shot("failed-fix") });
       if (sent) throw new Error(`${sent} request(s) to the intake or the build before Send`);
@@ -6411,7 +6411,7 @@ export const operations = {
     }
     await page.goto(`${web}/#/`);
     await page.locator(".tile", { hasText: "Runaway" }).click();
-    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\)\. Calls, schedules and widgets are refused until you resume it\./ });
+    const sheet = page.locator("dialog", { hasText: /Suspended: it worked for more than 10 seconds without a pause 3 times within an hour \(spin@1 at .*\), and calls, schedules and widgets are refused until you resume it\./ });
     await sheet.waitFor();
     if (await page.locator("dialog", { hasText: "is allowed to" }).count()) throw new Error("the grants sheet came up instead");
     await sheet.getByRole("button", { name: "Ask builder to fix" }).waitFor();
@@ -10361,13 +10361,13 @@ export const operations = {
       await startOver.waitFor({ state: "visible", timeout: 10_000 });
       const ask = page.locator("dialog.dialog", { hasText: "Start over?" });
       await startOver.click();
-      await ask.getByText("The conversation stays in the thread. Your next message starts a new one.").waitFor();
+      await ask.getByText("The conversation stays in the thread, and your next message starts a new one.").waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       await ask.waitFor({ state: "detached" });
-      if (await page.locator(".drawer .thr-note", { hasText: "Started over." }).count()) throw new Error("Cancel started over");
+      if (await page.locator(".drawer .thr-note", { hasText: "Started over," }).count()) throw new Error("Cancel started over");
       await startOver.click();
       await ask.getByRole("button", { name: "Start over" }).click();
-      await page.locator(".drawer .thr-note", { hasText: "Started over." }).waitFor();
+      await page.locator(".drawer .thr-note", { hasText: "Started over," }).waitFor();
       if (await startOver.isVisible()) throw new Error("Start over is still shown after it");
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
     } finally {
@@ -11000,12 +11000,12 @@ export const operations = {
       await page.route("**/api/capabilities", withWeather({ building: true }));
       try {
         await page.goto(`${web}/#/run/reading-list?change=1`);
-        await drawer.locator(".new-tool-note", { hasText: /is being built\. Come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+        await drawer.locator(".new-tool-note", { hasText: /is being built, so come back once it's ready\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
         if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather being built offered to start another");
         await page.unroute("**/api/capabilities");
         await page.route("**/api/capabilities", withWeather({}));
         await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        await drawer.locator(".new-tool-note", { hasText: /isn't live yet\. Come back once it is\./ }).waitFor();
+        await drawer.locator(".new-tool-note", { hasText: /isn't live yet, so come back once it is\./ }).waitFor();
         if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("a note on a Weather not live yet offered to start another");
       } finally {
         await page.unroute("**/api/capabilities");
@@ -11018,7 +11018,7 @@ export const operations = {
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
       await page.goto(`${web}/#/run/reading-list?change=1`);
-      await drawer.locator(".new-tool-note.ok", { hasText: /is built\. Send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
+      await drawer.locator(".new-tool-note.ok", { hasText: /is built, so send a message to go on with this change\./ }).locator(".cap-ref", { hasText: "Weather" }).waitFor();
       if (await drawer.getByRole("button", { name: "Start it in New app" }).count()) throw new Error("the note still offered to start Weather");
       // The change, built: its conversation on the build's page keeps the note as a record, with no lookup or button.
       await box.fill("Weather is built, go on");
@@ -11313,10 +11313,10 @@ export const operations = {
       await deny.waitFor();
       await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
-      const said = page.locator(".toast", { hasText: "Said no to it." });
+      const said = page.locator(".toast", { hasText: /Said no to it, and .*runs once you set what it says first\./ });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("Set what it says first before it runs.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (!text.includes("runs once you set what it says first.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.
@@ -11443,7 +11443,7 @@ export const operations = {
       await page.waitForFunction(() => /A long random string/.test((document.querySelector(".drawer textarea") as HTMLTextAreaElement | null)?.value ?? ""));
       const text = await page.locator(".drawer textarea").first().inputValue();
       if (!text.includes("(src/index.ts:3)") || !text.includes("Resets the count without asking")) throw new Error(text);
-      await page.locator(".drawer .held-context", { hasText: "It waits for you." }).waitFor();
+      await page.locator(".drawer .held-context", { hasText: "held change to" }).waitFor();
       await page.waitForTimeout(500);
       if (sent) throw new Error(`${sent} intake request(s) before Send`);
       // Closed unsent: the next Change is an ordinary one, not built on the held change.

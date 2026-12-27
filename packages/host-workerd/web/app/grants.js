@@ -243,7 +243,7 @@ function providerKeyBlock(m, onReady) {
   const el = h(
     "div",
     { class: "inset-block stack-sm" },
-    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so your Claude Code or Codex login doesn't cover them. They need a secret from one of these providers."),
+    h("div", { class: "small" }, "Apps call a model directly, not through an agent, so they need a secret from one of these providers, not your Claude Code or Codex login."),
     h("div", { class: "row tight nowrap" }, select, key),
     status,
     !m.provider && h("div", { class: "row tight nowrap budget-row" }, h("div", { class: "grow col" }, h("span", { class: "small" }, "Monthly budget"), h("span", { class: "small faint" }, "It covers every app, and calls stop once it's spent.")), h("span", { class: "small faint" }, "$"), budget),
@@ -405,7 +405,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
           if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
           else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
-          if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `. Set ${andList(stillUnset)} before it runs.` : ""}`]);
+          if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
           invalidateCaps();
@@ -415,11 +415,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
-          const wontRun = !needed.length ? [] : [" ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}.`];
-          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}.`, ...wontRun] : left.length ? `Allowed. Said no to ${left.length === 1 ? "one thing" : `${left.length} things`}.` : pending.length ? "Allowed" : "Saved";
+          const wontRun = !needed.length ? [] : [", so ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}`];
+          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
-          const rest = stillUnset.length && !(saidNo && needed.length) ? `${[said].flat().at(-1).endsWith(".") ? "" : "."} Set ${andList(stillUnset)} before it runs.` : "";
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest].flat(), { dot: yes ? "ok" : "" });
+          const rest = !stillUnset.length || (saidNo && needed.length) ? "" : saidNo || left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
+          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, saidNo || left.length || rest ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);
@@ -450,8 +450,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         // Who asked, when it wasn't the owner: an agent, or another tool.
         sheetHead(appIcon(c, { size: 48 }), `Allow ${c.name}`, requestedBy && actorLabel(requestedBy, all) !== "You" && `Requested by ${actorLabel(requestedBy, all)}`),
         requests[0]?.note && h("div", { class: "small quote" }, `“${requests[0].note}”`),
-        cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it"))),
-        cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)),
+        cap.status.missingDependencies?.length > 0 && h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist, so ", h("a", { href: changeHref(c) }, "change it"), ".")),
+        cap.status.unsupportedAbi && h("div", { class: "notice danger" }, h("span", {}, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)),
         rows,
         keyBlock,
         signIn

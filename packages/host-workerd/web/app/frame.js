@@ -304,7 +304,7 @@ const loadSettings = async () => {
 const sandboxNotice = () =>
   settings?.sandbox === false &&
   !settings.hosted &&
-  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off. App code runs with your full access. ", h("a", { href: "#/settings/general" }, "Settings")));
+  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off and app code runs with your full access, so turn it on in ", h("a", { href: "#/settings/general" }, "Settings"), "."));
 
 const GLYPH = ["##..#", ".#..#", ".####", ".#..#", ".#..#"];
 const brandGlyph = () => pixelGlyph(rowCells(GLYPH));
