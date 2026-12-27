@@ -6,8 +6,10 @@ import { test } from "node:test";
 
 type Build = { status: string; capabilityId?: string };
 type Clock = { now: () => number; sleep: (ms: number) => Promise<void>; every?: number };
-const { afterWait, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
+type Listed = { buildId: string; kind: string; status: string; request?: { source?: { from: string; id: string } } };
+const { afterWait, installOnItsWay, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
   afterWait: (done: Build | null, at: { sheetOpen: boolean; stillHere: boolean }) => "tool" | "build" | null;
+  installOnItsWay: (builds: Listed[], id: string) => Listed | null;
   settled: (look: () => Promise<Build | null>, ms: number, clock?: Clock) => Promise<Build | null>;
   OPEN_WAIT_MS: number;
 };
@@ -70,4 +72,18 @@ test("the sheet closed while Install waits (Cancel, Esc, the backdrop): once the
   assert.equal(afterWait({ status: "failed" }, { sheetOpen: true, stillHere: true }), "build");
   assert.equal(afterWait(null, { sheetOpen: true, stillHere: true }), "build");
   assert.equal(afterWait(null, { sheetOpen: false, stillHere: true }), null);
+});
+
+test("Get started's Install while that app's install is still on its way waits for that one, and starts no second install", () => {
+  const hub = (id: string) => ({ source: { from: "hub", id } });
+  const builds: Listed[] = [
+    { buildId: "b-old", kind: "create", status: "failed", request: hub("habits") },
+    { buildId: "b-file", kind: "create", status: "building", request: { source: { from: "file", id: "habits" } } },
+    { buildId: "b-update", kind: "modify", status: "building", request: hub("habits") },
+    { buildId: "b-other", kind: "create", status: "validating", request: hub("plant-log") },
+  ];
+  assert.equal(installOnItsWay(builds, "habits"), null, "a failed install, one from a file and an update aren't it");
+  for (const status of ["waiting", "open", "building", "validating"]) assert.equal(installOnItsWay([...builds, { buildId: "b-now", kind: "create", status, request: hub("habits") }], "habits")?.buildId, "b-now", status);
+  assert.equal(installOnItsWay(builds, "plant-log")?.buildId, "b-other");
+  assert.equal(installOnItsWay([], "habits"), null);
 });

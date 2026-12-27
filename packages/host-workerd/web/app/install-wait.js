@@ -15,6 +15,12 @@ export const afterWait = (done, { sheetOpen, stillHere }) => (!sheetOpen || !sti
 const ON_ITS_WAY = ["waiting", "open", "building", "validating"];
 
 /**
+ * An install of this Official app (`id` on the shelf) on its way, from Get started, its page or an earlier visit: its
+ * build in `builds` (the Builds page's list), or null. A second install of it would only be refused while it builds.
+ */
+export const installOnItsWay = (builds, id) => builds.find((b) => b.kind === "create" && ON_ITS_WAY.includes(b.status) && b.request?.source?.from === "hub" && b.request.source.id === id) ?? null;
+
+/**
  * A build's end (promoted, or any other end), or null once `ms` have gone by with it still on its way. `look` reads
  * the build; a look that fails counts as not read, and the next one tries again.
  */

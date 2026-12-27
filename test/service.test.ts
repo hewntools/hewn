@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { formatChecks, runDoctor } from "@hewntools/cli/doctor.ts";
-import { busFix, installed, logToFile, plist, replaceConflict, status, stop, systemdUnit, uninstall, usualService, useRunner } from "@hewntools/cli/service.ts";
+import { busFix, installed, logToFile, plist, replaceConflict, runningBeside, status, stop, systemdUnit, uninstall, usualService, useRunner } from "@hewntools/cli/service.ts";
 import { DEFAULT_HOME } from "@hewntools/cli/app-dir.ts";
 import { setup } from "./helpers.ts";
 
@@ -47,6 +47,14 @@ describe("service and doctor", () => {
     assert.equal(usualService(DEFAULT_HOME, 7717), true);
     assert.equal(usualService(DEFAULT_HOME, 7800), false);
     assert.equal(usualService(join(tmpdir(), "another-hewn"), 7717), false);
+  });
+
+  test("hewn service install and hewn setup's background step stop while a Hewn runs in a terminal or something holds the port", () => {
+    const at = { serviceRunning: false, homeRoot: "/home/me/.hewn", port: 7717, answers: false, again: "hewn setup" };
+    assert.equal(runningBeside(at), undefined, "nothing runs: the service installs");
+    assert.equal(runningBeside({ ...at, serviceRunning: true, pid: 42, answers: true }), undefined, "the service itself runs: it's replaced as before");
+    assert.equal(runningBeside({ ...at, pid: 42, answers: true }), "Hewn is running for /home/me/.hewn (pid 42), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn setup again.");
+    assert.equal(runningBeside({ ...at, answers: true, again: "hewn service install" }), "Something answers on port 7717, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run hewn service install again.");
   });
 
   test("install won't silently repoint the service at another home or port", () => {

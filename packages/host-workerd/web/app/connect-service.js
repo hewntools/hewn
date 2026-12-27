@@ -6,7 +6,7 @@ import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalid
 import { go } from "./frame.js";
 import { grantsSheet, keychainLine, keyLink, pasteStep, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
-import { OPEN_WAIT_MS, settled } from "./install-wait.js";
+import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
 
 export { connectService, installReady, keySheet, openReady, readyMadeFor };
@@ -150,28 +150,38 @@ const readyApp = async (id) => {
   return t && t.kind !== "connection" ? t : null;
 };
 
+/** How long Get started's install waits on at most, once it has said the app is still installing. */
+const INSTALL_WAIT_MS = 30 * 60_000;
+
 /**
  * Get started's ask "install" (tool.js, #679): one of the Official apps, installed in place with the install sheet's
  * defaults (its name, no sample data, its suggested schedules on). Only the Allow sheet opens over Get started, when the
  * app asks for something. When the defaults can't do it (an app it needs isn't there, its name is taken), the install
- * sheet opens as from the shelf. "done" once it's installed; "not-now" when it isn't (a build that didn't go live says
- * why on its page); "refused" for anything that isn't an Official app.
+ * sheet opens as from the shelf. An install of it already on its way is waited for, never started again. "done" once
+ * it's installed; "not-now" when it isn't (a build that didn't go live says why on its page); "refused" for anything
+ * that isn't an Official app.
  */
 async function installReady(id) {
   const t = await readyApp(id);
   if (!t) return "refused";
   let capId = t.installedAs;
   if (!capId) {
-    const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-    const needs = p.asks.tools.some((x) => !x.installed && !x.optional);
-    const b = needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e)));
+    const going = installOnItsWay(await api("/builds?n=50&brief=1").catch(() => []), id);
+    const p = going ? null : await api(`/hub/${enc(id)}/stage`, { method: "POST" });
+    const needs = p?.asks.tools.some((x) => !x.installed && !x.optional);
+    const b = going ?? (needs ? null : await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: p.suggestedName, sample: false, schedules: (p.schedules ?? []).map((x) => x.operation) } }).catch((e) => (e.status === 409 ? null : Promise.reject(e))));
     if (!b) {
       capId = (await installSheet(p, { from: "From Official Apps", stay: true }))?.capabilityId ?? null;
     } else {
-      const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-      // Still going after the wait: it may yet go live, so it isn't called a failure (#679).
-      if (!done) toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(b.buildId)}`)] });
-      else if (done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, action: ["See why", () => go(`#/b/${enc(b.buildId)}`)] });
+      const { buildId } = b;
+      const look = () => api(`/builds/${enc(buildId)}`);
+      let done = await settled(look, OPEN_WAIT_MS);
+      // Still going after the wait: it may yet go live, so it isn't called a failure, and Get started waits on (#679).
+      if (!done) {
+        toast([toolRef(id, { shelf: [t] }), " is still installing"], { dot: "warn", action: ["See it", () => go(`#/b/${enc(buildId)}`)] });
+        done = await settled(look, INSTALL_WAIT_MS, { every: 2000 });
+      }
+      if (done && done.status !== "promoted") toast([toolRef(id, { shelf: [t] }), " wasn't installed"], { dot: "warn", ms: Infinity, dismiss: true, action: ["See why", () => go(`#/b/${enc(buildId)}`)] });
       capId = done?.status === "promoted" ? done.capabilityId : null;
     }
   }
