@@ -28,7 +28,8 @@
 .hero { display: flex; align-items: baseline; gap: 10px; margin: var(--s5) 0 var(--s4); }
 .big { font: 750 64px/1 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--need); }
 .hero.calm .big { color: var(--text-2); }
-.hero[hidden] + .follow { margin-top: var(--s5); } /* no count: the title keeps its gap */
+/* No count while the issues couldn't be loaded: the Follow box keeps the count's room above it. */
+.hero[hidden] + .follow { margin-top: var(--s5); }
 .hl { font-size: var(--fs-lg); color: var(--text-2); }
 
 /* ---------- Following something ---------- */
