@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -280,6 +280,7 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
   if (!document.hidden) {
     const next = await api(`/inbox${inboxPanel.isConnected || withRecent ? "?recent=1" : ""}`, { refresh }).catch(() => null);
     if (next) {
+      next.needs = next.needs.map((x) => ({ ...x, detail: scheduleDetail(x) }));
       inboxData = { ...next, recent: next.recent ?? inboxData.recent };
       const n = next.needs.length;
       inboxCount.hidden = !n;
