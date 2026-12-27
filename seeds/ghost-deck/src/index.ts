@@ -154,6 +154,17 @@ function when(iso: string, ctx: Ctx): string {
     return iso;
   }
 }
+/**
+ * A title cut to fit the medium widget's Next line beside its time, at a word where it can be, the "…" inside its
+ * quotes ("A year of running…"). The layout's own ellipsis is only a fallback: it leaves a gap before the quote.
+ */
+function short(title: string, max = 26): string {
+  if (title.length <= max) return title;
+  const cut = title.slice(0, max - 1);
+  const word = cut.lastIndexOf(" ");
+  return `${(word > max / 2 ? cut.slice(0, word) : cut).replace(/[\s,.;:–—-]+$/, "")}…`;
+}
+
 /** How long ago a draft was changed, in words. */
 function ago(iso: string | null, zone: string | undefined, today: string): string {
   if (!iso || Number.isNaN(time(iso))) return "";
@@ -188,7 +199,7 @@ export const operations = {
     const next = (() => {
       if (!v.next_scheduled || !at || Number.isNaN(time(at))) return null;
       const days = daysBetween(v.today, dayIn(zone, new Date(at)));
-      return { title: v.next_scheduled.title, at: new Date(at).toISOString(), when: when(at, ctx), today: days === 0, tomorrow: days === 1, week: days > 1 && days < 7, later: days >= 7 };
+      return { title: v.next_scheduled.title, short: short(v.next_scheduled.title), at: new Date(at).toISOString(), when: when(at, ctx), today: days === 0, tomorrow: days === 1, week: days > 1 && days < 7, later: days >= 7 };
     })();
     const top = v.drafts.slice(0, 3).map((d) => ({ title: d.title, ago: ago(d.updated_at, zone, v.today) }));
     return {

@@ -6,16 +6,16 @@
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   /**
-   * The language and time zone dates are written and counted in: the seam for the owner's own (Settings › General),
-   * as the widget's are. Until the page is given them, the browser's (undefined).
+   * The owner's way of writing dates and time zone (Settings › General), as Home writes the widget's: hewn.locale and
+   * hewn.timeZone, read when a date is written (they come with the session). Every date here is an instant (a change,
+   * a post going out, a read), so each is written and counted in the owner's zone; without them, the browser's own.
    */
-  const DATES = { locale: undefined, timeZone: undefined };
-  const fmt = (opts) => new Intl.DateTimeFormat(DATES.locale, { timeZone: DATES.timeZone, ...opts });
-  const fmtShort = fmt({ day: "numeric", month: "short" });
-  const fmtWeekday = fmt({ weekday: "long" });
-  const fmtTime = fmt({ hour: "numeric", minute: "2-digit" });
+  const fmt = (opts) => new Intl.DateTimeFormat(globalThis.hewn?.locale, { timeZone: globalThis.hewn?.timeZone, ...opts });
+  const fmtShort = () => fmt({ day: "numeric", month: "short" });
+  const fmtWeekday = () => fmt({ weekday: "long" });
+  const fmtTime = () => fmt({ hour: "numeric", minute: "2-digit" });
   // Counting days needs Western digits whatever the language: en-CA, in the same zone.
-  const fmtDay = new Intl.DateTimeFormat("en-CA", { timeZone: DATES.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const fmtDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: globalThis.hewn?.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   // Ghost named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on each draft's link.
   const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
   const ghostRef = () => (window.hewnCapRef ? window.hewnCapRef("Ghost", GHOST) : "Ghost");
@@ -44,29 +44,29 @@
   }
 
   const DAY = 86_400_000;
-  /** The day a moment falls on in DATES.timeZone, as a UTC midnight to count whole days with. */
+  /** The day a moment falls on in the owner's zone, as a UTC midnight to count whole days with. */
   const startOf = (d) => {
-    const p = Object.fromEntries(fmtDay.formatToParts(d).map((x) => [x.type, x.value]));
+    const p = Object.fromEntries(fmtDay().formatToParts(d).map((x) => [x.type, x.value]));
     return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day));
   };
-  /** Whole days from today to a moment, counted in DATES.timeZone: -1 is yesterday. */
+  /** Whole days from today to a moment, counted in the owner's zone: -1 is yesterday. */
   const daysFrom = (iso) => Math.round((startOf(new Date(iso)) - startOf(new Date())) / DAY);
   const valid = (iso) => !!iso && !Number.isNaN(new Date(iso).getTime());
   /** When a draft was last changed, in words. */
   function changed(iso) {
     if (!valid(iso)) return "";
     const d = -daysFrom(iso);
-    return d <= 0 ? "Changed today" : d === 1 ? "Changed yesterday" : d < 7 ? `Changed ${d} days ago` : `Changed ${fmtShort.format(new Date(iso))}`;
+    return d <= 0 ? "Changed today" : d === 1 ? "Changed yesterday" : d < 7 ? `Changed ${d} days ago` : `Changed ${fmtShort().format(new Date(iso))}`;
   }
   /** When a scheduled post goes out, in words. */
   function goesOut(iso) {
     if (!valid(iso)) return "";
     const d = daysFrom(iso);
-    const at = fmtTime.format(new Date(iso));
+    const at = fmtTime().format(new Date(iso));
     if (d <= 0) return `today at ${at}`;
     if (d === 1) return `tomorrow at ${at}`;
-    if (d > 1 && d < 7) return `on ${fmtWeekday.format(new Date(iso))} at ${at}`;
-    return `on ${fmtShort.format(new Date(iso))}`;
+    if (d > 1 && d < 7) return `on ${fmtWeekday().format(new Date(iso))} at ${at}`;
+    return `on ${fmtShort().format(new Date(iso))}`;
   }
   /** How long ago Ghost was read, in words. */
   function ago(at) {
@@ -74,7 +74,7 @@
     if (min < 1) return "just now";
     if (min < 60) return `${min} min ago`;
     const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtShort.format(new Date(at))}`;
+    return h < 24 ? `${h} h ago` : `on ${fmtShort().format(new Date(at))}`;
   }
 
   /** The deck: a card per draft waiting, up to five, fanned; an empty outline when there are none. */

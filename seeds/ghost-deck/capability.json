@@ -1139,7 +1139,8 @@
                   "today",
                   "tomorrow",
                   "week",
-                  "later"
+                  "later",
+                  "short"
                 ],
                 "properties": {
                   "title": {
@@ -1168,6 +1169,10 @@
                   "later": {
                     "type": "boolean",
                     "description": "It goes out a week or more from now."
+                  },
+                  "short": {
+                    "type": "string",
+                    "description": "The title cut to fit the medium widget, ending in … when cut."
                   }
                 }
               },

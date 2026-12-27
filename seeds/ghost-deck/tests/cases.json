@@ -148,7 +148,8 @@
         "today": false,
         "tomorrow": false,
         "week": true,
-        "later": false
+        "later": false,
+        "short": "A year of running"
       },
       "top": [
         {
