@@ -801,7 +801,9 @@ async function main() {
     case "rollback":
       await owner(async (c) => {
         const [id, v] = positional();
-        const { from, to, words } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
+        // Hewn's own number, not a chip's "v4": an installed app's chips show other numbers (#791).
+        if (v !== undefined && !/^\d+$/.test(v)) throw new Error(`${v} isn't a version number here: hewn rollback takes the number at the end of the version page address, in Versions › Details (#/c/${id ?? "<id>"}/v/<N>)`);
+        const { from, to, words } = await c.call("rollback", id ?? "", v !== undefined ? Number(v) : undefined);
         // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
         const own = `v${from} → v${to}`;
         console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);

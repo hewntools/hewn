@@ -35,6 +35,9 @@ const HOLDER_KEY = "share:copyright-holder";
 /** ", MIT" for Activity; ", all rights reserved". */
 const licenseWords = (id: string) => (id === NO_LICENSE ? ", all rights reserved" : `, ${id}`);
 /** A share link's token: Hewn makes 24 random bytes as base64url (32 characters); a token of another shape is no link. */
+/** A version in a share line (#791): one named by where it came from takes a comma before "as a file" or "as a link". */
+const shareWords = (words: string) => (words.includes(" ") ? `${words},` : words);
+
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{32,64}$/;
 
 export interface ShareCheck {
@@ -43,6 +46,8 @@ export interface ShareCheck {
   version: number;
   /** The number the owner sees on it, and that the file carries (#784): `version` is Hewn's own (`hewn share --version`). */
   shown: number;
+  /** Each version as the owner sees it, by Hewn's own number: "v1", or "v1 from a file" for one installed or updated from somewhere (#791). */
+  words: Record<number, string>;
   versions: number[];
   files: number;
   findings: Finding[];
@@ -280,6 +285,7 @@ export class Sharing extends Domain {
       name: cap.displayName ?? cap.name,
       version: v,
       shown: this.platform.shownNumber(capabilityId, v),
+      words: Object.fromEntries(this.registry.versions(capabilityId).map((x) => [x.version, this.platform.shownWords(capabilityId, x.version)])),
       versions: this.registry.versions(capabilityId).map((x) => x.version),
       files: Object.keys(files).length,
       findings,
@@ -331,7 +337,7 @@ export class Sharing extends Domain {
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a file${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `${shareWords(this.platform.shownWords(capabilityId, check.version))} as a file${licenseWords(check.license.id)}`, owner.id);
     return this.packShare(capabilityId, check.version);
   }
 
@@ -371,7 +377,7 @@ export class Sharing extends Domain {
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
     this.registry.setKv(licenseKey(capabilityId), check.license.id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `v${this.platform.shownNumber(capabilityId, check.version)} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `${shareWords(this.platform.shownWords(capabilityId, check.version))} as a link (${days === null ? "until revoked" : `${days} ${days === 1 ? "day" : "days"}`})${licenseWords(check.license.id)}`, owner.id);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
   }
 
@@ -389,7 +395,7 @@ export class Sharing extends Domain {
     const link = this.registry.shareLinks(capabilityId).find((l) => l.id === id);
     if (!link) throw new PlatformError("not_found", "That link has stopped already (revoked or expired).");
     this.registry.revokeShareLinks(capabilityId, id);
-    this.registry.addLifecycleEvent(capabilityId, "share", `link to v${this.platform.shownNumber(capabilityId, link.version)} revoked`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "share", `link to ${this.platform.shownWords(capabilityId, link.version)} revoked`, owner.id);
   }
 
   /**

@@ -400,7 +400,10 @@ describe("sharing: a tool as a file", () => {
     assert.equal(await sharedAs(1), 2, "the install, at the number it came with");
     assert.equal(await sharedAs(2), 1, "the fork, at its own number");
     const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
-    assert.ok(shared.some((d) => d.startsWith("v2 as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
+    // The install named by where it came from, as Restore names it (#791): a fork's v1 can sit beside an install's v1.
+    assert.ok(shared.some((d) => d.startsWith("v2 from a file, as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
+    // Share…'s picker says the same.
+    assert.deepEqual((await other.platform.shareCheck(USER, "running-log")).words, { 1: "v2 from a file", 2: "v1" });
     const back = await other.platform.rollback(USER, "running-log", 1);
     // The installed one says where it came from, as the Restore dialog does (#791): a fork's v1 can sit beside an
     // install's v1. Hewn's own numbers go in the record, for what reads it.
