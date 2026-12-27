@@ -259,6 +259,8 @@ a.spec-name:hover { text-decoration: underline; }
 .build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; background: var(--sheen), var(--surface-solid); }
 /* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
 .request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
+.request-rows > li > .pill-col { flex: none; width: 100px; display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin-top: 3px; }
+@media (max-width: 560px) { .request-rows > li > .pill-col { width: 64px; } }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 

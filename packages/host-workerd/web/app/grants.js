@@ -44,13 +44,11 @@ const keyLink = (href) => h("a", { class: "link self-start", href, target: "_bla
  * A step's sentence, its link on its own words and the link's host after them, muted: "Open BotFather ↗ t.me, and press
  * Start." Every link shows where it goes, an Official app's too.
  */
-const stepText = (s, { hostless = false } = {}) => {
+const stepText = (s) => {
   const p = stepParts(s);
   // No link, or one whose host can't be read: the words alone, never a link that hides where it goes.
   if (!s.link || !p.host) return h("span", {}, p.before, p.words, p.after);
   const a = h("a", { class: "link", href: s.link, target: "_blank", rel: "noopener noreferrer" }, `${p.words} ↗`);
-  // A sign-in's own page (`hostless`): a host the connection is allowed to reach, named in the words, so not again.
-  if (hostless) return h("span", {}, p.before, a, p.after);
   return h("span", {}, p.before, a, " ", h("bdi", { class: "faint" }, p.host), p.after);
 };
 
@@ -65,12 +63,12 @@ const signInCode = (code) => {
   return block;
 };
 
-const secretStepItems = (steps, { code, link, hostless = false } = {}) => {
+const secretStepItems = (steps, { code, link } = {}) => {
   // A sign-in's own page (ABI 2.9, needs_input `link`) in place of the first step's link, and its code at the step that
   // shows it (`sign_in_code`).
   const first = link ? steps.findIndex((s) => s.link) : -1;
   return steps.map((s, k) =>
-    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s, { hostless }), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
+    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
   );
 };
 
@@ -679,7 +677,7 @@ function secretSignIn(capId, c, op, secret) {
           h(
             "form",
             { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, r.state ? { state: r.state } : {}))) },
-            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link, hostless: true })),
+            steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link })),
             !steps.length && r.code && signInCode(r.code),
             r.message && h("div", { class: "notice", role: "status" }, h("span", {}, r.message)),
             fields.map((f) => f.el),
