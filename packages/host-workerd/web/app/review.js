@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
+import { actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
 import { grantRow, grantText, hostOf, inSentence, keyName, perCall, providerKeyBlock, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
@@ -270,8 +270,8 @@ const unreadWords = (why) =>
   why === NO_READER
     ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Read the code" }
     : why.startsWith(DIDNT_FINISH)
-      ? { text: [`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}.`], again: "Read it again" }
-      : { text: [`The code wasn't read: ${why}.`], again: "Read the code" };
+      ? { text: [oneStop(`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}`)], again: "Read it again" }
+      : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Read the code" };
 /**
  * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head
  * says what it found (warnings, all clear, or read in part: files left out, never all clear) and who read it when,

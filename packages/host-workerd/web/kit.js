@@ -206,6 +206,9 @@ export const withCommand = (text) => {
   });
   return el;
 };
+/** Text that ends a sentence, with one full stop: an error that brings its own isn't given a second ("No intake in this step."). */
+export const oneStop = (text) => (/[.!?…]$/.test(String(text).trim()) ? String(text).trim() : `${String(text).trim()}.`);
+
 export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
