@@ -487,6 +487,9 @@ describe("the owner's stored keys", () => {
       assert.equal(one.detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so change it, and claude-code waits until you look");
       assert.equal(one.secrets, "Secret Lookup secret (API token)");
       assert.equal(one.secretCount, undefined, "one secret: Look… says it");
+      // The Recent row names it the same way.
+      const lockEvent = () => t.platform.registry.lifecycleEvents(50).find((e) => e.action === "key-lock" && e.capabilityId === "running-log")!;
+      assert.equal(lockEvent().detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so claude-code waits until you look");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       // Both: each named in full, and Look… says them.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
@@ -494,6 +497,7 @@ describe("the owner's stored keys", () => {
       assert.match(both.detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so change them, and claude-code waits until you look$/);
       assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), String(both.secrets));
       assert.equal(both.secretCount, 2);
+      assert.match(lockEvent().detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so claude-code waits until you look$/);
     } finally {
       await new Promise((r) => server.close(r));
     }

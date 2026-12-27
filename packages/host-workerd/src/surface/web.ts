@@ -13,6 +13,7 @@ import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
 import type { HubCard } from "@hewntools/core/platform/sharing.ts";
+import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
 import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
@@ -1775,17 +1776,6 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
-  // The secrets as the owner knows them: labels "your Tally secret" and "your GitHub secret" make "Tally and GitHub
-  // secrets"; an app with two or more says which ("your Tally secret (Webhook token)"), and then each is named in full
-  // ("Tally secret (Webhook token) and Tally secret (API token)"). A label of another shape, or none, makes no name
-  // ("one of your secrets").
-  const secretsWords = (labels: string[] = []) => {
-    const parts = labels.map((l) => /^your (.+?) secret(?: \((.+)\)| (for .+))?$/.exec(l));
-    if (!labels.length || parts.some((p) => !p)) return null;
-    const ms = parts as RegExpExecArray[];
-    if (ms.every((m) => !m[2] && !m[3])) return `${andList([...new Set(ms.map((m) => m[1]))])} ${labels.length > 1 ? "secrets" : "secret"}`;
-    return andList([...new Set(ms.map((m) => `${m[1]} secret${m[2] ? ` (${m[2]})` : m[3] ? ` ${m[3]}` : ""}`))]);
-  };
   // Who, in a sentence: an agent still connected by its name, one disconnected by the name it had when it was locked
   // out, and "an agent" only when no name is known (never its id).
   const agentWords = (id: string, known?: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : known ?? "an agent");
