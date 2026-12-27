@@ -112,7 +112,7 @@ function activityRow(g, all, showCap) {
     if (g.items.length === 1) {
       const c = g.items[0];
       dot = c.outcome === "ok" ? "ok" : "danger";
-      text = on(opWords(c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote, ref && ["on", ref]);
+      text = on(appOp(ref, c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote);
     } else {
       dot = errors.length === g.items.length ? "danger" : errors.length ? "warn" : "ok";
       text = on(`${who} made ${g.items.length} calls`, ref && ["to", ref], errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
@@ -183,8 +183,8 @@ function activityRow(g, all, showCap) {
         return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
-      secret_set: () => on("Set secret", h("span", { class: "mono" }, g.subject), ref),
-      secret_removed: () => ((dot = "warn"), on("Removed secret", h("span", { class: "mono" }, g.subject), ref)),
+      secret_set: () => on("Set a secret", ref && ["for", ref]),
+      secret_removed: () => ((dot = "warn"), on("Removed a secret", ref && ["for", ref])),
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
