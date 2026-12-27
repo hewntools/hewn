@@ -2342,7 +2342,35 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
       if ((await fb.getByLabel("Subject").inputValue()) !== "Pin a tool to the top of Home" || (await fb.getByLabel("Body").inputValue()) !== "I open Habits every morning.") throw new Error("the draft didn't open into the boxes");
       if (toGitHub.some((r) => r.method !== "GET")) throw new Error(`something was sent to GitHub: ${JSON.stringify(toGitHub)}`);
+
+      // A body alone, opened again from the list: its first line stays in Body, not in Subject too.
+      await fb.getByRole("button", { name: "New", exact: true }).click();
+      await fb.getByLabel("Body").fill("Only a body here.\nAnd a second line.");
+      const until3 = Date.now() + 10_000;
+      while (Date.now() < until3 && !(await drafts()).some((d: { title: string }) => d.title === "Only a body here.")) await new Promise((r) => setTimeout(r, 200));
+      await fb.getByRole("button", { name: "New", exact: true }).click();
+      await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
+      if ((await fb.getByLabel("Subject").inputValue()) !== "" || (await fb.getByLabel("Body").inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
+
+      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      await page.context().route("**/api/invoke", async (route: any) => {
+        const operation = route.request().postDataJSON()?.operation;
+        if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
+        if (operation !== "list_feedback") return route.fallback();
+        const res = await route.fetch();
+        const body = await res.json();
+        if (body.result) body.result.post = { direct: true, login: "ada" };
+        return route.fulfill({ response: res, json: body });
+      });
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/hewn-feedback`);
+      await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
+      await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
+      await fb.getByRole("button", { name: "Post", exact: true }).click();
+      await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
+      if ((await fb.getByLabel("Subject").inputValue()) !== "" || (await fb.getByLabel("Body").inputValue()) !== "") throw new Error("the box kept its text after the post");
     } finally {
+      await page.context().unroute("**/api/invoke");
       await page.context().unroute("https://github.com/**");
       await page.context().clearPermissions();
     }
@@ -2800,6 +2828,46 @@ try {
     await ready.waitFor({ state: "detached" });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await ready.waitFor();
+  });
+
+  await step("A page's hitl call: Hewn's own sheet asks first, its button is off for a moment as it shows, Cancel runs nothing, and the button runs the one call (#688)", async () => {
+    // The counter, its +1 hitl (ABI 2.9): each press of the page's +1 waits for the owner on Hewn's sheet.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => {
+      Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
+      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
+    });
+    // Its build's tests read the count only: a hitl call there would wait for nobody.
+    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
+    const installed = await sv.admin("install", { name: "Hitl Counter", purpose: "Counts, and asks first", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-counter", operation: "get", input: {} })).result.count;
+    try {
+      await page.goto(`${web}/#/app/hitl-counter`);
+      const fr = page.frameLocator(".app-frame");
+      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
+      const sheet = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = sheet.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
+      await fr.getByRole("button", { name: "+1" }).click();
+      await sheet.waitFor();
+      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
+      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+      await sheet.waitFor({ state: "detached" });
+      if ((await count()) !== 0) throw new Error("Cancel ran the call");
+      // Once on, the button runs the one call, and the page has its answer.
+      await fr.getByRole("button", { name: "+1" }).click();
+      await sheet.waitFor();
+      await sheet.locator("button:not([disabled])", { hasText: "Add one" }).waitFor();
+      await yes.click();
+      await sheet.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the button didn't run the call");
+    } finally {
+      await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
+    }
   });
 
   await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {

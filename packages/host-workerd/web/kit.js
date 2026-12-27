@@ -9,6 +9,7 @@ export const BRAND = "Hewn";
 export { CHANGELOG_URL, changelogAt } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
+import { cadenceWords } from "./app/zones.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
@@ -398,6 +399,34 @@ export function actorLabel(id, caps) {
   if (id.startsWith("widget:")) return "A widget";
   return AGENT_LABELS[id] ?? id;
 }
+/**
+ * Who a call waiting for the owner came from (ABI 2.9 hitl), as its sheet, Inbox row and banner name it: a page by its
+ * app, with the app's glyph; the owner's own Run as an app they ran; a schedule by its app and when it runs; an agent
+ * by its name (`name`, when the caller has it: the Inbox's own words). `text` says the same in plain words, for a toast.
+ * `c`: the call's agentId, and its schedule when one ran it.
+ */
+export function callerOf(c, caps, { size = 14, name: agentName } = {}) {
+  const id = c.agentId ?? "";
+  const app = (cid) => caps?.get(cid) ?? { id: cid, name: cid };
+  if (id.startsWith("ui:")) {
+    const a = app(id.slice(3));
+    return { nodes: ["The ", capRef(a, a.id, { size }), " page"], text: `The ${a.name} page` };
+  }
+  if (id === "web" || id === "user") return { nodes: ["An app you ran"], text: "An app you ran" };
+  if (id.startsWith("schedule:") && c.schedule) {
+    const a = app(c.schedule.capabilityId);
+    const when = cadenceWords(c.schedule.cadence);
+    return { nodes: ["A schedule of ", capRef(a, a.id, { size }), ` (${when})`], text: `A schedule of ${a.name} (${when})` };
+  }
+  const name = agentName ?? actorLabel(id, caps);
+  return { nodes: [name], text: name };
+}
+/**
+ * Whether a connection signs in for every secret it has (Accounts' rows): then "expired" is a sign-in that ran out,
+ * Expired. One that signs in for some only (GitHub's secret for posting, ABI 2.9 `signIn`) has a pasted secret, and
+ * the service refusing that is Refused. `secrets`: Accounts' list, each with `signIn` when its sign-in fills it.
+ */
+export const signsIn = (secrets = []) => secrets.length > 0 && secrets.every((s) => s.signIn);
 /** A builder by name: the CLIs Hewn runs ("claude" is Claude Code, not the claude.ai agent). */
 const BUILDERS = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 export const builderLabel = (b) => (b === "agent" ? "your agent" : BUILDERS[b] ?? AGENT_LABELS[b] ?? b);
@@ -761,14 +790,22 @@ export const commandBlock = (text, what = "Command") =>
     h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
   );
 
-/** Confirmation dialog. Resolves true when confirmed. */
-export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {
+/**
+ * Confirmation dialog. Resolves true when confirmed.
+ * `hold` (ms): for a sheet that opens when something else chooses, such as a page's hitl call (ABI 2.9). The page
+ * picks the moment, so it could put something to click where the button shows up, or ask for quick clicks. The button
+ * stays off for `hold` after the sheet shows, and takes only a press that went down on it once it was on. A key press
+ * has no pointer, and counts.
+ */
+export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel", hold = 0 }) {
   return modal(
-    (close) => [
-      h("h2", {}, title),
-      body && h("div", { class: "muted dialog-body" }, body),
-      h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), h("button", { class: danger ? "danger solid" : "primary", onclick: () => close(true) }, confirm)),
-    ],
+    (close) => {
+      let pressed = false;
+      const yes = h("button", { class: danger ? "danger solid" : "primary", disabled: hold > 0, onpointerdown: () => (pressed = !yes.disabled), onclick: (e) => (!hold || e.detail === 0 || pressed) && close(true) }, confirm);
+      // From when the sheet is drawn, not from when it was asked for.
+      if (hold > 0) requestAnimationFrame(() => setTimeout(() => (yes.disabled = false), hold));
+      return [h("h2", {}, title), body && h("div", { class: "muted dialog-body" }, body), h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), yes)];
+    },
     { width: 420 },
   ).then(Boolean);
 }

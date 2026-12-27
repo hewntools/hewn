@@ -632,6 +632,36 @@
       }
     },
     {
+      "name": "check_posting",
+      "version": 1,
+      "description": "Whether posting from Hewn works now, and which GitHub account posts. It asks the GitHub connection with the secret for posting (which renews it when due), and keeps the answer for list_feedback's post.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "direct",
+          "login"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "direct": {
+            "type": "boolean"
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "mark_seen",
       "version": 1,
       "description": "Mark one issue or all of them as seen, so what changed in them no longer counts.",

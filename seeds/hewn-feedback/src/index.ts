@@ -391,6 +391,16 @@ export const operations = {
     }
   },
 
+  /**
+   * Whether the secret for posting works now, and as whom (post_access, which renews it when due), with nothing else read
+   * from GitHub: the page asks this when Post can't post from here yet, so a sign-in on the GitHub connection page shows.
+   */
+  async "check_posting@1"(_input: unknown, ctx: Ctx) {
+    await lookForPoster(ctx);
+    const poster = sync(ctx.db).poster;
+    return { direct: poster !== null, login: poster };
+  },
+
   "mark_seen@1"(input: { number?: number }, { db }: Ctx) {
     const where = input.number !== undefined ? "WHERE number = ?" : "";
     const args = input.number !== undefined ? [input.number] : [];

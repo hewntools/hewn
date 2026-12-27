@@ -34,7 +34,7 @@
         "steps": [
           {"text": "Open [GitHub's device page] and sign in if it asks.", "link": "https://github.com/login/device"},
           {"text": "Type this code there:", "suggest": "sign_in_code"},
-          {"text": "Choose Authorize hewntools."},
+          {"text": "Allow the Hewn Feedback GitHub App there."},
           {"text": "Come back here and press Continue."}
         ],
         "afterSave": "Hewn Feedback posts your issues as you on GitHub."

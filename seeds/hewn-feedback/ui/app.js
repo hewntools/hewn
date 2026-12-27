@@ -9,7 +9,7 @@
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
   const POSTED_MS = 30 * 60_000;
-  /** Without the secret for posting, the page looks again this often whether it's there (signed in on the GitHub page). */
+  /** While Post can't post from here, the page asks this often (check_posting, nothing else) whether it can now. */
   const LOOK_FOR_POSTING_MS = 60_000;
   /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
   const POST_WAITS = 8;
@@ -148,6 +148,11 @@
     $("post-direct").setAttribute("aria-disabled", parts.title && !state.posting ? "false" : "true");
     $("posts-as").hidden = !direct;
     $("posts-as").textContent = direct && state.data.post.login ? `Posts as @${state.data.post.login} on hewntools/hewn.` : "Posts on hewntools/hewn.";
+    // Not yet: the one step that turns on Post from here, on the GitHub connection page (with the GitHub connection
+    // there; without it, the page's other line says following needs it).
+    const setup = !direct && state.data?.github?.status === "ok";
+    $("post-setup").hidden = !setup;
+    if (setup && !$("post-setup").childNodes.length) $("post-setup").replaceChildren(h("a", { href: "/#/c/github" }, "Sign in for posting"), " on ", ...githubConnection(14), " to post from Hewn.");
     $("new").hidden = boxDraft() === null && empty();
   }
 
@@ -234,7 +239,7 @@
       await keep();
       const id = state.ids[box] ?? null;
       const kept = state.data?.drafts.find((d) => d.id === id);
-      if (id === null || !kept) return void toast("The draft couldn't be kept. Try again.");
+      if (id === null || !kept) return void toast("The draft couldn't be kept.");
       for (let ask = 0; ask < POST_WAITS; ask++) {
         out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
         if (out?.error !== "awaiting_confirmation") break;
@@ -244,7 +249,7 @@
       $("post-direct").textContent = "Post";
       drawBox();
     }
-    if (!out) return void toast("Couldn't connect. Try again in a moment.");
+    if (!out) return void toast("Hewn couldn't be reached.");
     if (out.error) {
       console.warn("post_issue", out.message);
       // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
@@ -290,9 +295,20 @@
     if (!g || g.status === "missing") return false;
     const last = g.checked_at ? Date.parse(g.checked_at) : 0;
     const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
-    // Signed in for posting on the GitHub page since: Post can make the issue from here.
-    const posting = g.status === "ok" && !state.data.post?.direct && Date.now() - last > LOOK_FOR_POSTING_MS;
-    return (posted && Date.now() - last > 5_000) || posting || Date.now() - last > LOOK_EVERY_MS;
+    return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
+  }
+
+  /**
+   * Signed in for posting on the GitHub connection page since? Only that is asked (check_posting), as the page opens
+   * and when it's looked at again, at most every LOOK_FOR_POSTING_MS: Post then posts from here.
+   */
+  let postingLookedAt = 0;
+  async function lookForPosting() {
+    const g = state.data?.github;
+    if (!g || g.status !== "ok" || state.data.post?.direct || Date.now() - postingLookedAt < LOOK_FOR_POSTING_MS) return;
+    postingLookedAt = Date.now();
+    const r = await call("check_posting", {});
+    if (r.result?.direct) await load();
   }
 
   async function refresh(quiet) {
@@ -484,6 +500,7 @@
     await load();
     // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
     if (due()) await refresh(true);
+    else await lookForPosting();
   })();
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && due() && refresh(true));
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (due() ? refresh(true) : lookForPosting()));
 })();

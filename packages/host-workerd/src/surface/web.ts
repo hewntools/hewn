@@ -731,7 +731,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return platform.approveConfirmations(owner, ids);
     }
     if (id && method === "POST") return platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
-    return platform.confirmations(owner);
+    return confirmationsOf(platform, owner);
   }
 
   if (resource === "activity") {
@@ -1435,6 +1435,9 @@ export interface InboxItem {
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
+  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. */
+  operation?: string;
+  schedule?: { capabilityId: string; cadence: string };
   /** "updates": the tools that have one, for the row's icons. */
   capabilityIds?: string[];
   /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
@@ -1724,6 +1727,16 @@ async function inboxEtag(answer: unknown): Promise<string> {
   return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The calls waiting for the owner, each one a schedule made with that schedule's app and cadence (for its words). */
+function confirmationsOf(platform: Platform, owner: Agent): (ReturnType<Platform["confirmations"]>[number] & { schedule?: { capabilityId: string; cadence: string } })[] {
+  const waiting = platform.confirmations(owner);
+  const schedules = waiting.some((c) => c.agentId.startsWith("schedule:")) ? platform.listSchedules(owner) : [];
+  return waiting.map((c) => {
+    const s = c.agentId.startsWith("schedule:") ? schedules.find((x) => x.id === c.agentId.slice(9)) : undefined;
+    return s ? { ...c, schedule: { capabilityId: s.capabilityId, cadence: s.cadence } } : c;
+  });
+}
+
 /** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
 async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, builds: ReturnType<typeof recentBuilds>): Promise<InboxItem[]> {
   const needs: InboxItem[] = [];
@@ -1734,11 +1747,16 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) a page made waits here too,
-  // for when its page closed before Hewn's sheet there was answered: named by the page, not as "You".
-  const caller = (id: string) => (id.startsWith("ui:") ? `The ${nameOf(id.slice(3))} page` : who(id));
-  for (const c of platform.confirmations(owner))
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${caller(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, from a page
+  // (for when its page closed before Hewn's sheet there was answered), from the owner's own Run, or from a schedule.
+  // Each is named for what it is, never "You": the owner hasn't said yes to it yet. The web client names the app with
+  // its glyph from `agentId` and `schedule`; `detail` says the same in words (`inbox_list`).
+  const caller = (id: string, schedule?: { capabilityId: string; cadence: string }) =>
+    id.startsWith("ui:") ? `The ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "An app you ran" : schedule ? `A schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "A schedule" : who(id);
+  for (const c of confirmationsOf(platform, owner)) {
+    const operation = c.operation.split("@")[0];
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${caller(c.agentId, c.schedule)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
+  }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))

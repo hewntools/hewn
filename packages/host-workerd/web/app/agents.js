@@ -2,11 +2,11 @@
 // Agents: the ones that use your tools, and the ones that work for Hewn (who builds tools, on
 // which model).
 import {
-  actorLabel,
   ago,
   andList,
   api,
   appIcon,
+  callerOf,
   capRef,
   caps,
   chip,
@@ -573,8 +573,10 @@ async function confirmationSheet(c) {
   // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
   const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  // A page's hitl call is named by its page, never "You": the owner hasn't said yes to it yet.
-  const who = c.agentId.startsWith("ui:") ? `The ${all.get(c.agentId.slice(3))?.name ?? c.agentId.slice(3)} page` : actorLabel(c.agentId, all);
+  // A hitl call is named for where it came from (a page, the owner's Run, a schedule), never "You": the owner hasn't
+  // said yes to it yet. The title names an app with its glyph, a toast in words.
+  const caller = callerOf(c, all, { size: 20 });
+  const who = caller.text;
   const [op] = c.operation.split("@");
   const ids = inputWords(c.input);
   const words = op.replace(/_/g, " ");
@@ -596,7 +598,7 @@ async function confirmationSheet(c) {
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: `${who} wants to ${words}`,
+    title: [...caller.nodes, ` wants to ${words}`],
     sub: timer,
     rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, inputWords(x.input) || "no input"))),

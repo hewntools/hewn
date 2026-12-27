@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -166,6 +166,7 @@ function activityRow(g, all, showCap) {
     text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
+    const waiter = () => (/^(ui:|schedule:|web$|user$)/.test(g.subject ?? "") ? callerOf({ agentId: g.subject }, all).text.replace(/^./, (x) => x.toLowerCase()) : subject);
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),
@@ -184,8 +185,10 @@ function activityRow(g, all, showCap) {
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, appOp(ref, g.detail))),
-      destructive_rejected: () => on(`Stopped ${subject} running`, appOp(ref, g.detail)),
+      // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
+      // for where it came from, as its sheet named it, not "You".
+      destructive_confirmed: () => ((dot = "warn"), on(`Let ${waiter()} run`, appOp(ref, g.detail))),
+      destructive_rejected: () => on(`Stopped ${waiter()} running`, appOp(ref, g.detail)),
       models_set: () => {
         const [first, ...tiers] = (g.detail ?? "").split("\n");
         if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));

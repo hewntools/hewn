@@ -49,6 +49,11 @@ On a new Hewn, Get started's **Connect something you use** walks through it in H
 - Back in Hewn, press **Continue**. It renews itself.
 - Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
 
+What the secret for posting can do is set by the Hewn Feedback GitHub App on GitHub's side, not by you:
+- Its permissions are Issues (read and write) and Metadata (read), nothing else.
+- It's installed on hewntools/hewn only, and can't be installed anywhere else.
+- So the secret can create, comment on, edit and close issues on hewntools/hewn, as you, and nothing more. In Hewn it only creates them: `create_issue` is the one operation that posts, and it posts only on hewntools/hewn.
+
 On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), ask for an app that uses it ("Show the open issues of hewntools/hewn on Home"), or let an agent call it.
 
 ### Issue Tracker
@@ -75,7 +80,7 @@ Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, p
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. An agent can write one for you (`add_draft`).
 - **Post:** two ways, by whether the GitHub connection has its [secret for posting](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
   - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. You confirm it first on a sheet in Hewn that shows the title, and **Post** there posts it. The box clears, and the new issue heads the list.
-  - Without it, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+  - Without it, a line under the box, **Sign in for posting**, opens the GitHub connection page, where you sign in for it. Until then, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
 - **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 

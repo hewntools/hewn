@@ -469,6 +469,8 @@ async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/** How long the Post (or other) button of a page's hitl sheet stays off once the sheet shows (as browsers do for permission prompts). */
+const HITL_HOLD_MS = 500;
 /** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
 const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
@@ -590,7 +592,8 @@ async function appPage(id, q) {
   // A hitl call from the page (ABI 2.9) waits for the owner. The page nudges (session.js, "waiting"), and Hewn draws its
   // own small sheet from its record of the call (/confirmations, the owner's session), never from the page's words: the
   // page can't draw or press it. Its button allows that one call, Cancel says no. A nudge with nothing waiting does
-  // nothing. The record may be a moment behind the nudge: a few looks, half a second apart.
+  // nothing. The record may be a moment behind the nudge: a few looks, half a second apart. The page picks when the
+  // sheet opens, so its button waits half a second, and takes only a press that went down on it after that (`hold`).
   const confirmed = new Set();
   let looking = null;
   const confirmWaiting = () =>
@@ -599,7 +602,7 @@ async function appPage(id, q) {
         const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
         for (const x of waiting) {
           confirmed.add(x.id);
-          const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action });
+          const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action, hold: HITL_HOLD_MS });
           await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
         }
         if (waiting.length) return;

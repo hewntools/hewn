@@ -555,5 +555,13 @@
     "login": "ada"
    }
   }
+ },
+ {
+  "name": "check_posting without the GitHub connection: Post opens GitHub's page",
+  "operation": "check_posting",
+  "expect": {
+   "direct": false,
+   "login": null
+  }
  }
 ]
