@@ -167,6 +167,11 @@ export class Invocation extends Domain {
     const sideEffect = readChain ? "read" : sideEffectOf(manifest, req);
     const endCall = readChain ? undefined : this.platform.activity.call();
     try {
+      // A call of the tool's Remove sample data: the data is copied aside first, as the owner's Remove on Info does,
+      // after any version going live (the promotion lock).
+      if (!readChain && manifest.sampleData && abiAtLeast(manifest, "2.9") && removesSample(manifest, req)) {
+        await this.platform.promotionLock(cap.id, () => this.d.data.keepSampleCopy(agent, version), `sample data is being removed from ${cap.id}`);
+      }
       executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "), { raw: true });
     } catch (e) {
       if (held) throw held;
@@ -576,6 +581,16 @@ export function resolveOperation(m: CapabilityManifest, name: string, version?: 
 
 /** How long a whole call chain may take (an agent's call and every capability call it causes). */
 export const CALL_DEADLINE_MS = 30_000;
+
+/** Whether a call is of the tool's `sampleData.remove` (an operation it doesn't have isn't: execute says so). */
+function removesSample(manifest: CapabilityManifest, req: InvokeRequest): boolean {
+  try {
+    const op = resolveOperation(manifest, req.operation, req.operationVersion);
+    return opKey(op.name, op.version) === manifest.sampleData?.remove;
+  } catch {
+    return false;
+  }
+}
 
 /** Invalid operation input, naming missing required fields in the message (details keep every schema error). */
 export function inputMismatch(key: string, errors: string[]): PlatformError {
