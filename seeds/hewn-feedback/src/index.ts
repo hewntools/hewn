@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
 // A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
-// (create_issue): both are hitl, so Hewn asks the owner on its own sheet first, and an agent's call waits for them.
+// (create_issue): both are hitl, so the owner confirms each post on a sheet in Hewn first, and an agent's call waits for them.
 // Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
 
@@ -314,14 +314,15 @@ export const operations = {
   },
 
   /**
-   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title must be
-   * the draft's as it is now, so what the owner confirmed is what posts. The draft becomes its issue, as link_issue does.
+   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title and
+   * body must be the draft's as they are now, and exactly those post: what the owner confirmed is what posts. The draft
+   * becomes its issue, as link_issue does.
    */
-  async "post_issue@1"(input: { id: number; title: string }, ctx: Ctx) {
+  async "post_issue@1"(input: { id: number; title: string; body: string }, ctx: Ctx) {
     const { db } = ctx;
     const d = draftRow(db, input.id);
     if (d.issue !== null) throw new Error(`This draft is posted as #${d.issue} already.`);
-    if (d.title !== input.title.trim()) throw new Error("The draft changed since. Look at it again, then post.");
+    if (d.title !== input.title || d.body !== input.body) throw new Error("The draft changed since. Look at it again, then post.");
     let access: { ready: boolean; login: string | null };
     try {
       access = (await ctx.call(GITHUB, "post_access@1", {})) as { ready: boolean; login: string | null };
@@ -334,7 +335,7 @@ export const operations = {
     }
     let made: { number: number; title: string; author: string | null; created_at: string };
     try {
-      made = (await ctx.call(GITHUB, "create_issue@1", { repo: REPO, title: d.title, body: d.body })) as typeof made;
+      made = (await ctx.call(GITHUB, "create_issue@1", { repo: REPO, title: input.title, body: input.body })) as typeof made;
     } catch (e) {
       throw new Error(postFailure(e));
     }

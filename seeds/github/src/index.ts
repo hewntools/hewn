@@ -260,7 +260,9 @@ export const operations = {
 
   /**
    * Whether the secret for posting works, and which account it posts as. It's renewed first when it runs out within
-   * RENEW_MS, and GitHub's new refresh token is kept (it changes each time).
+   * RENEW_MS, and GitHub's new refresh token is kept (it changes each time, and the old one stops working). A write,
+   * so a secret it renews is kept: once renewed, the call returns whatever happens after, never throws, so the
+   * update isn't lost with it.
    */
   async "post_access@1"(_input: unknown, ctx: Ctx) {
     const none = { ready: false, login: null, expires: null };
@@ -273,10 +275,15 @@ export const operations = {
       post = postOf(t, Date.now());
       ctx.updateSecret("GITHUB_POST", JSON.stringify(post));
     }
-    const r = await fetch(`${API}/user`, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA } });
-    if (!r.ok) return none;
-    const u = (await r.json()) as { login?: unknown };
-    return { ready: typeof u.login === "string", login: typeof u.login === "string" ? u.login : null, expires: post.expires_at !== null ? new Date(post.expires_at).toISOString() : null };
+    const expires = post.expires_at !== null ? new Date(post.expires_at).toISOString() : null;
+    try {
+      const r = await fetch(`${API}/user`, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA } });
+      if (!r.ok) return { ...none, expires };
+      const u = (await r.json()) as { login?: unknown };
+      return { ready: typeof u?.login === "string", login: typeof u?.login === "string" ? u.login : null, expires };
+    } catch {
+      return { ...none, expires };
+    }
   },
 
   /** An issue on hewntools/hewn, posted with the secret for posting. Never renews it: post_access does. */

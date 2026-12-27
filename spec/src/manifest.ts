@@ -30,7 +30,7 @@ export interface OperationManifest {
    */
   deprecated?: { replacement?: string; note?: string };
   /**
-   * The words of Hewn's confirm sheet for a hitl call a tool's page makes (ABI 2.9): a `title` ("Post issue on
+   * For a hitl operation only (ABI 2.9; any other is refused): the words of Hewn's confirm sheet for its call: a `title` ("Post issue on
    * {repo}?"), an optional `summary` line and the `action` on the button ("Post"). A `{name}` is the call's input
    * property of that name, on one line, cut short when long. Without it: the operation's name as a question, and Run.
    */

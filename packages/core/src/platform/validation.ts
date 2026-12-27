@@ -369,10 +369,10 @@ export class Validation extends Domain {
         try {
           const op = caseOperation(manifest, c);
           const before = await this.runtime.countState(testState, code);
-          // A case's operation is given the secrets it would be live (ABI 2.9 `operations`), and no others.
-          const given = (manifest.requires?.secrets ?? []).filter((s) => !secretFor(manifest, s, op)).map((s) => s.name);
-          const caseSecrets = c.secrets && given.length ? Object.fromEntries(Object.entries(c.secrets).filter(([name]) => !given.includes(name))) : c.secrets;
-          const caseWatch = given.length ? { ...watch, secrets: watch.secrets.filter((name) => !given.includes(name)) } : watch;
+          // A case's operation is given the secrets it would be live (ABI 2.9 `operations`), and no others: the rest are withheld.
+          const withheld = op ? (manifest.requires?.secrets ?? []).filter((s) => !secretFor(manifest, s, op)).map((s) => s.name) : [];
+          const caseSecrets = c.secrets && withheld.length ? Object.fromEntries(Object.entries(c.secrets).filter(([name]) => !withheld.includes(name))) : c.secrets;
+          const caseWatch = withheld.length ? { ...watch, secrets: watch.secrets.filter((name) => !withheld.includes(name)) } : watch;
           const { result, inserted } = await this.runCase(manifest, { capabilityId: id, code, state: testState, secrets: caseSecrets, config: c.config, watch: caseWatch, onRefusedHosts: triedBy(opOf(c), c.config) }, c, layouts);
           // A case that passed (one that expects an error is about the error, not what the call left behind).
           if (op && !c.expectError) undeclaredDelete(op, { before, after: await this.runtime.countState(testState, code), inserted }, `test '${c.name}'`);
@@ -714,8 +714,12 @@ export class Validation extends Domain {
       // As the sample calls do (its code can't tell the fuzz from them), each by the deadline the fuzz gives it. A widgets
       // build fails only for the operations it adds (its code may change the others, so they're fuzzed and noted).
       const had = new Set(build.kind === "widgets" && base ? base.row.manifest.operations.map((o) => opKey(o.name, o.version)) : []);
+      // A connection's sign-in step isn't called: it's the owner's alone, and starts a sign-in with the service (a
+      // device code asked of github.com, say) that only the owner's Sign in may start.
+      const signIn = (o: OperationManifest) => isConnection(manifest) && o.name === "connect";
+      for (const o of manifest.operations.filter(signIn)) step(`schema fuzz: ${opKey(o.name, o.version)} left out (the sign-in step runs only when the owner signs in)`);
       const fuzzed = await fuzz(
-        manifest.operations,
+        manifest.operations.filter((o) => !signIn(o)),
         {
           ...(had.size ? { judge: new Set(manifest.operations.map((o) => opKey(o.name, o.version)).filter((k) => !had.has(k))) } : {}),
           call: (op, f, until, judged) => this.replayCall(manifest, { ...sampleTarget, deadline: deadlineOf(until, 0) }, { operation: op.name, version: op.version, input: f.input }, judged ? `on ${f.label}` : `${FUZZ_OLD_VIA}, ${f.label}`),

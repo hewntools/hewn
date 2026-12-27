@@ -90,7 +90,7 @@ An operation is one typed entry point. Each has:
 | `inputSchema` | JSON Schema (2020-12) for the input. Must be `"type": "object"`. |
 | `outputSchema` | JSON Schema for the output. |
 | `sideEffect` | `read`, `write`, `destructive` or `hitl` (since 2.9). |
-| `confirm` | Since 2.9, optional, for a `hitl` or `destructive` operation: the words of Hewn's confirm sheet, `{ "title", "summary"?, "action"? }` (see below). |
+| `confirm` | Since 2.9, optional, for a `hitl` operation only: the words of Hewn's confirm sheet, `{ "title", "summary"?, "action"? }` (see below). Any other operation with it is refused. |
 | `deprecated` | Since 2.1, optional: `{ "replacement"?: "op@N" or "tool-id/op@N", "note"?: "…" }` (note at most 500 characters). |
 
 An operation is addressed as `name@version` (`record_run@1`). Callers may leave the version out; they then get the highest version of that name.

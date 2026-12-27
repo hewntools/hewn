@@ -231,7 +231,7 @@
       const kept = state.data?.drafts.find((d) => d.id === id);
       if (id === null || !kept) return void toast("The draft couldn't be kept. Try again.");
       for (let ask = 0; ask < POST_WAITS; ask++) {
-        out = await hewn.call("post_issue", { id, title: kept.title }).catch(() => null);
+        out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
         if (out?.error !== "awaiting_confirmation") break;
       }
     } finally {

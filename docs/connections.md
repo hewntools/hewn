@@ -38,7 +38,7 @@ Hewn's own GitHub connection reads issues with its token. It creates one thing o
 - **get_issue:** one issue or pull request with its state, labels, milestone and comments
 - **get_account:** whose token it holds
 - **create_issue:** posts an issue on hewntools/hewn with the secret for posting. It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
-- **post_access:** whether the secret for posting works, and which account it posts as
+- **post_access:** whether the secret for posting works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
@@ -78,7 +78,7 @@ Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, p
 - **Follow:** the app reads which GitHub account the connection's token belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
-An agent can post a draft too (`post_issue`), but each post waits for you to confirm it, in the Inbox. Without the secret for posting, nothing is posted from Hewn.
+An agent can post a draft too (`post_issue`), but each post waits for you to confirm it in Hewn. Without the secret for posting, nothing is posted from Hewn.
 
 ## Hewn's Telegram connection
 

@@ -77,7 +77,7 @@ export class Schedules extends Domain {
     if (op.name === "connect" && connectOperation(m)) throw new PlatformError("invalid_request", "connect is the owner's sign-in step; it can't be scheduled");
     if (op.sideEffect === "destructive") throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} is destructive; only read and write operations can be scheduled`);
     // A hitl operation runs at once only when the owner starts the chain, and a schedule isn't the owner: it can't be one.
-    if (op.sideEffect === "hitl") throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} acts in the owner's name (hitl); only read and write operations can be scheduled`);
+    if (op.sideEffect === "hitl") throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} acts in the owner's name (hitl). Only read and write operations can be scheduled.`);
     return op;
   }
 

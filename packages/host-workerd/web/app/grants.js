@@ -45,12 +45,19 @@ const stepText = (s) => {
  * A secret's own setup steps (ABI 2.9), as `.numbered-steps` items: each sentence with its link on its own words, and
  * the value it offers to copy there (`suggest`). Both sheets that ask for a key put them above the paste box.
  */
+/** A sign-in's code to type on the service's page, with Copy: one short line, set level with the button (app.css). */
+const signInCode = (code) => {
+  const block = commandBlock(code, "Code");
+  block.classList.add("sign-in-code");
+  return block;
+};
+
 const secretStepItems = (steps, { code, link } = {}) => {
   // A sign-in's own page (ABI 2.9, needs_input `link`) in place of the first step's link, and its code at the step that
   // shows it (`sign_in_code`).
   const first = link ? steps.findIndex((s) => s.link) : -1;
   return steps.map((s, k) =>
-    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && commandBlock(code, "Code"))),
+    h("li", {}, h("div", {}, stepText(k === first ? { ...s, link } : s), s.suggest === "bot_username" && commandBlock(botUsername(), "Bot username"), s.suggest === "sign_in_code" && code && signInCode(code))),
   );
 };
 
@@ -536,7 +543,7 @@ async function signInDialog(capId, secretName) {
           sheetSteps(labels, at),
           message && h("div", { class: "notice" }, h("span", {}, message)),
           fields.map((f) => f.el),
-          h("div", { class: "small faint" }, `Your password goes only to ${c.name}. Hewn keeps the secret.`),
+          h("div", { class: "small faint" }, `Your password goes only to ${c.name}. The secret is kept in Hewn.`),
           sheetActions(at > 0 ? h("button", { type: "button", onclick: () => ((labels.length = 1), step(op.inputSchema, undefined, undefined, 0)) }, "Back") : h("button", { type: "button", onclick: () => close(false) }, "Cancel"), submit),
         );
         put(body, form);
@@ -561,7 +568,7 @@ function secretSignIn(capId, c, op, secret) {
     (close) => {
       const body = h("div", { class: "stack-md" });
       const head = h("div", { class: "row sheet-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, `Sign in to ${c.name}`)));
-      const keeps = h("div", { class: "small faint" }, "Hewn keeps the secret.");
+      const keeps = h("div", { class: "small faint" }, "The secret is kept in Hewn.");
       const fieldsOf = (schema) =>
         Object.entries(schema?.properties ?? {})
           .filter(([name]) => name !== "state")
@@ -603,7 +610,7 @@ function secretSignIn(capId, c, op, secret) {
             "form",
             { class: "stack-md", onsubmit: (e) => (e.preventDefault(), send(go, read(fields, r.state ? { state: r.state } : {}))) },
             steps.length > 0 && h("ol", { class: "numbered-steps" }, secretStepItems(steps, { code: r.code, link: r.link })),
-            !steps.length && r.code && commandBlock(r.code, "Code"),
+            !steps.length && r.code && signInCode(r.code),
             r.message && h("div", { class: "notice", role: "status" }, h("span", {}, r.message)),
             fields.map((f) => f.el),
             keeps,

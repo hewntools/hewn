@@ -47,8 +47,8 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`requires.secrets[]` `operations`: the only operations of the connection (with its sign-in step) that are given the secret and may update it",
       "`requires.secrets[]` `signIn`: a secret the connection's sign-in step fills, through the sign-in dialog, never pasted; `label`: its name on the connection's page",
       "`suggest` `sign_in_code` on a secret's step: the code the sign-in step returned; and the sign-in step's `needs_input` `code` and `link`",
-      'the side effect `"hitl"`: an operation that acts in the owner\'s name outside Hewn (publishing, posting, messaging other people). It runs at once only when the owner started it (their own call, or a tool\'s page calling its own tool, and the hitl calls inside such a call); any other call waits for the owner\'s yes, each time',
-      "an operation's `confirm`: the title, summary line and button word of Hewn's confirm sheet for a hitl call from a tool's page, with `{name}` for an input property",
+      'the side effect `"hitl"`: an operation that acts in the owner\'s name outside Hewn (publishing, posting, messaging other people). Only the owner\'s own start runs it at once (Run in Hewn or the CLI as the first call of the chain, and the hitl calls it reaches through hitl operations alone). A call from a tool\'s page waits for the owner on the confirm sheet in Hewn, and any other call waits for the owner\'s yes, each time',
+      "an operation's `confirm`, for a hitl operation only: the title, summary line and button word of the confirm sheet in Hewn for a call of it, with `{name}` for an input property",
     ],
   },
 ];

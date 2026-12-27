@@ -556,16 +556,17 @@ async function agentRequestSheet(p, { inline } = {}) {
 /**
  * L3 An agent's destructive call, as a Request: what it wants to delete, on which tool and with
  * what input, its note, and a timer; Stop or Allow once. The agent is blocked until you decide.
- * With two or more of that agent's calls of that operation waiting, Allow all N allows them all
+ * With two or more of that agent's destructive calls of that operation waiting, Allow all N allows them all (never hitl calls: one each)
  * (each stays its own call in Activity); never across agents or operations.
  */
 async function confirmationSheet(c) {
   const [all, waiting] = await Promise.all([caps().catch(() => new Map()), api("/confirmations").catch(() => [])]);
-  const alike = waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
-  const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  // A page's hitl call (ABI 2.9) is named by its page, never "You": the owner hasn't said yes to it yet.
-  const who = c.agentId.startsWith("ui:") ? `The ${all.get(c.agentId.slice(3))?.name ?? c.agentId.slice(3)} page` : actorLabel(c.agentId, all);
   const hitl = c.sideEffect === "hitl";
+  // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
+  const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
+  const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
+  // A page's hitl call is named by its page, never "You": the owner hasn't said yes to it yet.
+  const who = c.agentId.startsWith("ui:") ? `The ${all.get(c.agentId.slice(3))?.name ?? c.agentId.slice(3)} page` : actorLabel(c.agentId, all);
   const [op] = c.operation.split("@");
   const ids = inputWords(c.input);
   const words = op.replace(/_/g, " ");

@@ -229,11 +229,13 @@ function refusal(e) {
 
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
-  const row = (tag, main, sub) => h("li", {}, kindTag(tag, tag === "model" ? "accent" : ""), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
+  // A hitl call (ABI 2.9, acting in the owner's name outside Hewn) is tagged as on the Allow sheet, and a destructive one as on its banner.
+  const tone = (tag) => (tag === "model" ? "accent" : tag === "hitl" ? "warn" : tag === "destructive" ? "danger" : "");
+  const row = (tag, main, sub) => h("li", {}, kindTag(tag, tone(tag)), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
-    // Its pill says what the calls do, from the tool you have: read, or write when any of them writes; use until you have it.
+    // Its pill says what the calls do, from the tool you have: the strongest of read, write, destructive and hitl; use until you have it.
     ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.map(opWords).join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.map(opWords).join(", ")))),
     ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),

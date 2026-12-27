@@ -517,6 +517,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: inherit; -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 /* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
 .numbered-steps a.link { overflow-wrap: anywhere; }
+/* A sign-in's code (one short line) sits level with its Copy button, which is taller than one line of text. */
+.command-block.sign-in-code { align-items: center; }
 /* A key's steps in the Allow sheet's row: room above them, under the key's description. */
 .request-rows .key-numbered { margin-top: var(--s2); }
 dialog .sheet-steps { flex-wrap: wrap; }

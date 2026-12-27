@@ -97,19 +97,27 @@ export function abiErrors(m: CapabilityManifest, has: string = ABI, features: Ab
 
 export const opKey = (name: string, version: number) => `${name}@${version}`;
 
-/** One line of a call's input for Hewn's confirm sheet: its words on one line, cut to `max` characters. */
+/** Characters that would change how a line reads without showing: bidi controls, zero-width marks, C0 and DEL. */
+const HIDDEN_CHARS = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+/**
+ * One line of a call's input for Hewn's confirm sheet: its words on one line, without characters that hide or reorder
+ * text, cut to `max` characters (whole characters: never half of a surrogate pair).
+ */
 const oneLine = (v: unknown, max: number) => {
-  const s = (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v)).replace(/\s+/g, " ").trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+  const s = (typeof v === "string" ? v : v === undefined ? "" : (JSON.stringify(v) ?? "")).replace(HIDDEN_CHARS, "").replace(/\s+/g, " ").trim();
+  const chars = Array.from(s);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : s;
 };
 
 /**
  * Hewn's confirm sheet for a call (ABI 2.9 `confirm`): its title, summary and button word, each `{name}` filled with the
- * input's value on one line. Without `confirm`: the operation's name as a question ("Post issue?"), and Run.
+ * input's own value of that name on one line. Without `confirm`: the operation's name as a question ("Post issue?"), and Run.
  */
 export function confirmWords(op: OperationManifest, input: unknown): { title: string; summary: string | null; action: string } {
   const values = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
-  const fill = (text: string, max: number) => oneLine(text.replace(/\{([^{}]*)\}/g, (_, name: string) => oneLine(values[name], 80)), max);
+  // The input's own properties only: {constructor} or {toString} isn't one inherited from Object.
+  const fill = (text: string, max: number) => oneLine(text.replace(/\{([^{}]*)\}/g, (_, name: string) => oneLine(Object.hasOwn(values, name) ? values[name] : undefined, 80)), max);
   const words = op.name.replace(/_/g, " ");
   return {
     title: fill(op.confirm?.title ?? `${words[0].toUpperCase()}${words.slice(1)}?`, 120),
@@ -228,7 +236,8 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
     if (op.confirm) {
-      if (op.sideEffect !== "hitl" && op.sideEffect !== "destructive") errors.push(`${key}: "confirm" is for a hitl or destructive operation (the owner confirms those)`);
+      // Only a hitl call is drawn on Hewn's confirm sheet: an agent's destructive call is confirmed on the banner.
+      if (op.sideEffect !== "hitl") errors.push(`${key}: "confirm" is only for a hitl operation (sideEffect "hitl"), whose calls the owner confirms on Hewn's confirm sheet; this one is ${op.sideEffect}: remove "confirm"`);
       const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
       for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}]*)\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
     }

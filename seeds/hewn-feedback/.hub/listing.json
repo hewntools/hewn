@@ -25,7 +25,7 @@
       {
         "kind": "ok",
         "title": "Nothing is posted without your yes",
-        "detail": "Post is hitl: Hewn asks you on its own sheet over the page, and only then posts through the GitHub connection. An agent's post waits for you each time. Without the secret for posting, Post opens GitHub's New issue page for you to submit there."
+        "detail": "Post is hitl. You confirm each post on a sheet in Hewn first, and only then is it posted through the GitHub connection. An agent's post waits for you each time. Without the secret for posting, Post opens GitHub's New issue page for you to submit there."
       },
       {
         "kind": "warn",

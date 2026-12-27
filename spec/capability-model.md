@@ -318,7 +318,7 @@ interface OperationManifest {
   inputSchema: JSONSchema;   // must be { "type": "object", ... }
   outputSchema: JSONSchema;
   sideEffect: "read" | "write" | "destructive" | "hitl";   // hitl since 2.9
-  /** Since 2.9: the words of Hewn's confirm sheet for a hitl or destructive call ({name}: an input property). */
+  /** Since 2.9, for a hitl operation only: the words of Hewn's confirm sheet for its call ({name}: an input property). */
   confirm?: { title: string; summary?: string; action?: string };
   /** Since 2.1. Still works; callers should move to `replacement`. */
   deprecated?: { replacement?: string; note?: string };   // replacement: "op@N" or "capability-id/op@N"; note max 500

@@ -3,7 +3,7 @@
 // deadline, readiness, declared calls, the owner's confirmation), stored secrets kept in, and the call log.
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { type Deadline, deadlineOf } from "../deadline.ts";
+import { Deadline, deadlineOf } from "../deadline.ts";
 import { capEntries, capError, capLines, consoleLines, ERROR_CHARS, ISOLATE_CHARS, MAX_TAIL, RAW_CHARS, SECRET_CHARS, SECRET_NEEDLES } from "../abi.ts";
 import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
@@ -49,7 +49,7 @@ export class Invocation extends Domain {
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
     { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
-    const deadline = deadlineOf(within, CALL_DEADLINE_MS);
+    let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
     const cap = this.visibleActive(agent, req.capabilityId);
     // trace = [origin caller, ...capabilities on the call path]
@@ -79,7 +79,15 @@ export class Invocation extends Domain {
     // sheet. Destructive keeps its own rule: an agent's call waits.
     const ownerStarted = hitlStart || (origin.kind === "user" && trace.length === 1);
     const waits = op.sideEffect === "hitl" ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
-    if (waits && !saidYes) await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline), (yes = { op: key, code: version.code.hash });
+    if (waits && !saidYes) {
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);
+      yes = { op: key, code: version.code.hash };
+      // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
+      // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
+      // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
+      // the chain's deadline.
+      if (op.sideEffect === "hitl") deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
+    }
     // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
     const startsHitl = op.sideEffect === "hitl";
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code

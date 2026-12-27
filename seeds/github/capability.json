@@ -198,9 +198,9 @@
     },
     {
       "name": "post_access",
-      "description": "See whether the secret for posting works, and which GitHub account it posts as. It renews the secret first when it runs out within minutes. ready is false without it, or when GitHub refuses it.",
+      "description": "See whether the secret for posting works, and which GitHub account it posts as. It renews the secret first when it runs out within minutes, and keeps the new one: a write, so it can't run from a widget. ready is false without it, or when GitHub refuses it.",
       "version": 1,
-      "sideEffect": "read",
+      "sideEffect": "write",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
       "outputSchema": {
         "type": "object",

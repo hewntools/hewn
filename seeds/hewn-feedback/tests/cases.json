@@ -480,7 +480,8 @@
   "operation": "post_issue",
   "input": {
    "id": 3,
-   "title": "Post from Hewn"
+   "title": "Post from Hewn",
+   "body": "Without GitHub's page."
   },
   "calls": {
    "github/post_access@1": {
@@ -496,7 +497,18 @@
   "operation": "post_issue",
   "input": {
    "id": 3,
-   "title": "Something else"
+   "title": "Something else",
+   "body": "Without GitHub's page."
+  },
+  "expectError": true
+ },
+ {
+  "name": "post_issue with another body than the draft's: refused",
+  "operation": "post_issue",
+  "input": {
+   "id": 3,
+   "title": "Post from Hewn",
+   "body": "Something else"
   },
   "expectError": true
  },
@@ -505,7 +517,8 @@
   "operation": "post_issue",
   "input": {
    "id": 3,
-   "title": "Post from Hewn"
+   "title": "Post from Hewn",
+   "body": "Without GitHub's page."
   },
   "calls": {
    "github/post_access@1": {

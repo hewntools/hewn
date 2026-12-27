@@ -40,7 +40,8 @@ const add = (db: DatabaseSync) => (db.prepare("UPDATE counter SET n = n + 1 WHER
 export const operations = {
   "increment@1": (_: unknown, { db }: Ctx) => add(db),
   "get@1": (_: unknown, { db }: Ctx) => ({ count: count(db) }),
-  "post@1": (_: unknown, { db }: Ctx) => add(db),
+  // "take a while": 1.5 s first, for the fresh deadline a yes gives (never made by the schema fuzz).
+  "post@1": async (i: { title?: string }, { db }: Ctx) => (i?.title === "take a while" && (await new Promise((r) => setTimeout(r, 1500))), add(db)),
 };
 `,
   );
@@ -103,7 +104,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(waiting().length, 0, "nobody asked");
   });
 
-  test("an agent's call waits, as does a schedule's chain, a write's, another tool's page, and its own page", async () => {
+  test("an agent's call waits, as does a write's, another tool's page, and its own page", async () => {
     const at = await count();
     const waits = (agent: Agent, capabilityId: string, operation: string, title: string) =>
       assert.rejects(t.platform.invoke(agent, { capabilityId, operation, input: { title } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/), `${agent.id} ${capabilityId}/${operation}`);
@@ -122,6 +123,9 @@ describe("hitl: only the owner's own start runs it at once", () => {
       ["ui:relay", "poster", "post@1", "hitl"],
       ["ui:relay", "poster", "post@1", "hitl"],
     ].sort());
+    // One yes is for one hitl call: Allow all doesn't cover two, though one caller made both of one operation.
+    const two = waiting().filter((c) => c.agentId === "ui:relay");
+    assert.throws(() => t.platform.approveConfirmations(USER, two.map((c) => c.id)), code("invalid_request", /one at a time/));
     clear();
   });
 
@@ -170,6 +174,17 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(await count(), at + 1);
     assert.equal(waiting().length, 0, "one ask for the chain");
     t.platform.confirmWaitMs = 200;
+  });
+
+  test("a hitl call the owner said yes to runs on a fresh deadline, and so do the calls it makes: a late yes leaves the old one too short", async () => {
+    const at = await count();
+    const input = { title: "take a while" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+    // Called again with 1 s left of its chain: post@1, reached through it, takes 1.5 s, on the deadline the yes gave.
+    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }, undefined, Date.now() + 1000);
+    assert.equal(await count(), at + 1);
+    assert.equal(waiting().length, 0);
   });
 });
 
@@ -228,6 +243,12 @@ describe("the owner's route decides, the page can't", () => {
     const list = await http("/api/confirmations", { headers: { "x-hewn-ui": "1" } });
     const c = (list.json as { id: string; agentId: string; confirm: { title: string } }[]).find((x) => x.agentId === "ui:poster")!;
     assert.equal(c.confirm.title, "Post From the page?");
+    // The page's session can't list what waits for the owner, on the page's routes or Hewn's.
+    for (const path of [`${base}api/confirmations`, "/api/confirmations"]) {
+      const listed = await http(path, { cookie: false, headers: asPage });
+      assert.ok(listed.status >= 400, `${path}: ${listed.status}`);
+      assert.ok(!listed.body.includes(c.id), path);
+    }
     for (const path of [`${base}api/confirmations/${c.id}`, `/api/confirmations/${c.id}`]) {
       const tried = await http(path, { method: "POST", cookie: false, body: { approve: true }, headers: asPage });
       assert.ok(tried.status >= 400, `${path}: ${tried.status}`);
@@ -245,7 +266,7 @@ describe("hitl in the manifest", () => {
     id: "x", name: "X", purpose: "Test.", abi: "2.9",
     operations: [{ name: "post", description: "Post", version: 1, sideEffect: "hitl", inputSchema: obj({ title: { type: "string" } }), outputSchema: { type: "object" } } as Record<string, unknown>],
   });
-  test("confirm words name input properties, and only a hitl or destructive operation has them", () => {
+  test("confirm words name input properties, and only a hitl operation has them", () => {
     const ok = base();
     ok.operations[0].confirm = { title: "Post {title}?" };
     assert.deepEqual(validateManifest(ok, "x"), []);
@@ -255,7 +276,12 @@ describe("hitl in the manifest", () => {
     const write = base();
     write.operations[0].sideEffect = "write";
     write.operations[0].confirm = { title: "Post?" };
-    assert.match(validateManifest(write, "x").join("\n"), /confirm/);
+    assert.match(validateManifest(write, "x").join("\n"), /post@1: "confirm" is only for a hitl operation .*this one is write: remove "confirm"/);
+    // An agent's destructive call is confirmed on the banner, not Hewn's confirm sheet: no confirm words for it either.
+    const destructive = base();
+    destructive.operations[0].sideEffect = "destructive";
+    destructive.operations[0].confirm = { title: "Delete?" };
+    assert.match(validateManifest(destructive, "x").join("\n"), /"confirm" is only for a hitl operation .*this one is destructive/);
     const older = base();
     older.abi = "2.8";
     assert.match(validateManifest(older, "x").join("\n"), /2\.9/);
@@ -266,6 +292,17 @@ describe("hitl in the manifest", () => {
     const long = confirmWords({ ...(op as object), confirm: { title: "Post {t}?", summary: "“{t}”" } } as never, { t: `a\n\n${"b".repeat(300)}` });
     assert.ok(!long.title.includes("\n") && long.title.length <= 120, long.title);
     assert.ok(long.summary!.length <= 160);
+    // Only the input's own properties fill a {name}: {constructor} isn't Object's, and an absent one is empty.
+    const named = (title: string, input: unknown) => confirmWords({ ...(op as object), confirm: { title } } as never, input).title;
+    assert.equal(named("Post {constructor}{toString}?", {}), "Post ?");
+    assert.equal(named("Post {constructor}?", { constructor: "c" }), "Post c?");
+    assert.equal(named("Post {t}?", { t: () => 1 }), "Post ?", "nothing JSON can write: empty, never a throw");
+    // Bidi, zero-width and control characters are dropped, so the line reads as it shows.
+    assert.equal(named("Post {t}?", { t: "a\u202eb\u2066c\u200bd\u0000e\u007ff" }), "Post abcdef?");
+    // Cut short by whole characters: never half of a surrogate pair.
+    const cut = confirmWords({ ...(op as object), confirm: { title: "{t}" } } as never, { t: "😀".repeat(200) }).title;
+    assert.equal(cut, `${"😀".repeat(79)}…`);
+    assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(cut), "no lone high surrogate");
   });
 });
 
