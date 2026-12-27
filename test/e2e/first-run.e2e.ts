@@ -2374,7 +2374,7 @@ try {
       const build = await install("hewn-feedback", "Hewn Feedback");
       const sheet = page.locator("dialog[open]", { hasText: "Allow Hewn Feedback" });
       // Every row on it is optional: one line under the rows says so, not "Optional: " on each.
-      await sheet.getByText("Hewn Feedback runs without these.", { exact: true }).waitFor({ timeout: 120_000 });
+      await sheet.locator("div.small.faint", { hasText: /^Hewn Feedback runs without these\.$/ }).locator(".cap-ref").waitFor({ timeout: 120_000 });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       await page.waitForURL(/#\/app\/hewn-feedback$/);
       await page.frameLocator(".app-frame").getByLabel("Subject").waitFor();

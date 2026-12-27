@@ -195,7 +195,7 @@ describe("Get started (#478)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
     assert.ok(list, "app.js has its SERVICES list");
-    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string }[];
+    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string | string[] }[];
     assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
     const manifest = (id: string) => {
       const t = shelf.tools.find((x) => x.id === id);
@@ -205,7 +205,7 @@ describe("Get started (#478)", () => {
     for (const s of services) {
       const conn = manifest(s.id);
       assert.equal(conn.kind, "connection", `${s.id} is a connection`);
-      assert.deepEqual(conn.requires.hosts, [s.reaches], `${s.id} reaches what Get started says`);
+      assert.deepEqual(conn.requires.hosts, [s.reaches].flat(), `${s.id} reaches what Get started says`);
       // A service with a tool made for it among the Official Tools (needing it and no other tool) is connected from here,
       // but for Telegram: after its token a chat is paired with the bot, which Connections walks through.
       if (s.id === "telegram") continue;
