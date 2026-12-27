@@ -3,7 +3,7 @@
   "name": "Habits",
   "purpose": "Check off a few daily habits and keep your streaks going.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 296,
   "tags": ["habits", "daily", "streaks"],
@@ -231,14 +231,22 @@
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
       "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_today",
+      "description": "Today's habits on Home, with a tick to check off each one, as version 1. The dates are plain dates (\"2026-12-27\"), which Hewn writes out in the language set under Dates. The plain words in text are in the owner's language.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object" }
     }
   ],
   "widgets": [
     {
       "name": "today",
-      "version": 1,
+      "version": 2,
       "title": "Today",
-      "operation": "widget_today@1",
+      "operation": "widget_today@2",
       "layout": "ui/widgets/today.html",
       "sizes": ["strip", "small", "medium", "large"],
       "refresh": { "every": "15m" }

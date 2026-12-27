@@ -14,7 +14,7 @@ const SHIM = readFileSync(resolve(import.meta.dirname, "../packages/ui/src/sessi
  * Just enough of a browser frame for the shim: listeners, location, history, window.name,
  * Navigation API; `embedded`: in the web client; `own`: a data-theme the page has itself.
  */
-function frame(hash: string, { embedded = false, own = "", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
+function frame(hash: string, { embedded = false, own = "", name = "", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
   class Element {
     href = "";
     target = "";
@@ -29,11 +29,14 @@ function frame(hash: string, { embedded = false, own = "", fetch = async (_u: un
   const url = new URL(`http://hewn.localhost:7717/tools/reading-log/~k3y/${hash}`);
   let address = url.pathname + url.hash;
   const win: any = {
-    name: "",
+    name,
     location: { href: url.href, origin: url.origin, pathname: url.pathname, search: "", hash: url.hash },
     history: { replaceState: (_s: unknown, _t: string, to: string) => (address = to) },
     fetch,
     addEventListener: (t: string, fn: (e: any) => void) => (listeners[t] ??= []).push(fn),
+    removeEventListener: (t: string, fn: (e: any) => void) => (listeners[t] = (listeners[t] ?? []).filter((f) => f !== fn)),
+    setTimeout,
+    clearTimeout,
     navigation: { addEventListener: (_t: string, fn: (e: any) => void) => nav.push(fn) },
     document: { documentElement: { dataset: (own ? { theme: own } : {}) as Record<string, string>, style: { colorScheme: "" } }, querySelector: () => null, head: {} },
     MutationObserver: class {
@@ -44,6 +47,7 @@ function frame(hash: string, { embedded = false, own = "", fetch = async (_u: un
     URL,
     Headers,
     Request,
+    Intl,
   };
   win.window = win;
   win.top = win.self = win;
@@ -88,7 +92,7 @@ describe("UI session shim: the token stays in the frame", () => {
 
 /** The fragment /auth sends the page to, for the web client's way in with this query after the ticket. */
 async function fromAuth(query = "") {
-  const platform = { redeemUiTicket: () => "tok", uiKey: () => "k3y", registry: { getKv: () => undefined, setKv: () => {} } } as any;
+  const platform = { redeemUiTicket: () => "tok", uiKey: () => "k3y", timezone: () => "Europe/Stockholm", locale: () => "en-SE", registry: { getKv: () => undefined, setKv: () => {} } } as any;
   const site = { web: "http://hewn.localhost:7717", ui: (id: string) => `http://hewn.localhost:7717/tools/${id}` } as any;
   const r = await handleUi(platform, {} as any, site, "reading-log", "/auth", new Request(`http://hewn.localhost:7717/tools/reading-log/auth?ticket=t1&${query}`));
   const to = new URL(/url=([^"]+)"/.exec(await r.text())![1]);
@@ -205,5 +209,44 @@ describe("UI session shim: the owner's light or dark", () => {
     const g = frame("#hewn_session=s1", { embedded: true, fetch: async () => new Response("{}", { status: 403 }) });
     assert.equal(await g.win.hewn.allow(change), "refused");
     assert.equal(g.posted.filter((m: any) => m.type === "allow").length, 0);
+  });
+});
+
+describe("UI session shim: the owner's dates (#749)", () => {
+  test("from /auth: hewn.locale and hewn.timeZone are the ones in Settings, and the address keeps neither", async () => {
+    const f = frame(await fromAuth("section=today"));
+    assert.equal(f.win.hewn.locale, "en-SE");
+    assert.equal(f.win.hewn.timeZone, "Europe/Stockholm");
+    assert.equal(f.address(), "/tools/reading-log/~k3y/#today");
+  });
+
+  test("a reload keeps them with the token", async () => {
+    const first = frame(await fromAuth());
+    const again = frame("", { name: first.win.name });
+    assert.equal(again.win.hewn.locale, "en-SE");
+    assert.equal(again.win.hewn.timeZone, "Europe/Stockholm");
+    assert.match(again.win.name, /^hewn_session:\/tools\/reading-log\/~k3y\/:tok\n/);
+  });
+
+  test("one that doesn't parse is left out, and the page has the browser's own", () => {
+    const f = frame(`#hewn_session=tok&locale=${encodeURIComponent("not a locale!")}&zone=Mars%2FOlympus`);
+    assert.equal(f.win.hewn.locale, undefined);
+    assert.equal(f.win.hewn.timeZone, undefined);
+    assert.equal(frame("#hewn_session=tok").win.hewn.locale, undefined);
+  });
+
+  test("a renewal keeps them beside the new token", async () => {
+    let calls = 0;
+    const fetch = async (u: unknown) => {
+      if (String(u instanceof Request ? u.url : u).endsWith("/api/session")) return Response.json({ session: "tok2" });
+      return new Response("{}", { status: calls++ ? 200 : 401 });
+    };
+    const f = frame(await fromAuth(), { embedded: true, fetch });
+    const answer = f.win.fetch("/api/invoke", { method: "POST", body: "{}" });
+    await new Promise((r) => setTimeout(r, 10));
+    f.message({ hewn: 1, type: "session", ticket: "t2" });
+    assert.equal((await answer).status, 200);
+    assert.equal(f.win.name, "hewn_session:/tools/reading-log/~k3y/:tok2\nen-SE\nEurope/Stockholm");
+    assert.equal(f.win.hewn.locale, "en-SE");
   });
 });

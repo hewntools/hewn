@@ -62,7 +62,7 @@
   "operations": [
     {
       "name": "preview",
-      "description": "The brief as it would be sent now: the text, and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
+      "description": "The brief as it would be sent now, with the text and every line the Official Apps give for it today, each marked on or off. An app you don't have, haven't allowed the brief to read, or have from before Hewn 0.5, gives no lines. Sends nothing.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -203,7 +203,7 @@
     },
     {
       "name": "set_line",
-      "description": "Turn one line of the brief on or off, by the app that gives it and the id of the line there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
+      "description": "Turn one line of the brief on or off, by the app that gives it and the line name there (as preview lists them). Off, it is left out of every brief until it is turned on again.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

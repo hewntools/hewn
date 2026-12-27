@@ -49,12 +49,22 @@ describe("the widest date", () => {
     const tile = { day: 1, month: "Dec", weekday: "Tue", days: [{ day: 1 }, { day: "2nd" }, { dayOfMonth: "31" }], date: "2026-12-01", count: 1 };
     const swapped = widestDates(tile);
     assert.equal(swapped.changed, true);
-    assert.deepEqual(swapped.data, { day: 10, month: "May", weekday: "Wed", days: [{ day: 10 }, { day: "22nd" }, { dayOfMonth: "10" }], date: "2026-12-01", count: 1 });
+    assert.deepEqual(swapped.data, { day: 10, month: "May", weekday: "Wed", days: [{ day: 10 }, { day: "22nd" }, { dayOfMonth: "10" }], date: "2027-09-22", count: 1 });
     // The 1st and the 30th give the same data, so the same answer.
     assert.deepEqual(widestDates({ day: 30, month: "Sep" }).data, widestDates({ day: 1, month: "Dec" }).data);
     // A number under another key, or out of a month's range, is left alone.
     const other = { day: 40, days: 3, n: 1 };
     assert.deepEqual(widestDates(other), { data: other, changed: false });
+  });
+
+  test("a date a <time> takes (ABI 2.9): a plain date is the widest day, an instant the widest day at the widest time", () => {
+    const swapped = widestDates({ date: "2026-12-27", axis: [{ day: "2026-12-23" }], at: "2026-12-27T09:00:00Z", near: "2026-12-27T09:00:00.000+01:00", n: 3 });
+    assert.equal(swapped.changed, true);
+    assert.deepEqual(swapped.data, { date: "2027-09-22", axis: [{ day: "2027-09-22" }], at: "2027-09-22T22:58:00Z", near: "2027-09-22T22:58:00Z", n: 3 });
+    assert.equal(new Date("2027-09-22T00:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", timeZone: "UTC" }), "September Wednesday", "a Wednesday in September");
+    // Already the widest: nothing changes, so the widget is drawn once.
+    const widest = { date: "2027-09-22", at: "2027-09-22T22:58:00Z" };
+    assert.deepEqual(widestDates(widest), { data: widest, changed: false });
   });
 
   test("what isn't a date stays as it was: a month's name in a sentence, a short weekday in one, lower case, digits, other languages", () => {

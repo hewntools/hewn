@@ -107,7 +107,7 @@ try {
   // Cards shown at the docs column's full width are taken at 2×, so they stay sharp there.
   const sharp = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: await page.context().storageState() });
   const info = await sharp.newPage();
-  const card = async (tool: string, title: string, file: string) => {
+  const card = async (tool: string, title: string | RegExp, file: string) => {
     await info.goto(`${web}/#/c/${tool}`);
     const el = info.locator("section.info-section", { hasText: title }).first();
     await el.waitFor();
@@ -115,7 +115,7 @@ try {
     await el.screenshot({ path: join(OUT, file) });
     console.log(`✔ ${file}`);
   };
-  await card("reading-list", "Operations ·", "tool-operations.png");
+  await card("reading-list", /^Operations \d/, "tool-operations.png");
   // Aurora Watch's host, waiting: its row in the Inbox opens the sheet where you authorize it.
   await info.goto(`${web}/#/`);
   await info.waitForTimeout(1500);
