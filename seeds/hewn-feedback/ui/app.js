@@ -48,14 +48,14 @@
 
   /** One plain line for each action that failed. */
   const SAID = {
-    add_draft: "The draft couldn't be kept. Try again.",
-    update_draft: "The draft couldn't be kept. Try again.",
-    delete_draft: "The draft couldn't be deleted. Try again.",
-    mark_opened: "That didn't work. Try again.",
-    link_issue: "The draft couldn't be matched. Check the issue and try again.",
-    refresh: "GitHub couldn't be read. Try again.",
-    mark_seen: "That didn't work. Try again.",
-    list_feedback: "Your feedback couldn't be loaded. Try again.",
+    add_draft: "The draft couldn't be kept, so try again.",
+    update_draft: "The draft couldn't be kept, so try again.",
+    delete_draft: "The draft couldn't be deleted, so try again.",
+    mark_opened: "That didn't work, so try again.",
+    link_issue: "The draft couldn't be matched, so check the issue and try again.",
+    refresh: "GitHub couldn't be read, so try again.",
+    mark_seen: "That didn't work, so try again.",
+    list_feedback: "Your feedback couldn't be loaded, so try again.",
   };
 
   async function call(operation, input) {
@@ -64,11 +64,11 @@
       if (!out || out.error) {
         // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
         console.warn(operation, out && out.message);
-        return { error: SAID[operation] ?? "That didn't work. Try again." };
+        return { error: SAID[operation] ?? "That didn't work, so try again." };
       }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't connect. Try again in a moment." };
+      return { error: "Hewn couldn't be reached, so try again in a moment." };
     }
   }
 
@@ -181,7 +181,7 @@
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
     $("after").textContent = link.fits
       ? "Press Submit on GitHub's page to post it."
-      : "The text is on your clipboard: paste it into GitHub's box, in place of the line that asks for it. Then press Submit there.";
+      : "The text is on your clipboard, so paste it into GitHub's box in place of the line that asks for it, then press Submit there.";
     $("after").hidden = false;
     const box = state.box;
     (async () => {
@@ -274,7 +274,7 @@
     if (github.status === "missing") {
       box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet. Add it in Connections."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
       box.className = "notice danger";
       box.replaceChildren(h("p", {}, github.error ?? "GitHub couldn't be read."), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
@@ -292,7 +292,7 @@
     box.hidden = !d || free.length === 0;
     if (box.hidden) return void box.replaceChildren();
     const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
-    box.replaceChildren(h("span", {}, "Posted, with another title on GitHub? Match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
+    box.replaceChildren(h("span", {}, "If it was posted with another title, match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
   }
 
   function renderDrafts(drafts) {
