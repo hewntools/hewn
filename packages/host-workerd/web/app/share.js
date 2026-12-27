@@ -3,7 +3,7 @@
 // masked, each with Show; the sample data), the ways to share below as rows (a file, a link), then
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
-import { api, appIcon, capRef, caps, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip, verOf } from "../kit.js";
 import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
@@ -118,7 +118,8 @@ async function shareSheet(c, { version } = {}) {
         );
       };
       const draw = () => {
-        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${v}`)));
+        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's (#731), alone.
+        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${verOf(c, v)}`)));
         const keys = check.findings.filter(blocks);
         const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];

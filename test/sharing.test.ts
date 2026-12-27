@@ -389,6 +389,34 @@ describe("sharing: a tool as a file", () => {
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.deepEqual(other.platform.activeManifest("running-log").source, source);
+    // #731 The install shows the number it came with (the file's v2); the owner's change makes a fork, its v1, forked
+    // from a file at v2, as an Official App's does; the next change would be the fork's v2.
+    const base = { own: 1, version: 2, from: "file" };
+    assert.deepEqual([...other.platform.versionLabels("running-log")!], [[1, { number: "2", forked: false, base }], [2, { number: "1", forked: true, base }]]);
+    assert.equal(other.platform.nextLabel("running-log"), "2");
+    // #784 Shared on, each goes as the number its owner sees: the install as the file's v2, the fork as its v1. Activity
+    // says the same, and a restore names both.
+    const sharedAs = async (version: number) => unpackBundle((await other!.platform.shareBundle(USER, "running-log", version)).bundle).sidecar.tool.version;
+    assert.equal(await sharedAs(1), 2, "the install, at the number it came with");
+    assert.equal(await sharedAs(2), 1, "the fork, at its own number");
+    const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
+    assert.ok(shared.some((d) => d.startsWith("v2 as a file")) && shared.some((d) => d.startsWith("v1 as a file")), JSON.stringify(shared));
+    const back = await other.platform.rollback(USER, "running-log", 1);
+    // The installed one says where it came from, as the Restore dialog does (#791): a fork's v1 can sit beside an
+    // install's v1. Hewn's own numbers go in the record, for what reads it.
+    assert.deepEqual(back, { from: 2, to: 1, words: "v1 → v2 from a file" });
+    const line = other.platform.registry.lifecycleEvents().find((e) => e.action === "rollback");
+    assert.equal(line?.detail, "v1 → v2 from a file", "from the fork's v1 to the file's v2");
+    assert.deepEqual(line?.data, { from: 2, to: 1 });
+    // A fork counts once (the steward, #784): a change after the restore goes on from the fork's last number, its v2,
+    // and goes out as that.
+    const after = await other.build(
+      () => other!.platform.modify(USER, { capabilityId: "running-log", request: "after the restore" }),
+      (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Again.`)),
+    );
+    assert.equal(after.status, "promoted", after.log.join("\n"));
+    assert.equal(other.platform.versionLabels("running-log")!.get(3)?.number, "2");
+    assert.equal(await sharedAs(3), 2, "the fork's v2, not a second v1");
   });
 
   test("a zip made by another tool installs when its entries are stored (directory entries, extra fields, data descriptors)", async () => {

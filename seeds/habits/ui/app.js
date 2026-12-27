@@ -7,6 +7,11 @@
   const pad = (n) => String(n).padStart(2, "0");
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = (s) => new Date(`${s}T12:00:00`);
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const zoneToday = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
   const addDays = (s, n) => {
     const d = parse(s);
     d.setDate(d.getDate() + n);
@@ -30,7 +35,7 @@
   }
 
   const state = {
-    today: iso(new Date()),
+    today: zoneToday(),
     start: "",
     span: 0,
     day: null,
@@ -677,7 +682,7 @@
   // ---------- A new day ----------
 
   function rollover() {
-    const now = iso(new Date());
+    const now = zoneToday();
     if (now !== state.today && !state.pending.size) {
       state.today = now;
       load();

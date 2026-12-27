@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, kindTag, modal, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -45,6 +45,9 @@ function richText(text, all, self) {
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
 
+/** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
+const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
+
 /** A tool's status as pills: needs you, building or a failed build, the version, what built it, when. */
 function statusPills(c, cap, all) {
   const latest = cap.versions[0];
@@ -62,16 +65,22 @@ function statusPills(c, cap, all) {
           : c.saidNo
             ? h("span", { class: "pill with-dot" }, "you said no")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
-    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672).
-    // A change since shows the number counted on from theirs ("3.1"), without Official: the owner changed it. Where it
-    // came from is in Versions, so no origin pill either.
-    cap.official ? [!String(cap.official).includes(".") && h("span", { class: "pill accent" }, "Official"), verChip(cap.official)] : latest && verChip(c.version ?? latest.version),
+    // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
+    // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
+    // with ("Forked from Official App [v4]", "Forked from a file [v3]", "Forked from example.com [v3]"), in place of
+    // Official or the origin pill. Forked names the app, so its tag is the top bar's alone (the steward, #784). Any
+    // other: its number, and its origin pill below.
+    cap.forkedFrom
+      ? [verChip(cap.shown ?? c.version), h("span", { class: "row tight" }, `Forked ${forkedFromWords(cap.forkedFrom)} `, verChip(cap.forkedFrom.version))]
+      : cap.official
+        ? [h("span", { class: "pill accent" }, "Official"), verChip(cap.official)]
+        : latest && verChip(cap.shown ?? c.version ?? latest.version),
     // An install from a file says so once, in the origin pill.
     latest && !(latest.builder === "bundle" && cap.source) && h("span", { class: "pill" }, madeBy(latest, all).replace(/ You$/, " you")),
     latest && h("span", { class: "pill" }, ago(latest.createdAt)),
     // T4 Where it came from, when it was installed from outside (Hewn's words): Info only, Home stays clean.
     // The name the file gave, as a record: no glyph (data-bare-name).
-    !cap.official && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
+    !cap.official && !cap.forkedFrom && cap.origin && h("span", { class: "pill accent", "data-bare-name": "" }, cap.origin),
   );
 }
 
@@ -251,7 +260,7 @@ async function infoPage(id) {
   if (cap.status.missingDependencies?.length > 0) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}. Upgrade Hewn, or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
-    notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${opWords(x.operation)} paused after ${x.failures} failures in a row.`), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
+    notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
   const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
@@ -651,13 +660,18 @@ async function connectionPage(c, cap, all, agents, calls) {
   // word for it ("bot token") is only in the sheet's steps. Numbered when it has more than one.
   const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant);
   const secretName = (i) => `${cap.name} secret${secretNames.length > 1 ? ` ${secretNames.indexOf(i.grant) + 1}` : ""}`;
+  // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
+  // one does, every row keeps that dot's room, so the tags and the names line up.
+  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
+  const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
     const s = i.grant.slice(7);
     const missing = missingSecrets.has(s);
     const sub = h("span", { class: "sub" }, missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = signIn ? null : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     keyRows.set(s, { sub, btn });
-    return h("li", {}, kindPill(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
@@ -666,10 +680,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     const waiting = !i.approved;
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono clip-1" }, i.host) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, waiting && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
-  const allowed = section("Allowed to", h("ul", { class: "list" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
+  const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
 
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
@@ -783,6 +797,9 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.sub.textContent = `Refused by ${cap.name}`;
           row.btn.className = "sm primary";
         }
+      } else if (hl.status === "needs_setup") {
+        // Needs setup is worked out now, not checked: one status, what it waits on after it.
+        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       if (!ok) {
         put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));

@@ -290,4 +290,6 @@ hewn share <id>                a tool as a file to give someone (see Sharing too
 hewn data reset <id>           Start over: empty a tool's data, keep the tool
 ```
 
+`hewn rollback` counts an app's versions as Hewn does, from v1 at its install, not as its chips do. An installed app or a fork can show another number, so take the one at the end of the version's page address in **Versions** › **Details** (`#/c/<id>/v/<N>`). Without a version, it goes back one.
+
 To read or write an app's code yourself, see [Writing apps](capabilities.md).
