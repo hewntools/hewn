@@ -189,6 +189,34 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Notion Backlog: a database not shared with the connection says so, with the step in Notion folded under it and none of its words drawn or linked (follow-up to #761)", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "notion"));
+    t.platform.setSecret(USER, "notion", "NOTION_TOKEN", "ntn_1234567890test0token0only0abcdef");
+    t.platform.approveGrants(USER, "notion");
+    await installFrom(t.platform, resolve(SEEDS, "notion-backlog"));
+    t.platform.approveGrants(USER, "notion-backlog");
+    const base = await call("notion-backlog", "backlog", {});
+    const NOT_SHARED = "The database isn't shared with the Notion connection, or is gone.";
+    let error = NOT_SHARED;
+    const database = { id: "11111111111111111111111111111111", title: "Groceries", url: "https://www.notion.so/11111111111111111111111111111111", title_property: "Name", done_property: "Status", tag_property: null };
+    const site = await serve("notion-backlog", (op) => (op === "backlog" || op === "refresh" ? Promise.resolve({ result: { ...base, database, saved: false, refreshed_at: new Date().toISOString(), error } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; const f = document.querySelector("#fetch-share"); return JSON.stringify([document.querySelector("#fetch-error-text").textContent, f.hidden, f.querySelector("summary").textContent, f.querySelector("p").textContent, f.querySelectorAll("a, .cap-ref").length]); })()`));
+      await page.goto(site.url, 800);
+      assert.deepEqual(JSON.parse(await seen()), [NOT_SHARED, false, "How to share the database", "In Notion, open the database, then ••• › Connections, and add the connection.", 0]);
+      assert.equal(await page.eval<string>(`[document.querySelector("#from").textContent, !!document.querySelector("#from .cap-ref .app-icon svg")].join(" ")`), "From Notion true", "the eyebrow names Notion with its glyph");
+      error = "Notion couldn't be read.";
+      await page.goto(site.url, 800);
+      assert.deepEqual(JSON.parse(await seen()).slice(0, 2), ["Notion couldn't be read.", true], "the step only for a database not shared");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Daily Brief: the apps with no lines yet are named together under one line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
     const tools = [
       { id: "habits", name: "Habits", answered: false },
@@ -257,6 +285,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await shown();
       assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
+      assert.equal(await page.eval<boolean>(`document.querySelector("#unread").hidden`), true, "the failure notice alone, not Set up Garmin beside it");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
