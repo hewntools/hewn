@@ -2183,9 +2183,8 @@ try {
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
-      // In Hewn's time zone, named as the Add schedule form names it.
-      const zone = await p.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
-      await row.getByText(`Daily 18:00 (${zone}), so tonight is ready when you look`, { exact: true }).waitFor();
+      // In Hewn's time zone, in words, and the time as the browser writes it.
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) in .+, so tonight is ready when you look$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section and its line in view.
@@ -2206,7 +2205,7 @@ try {
     const { sheet, row } = await open(page);
     if ((await row.getByRole("checkbox").count()) !== 1 || !(await row.getByRole("checkbox").isChecked())) throw new Error("the suggested schedule isn't a switch that's on");
     // Its label names what it is, for a screen reader: the operation and when it runs.
-    await row.getByRole("checkbox", { name: "Fetch tonight, Daily 18:00", exact: true }).waitFor();
+    await row.getByRole("checkbox", { name: /^Fetch tonight, Daily at (18:00|6:00\sPM)$/ }).waitFor();
     const willRun = sheet.getByText("Schedules that are on run at their time once the app is installed. Change them later in Info › Schedules.", { exact: true });
     await willRun.waitFor();
     // The line follows the switch: turned off, nothing will run and it isn't said; on again, it is.
@@ -2236,7 +2235,7 @@ try {
     if (!(await Promise.race([looked.then(() => true), new Promise((r) => setTimeout(() => r(false), 60_000))]))) throw new Error("the build page didn't look at Aurora Watch once it was live");
     await page.goto(`${web}/#/c/aurora-watch`);
     release();
-    await page.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
+    await page.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/).waitFor();
     await new Promise((r) => setTimeout(r, 1500));
     await page.unroute(toolUrl);
     if (await page.locator("dialog[open]").count()) throw new Error(`a sheet opened over Info after the owner left the build page: ${await page.locator("dialog[open]").first().innerText()}`);
@@ -2246,8 +2245,8 @@ try {
     const ready = async () => (await sv.admin("readiness", { capabilityId: "aurora-watch" })).ready;
     if (await ready()) throw new Error("Aurora Watch is ready right after its install: its hosts were to wait for approval");
     {
-      await info.getByText("Daily 18:00, waits for your approval", { exact: true }).waitFor();
-      await info.getByText("Allow what it needs, and it runs at its time.", { exact: true }).waitFor();
+      await info.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/).waitFor();
+      await info.getByText("Allow what this app needs, and the schedule starts running.", { exact: true }).waitFor();
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
           const ctx = await browser.newContext({ viewport, isMobile: form === "phone", hasTouch: form === "phone", deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
@@ -2255,7 +2254,7 @@ try {
             await ctx.addCookies(await page.context().cookies());
             const p = await ctx.newPage();
             await p.goto(`${web}/#/c/aurora-watch`);
-            const waits = p.getByText("Daily 18:00, waits for your approval", { exact: true });
+            const waits = p.getByText(/^Daily at (18:00|6:00\sPM), waits for your approval$/);
             await waits.waitFor();
             await waits.evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
             await p.screenshot({ path: shot(`schedule-waits-${form}-${scheme}`) });
@@ -2271,7 +2270,7 @@ try {
       if (!(await ready())) throw new Error("Aurora Watch isn't ready after its approval");
       await page.reload();
     }
-    await info.getByText(/Daily 18:00, next /).waitFor();
+    await info.getByText(/Daily at (18:00|6:00\sPM), next /).waitFor();
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
@@ -2715,7 +2714,7 @@ try {
     await sheet.getByRole("button", { name: "Add schedule" }).click();
     // Info shows it in its Schedules section, a switch per schedule.
     const row = page.locator(".info-section", { hasText: "Schedules" }).locator("li", { hasText: op!.replace(/_/g, " ") });
-    await row.getByText(/Daily 07:30, next /).waitFor();
+    await row.getByText(/Daily at (07:30|7:30\sAM), next /).waitFor();
     await row.getByRole("checkbox", { name: "On" }).uncheck();
     await row.getByText(/paused/).waitFor();
     await page.screenshot({ path: shot("schedules") });
@@ -2827,9 +2826,11 @@ try {
             seen += len;
           }
           const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-          return { right: all.getBoundingClientRect().right, button: li.querySelector("button")!.getBoundingClientRect().left, lines: tops.size };
+          const b = li.querySelector("button")!.getBoundingClientRect();
+          return { right: all.getBoundingClientRect().right, bottom: all.getBoundingClientRect().bottom, button: b.left, buttonTop: b.top, lines: tops.size };
         }, host);
-        if (drawn.right > drawn.button + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
+        // On a phone a row's two buttons go on a line of their own under the words (#653): then the words have the row's width.
+        if (drawn.right > drawn.button + 0.5 && drawn.bottom > drawn.buttonTop + 0.5) throw new Error(`${host}: the words run under the row's buttons: ${JSON.stringify(drawn)}`);
         if (host === "api.met.no" && drawn.lines !== 1) throw new Error(`api.met.no is split over ${drawn.lines} lines, though it fits on one`);
       }
     } finally {
@@ -2974,7 +2975,7 @@ try {
     };
     await install("upstream-counter", "Upstream Counter");
     await page.goto(`${web}/#/c/upstream-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     const authorize = page.locator("dialog").getByRole("button", { name: "Allow", exact: true });
     await authorize.waitFor();
     if (!(await authorize.isEnabled())) throw new Error("Authorize disabled with the settings empty");
@@ -2997,7 +2998,7 @@ try {
     // Every switch off: the button says Deny, nothing asks for the settings, and the Inbox doesn't say they'd be enough.
     await install("declined-counter", "Declined Counter");
     await page.goto(`${web}/#/c/declined-counter`);
-    await page.getByRole("button", { name: "Give it what it needs" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
     await page.locator("dialog input.switch").first().waitFor();
     for (const sw of await page.locator("dialog input.switch").all()) await sw.uncheck();
     const deny = page.locator("dialog").getByRole("button", { name: "Deny" });
@@ -3812,7 +3813,7 @@ export const operations = {
       if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
 
       // Its only switch, the optional ask, off: a Deny, and the setting is still named.
-      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      await page.getByRole("button", { name: "Set it up" }).click();
       const sheet = page.locator("dialog");
       await sheet.locator("input.switch").first().waitFor();
       for (const sw of await sheet.locator("input.switch").all()) await sw.uncheck();
@@ -9324,6 +9325,16 @@ export const operations = {
         const t = await turned.newPage();
         try {
           await t.goto(`${web}/#/`);
+          // The mark says only "The widget couldn't refresh." (#653), which fits either way: what's measured here is a tooltip
+          // with no room on either side, so each is as wide as a tooltip gets (set again on a tip a widget's redraw
+          // brings), and the window's resize measures them again.
+          await t.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden]) + .tip").length >= 6, undefined, { timeout: 20_000 });
+          await t.evaluate(() => {
+            const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+            wide();
+            new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
+            window.dispatchEvent(new Event("resize"));
+          });
           await t.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 20_000 });
           const i = await t.evaluate(() => [...document.querySelectorAll(".tile-mark:not([hidden])")].findIndex((m) => (m.nextElementSibling as HTMLElement).style.marginRight));
           const pulled = t.locator(".tile-mark:not([hidden])").nth(i);
@@ -9379,7 +9390,7 @@ export const operations = {
         });
         const before = await told();
         const why = before.tip;
-        if (!/^Couldn't refresh: .*the notes can't be read/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
+        if (!/^The widget couldn't refresh\.$/.test(why ?? "") || before.title !== null || before.description !== null || before.shows) throw new Error(`the mark's words: ${JSON.stringify(before)}`);
         await mark.tap();
         const menu = p.locator('.menu.context[role="menu"]');
         await menu.waitFor();
@@ -9428,6 +9439,15 @@ export const operations = {
         await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // The widgets refresh one by one: each notes widget's mark is up.
         await p.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 }).catch(() => {});
+        // "The widget couldn't refresh." (#653) fits beside any mark: each tip is made as wide as a tooltip gets (and so is one a
+        // redraw brings), so a phone's tiles need each way, and the window's resize measures them again.
+        await p.evaluate(() => {
+          const wide = () => document.querySelectorAll<HTMLElement>(".tile-mark + .tip").forEach((tip) => tip.style.width !== "280px" && (tip.style.width = "280px"));
+          wide();
+          new MutationObserver(wide).observe(document.body, { childList: true, subtree: true });
+          window.dispatchEvent(new Event("resize"));
+        });
+        await p.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".tile-mark:not([hidden]) + .tip")].some((tip) => tip.style.marginRight), undefined, { timeout: 5000 }).catch(() => {});
         const atFirst = await placed();
         const ways = new Set(atFirst.tips.map((t) => t.way));
         if (atFirst.tips.length < 6 || atFirst.sideways || atFirst.tips.some((t) => !t.inside) || !ways.has("end") || !ways.has("pulled")) throw new Error(`the marks' tooltips on a phone: ${JSON.stringify(atFirst)}`);

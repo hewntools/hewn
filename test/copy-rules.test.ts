@@ -141,6 +141,10 @@ test("the web client's and the Official Apps' words keep the copy rules", (t) =>
   );
   // A fixed string's entry is a note, not a failure: pull requests that fix copy would each fail on their next merge of
   // the release. The copy pass that empties the list takes out what's stale.
+  // Except a lone separator ("·", ";"): any span of it in that file matches the entry, so one left over lets a new dot
+  // through (Info's "· uses ◇ GitHub" went unseen that way, #653). The fix that removes the separator takes the entry off.
+  const bare = left.filter((e) => !/[\p{L}\p{N}]/u.test(e.slice(e.indexOf(" "))));
+  assert.deepEqual(bare, [], "a lone separator fixed: take its entry off test/copy-rules-known.json, or a new one in that file goes unseen");
   for (const e of left) t.diagnostic(`fixed, can come off test/copy-rules-known.json: ${e}`);
 });
 
