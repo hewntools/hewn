@@ -212,8 +212,8 @@ const registryHost = (env: NodeJS.ProcessEnv = process.env) => {
 /** Why a download failed, in npm's own words where it gave them, short. */
 export function failedWhy(r: RunResult, env: NodeJS.ProcessEnv = process.env): string {
   if (r.timedOut) return `it took longer than ${FETCH_TIMEOUT_MS / 60_000} minutes`;
-  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|ECONNRESET|network/i.test(r.out)) return `the npm registry (${registryHost(env)}) can't be reached from this container: check its network`;
-  if (/ENOSPC/.test(r.out)) return "the builders' volume is full";
+  if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|ECONNRESET|network/i.test(r.out)) return `the npm registry (${registryHost(env)}) can't be reached from the container`;
+  if (/ENOSPC/.test(r.out)) return "the volume for builders is full";
   const lines = r.out
     .split("\n")
     .map((l) => l.replace(/^npm (ERR!|error)\s*/, "").trim())

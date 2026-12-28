@@ -95,7 +95,7 @@ describe("the Inbox says Claude Code isn't signed in, once, before a build fails
     assert.equal(more.length, 0);
     assert.equal(n.title, "Claude Code");
     assert.equal(n.severity, "danger");
-    assert.equal(n.detail, "Claude Code isn't signed in, so builds stop until you run this in a terminal on the machine that runs Hewn.");
+    assert.equal(n.detail, "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:");
     assert.equal(n.command, "HEWN_HOME=/a/hewn hewn builder sign-in claude");
   });
   test("it only talks requests through on Claude Code: the item too", async () => {

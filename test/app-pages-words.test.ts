@@ -434,7 +434,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Ghost Deck: a stored read error shows as a plain line with Ghost drawn with its glyph, never the connection's words, and a refused secret links Connections", { skip, timeout: TEST_MS }, async () => {
+  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Go to Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
@@ -442,19 +442,21 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     await installFrom(t.platform, resolve(SEEDS, "ghost-deck"));
     t.platform.approveGrants(USER, "ghost-deck");
     const base = await call("ghost-deck", "get_deck", {});
-    let error = "call chain deadline exceeded: ghost-deck → ghost";
+    let error = "Ghost asks to slow down for a minute.";
     const site = await serve("ghost-deck", (op) => (op === "get_deck" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Ghost couldn't be read.", "a line kept in other words shows as the plain one");
+      assert.equal(await shown(), "Ghost asks to slow down for a minute.", "the connection's reason shows as it was kept");
+      assert.equal(await page.eval<string>(`(() => { const a = document.querySelector("#open-ghost"); return a.hidden ? "" : a.getAttribute("href"); })()`), "/#/c/ghost", "with a way to the connection");
       error = "Ghost refused the secret, so replace it in Connections.";
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Ghost refused the secret, so replace it in Connections.");
       const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href")].join(" "); })()`);
       assert.equal(drawn, "true true /#/c/ghost", "the notice names Ghost with its glyph, without the square, and links Connections");
+      assert.equal(await page.eval<boolean>(`document.querySelector("#open-ghost").hidden`), true, "a line that links Connections needs no second way there");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

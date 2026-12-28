@@ -215,7 +215,7 @@ describe("hewn doctor on a copy", () => {
     // A doctor from before tools were called apps (#649) says "Builds tools": read alike.
     const before = "✖ Builds tools  Claude Code isn't signed in, so builds stop until it is";
     assert.deepEqual(doctorOutcome(1, [...head, before, fix, "1 problem, 1 warning."]).expected, [before]);
-    const talks = "✖ Claude Code sign-in  Claude Code is not signed in for talks with your builder.";
+    const talks = "✖ Claude Code sign-in  Claude Code is not signed in for chats with the builder.";
     assert.deepEqual(doctorOutcome(1, [...head, unsigned, fix, talks, fix, "2 problems, 1 warning."]).expected, [unsigned, talks]);
     const other = doctorOutcome(1, [...head, unsigned, "✖ Sandbox       Seatbelt isn't available", "2 problems, 1 warning."]);
     assert.equal(other.status, "fail");

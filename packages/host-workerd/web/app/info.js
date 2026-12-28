@@ -273,8 +273,8 @@ async function infoPage(id, { at = null } = {}) {
     if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
     if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
     if (i.kind === "model") return ["Using a model"];
-    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
-    return [`The ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)}`];
+    const secrets = (cap.requires?.secrets ?? []).map((s) => s.name);
+    return [`The ${secretLabel(i.grant.slice(7), cap.name, secrets)}`];
   };
   if (saidNo.length === 1)
     notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
@@ -343,7 +343,7 @@ async function infoPage(id, { at = null } = {}) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -366,7 +366,7 @@ async function infoPage(id, { at = null } = {}) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -674,7 +674,7 @@ function updateBand(u) {
       { class: "grow" },
       h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available")),
       u.line && h("span", { class: "upd-sub" }, u.line),
-      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      u.missing?.length > 0 ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
     // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
@@ -733,9 +733,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among them.
-  const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
-  const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
   // one does, every row keeps that dot's room, so the tags and the names line up. A secret still missing waits too:
   // something setup needs and doesn't have has the warn dot and its words in warn text, as a missing setting has.
@@ -906,12 +905,20 @@ async function connectionPage(c, cap, all, agents, calls) {
         // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
         // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
-        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+        put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
+      } else
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
+        // word and what it reaches.
+        put(
+          healthLine,
+          ok
+            ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+        );
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
       } else healthRow.hidden = true;
     })

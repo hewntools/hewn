@@ -106,7 +106,7 @@ export class Connections extends Domain {
             status: this.platform.readiness(c.id),
             usedBy: this.platform.usedBy(c.id),
             config: auth.config,
-            secrets: (m.requires?.secrets ?? []).map((x) => ({ name: x.name, description: x.description, set: this.secrets.get(c.id, x.name) !== undefined, ...(x.optional ? { optional: true } : {}), ...(signInSecrets(m).has(x.name) ? { signIn: true } : {}), ...(x.label ? { label: x.label } : {}) })),
+            secrets: (m.requires?.secrets ?? []).map((x) => ({ name: x.name, description: x.description, set: this.secrets.get(c.id, x.name) !== undefined, ...(x.optional ? { optional: true } : {}), ...(signInSecrets(m).has(x.name) ? { signIn: true } : {}) })),
             signIn: signIn ? { operation: opKey(signIn.name, signIn.version), inputSchema: signIn.inputSchema } : null,
           };
         }),
