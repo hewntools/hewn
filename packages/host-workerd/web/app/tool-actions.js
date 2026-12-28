@@ -112,7 +112,8 @@ const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "butt
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
 function toolActions(c, { rename, extra } = {}) {
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename }) }, "•••");
-  return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
+  // On a phone ••• alone, with Change… and Share… inside it, as on the app page (D8).
+  return h("div", { class: "glass-bar tool-actions" }, wideOnly(h("a", { href: changeHref(c) }, "Change…")), extra && wideOnly(extra), more);
 }
 
 /** A menu beside its button that its new words made wider, back inside the window (a phone's sheet is the window's width). */

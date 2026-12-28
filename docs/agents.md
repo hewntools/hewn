@@ -32,7 +32,7 @@ Or, in the web client: **Agents › Add… › An agent that uses your apps**. E
 
 Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
 
-Start a new agent session afterwards, so it sees the apps.
+Afterwards, start a new session of the agent to use the apps.
 
 Running Codex with no one there to approve (`codex exec`)? It refuses the Hewn MCP tools that aren't marked read-only: it can check an app it writes, but not get the pack or hand the app over, and it can't record anything in your apps. To let it use them, add this to `~/.codex/config.toml`:
 
@@ -117,7 +117,7 @@ With **Read your inbox**, an agent can build a notifier:
 - a morning brief that starts with what waits for you
 - a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and the answer is only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md#what-waits-for-the-owner))
 
-**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up ("every app except Aurora Watch", or "only" its list). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
+**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up: one app by name ("only Running Log", "every app except Aurora Watch"), and more as how many ("only 3 apps"). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
 **New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 

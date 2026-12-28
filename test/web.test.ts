@@ -375,7 +375,9 @@ describe("web client (owner surface)", () => {
       const { json } = await api("/capabilities/ui-counter/open", { method: "POST" });
       assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/tools/ui-counter/auth\\?ticket=`));
       // The version it opens at, and that it isn't Get started as shipped (the page's gates hold to this load).
-      assert.deepEqual([json.version, json.getStarted], [(await api("/capabilities")).json.find((c: any) => c.id === "ui-counter").version, false]);
+      const listed = (await api("/capabilities")).json.find((c: any) => c.id === "ui-counter");
+      // Not from Official Apps: not as shipped, on the open answer and in the list alike.
+      assert.deepEqual([json.version, json.getStarted, json.asShipped, listed.asShipped], [listed.version, false, false, false]);
     });
 
     test("rename and logo are owner presentation; the id never changes", async () => {

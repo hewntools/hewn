@@ -720,6 +720,10 @@ These are the sheets Settings, Agents, Models and Connections open. It resolves 
 
 It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client. The ask is recorded on the server first, through the screen's own session, and only for Get started as shipped with Hewn: the confirm shows that record, and **Allow** sets exactly it, once. An ask from a copy changed after it asked isn't allowed.
 
+`hewn.change(text)` asks the web client to open the tool's own **Change** box with `text` in it (since Hewn 0.5.0). It's for an Official App as shipped, one not changed since Official Apps made it, and only from the owner's click in its page. `text` is at most 500 characters. The words are only put in the box: a draft already there stays, with the words under it, and nothing is sent. Only the owner's own **Send** sends them. It resolves to `"done"`, and to `"refused"` for any other tool, outside the web client, from a page that wasn't clicked, or for words that are empty or too long. It isn't page API yet.
+
+`hewn.canChange()` tells whether `hewn.change` would open here: `true` or `false`, opening nothing. A page uses it to leave out a button that couldn't work.
+
 The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one. A UI's `hitl` calls (since 2.9) are held: Hewn draws its own confirm sheet over the page with the operation's `confirm` words, and the call runs only once the owner presses its button there. Don't ask first yourself, and handle `awaiting_confirmation` (the owner hasn't answered yet: call again with the same input) and `forbidden` (the owner said no).
 
 ## Example: a running log

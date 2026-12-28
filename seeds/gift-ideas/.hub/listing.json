@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 5,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -29,11 +29,21 @@
       "version": 5,
       "line": "A shared occasion, like an anniversary, can be deleted from the sheet that opens on a tap",
       "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "An occasion for several people reads as the occasion, with how many people under it, and a renamed occasion is deleted under the new name",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "An occasion for one person names them under Later",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
     "message": "Keep gift ideas ready for the birthdays coming up.",
-    "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the app.",
+    "keeps": "The people you buy for are kept in the app with their gift ideas, wishes, occasions and past gifts.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [
       {

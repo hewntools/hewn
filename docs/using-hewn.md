@@ -4,6 +4,8 @@
 
 The top bar has Search, **Home**, **Agents**, **Connections** and **Settings**, and the **Inbox** on the right.
 
+On every other page the Hewn mark at the far left goes Home. **Back** sits beside it and goes to the page you came from, such as Info from **Versions**. When Back would only go Home, it isn't shown.
+
 ## Pages and sheets
 
 What you change in a page's sheet shows on the page once the sheet closes. If you've already gone on to another page, that page is left as it is. If you leave and come back before the change is saved (a backup still running, say), open the page again to see it. A sheet you open meanwhile stays open when the page under it shows the change.
@@ -92,7 +94,7 @@ Home stays up to date while it's open: an app being built fills in as it goes, a
 
 Under the box in **New**, **Install** has **Official Apps** and **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. It's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page in Official Apps, with:
+**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. A card for one that needs an app you don't have yet says so ("Needs the GitHub connection."), and its button goes to that one's page (**Go to GitHub connection**). The rest of the card opens the app's page in Official Apps, with:
 - its screenshots, light or dark as the page is (a connection has no page: its card shows its icon)
 - its **Summary**, the reading of its code
 - its operations
@@ -244,7 +246,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Phone
 
-On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). Info and **Versions** fold their bar the same way. A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: apps in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
 

@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -268,17 +268,61 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 }
 
 /**
- * The tools a tool calls that you don't have yet: "Depends on ◎ GitHub connection, install it first.", each linked to
- * its page in Official Tools when it's one of them. Install waits until they're there (validation would refuse it).
- * `close`: closes the sheet the link is in.
+ * What an app needs first, named as connections are: "the ◎ GitHub connection", "the ◎ GitHub and ◎ Todoist
+ * connections", an app by its name. `ref`: how one is drawn (a glyph and name, or a link around them).
  */
+function needsWords(ids, cards, ref) {
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  const conns = ids.filter(conn);
+  const parts = ids.filter((id) => !conn(id)).map((id) => h("span", {}, ref(id)));
+  if (conns.length === 1) parts.push(h("span", {}, "the ", ref(conns[0]), " connection"));
+  if (conns.length > 1) parts.push(h("span", {}, "the ", ...refList(conns.map(ref), ""), " connections"));
+  return parts;
+}
+
+/** Which of what an app needs its button installs: the first the words name (apps, then connections) on the shelf. */
+const firstNeeded = (ids, cards) => {
+  const on = ids.filter((id) => cards.some((t) => t.id === id));
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  return on.find((id) => !conn(id)) ?? on[0] ?? null;
+};
+
+/**
+ * "Go to ◎ GitHub connection": the page in Official Apps of the first one an app needs, where the owner reads it and
+ * installs it (the owner: it takes you there and installs nothing). From Get started (`guide`), that page keeps the way
+ * back. `close`: the sheet it's in, closed as it goes.
+ */
+function goToNeeded(id, cards, { guide = false, cls = "sm", describedBy = null, close = null } = {}) {
+  const card = cards.find((t) => t.id === id);
+  const conn = card?.kind === "connection";
+  return h(
+    "a",
+    {
+      class: `btn ${cls} install-first-btn`,
+      href: `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}`,
+      "aria-label": `Go to ${card?.name ?? id}${conn ? " connection" : ""}`,
+      ...(describedBy ? { "aria-describedby": describedBy } : {}),
+      ...(close ? { onclick: () => close() } : {}),
+    },
+    "Go to ",
+    named(toolRef(id, { shelf: cards }, { size: 16 }), conn),
+  );
+}
+
+/** "◎ GitHub connection": the word after the name in the name's own run, so it sits a word space on (no gap of the button's). */
+function named(ref, conn) {
+  if (conn) ref.lastElementChild?.append(" connection");
+  return ref;
+}
+
 /**
  * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
- * first. `subject`: what needs them when it isn't named above (an update's "v2"); without one the line starts at
- * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
- * or a line inside another, as an update's band has it). `behind`: those of them the owner has at an older version
- * (an update's): when that's all of them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by
- * `behindAs`), or, when their updates are on their way (`updating`), it waits for them: no Update until they're live.
+ * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
+ * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
+ * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
+ * update's band has it). `behind`: those of them the owner has at an older version (an update's): when that's all of
+ * them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by `behindAs`), or, when their
+ * updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, behind = [], behindAs = {}, updating = [] } = {}) {
   const box = h("div", { class: cls });
@@ -300,9 +344,10 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
     if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
     if (!subject) {
-      // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
-      const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
-      return put(box, h("span", { class: "grow" }, "Depends on ", refList(linked, ","), ` install ${one ? "it" : "them"} first.`));
+      // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
+      // installs it (goToNeeded), so the name isn't a link besides.
+      const named = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
+      return put(box, h("span", { class: "grow" }, "Needs ", ...refList(needsWords(ids, cards, named), ".")));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
@@ -360,8 +405,12 @@ async function installSheet(p, opts = {}) {
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
       const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
-      const install = h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
-      install.addEventListener("click", async () => {
+      // While one it needs is missing, the primary goes to that one's page (the first named): nothing greyed, one action.
+      const first = missing.length > 0 ? firstNeeded(missing, names.shelf ?? []) : null;
+      const install = first
+        ? goToNeeded(first, names.shelf, { guide, cls: "primary", close: () => close() })
+        : h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
+      if (!first) install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         const waited = buttonWaits(install, "Installing…");
         const goOn = goAfter({ ignoreQuery: true });
@@ -417,7 +466,8 @@ async function installSheet(p, opts = {}) {
             h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
-        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by the authors"),
+        // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.
+        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : p.licenseFile ? ["License: in the ", h("button", { class: "link", onclick: () => sourceSheet(p, { at: { path: "LICENSE" } }).catch(fail) }, "LICENSE file")] : "No license: all rights reserved by the authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
         p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `(${p.sample} example ${p.sample === 1 ? "entry" : "entries"})`)),
         status,
