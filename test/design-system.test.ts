@@ -682,6 +682,19 @@ test("the glass takes its look from the tokens: a blur is one of the two, and wh
   for (const blur of ["--blur", "--blur-strong"]) assert.match(declared(ui, ":root, [data-theme]", blur), /^blur\(\d+px\) saturate\([\d.]+\) brightness\(var\(--glass-dim\)\)$/, blur);
 });
 
+test("a layout file keeps the glass as ui.css draws it: no glass token set again, no sheet backdrop of its own, and an open folder's backdrop stays unblurred", () => {
+  const layout = LAYOUT_FILES.flatMap((f) => rules(read(f)));
+  const tokens = ["--blur", "--blur-strong", "--surface-overlay", "--sheen", "--glass-dim", "--scrim"];
+  const again = layout.flatMap(({ selector, declarations }) => declarations.filter((d) => tokens.some((t) => d.startsWith(`${t}:`))).map((d) => `${selector} { ${d} }`));
+  assert.deepEqual(again, [], "a layout file sets a glass token again: that redraws the glass (DESIGN-SYSTEM, Glass)");
+  const backdrops = layout.filter(({ selector, declarations }) => selector.includes("::backdrop") && declarations.some((d) => /^(?:-webkit-)?backdrop-filter:/.test(d))).map((r) => r.selector);
+  assert.deepEqual(backdrops, [], "a layout file blurs a sheet's backdrop: ui.css and parts.css draw it");
+  const folder = rules(read(PARTS_CSS)).find(({ selector }) => selector.split(",").map((x) => x.trim()).includes("dialog.folder::backdrop"));
+  assert.ok(folder?.declarations.includes("backdrop-filter: none"), "an open folder's backdrop dims Home and doesn't blur it");
+  // What would blur into a band through the glass fades under an open sheet instead: a primary button on the page.
+  assert.equal(declared(read(LAYOUT_FILES[0]), "body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *)", "opacity"), ".1", "a primary button under an open sheet fades to 10 %");
+});
+
 test("the page says what the glass is: every glass rule's surface by name, and the tokens' figures", () => {
   const lines = read(DOC).split("\n");
   const start = lines.findIndex((l) => l.startsWith("- **Glass.**"));

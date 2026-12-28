@@ -62,11 +62,6 @@ body > .wallpaper { position: fixed; }
 @media (max-width: 760px) { dialog .code-browser { flex: none; } }
 /* While a sheet is open on a phone, a drag over it never scrolls the page behind it (#662). */
 @media (max-width: 760px) { html:has(dialog[open]:modal) { overflow: hidden; } }
-/* A bright button on the page behind blurs into a band through the glass: a sheet's strong blur is heavier here,
-   without the boost in colour, and the page under the sheet takes it too. What uses the token inside a sheet (a
-   tooltip, a ••• menu) gets it as well. */
-dialog { --blur-strong: blur(60px) brightness(var(--glass-dim)); }
-dialog[open]::backdrop { -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 /* ---- the preview page ---- */
 /* A: a full-width strip under the tool's own header (the notice, square and flush). */
 .try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }
@@ -974,4 +969,7 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
    glass over Hewn's own ground: such a panel isn't that ground, and the sheet's quiet text is held to it (DESIGN-SYSTEM,
    Glass). One inside the sheet stays as it is. Under reduced motion ui.css's own rule takes the fade's time away. */
 body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A primary button on the page fades the same way: its bright fill blurs into a band through the glass (the Install of
+   an Official App page under the install sheet on a phone). */
+body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
 } /* @layer hewn */
