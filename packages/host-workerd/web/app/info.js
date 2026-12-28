@@ -24,16 +24,18 @@ import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from ".
 export { infoPage };
 
 /**
- * Why an app's model can't run, as Info says it, from the model settings (`GET /api/models`): no provider, no model for
- * its tier, or no secret for the provider. Null for any other reason.
+ * Why an app's model can't run, as Info says it, from the model settings (`GET /api/models`): no model for its tier, or
+ * no secret for the provider it uses. Null for any other reason.
  */
 function modelMissingLine(m, req) {
   if (!m || m.host || !req) return null;
-  if (!m.provider) return "No model provider is set up yet.";
-  const prov = m.providers?.find((p) => p.id === m.provider);
-  const label = prov?.label ?? m.provider;
-  if (req.tier && !req.model && !prov?.tiers?.[req.tier]) return `No ${label} model is set for the ${req.tier} tier.`;
-  if (prov && !prov.keySet) return `No ${label} secret is set yet.`;
+  // The provider the app uses: the one its pinned model names, else the one Settings picked for the tiers. (No provider
+  // at all, or none with a secret, leaves the model among what it waits for: the grants sheet says it, not this line.)
+  const id = req.model ? req.model.split("/")[0] : m.provider;
+  const prov = m.providers?.find((p) => p.id === id);
+  if (!prov) return null;
+  if (!req.model && req.tier && !prov.tiers?.[req.tier]) return `No ${prov.label} model is set for the ${req.tier} tier.`;
+  if (!prov.keySet) return `No ${prov.label} secret is set yet.`;
   return null;
 }
 
@@ -467,18 +469,19 @@ async function infoPage(id, { at = null } = {}) {
     const own = ownCap(m, id);
     const unit = modelSpend(m, id).unit;
     const input = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
-    // Saved as it changes (on leaving the box or Enter), as the app's settings are: no Save button.
-    input.addEventListener("change", async () => {
-      if (input.value.trim() === String(own ?? "")) return;
-      try {
-        input.disabled = true;
-        await saveOwnCap(c, m, input.value);
-        refresh();
-      } catch (e) {
-        input.disabled = false;
-        fail(e);
-      }
-    });
+    // Saved on leaving the box or Enter, as the app's settings are: no Save button. Only a value the box holds as a
+    // number, or empty for none: a half-typed one ("3e", "1.") reads as empty, and isn't taken as no cap. The spin
+    // arrows save nothing until the box is left.
+    let saving = null;
+    const store = () => {
+      const v = input.value.trim();
+      if (!input.validity.valid || v === String(own ?? "") || saving) return;
+      saving = saveOwnCap(c, m, v)
+        .then(() => refresh(), (e) => ((input.value = own ?? ""), fail(e)))
+        .finally(() => (saving = null));
+    };
+    input.addEventListener("blur", store);
+    input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
     return h(
       "li",
       { class: "model-cap-row" },
