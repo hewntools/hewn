@@ -507,6 +507,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         // Where it went, alone; its tests only when some failed, on a line of their own.
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : (updated(b) && b.request?.source?.version) || b.resultVersion ? ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion, { of: updated(b) ? null : c })] : "Updated", h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail) }, "Open")),
         b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
+        // Its sample data stopped, so it starts empty: the builder's to fix, as on Start over.
+        b.sampleFailed && h("div", { class: "row tight" }, h("span", { class: "small grow", style: { color: "var(--warn)" } }, "The sample data didn't go in."), h("button", { class: "sm", onclick: () => openChange(c, { m: `The sample data stopped${b.sampleFailed.operation ? ` at ${b.sampleFailed.operation}` : ""}:\n${b.sampleFailed.error}\n\nFix it so the sample data goes in.` }) }, "Ask builder to fix")),
         reading,
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` })),
