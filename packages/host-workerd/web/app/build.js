@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, verChip, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, verChip, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -334,9 +334,12 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
     const [b0, all, context] = await Promise.all([api(`/builds/${enc(id)}`), caps(true).catch(() => new Map()), api(`/builds/${enc(id)}/context`).catch(() => ({}))]);
     let b = b0;
     const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
-    // A change's tool, as a link to it: Home's tile opens this page while its dot says the build failed.
-    // Not in the change drawer: the tool is beside it there.
-    const toolLink = () => (!compact && b.kind !== "create" && all.has(b.capabilityId) ? h("a", { href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, cap().name) : cap().name);
+    // A change's tool as glyph and name, and a link to it: Home's tile opens this page while its dot says the build
+    // failed. Not a link in the change drawer: the tool is beside it there. The comma after it stays on its line.
+    const toolLink = (after) => {
+      const ref = capRef(cap(), b.capabilityId, { size: 16 });
+      return keepWith(!compact && b.kind !== "create" && all.has(b.capabilityId) ? h("a", { href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, ref) : ref, after);
+    };
     if (!compact) setWallpaper(await hues([tintOf(cap()), 125]));
     // Elapsed time of the current attempt (the honest number while code is being written).
     let startedAt = Date.now() - (b0.progress?.elapsedSeconds ?? 0) * 1000;
@@ -538,7 +541,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       });
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", [toolLink(), `, ${kindWord(b)}`]),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), "Paused", [toolLink(","), ` ${kindWord(b)}`]),
         h("div", { class: "notice warn" }, h("span", {}, f.detail)),
         builtWith(b),
         convoView,
@@ -608,7 +611,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       if (!compact) setWallpaper([25, 250]);
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(), `, ${kindWord(b)}${attempt}`]),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(","), ` ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" })),

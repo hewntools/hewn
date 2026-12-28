@@ -4,13 +4,16 @@
 // .hub/, and outside what a version leaves out: artefacts, builder config, workspace-only files) differ from a base
 // must list a higher version than it had there, with a versions[] line for it. The bases: the newest release tag
 // (vX.Y.Z) in this commit's history, and the candidates of the release in the making that a Hewn may run
-// (CANDIDATES). A seed new since a base is skipped for it.
+// (CANDIDATES). A seed new since a base is skipped for it. And the update must install where the base is installed:
+// each operation contract the base offered is still there, compatibly (manifest.ts contractBreaks), as the check
+// on an update asks, or a Hewn that runs the base refuses the update with "It would break existing callers".
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { isArtefact, isBuilderConfig, isWorkspaceOnly } from "@hewntools/core/files.ts";
+import { contractBreaks } from "@hewntools/core/manifest.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const git = (...args: string[]) => {
@@ -56,5 +59,24 @@ describe("an Official App that changed lists a higher version", () => {
         return changed.length && listing(s).version <= was ? [`${s}: ${was} at ${base}, ${listing(s).version} now (${changed.length} files changed)`] : [];
       });
       assert.deepEqual(stale, [], "bump each one's .hub/listing.json version, with a versions[] line saying what's new");
+    });
+});
+
+// Breaks a base already has against the release before it, so they can't be undone: Issue Tracker v3 at rc2 changed
+// save_issues@1, which a Hewn with v2 refused (#820). v4 puts @1 back as v2 had it, which a Hewn that installed v3
+// fresh on rc2 refuses in turn. These go with the CANDIDATES list.
+const KNOWN_BREAKS: Record<string, string[]> = {
+  "31ebceac": ["comments: type changed", "body: removed", "pull_request: removed"].map((b) => `issue-tracker: save_issues@1 input $.issues[].${b}`).concat("issue-tracker: save_issues@1 input $.me: removed"),
+};
+
+describe("an Official App's update keeps the operations it had", () => {
+  const manifest = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, "capability.json"), "utf8"));
+  for (const base of bases)
+    test(`since ${base}`, () => {
+      const breaks = seeds.flatMap((s) => {
+        const then = git("show", `${base}:seeds/${s}/capability.json`);
+        return then.ok ? contractBreaks(JSON.parse(then.out), manifest(s)).map((b) => `${s}: ${b}`) : [];
+      }).filter((b) => !KNOWN_BREAKS[base]?.includes(b));
+      assert.deepEqual(breaks, [], "keep the old version of each operation as it was, and add a new version (op@2) for the change");
     });
 });
