@@ -352,11 +352,17 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
     // Live, its reading stays with it, and the owner can have it read again.
     assert.equal(t.platform.getBuild(USER, own.buildId).read, true);
-    assert.ok(await t.platform.readBuildCode(USER, own.buildId));
+    const read = await t.platform.readBuildCode(USER, own.buildId);
+    assert.ok("summary" in read || "unread" in read, JSON.stringify(read));
+    assert.equal((t.platform.getBuild(t.claude, own.buildId) as { read?: boolean }).read, undefined, "the agent isn't told");
     // Its first: once live, a change waits by rule 2 alone, on a normal review.
     const after = await modify(t.claude, reword, "ui-counter");
     assert.deepEqual([after.status, after.review!.hitl, after.review!.whole], ["review", "has", undefined]);
-    assert.equal(active("ui-counter"), 3);
+    // A normal review isn't read: live, it has no reading to show, and none to read again.
+    assert.equal((await t.platform.approveBuild(WEB_USER, after.buildId)).status, "promoted");
+    assert.equal(t.platform.getBuild(USER, after.buildId).read, undefined);
+    await assert.rejects(t.platform.readBuildCode(USER, after.buildId), code("not_found"));
+    assert.equal(active("ui-counter"), 4);
   });
 
   test("the first allowed use of a HITL operation, on an app an agent changed without review, waits for a review of all of it (#845, the owner's pick B)", async () => {

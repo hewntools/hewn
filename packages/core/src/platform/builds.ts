@@ -3490,7 +3490,8 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
       : "an agent's new tools and changes wait for the owner's approval";
 
 /** Whether the owner's reader read a build's code as a submission's: its log has readSubmission's last line. */
-const wasRead = (b: BuildRow) => b.log.some((l) => /(code read by the owner's reader|the code wasn't read)$/.test(l));
+// The whole line, after its attempt: a line that ends with an agent's words (a thrown error's message) could say it too.
+const wasRead = (b: BuildRow) => b.log.some((l) => /^(attempt \d+: )?(code read by the owner's reader|the code wasn't read)$/.test(l));
 
 /** The line a held build's log says why in (`reviewReason`, in parentheses). */
 const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
@@ -3503,8 +3504,10 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
-function seenBy(agent: Agent, view: BuildView): BuildView {
-  if (agent.kind === "user") return view;
+function seenBy(agent: Agent, owner: BuildView): BuildView {
+  if (agent.kind === "user") return owner;
+  // Whether the owner's reader read it is the owner's to know (`read`).
+  const { read: _read, ...view } = owner;
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {

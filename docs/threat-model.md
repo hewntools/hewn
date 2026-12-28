@@ -61,7 +61,7 @@ Claude Code, Codex or OpenCode, running headless.
 - **What an agent builds** passes Hewn's checks first, and then waits for you while the agent is on **Checking required** (the default). In **Auto Mode** it goes live once the automated checks pass, unless it asks for new access (a host, a secret, another app, a model) or a new setting, or the app has HITL operations or can use one of another app: that waits for you. In both, a grant is yours to give ([Your approval](building-tools.md#your-approval)).
   - A known limit: an app can come to reach a HITL operation without a change to it, so nothing holds its code for you. It happens in three ways:
     - an agent's change in Auto Mode names a HITL operation of another app as optional while that app isn't installed, or doesn't offer it yet, and you allow it once it does;
-    - an app already names a HITL operation of an app the agent can't see, one you haven't allowed (you said no to it, say): an agent's change to it in Auto Mode goes live, and you allow the operation later;
+    - an app already names a HITL operation of an app the agent can't see, one you haven't allowed (you said no to it, say): a change to it from an agent in Auto Mode goes live, and you allow the operation later;
     - an update of the other app makes an operation the first app may call HITL (an operation replaced by a HITL one, as **Delete person** in Gift Ideas).
   - Allow names the HITL operation and the app. Allowed, the page of the first app can run it as you, from code you may not have reviewed. Allow it only for an app whose changes you trust, or ask the agent to show you its code first.
 - **Disconnecting** an agent takes effect on its next call.
