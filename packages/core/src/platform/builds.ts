@@ -2008,6 +2008,24 @@ export class Builds extends Domain {
       if ((e as { signIn?: boolean }).signIn) return { end: (e as Error).message };
       // Retrying can't help (e.g. not logged in); stop now with a clear next step.
       if ((e as { unavailable?: boolean }).unavailable) return { end: `builder ${builder} is unavailable. Fix it, then retry this build.` };
+      // A passing fault that says when it clears (a sign-in renewal another run left, the Keychain not answering): the next
+      // try waits that long, or all of them would fail inside it. A cancel meanwhile ends the wait.
+      const after = (e as { retryAfterMs?: number }).retryAfterMs;
+      if (typeof after === "number" && after > 0 && o.n < o.max) {
+        const ms = Math.min(after, this.platform.maxRetryWaitMs);
+        const line = `${o.label}: trying again in ${Math.round(ms / 1000)}s`;
+        run.history.push(line);
+        this.buildEvent(buildId, line, tag);
+        // What the build is doing meanwhile, for its live progress and heartbeat: waiting, not working.
+        live.lastActivity = line;
+        live.lastActivityAt = Date.now();
+        await new Promise<void>((ok) => {
+          const stop = () => (clearTimeout(timer), ok());
+          const timer = setTimeout(() => (signal.removeEventListener("abort", stop), ok()), ms);
+          signal.addEventListener("abort", stop, { once: true });
+        });
+        if (signal.aborted) return "cancelled";
+      }
       return "again";
     } finally {
       clearInterval(heartbeat);

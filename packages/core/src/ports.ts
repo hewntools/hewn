@@ -274,7 +274,8 @@ export interface Workbench {
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
    * or stops it; the message says why), `modelUnavailable: true` that the model asked for can't
    * run (the owner picks another), and `signIn: true` that the builder's sign-in stopped working
-   * (the message says what happened and what to do, and ends the build in those words).
+   * (the message says what happened and what to do, and ends the build in those words). `retryAfterMs` on a fault
+   * that passes (none of the above) says how long to wait before the next try.
    */
   build(job: BuildJob, hooks: BuildHooks): Promise<void>;
   /**

@@ -23,7 +23,10 @@ const page = (id: string, capabilities: Set<string> | "*" = new Set([id])): Agen
 /** The page of a tool as the web client opens it: a frame at the live version, by ticket and session (#869). */
 const frame = (t: ReturnType<typeof setup>, id: string): Agent => t.platform.uiAgent(t.platform.redeemUiTicket(t.platform.createUiTicket(id), id), id)!;
 
-/** ui-counter plus a hitl write `post` (each post adds one), with its confirm words, and a hitl destructive `retract` (adds one too). */
+/**
+ * ui-counter plus a hitl write `post` (each post adds one), with its confirm words, a hitl destructive `retract` (adds one
+ * too), and `reset`, destructive without hitl (adds one).
+ */
 function poster(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
@@ -33,6 +36,7 @@ function poster(): string {
     m.abi = "2.9";
     m.operations.push({ name: "post", description: "Post somewhere public", version: 1, sideEffect: "write", hitl: true, confirm: { title: "Post {title}?", summary: "As {who}", action: "Post" }, inputSchema: obj({ title: { type: "string" }, who: { type: "string" } }, ["title"]), outputSchema: counted });
     m.operations.push({ name: "retract", description: "Take a public post down", version: 1, sideEffect: "destructive", hitl: true, inputSchema: obj({ title: { type: "string" } }, ["title"]), outputSchema: counted });
+    m.operations.push({ name: "reset", description: "Start the count again", version: 1, sideEffect: "destructive", inputSchema: obj({ title: { type: "string" } }, ["title"]), outputSchema: counted });
   });
   writeFileSync(
     join(dir, "src", "index.ts"),
@@ -46,13 +50,17 @@ export const operations = {
   // "take a while": 1.5 s first, for the fresh deadline a yes gives (never made by the schema fuzz).
   "post@1": async (i: { title?: string }, { db }: Ctx) => (i?.title === "take a while" && (await new Promise((r) => setTimeout(r, 1500))), add(db)),
   "retract@1": (_: unknown, { db }: Ctx) => add(db),
+  "reset@1": (_: unknown, { db }: Ctx) => add(db),
 };
 `,
   );
   return dir;
 }
 
-/** A tool that reaches poster's post through a write (write_post) and through a hitl of its own (hitl_post). */
+/**
+ * A tool that reaches poster's post through a write (write_post) and through a hitl of its own (hitl_post), and poster's
+ * reset (destructive, not hitl) through a hitl of its own (hitl_reset).
+ */
 function relay(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-relay-"));
   const input = obj({ title: { type: "string" } }, ["title"]);
@@ -60,10 +68,11 @@ function relay(): string {
     join(dir, "capability.json"),
     JSON.stringify({
       id: "relay", name: "Relay", purpose: "Test: reaches a hitl operation of another tool.", abi: "2.9",
-      requires: { capabilities: [{ id: "poster", operations: ["post@1"] }] },
+      requires: { capabilities: [{ id: "poster", operations: ["post@1", "reset@1"] }] },
       operations: [
         { name: "write_post", description: "Post, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
+        { name: "hitl_reset", description: "Start poster's count again, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
       ],
     }),
   );
@@ -72,6 +81,7 @@ function relay(): string {
 export const operations = {
   "write_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
   "hitl_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+  "hitl_reset@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "reset@1", i),
 };
 `);
   cpSync(join(FIXTURES, "run-feeder", "tests"), join(dir, "tests"), { recursive: true });
@@ -301,14 +311,130 @@ describe("hitl: only the owner's own start runs it at once", () => {
   });
 
   test("a hitl call the owner said yes to runs on a fresh deadline, and so do the calls it makes: a late yes leaves the old one too short", async () => {
+    t.platform.confirmWaitMs = 5000;
+    try {
+      const at = await count();
+      // Called with 6 s left of its chain: the wait ends 5 s before that, and post@1, reached through it, takes 1.5 s.
+      const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "take a while" } }, undefined, Date.now() + 6000);
+      await new Promise((r) => setTimeout(r, 300));
+      t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+      await call;
+      assert.equal(await count(), at + 1);
+      assert.equal(waiting().length, 0);
+    } finally {
+      t.platform.confirmWaitMs = 200;
+    }
+  });
+
+  test("an allow after the call stopped waiting runs it, once, with the input the owner saw; a call again asks again (the owner's ruling, 2026-12-28)", async () => {
     const at = await count();
-    const input = { title: "take a while" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
-    t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
-    // Called again with 1 s left of its chain: post@1, reached through it, takes 1.5 s, on the deadline the yes gave.
-    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }, undefined, Date.now() + 1000);
+    const input = { title: "late" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then, so don't call it again/));
+    const [c] = waiting();
+    const { ran } = t.platform.decideConfirmation(WEB_USER, c.id, true);
+    assert.ok(ran, "the allow runs it");
+    const out = await ran;
+    assert.equal(out.error, undefined, String(out.error?.message));
     assert.equal(await count(), at + 1);
+    // The agent finds how it went in the tool's log, by the waiting call's id: the agent's call, ok.
+    assert.deepEqual((await t.platform.callLog(t.claude, "relay", { confirmationId: c.id })).entries.map((e) => [e.caller, e.operation, e.outcome]), [["claude-code", "hitl_post@1", "ok"]]);
     assert.equal(waiting().length, 0);
+    // The record is spent: the agent calling again is a new call, which waits.
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 1);
+    clear();
+  });
+
+  test("a late allow runs only the code the call was asked for: changed since, it isn't run, and says so", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "old code", who: "me" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    // As if a new version went live meanwhile: the record names other code.
+    t.platform.registry.db.prepare("UPDATE confirmations SET code_hash = 'other' WHERE id = ?").run(c.id);
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.equal(out?.error?.code, "conflict");
+    assert.match(out!.error!.message, /changed after the call was asked for, so it wasn't run$/);
+    assert.equal(await count(), at);
+    assert.equal(waiting().length, 0);
+  });
+
+  test("a second allow of the same call finds nothing: it ran once", async () => {
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "twice" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    const first = t.platform.decideConfirmation(WEB_USER, c.id, true);
+    assert.throws(() => t.platform.decideConfirmation(WEB_USER, c.id, true), code("not_found"));
+    assert.equal((await first.ran)?.error, undefined);
+  });
+
+  test("a hitl call reached through another app is not run by a late allow: the app that reached it needs the result, so the agent calls again", async () => {
+    const at = await count();
+    const input = { title: "through a write" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation", /call it again with the same input/));
+    const { ran } = t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+    assert.equal(ran, undefined, "not run by the allow");
+    assert.equal(await count(), at);
+    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input });
+    assert.equal(await count(), at + 1);
+  });
+
+  test("a late allow grants no more than one in time: it runs as the agent's call, so a destructive call it makes is asked for as the agent's", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_reset", input: { title: "late" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    // relay's hitl ran on the yes, and poster's reset, destructive, waits for the owner as the agent's call would.
+    assert.equal(out?.error?.code, "awaiting_confirmation", String(out?.error?.message));
+    assert.deepEqual(waiting().map((w) => [w.agentId, w.capabilityId, w.operation]), [["claude-code", "poster", "reset@1"]]);
+    // What waits now, for the owner's toast and its Review.
+    assert.deepEqual(out?.waiting, { id: waiting()[0].id, capabilityId: "poster", operation: "reset@1" });
+    assert.equal(await count(), at, "nothing below the allowed call ran without its own ask");
+    clear();
+    // Its log entry is the agent's, with the waiting call's id, for the agent to find how it went.
+    const log = await t.platform.callLog(t.claude, "relay", { confirmationId: c.id });
+    assert.deepEqual(log.entries.map((e) => [e.caller, e.operation, e.confirmationId, e.outcome.split(":")[0]]), [["claude-code", "hitl_reset@1", c.id, "ERROR awaiting_confirmation"]]);
+  });
+
+  test("a late allow's code check holds through a version going live while the call loads: the new code doesn't run on the yes", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "loads", who: "me" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    const before = t.platform.registry.getCapability("poster")!.activeVersion!;
+    // Another version, with other code, kept to go live while the late run loads the one it was asked for.
+    t.queue((ws: string) => writeFileSync(join(ws, "src", "index.ts"), `${readFileSync(join(ws, "src", "index.ts"), "utf8")}\n// other code\n`));
+    assert.equal((await t.platform.settle((await t.platform.modify(USER, { capabilityId: "poster", request: "other code" })).buildId)).status, "promoted");
+    const other = t.platform.registry.getCapability("poster")!.activeVersion!;
+    await t.platform.rollback(USER, "poster", before);
+    const inv = (t.platform as any).d.invocation;
+    const load = inv.loadVersion;
+    let once = true;
+    inv.loadVersion = async function (this: unknown, id: string, v: number) {
+      const r = await load.call(this, id, v);
+      if (once && id === "poster") (once = false), await t.platform.rollback(USER, "poster", other);
+      return r;
+    };
+    try {
+      const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+      assert.equal(out?.error?.code, "conflict", String(out?.error?.message));
+      assert.match(out!.error!.message, /changed after the call was asked for, so it wasn't run$/);
+      assert.equal(await count(), at);
+    } finally {
+      inv.loadVersion = load;
+      await t.platform.rollback(USER, "poster", before);
+    }
+  });
+
+  test("a page's hitl call that waited isn't run by a late allow: the sheet over the page was its ask", async () => {
+    const [c] = await (async () => {
+      const call = t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "page", who: "me" } });
+      await assert.rejects(call, code("awaiting_confirmation"));
+      return waiting();
+    })();
+    assert.equal(t.platform.decideConfirmation(WEB_USER, c.id, true).ran, undefined);
+  });
+
+  test("a no after the call stopped waiting runs nothing", async () => {
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "no", who: "me" } }), code("awaiting_confirmation"));
+    assert.equal(t.platform.decideConfirmation(WEB_USER, waiting()[0].id, false).ran, undefined);
   });
 
   test("a destructive hitl waits once, by the hitl rule: an agent's call runs on one yes, and its own page's runs at once", async () => {
@@ -321,8 +447,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(waiting().length, 0);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
     assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true]]);
-    t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true);
-    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } });
+    // Allowed after it stopped waiting: the allow runs it, once.
+    await t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true).ran;
     assert.equal(await count(), at + 3);
     assert.deepEqual(waiting(), [], "the agent's call ran on its one yes");
   });
@@ -441,9 +567,12 @@ describe("the owner's route decides, the page can't", () => {
       assert.ok(tried.status >= 400, `${path}: ${tried.status}`);
     }
     assert.equal(t.platform.confirmations(USER)[0].status, "pending");
+    // The agent's call stopped waiting: the allow runs it, and says how it went.
     const yes = await http(`/api/confirmations/${c.id}`, { method: "POST", body: { approve: true }, headers: { "x-hewn-ui": "1" } });
     assert.equal(yes.status, 200, yes.body);
-    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "From an agent" } });
+    assert.ok(yes.json.ran?.result, yes.body);
+    // The agent called again: that waits for the owner again.
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "From an agent" } }), code("awaiting_confirmation"));
   });
 });
 

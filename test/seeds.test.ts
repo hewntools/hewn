@@ -65,15 +65,18 @@ describe("seeds", () => {
   });
 
   test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
+    // Each call with what it does and its description, from Official Apps' GitHub before you have it, from yours after.
+    const desc = (name: string, v: number) => (JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).operations as { name: string; version: number; description: string }[]).find((o) => o.name === name && o.version === v)!.description;
+    const GITHUB_READS = [{ kind: "read", description: desc("get_account", 1) }, { kind: "read", description: desc("list_issues", 1) }, { kind: "read", description: desc("get_issue", 2) }];
     const shelf = readShelf(SEEDS).tools;
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null, ops: GITHUB_READS }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read", ops: GITHUB_READS });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -1168,7 +1171,7 @@ describe("seeds", () => {
         }
       });
 
-      test("an agent's post waits for the owner each time; once allowed, it posts through create_issue without asking again", async () => {
+      test("an agent's post waits for the owner each time; allowed after it stopped waiting, the allow posts it through create_issue without asking again, and the draft is posted (#823)", async () => {
         const fake = await posting();
         t.platform.confirmWaitMs = 200;
         try {
@@ -1178,10 +1181,14 @@ describe("seeds", () => {
           assert.equal(fake.seen.filter((x) => x.method === "POST").length, 0, "nothing posted");
           const [c] = t.platform.confirmations(USER);
           assert.deepEqual([c.operation, c.confirm], ["post_issue@1", { title: "Post issue on hewntools/hewn?", summary: "“Pin a tool”", action: "Post" }]);
-          t.platform.decideConfirmation(USER, c.id, true);
-          const r = (await agent({ id: d.id, title: "Pin a tool", body: "" })).result as { issue: { number: number } };
-          assert.equal(r.issue.number, 812);
+          const ran = await t.platform.decideConfirmation(USER, c.id, true).ran;
+          assert.equal(ran?.error, undefined, String(ran?.error?.message));
+          assert.equal((ran!.result as { issue: { number: number } }).issue.number, 812);
           assert.equal(t.platform.confirmations(USER).length, 0, "one ask");
+          assert.equal(fake.seen.filter((x) => x.method === "POST").length, 1, "posted once");
+          // The draft is posted: it's its issue now, and a call again with it is refused, not posted twice.
+          assert.equal((await call("hewn-feedback", "list_feedback")).drafts.some((x: { id: number }) => x.id === d.id), false, "the draft is its issue now");
+          await assert.rejects(agent({ id: d.id, title: "Pin a tool", body: "" }), (e: any) => e.code === "awaiting_confirmation", "a call again waits again");
           await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "github", operation: "create_issue", input: { repo: "hewntools/hewn", title: "Direct" } }), (e: any) => e.code === "awaiting_confirmation");
         } finally {
           fake.restore();
