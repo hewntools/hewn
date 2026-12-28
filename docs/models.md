@@ -71,7 +71,7 @@ Paste the secret. It's checked before it's saved, and apps never see it. When th
 
 ### Secret rotation
 
-To rotate a secret, **Replace…** on the provider's row under Settings › AI › Models opens the same sheet: paste the new secret. It's checked first and stored only if it works. If it doesn't work, or can't be checked, the secret you had stays. From the terminal, running `hewn models key <provider>` again does the same.
+To rotate a secret, **Replace…** on the provider's row under Settings › AI › Models opens the same sheet: paste the new secret. It's checked first and stored only if it works. If it doesn't work, or can't be checked, the secret you had stays. From the terminal, running `hewn models secret <provider>` again does the same.
 
 Providers don't say when a secret expires. If yours has a date, put it in **Expires on** (leave the secret empty to change only the date, or use `--expires YYYY-MM-DD` in the terminal). A warning comes to the [Inbox](using-hewn.md#the-inbox) a week before, and once it has expired.
 
@@ -104,7 +104,7 @@ When a provider retires a model an app was pinned to, a notice comes to the Inbo
 
 ```
 hewn models                          provider, tiers, budget and this month's spend
-hewn models key <provider> [--from <path>] [--expires <date>] | --remove
+hewn models secret <provider> [--from <path>] [--expires <date>] | --remove
                                      set or replace a secret (checked first)
 hewn models use <provider>
 hewn models tier <tier> <model-id> | --suggested
