@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 11,
+  "version": 12,
   "versions": [
     {
       "version": 1,
@@ -58,6 +58,11 @@
     },
     {
       "version": 11,
+      "line": "Info says what Remove sample data would take away in plain words",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 12,
       "line": "On the small widget, the brief sits right under the heading",
       "date": "2026-12-28"
     }

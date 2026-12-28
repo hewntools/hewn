@@ -1186,7 +1186,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many days remove_sample_data would delete: those from the sample data, but not one you saved again.",
+      "description": "How many days Remove sample data would take away. Days you saved again stay.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

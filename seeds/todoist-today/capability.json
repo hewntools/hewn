@@ -2102,7 +2102,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many tasks remove_sample_data would delete: those in the list from the sample data, until Todoist is read.",
+      "description": "How many tasks Remove sample data would take away. Only sample tasks in the list count, until Todoist is read.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

@@ -1800,7 +1800,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many items remove_sample_data would delete: those in the backlog from the sample data, until you pick a database.",
+      "description": "How many items Remove sample data would take away. Only sample items in the backlog count, until you pick a database.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
