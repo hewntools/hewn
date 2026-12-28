@@ -3777,8 +3777,12 @@ export const operations = {
     await page.goto(`${web}/#/accounts`);
     await banner.waitFor({ timeout: 20_000 });
     await banner.getByRole("button", { name: "Review" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });
-    await sheet.waitFor();
+    // An operation with no words of its own: the title says which app, the mono row which operation.
+    const sheet = page.locator("dialog[open]", { hasText: "wants to use" });
+    await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to use\s*(UC)?\s*UI Counter$/ }).waitFor();
+    await sheet.locator(".mono", { hasText: /^reset$/ }).waitFor();
+    // What it does, from the first sentence of its description (no words of its own in the title).
+    await sheet.locator(".sub", { hasText: /^Back to 0$/ }).waitFor();
     await page.screenshot({ path: shot("confirm") });
     await sheet.getByRole("button", { name: "Allow once" }).click();
     const r: any = await call;
@@ -3814,7 +3818,7 @@ export const operations = {
     await page.waitForFunction(() => document.title === "(3) Hewn", undefined, { timeout: 20_000 });
     const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
     await banner.getByRole("button", { name: "Review" }).click();
-    const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });
+    const sheet = page.locator("dialog[open]", { hasText: "wants to use" });
     await sheet.getByText("2 more calls like it waiting").waitFor();
     await page.screenshot({ path: shot("allow-all") });
     await sheet.getByRole("button", { name: "Allow all 3" }).click();
@@ -10576,8 +10580,10 @@ export const operations = {
       const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
-      const sheet = page.locator("dialog[open]", { hasText: "wants to increment" });
-      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      // Its title in the words of the operation (its confirm title), the operation named in the mono row under it.
+      const sheet = page.locator("dialog[open]", { hasText: "wants to add one to the count" });
+      await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
+      await sheet.locator(".mono", { hasText: /^increment$/ }).waitFor();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
       const r: any = await call;
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
@@ -10592,7 +10598,7 @@ export const operations = {
       await page.reload();
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
-      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
       await page.locator(".toast", { hasText: /^Increment ran on\s*(HC)?\s*Hitl Counter$/ }).waitFor();
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
