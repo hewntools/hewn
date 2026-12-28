@@ -51,7 +51,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 #load-error, #last-failed { margin-top: var(--s4); }
 #last-failed p { margin: 0; overflow-wrap: anywhere; }
 /* A brief not sent: what happened and why, a line each, then Go to the connection; under them, full width, on a phone. */
-#last-failed { align-items: center; }
+#last-failed { align-items: flex-start; }
 #last-failed > .said { flex: 1 1 auto; min-width: 0; }
 #last-failed > .btn { flex: none; white-space: nowrap; }
 /* The connection's name in the button takes the button's weight and sits on its baseline. */
