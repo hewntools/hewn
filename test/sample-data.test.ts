@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { bytes } from "@hewntools/core/files.ts";
 import { type CapabilityManifest, validateManifest } from "@hewntools/core/manifest.ts";
-import { editJson, FIXTURES, setup } from "./helpers.ts";
+import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 import { startTestHost } from "./workerd-helpers.ts";
 
 const KID_QUOTES = resolve(import.meta.dirname, "../seeds/kid-quotes");
@@ -133,6 +133,27 @@ describe("a version with sample data", () => {
     assert.equal(b.status, "failed");
     assert.match(b.log.join("\n"), /remove_sample_data@1 deleted rows the owner added: after add_quote ran without ctx\.sample, quotes \(1 added, 0 left\): it may delete only rows written with ctx\.sample/);
   });
+});
+
+test("Gift Ideas: a sample occasion changed by hand is the owner's, so Remove sample data keeps it (#843)", async () => {
+  const t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
+  try {
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light", standard: "test-std" } }, prices: { "anthropic/test-light": { input: 1, output: 5 }, "anthropic/test-std": { input: 1, output: 5 } } } as never);
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/gift-ideas"));
+    t.platform.approveGrants(USER, "gift-ideas");
+    await (t.platform as any).d.sharing.replaySample("gift-ideas", "user");
+    const call = async (operation: string, input: unknown) => (await t.platform.invoke(USER, { capabilityId: "gift-ideas", operation, input }) as any).result;
+    const before = (await call("sample_rows", {})).rows;
+    const shared = (await call("list_people", {})).occasions.find((o: any) => o.name === "Wedding anniversary");
+    assert.ok(shared, "the sample has a shared occasion");
+    await call("update_occasion", { id: shared.id, name: "Our anniversary" });
+    assert.equal((await call("sample_rows", {})).rows, before - 1, "the changed occasion is no longer counted as sample data");
+    await call("remove_sample_data", {});
+    assert.deepEqual((await call("list_people", {})).occasions.map((o: any) => o.name), ["Our anniversary"]);
+  } finally {
+    t.cleanup();
+  }
 });
 
 test("on the workerd host too: validation counts and removes on a copy, and Start over with sample data marks the rows", async () => {

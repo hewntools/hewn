@@ -379,7 +379,12 @@ export const operations = {
     return { follows: out, left, changed: changedCount(ctx.db) };
   },
 
-  "save_issues@1"(input: { repo: string; issues: GitHubIssue[]; me?: string }, { db }: Ctx) {
+  // @1 takes each issue's comments as a count only. @2 also takes the comments themselves and `me`.
+  "save_issues@1"(input: { repo: string; issues: GitHubIssue[] }, ctx: Ctx) {
+    return operations["save_issues@2"](input, ctx);
+  },
+
+  "save_issues@2"(input: { repo: string; issues: GitHubIssue[]; me?: string }, { db }: Ctx) {
     const repo = repoKey(input.repo);
     follow(db, repo, 0);
     const baseline = firstFetch(db, repo, 0);

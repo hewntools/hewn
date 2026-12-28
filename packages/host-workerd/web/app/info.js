@@ -573,7 +573,7 @@ async function infoPage(id) {
   const ruleList = h("ul", { class: "list" });
   const drawRules = () => put(ruleList, rules.map((line, n) => h("li", {}, h("span", { class: "grow" }, line), h("button", { class: "sm ghost", onclick: () => saveRules(rules.filter((_, k) => k !== n), "Rule removed", true).catch(fail) }, "Remove"))));
   drawRules();
-  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change, and rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
+  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint stack-xs info-rule-hint" }, h("div", {}, "The builder reads these on every change."), h("div", {}, "Rules for every app are in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."))], { order: 5 });
 
   const versions = section("Versions", h("ul", { class: "list" }, cap.versions.slice(0, 2).map((v) => versionRow(c, v, version, all))), {
     order: 6,
