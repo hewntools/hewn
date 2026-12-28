@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -453,7 +453,7 @@ async function dataSection() {
   const restore = (d) => async () => {
     try {
       await api(`/capabilities/${enc(d.id)}/restore`, { method: "POST" });
-      invalidateCaps();
+      invalidateDeleted();
       toast(`Restored ${d.name}`);
       again();
     } catch (e) {
@@ -481,7 +481,7 @@ async function dataSection() {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
       toast([capRef(d, d.id), " permanently deleted"], { dot: "" });
       // Pages name a deleted app from the cached list: this one is gone from it.
-      invalidateCaps();
+      invalidateDeleted();
       again();
     } catch (e) {
       fail(e);

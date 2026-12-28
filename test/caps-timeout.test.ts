@@ -21,22 +21,31 @@ test("the web client's tools list: an answer that never comes is given up on, an
       caps: (refresh?: boolean) => Promise<Map<string, { name: string }>>;
       CAPS_TIMEOUT_MS: number;
     };
+    // The tools list, and the deleted apps read beside it (`?archived=1`), counted apart.
+    const lists = () => asked.filter((u) => u === "/api/capabilities").length;
+    const deleted = () => asked.filter((u) => u === "/api/capabilities?archived=1").length;
     const first = kit.caps(true);
     // Every draw meanwhile waits on the same request (the cache), and asks nothing more.
     const draw = kit.caps();
     await Promise.resolve();
-    assert.deepEqual(asked, ["/api/capabilities"]);
+    assert.deepEqual([lists(), deleted()], [1, 1]);
     t.mock.timers.tick(kit.CAPS_TIMEOUT_MS);
     await assert.rejects(first, (e: Error & { timedOut?: boolean }) => (assert.equal(e.message, "No answer came in time: try again."), assert.equal(e.timedOut, true), true));
     await assert.rejects(draw, /No answer came in time/);
     // The next draw asks again, and gets the list.
     answer = true;
     const list = await kit.caps();
-    assert.equal(asked.length, 2);
+    assert.deepEqual([lists(), deleted()], [2, 2]);
     assert.equal(list.get("running-log")?.name, "Running Log");
     // Answered, the list is kept: a draw after asks nothing.
     await kit.caps();
-    assert.equal(asked.length, 2);
+    assert.deepEqual([lists(), deleted()], [2, 2]);
+    // A refresh reads the tools list again, not the deleted apps: those only after a delete, restore or purge.
+    await kit.caps(true);
+    assert.deepEqual([lists(), deleted()], [3, 2]);
+    (kit as unknown as { invalidateDeleted: () => void }).invalidateDeleted();
+    await kit.caps();
+    assert.deepEqual([lists(), deleted()], [4, 3]);
   } finally {
     globalThis.fetch = realFetch;
   }

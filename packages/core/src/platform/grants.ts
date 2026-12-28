@@ -97,8 +97,11 @@ export class Grants extends Domain {
       const row = this.registry.getCapability(this.answerFor(capabilityId, id));
       if (row?.activeVersion && !row.archivedAt) return [];
       // The deleted one that answered ("telegram-2", an Official tool installed again under another id) is the one
-      // named and restored (`answeredBy`), not an older copy, or one removed for good, under the id it names.
-      const had = row?.archivedAt ? row : this.registry.getCapability(id);
+      // named and restored (`answeredBy`), not an older copy, or one removed for good, under the id it names. A viewer
+      // that can't see that copy is told nothing of it (its name, that it's deleted, its kind): only what the id it
+      // names says.
+      const answered = row?.archivedAt && (row.id === id || sees(row.id)) ? row : undefined;
+      const had = answered ?? this.registry.getCapability(id);
       const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(had.id)); } catch { return false; } })();
       return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id && sees(had.id) ? { answeredBy: had.id } : {}) }];
     });

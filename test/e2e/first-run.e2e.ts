@@ -11911,7 +11911,8 @@ export const operations = {
       await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
       // One fact, the no: the Set… row and its dot say what's left.
-      const said = page.locator(".toast", { hasText: /Maybe Counter may not write to .*Reading List\.$/ });
+      // The tool named is whichever other one this part installed first (Link Counter in part 4, not always Reading List).
+      const said = page.locator(".toast", { hasText: new RegExp(`Maybe Counter may not (write to|read|change) .*${other.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.$`) });
       await said.waitFor();
       const text = await said.innerText();
       if (/won't run|runs once/.test(text)) throw new Error(`the toast says: ${text}`);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { hitlTag, keepWith, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { hitlTag, keepWith, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, dependencyRef, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -180,8 +180,9 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
 const kindPill = (i) =>
   i.kind === "capability"
     ? [
-        // One on an app that isn't there now (`missing`, deleted, or an operation it lacks) says so.
-        i.missing || i.sideEffect === "missing" ? kindTag("Missing", "danger") : kindTag(i.sideEffect === "read" ? "Read" : "Write", i.sideEffect === "read" ? "" : "accent"),
+        // One on an operation the app there lacks says so. One on an app that's deleted keeps its kind: the row's line
+        // says the app was deleted, and Restore brings it back (#822).
+        i.sideEffect === "missing" ? kindTag("Missing", "danger") : kindTag(i.sideEffect === "read" ? "Read" : "Write", i.sideEffect === "read" ? "" : "accent"),
         i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
@@ -477,6 +478,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
 
 function approvedSheet(capId, c, cap, items, all, close) {
   const id = enc(capId);
+  // Another app it needs that isn't installed (#653): the one that answers its asks, deleted ("telegram-2") or not.
+  const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
   const list = h("ul", { class: "list request-rows" });
   const render = (current) => {
     put(
@@ -484,9 +487,15 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         // Every grant has Revoke, model access and a secret too (the owner's ruling, 2026-12-28); a secret has Replace first.
-        const replace = isSecret && h("button", { class: "link sm" }, "Replace");
+        // null, not false, for any other grant: `replace?.` below skips only null.
+        const replace = isSecret ? h("button", { class: "link sm" }, "Replace") : null;
         const action = h("button", { class: "link sm" }, "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), replace ? h("span", { class: "row-buttons" }, replace, action) : action);
+        // One on an app that isn't installed now: by its glyph and name (#822). The notice over the list says what happened
+        // to it, with Restore, once for the sheet.
+        const t = i.kind === "capability" && gone(i.target);
+        const text = grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)), ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
+        const sub = isSecret ? i.description : i.kind === "model" ? i.label : null;
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, text, sub && h("span", { class: "sub" }, sub)), replace ? h("span", { class: "row-buttons" }, replace, action) : action);
         replace?.addEventListener("click", () => {
           const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
           const save = h("button", { class: "sm primary" }, "Save");
@@ -527,7 +536,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
     if (!current.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
-  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
 }
 
 /** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */

@@ -472,8 +472,9 @@ export async function caps(refresh = false, { poll = false } = {}) {
   }
   if (!capCache || refresh) {
     // The deleted apps come with it (a page can't tell one from another app it never had otherwise), never holding it
-    // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come.
-    const gone = api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(rememberDeleted, () => {});
+    // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come. They're
+    // read once, and again only after a delete, a restore or a removal for good (invalidateDeleted), not on every refresh.
+    const gone = (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(rememberDeleted, () => (deletedCache = null)));
     const shortly = Promise.race([gone, new Promise((r) => setTimeout(r, 1000))]);
     capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly]).then(([list]) => new Map(list.map((c) => [c.id, c])));
   }
@@ -487,6 +488,10 @@ export async function caps(refresh = false, { poll = false } = {}) {
   }
 }
 export const invalidateCaps = () => (capCache = null);
+/** The deleted apps as last read: a promise, kept until an app is deleted, restored or removed for good. */
+let deletedCache = null;
+/** After a delete, a restore or a removal for good: the deleted apps are read again with the next list. */
+export const invalidateDeleted = () => ((deletedCache = null), invalidateCaps());
 /** The deleted apps by id, and by the Official tool one installed under another id answers for (`standsFor`), as caps() last read them. */
 let deleted = new Map();
 const rememberDeleted = (list) => {
@@ -618,7 +623,7 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
           const settle = buttonWaits(ev.currentTarget);
           const after = again();
           api(`/capabilities/${enc(line.id)}/restore`, { method: "POST" })
-            .then(() => (invalidateCaps(), toast(["Restored ", line.ref()]), after()), fail)
+            .then(() => (invalidateDeleted(), toast(["Restored ", line.ref()]), after()), fail)
             .finally(settle);
         },
       }, "Restore")
@@ -652,8 +657,11 @@ export const notReadyLine = (status = {}, cap = {}) => {
     const ref = () => (t.name ? dependencyRef(t) : "the app");
     // A deleted one is restored by its own id: an Official tool installed again under another one has it (`answeredBy`).
     // `gone`: the fact to act on where the line has room for a button of its own (Info), "The ◎ Telegram connection was deleted."
-    const gone = t.deleted && t.name ? ["The ", dependencyRef(t, 16, " was deleted.")] : null;
-    return { words: t.name ? ["Needs the ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
+    // "the" only before a connection ("the ◎ Telegram connection"): an app is named as itself ("Needs ◎ Habits."), as
+    // hub.js needsWords says it.
+    const the = t.connection ? "the " : "";
+    const gone = t.deleted && t.name ? [t.connection ? "The " : "", dependencyRef(t, 16, " was deleted.")] : null;
+    return { words: t.name ? [`Needs ${the}`, dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
   if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };

@@ -78,6 +78,20 @@ describe("an app it needs, deleted", () => {
     assert.equal(t.platform.readiness("daily-brief").ready, true);
   });
 
+  test("an agent that can't see the deleted copy that answers is told nothing of it: not its name, nor that it's deleted", async () => {
+    t.platform.rename(USER, "telegram-2", "Family Telegram");
+    t.platform.archive(USER, "telegram-2");
+    const store = t.platform.agentStore;
+    const narrow = store.authenticate(store.issue(store.approveDirect("narrow", ["discover", "invoke"], ["daily-brief", "telegram"])).access_token)!;
+    const told = t.platform.readiness("daily-brief", narrow);
+    assert.deepEqual(told.notInstalled, [{ id: "telegram", name: null }]);
+    assert.doesNotMatch(JSON.stringify(told), /Family Telegram|telegram-2/);
+    // The owner still sees the copy that answers, by its own name.
+    assert.deepEqual(t.platform.readiness("daily-brief").notInstalled, [{ id: "telegram", name: "Family Telegram", deleted: true, connection: true, answeredBy: "telegram-2" }]);
+    t.platform.restore(USER, "telegram-2");
+    t.platform.rename(USER, "telegram-2", "Telegram");
+  });
+
   test("removed for good, an agent is told what can happen: installed from Official Apps if it's there, else a change", async () => {
     t.platform.archive(USER, "telegram-2");
     await t.platform.purge(USER, "telegram-2", "telegram-2");
