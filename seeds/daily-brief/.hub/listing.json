@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 10,
+  "version": 11,
   "versions": [
     {
       "version": 1,
@@ -54,6 +54,11 @@
     {
       "version": 10,
       "line": "A brief not sent says what happened and why, a line each, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 11,
+      "line": "On the widget, the brief and the notes sit right under the heading, with no gap between them",
       "date": "2026-12-28"
     }
   ],
