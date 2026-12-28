@@ -14,6 +14,10 @@
   "ui": {
     "available": true
   },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
+  },
   "requires": {
     "capabilities": [
       {
@@ -101,6 +105,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -174,6 +182,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -204,6 +216,54 @@
         "properties": {
           "deleted": {
             "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many drafts remove_sample_data would delete: those from the sample data, but not one you changed, linked to an issue or posted.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample drafts left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the drafts the sample data added, and nothing you added. A sample draft you changed, linked to an issue or posted stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Drafts deleted"
           }
         }
       }
@@ -266,6 +326,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -367,6 +431,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -437,6 +505,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       },
@@ -526,6 +598,10 @@
                   "integer",
                   "null"
                 ]
+              },
+              "sample": {
+                "type": "boolean",
+                "description": "Written by the sample data and not changed since, so it can't be posted."
               }
             }
           },
@@ -773,6 +849,10 @@
                     "null"
                   ],
                   "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "Written by the sample data and not changed since, so it can't be posted."
                 }
               }
             }

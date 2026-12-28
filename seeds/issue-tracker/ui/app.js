@@ -102,17 +102,26 @@
     $("hero").classList.toggle("calm", n === 0 && !unread);
     // Unchecked mentions are said once, in Needs you, below: they aren't a read that failed.
     const failed = state.follows.filter((x) => x.error && !x.unread);
-    const reasons = [...new Set(failed.map((x) => x.error))];
+    const reasons = [...new Set(failed.map((x) => BEFORE[x.error] ?? x.error))];
     // One reason for the whole connection that all that failed share is said as it is; one about a follow ("It isn't on
     // GitHub…"), or several, by how many follows weren't read, as Following names each.
     const wide = reasons.length === 1 && WIDE.includes(reasons[0]);
-    if (!readFailed) fetchFailed(!failed.length ? "" : wide ? reasons[0] : `${plural(failed.length, "follow")} couldn't be read from GitHub.`);
+    // The sample data's follows, none read from GitHub yet (#884).
+    const sampleOnly = state.follows.some((x) => x.sample) && !state.follows.some((x) => x.sample !== "made_up" && x.refreshed_at);
+    // Sample follows read quietly before GitHub is set up: the sample line stays, and no notice (by hand, the notice).
+    const quiet = sampleOnly && wide && reasons[0] === WIDE[0] && !byHand;
+    if (!readFailed) fetchFailed(!failed.length || quiet ? "" : wide ? reasons[0] : `${plural(failed.length, "follow")} couldn't be read from GitHub.`);
     $("foot").hidden = state.follows.length === 0;
-    // Only a line that needs you: a read older than twice the schedule, a day (Issue Tracker suggests none).
+    // Only a line that needs you: sample issues, or a read older than twice the schedule, a day (Issue Tracker suggests none).
     const last = lastRead();
-    $("fetched").textContent = last && Date.now() - last > 2 * STALE_MS ? `GitHub read ${ago(last)}.` : "";
+    $("fetched").textContent = sampleOnly ? "These are sample issues until GitHub is read." : last && Date.now() - last > 2 * STALE_MS ? `GitHub read ${ago(last)}.` : "";
   }
 
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = {
+    "The GitHub connection isn't set up yet: give it a secret under Connections.": "The GitHub connection isn't set up yet.",
+    "GitHub refused the secret, so replace it in Connections.": "GitHub refused the GitHub secret (Token).",
+  };
   /** The kept reasons about the GitHub connection itself, not one follow: the notice says them as they are. */
   const WIDE = ["The GitHub connection isn't set up yet.", "GitHub refused the GitHub secret (Token).", "GitHub is asking to wait a while before it's read again.", "GitHub couldn't be reached.", "GitHub couldn't be read."];
 
@@ -350,7 +359,7 @@
   });
 
   document.addEventListener("click", (ev) => {
-    if (ev.target.closest("#refresh")) refresh();
+    if (ev.target.closest("#refresh")) refresh(true);
     if (!ev.target.closest(".more-wrap")) closeMenus();
   });
   document.addEventListener("keydown", (ev) => {
@@ -396,10 +405,13 @@
     $("wait-status").textContent = on ? "Reading…" : "";
   }
   let fetching = false;
+  /** Whether the last read was by hand: a quiet one that finds GitHub not set up leaves the sample follows quiet. */
+  let byHand = false;
   /** A read of GitHub: Refresh waits with the loader meanwhile, and nothing else moves; a failure is the notice, never a toast. */
-  async function refresh() {
+  async function refresh(hand = false) {
     if (fetching) return;
     fetching = true;
+    byHand = hand;
     reading(true);
     const r = await call("refresh", {});
     fetching = false;
@@ -408,7 +420,7 @@
     if (r.error) return fetchFailed(r.error);
     await load();
   }
-  $("fetch-retry").addEventListener("click", refresh);
+  $("fetch-retry").addEventListener("click", () => refresh(true));
 
   async function unfollow(repo, number) {
     const what = number ? `${repo}#${number}` : repo;

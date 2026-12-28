@@ -104,6 +104,9 @@
   }
 
   /** "today 14:00", "yesterday 21:10", "15 Feb, 15:00", in the place's time. */
+  /** When a night was read, or, for one the sample data made up, that it's a sample until a real read. */
+  const readLine = (n) => (n.sample ? "This is a sample forecast until the forecast is read." : `Fetched ${fetchedText(n.fetched_at)}`);
+
   function fetchedText(iso) {
     const ms = iso ? Date.parse(iso) : NaN;
     if (!Number.isFinite(ms)) return "at an unknown time";
@@ -633,7 +636,7 @@
             ${f.verdict ? `<p class="verdict-line">${esc(f.verdict)}</p>` : ""}
           </div>
           <p class="reason">${esc(f.reason)}</p>
-          <p class="fetched">Fetched ${esc(fetchedText(f.fetched_at))}</p>
+          <p class="fetched">${esc(readLine(f))}</p>
         </div>
         ${skyFigure(skyOf(f, key), "mini")}
       </div>
@@ -794,7 +797,8 @@
     if (!el) return;
     if (!el.firstChild) el.innerHTML = `<footer class="foot"><p class="fetched"></p><button type="button" class="sm" data-act="refresh">Refresh</button><p class="visually-hidden" role="status"></p></footer>`;
     const at = S.tonight ? Date.parse(S.tonight.fetched_at) : NaN;
-    el.querySelector(".fetched").textContent = Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${fetchedText(S.tonight.fetched_at)}.` : "";
+    // Only a line that needs you: a sample forecast (#884), or a read older than twice the schedule.
+    el.querySelector(".fetched").textContent = S.tonight?.sample ? "This is a sample forecast until the forecast is read." : Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${fetchedText(S.tonight.fetched_at)}.` : "";
     const on = S.fetch === "fetching";
     const button = el.querySelector("button");
     button.setAttribute("aria-disabled", String(on));

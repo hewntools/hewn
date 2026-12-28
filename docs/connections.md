@@ -60,7 +60,12 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
-- **Refresh:** at the foot of the page, reads what you follow again. The page reads it when you open it, if the last read was over a day ago. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not read from GitHub yet until they're read: they're read like any you follow. When GitHub can't be read, a notice above the lists says why, with **Try again** and **Go to GitHub connection**, and what was read last stays under it.
+- **Refresh:** at the foot of the page, reads what you follow again. The page reads it when you open it, if the last read was over a day ago. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. When GitHub can't be read, a notice above the lists says why, with **Try again** and **Go to GitHub connection**, and what was read last stays under it.
+- **Sample data:** two made-up repositories, saved in Issue Tracker and never fetched from GitHub.
+  - They fill Needs you, the widget and the list from the start, and the foot of the page says they're sample issues until GitHub is read.
+  - Refresh leaves them out, as they aren't on GitHub.
+  - Daily Brief leaves them out too, so no made-up line reaches Telegram.
+  - **Remove sample data** on the Info page deletes them, and nothing you followed.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
   - "You" is the GitHub account the connection's secret belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
@@ -220,7 +225,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
+- **list_posts:** your posts, newest change first, or newest published first when asked, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
@@ -261,13 +266,16 @@ Click a connection on the **Connections** page. Its sections are in the order an
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
+    - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
-  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved. A suggested value in the box is saved when you leave the box.
+  - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
+  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
+  - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

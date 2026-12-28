@@ -674,7 +674,7 @@ function updateBand(u) {
       { class: "grow" },
       h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available")),
       u.line && h("span", { class: "upd-sub" }, u.line),
-      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      u.missing?.length > 0 ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
     // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),
@@ -737,8 +737,11 @@ async function connectionPage(c, cap, all, agents, calls) {
   const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
   // one does, every row keeps that dot's room, so the tags and the names line up. A secret still missing waits too:
-  // something setup needs and doesn't have has the warn dot and its words in warn text, as a missing setting has.
-  const anyWaits = items.some((i) => (i.kind === "secret" ? missingSecrets.has(i.grant.slice(7)) : !i.approved));
+  // something setup needs and doesn't have has the warn dot and its words in warn text, as a missing setting has. The
+  // mark is where the owner acts: secrets a connection's sign-in fills, with nothing to press here, are left plain, and
+  // Settings › Sign-in has it.
+  const marks = (s) => missingSecrets.has(s) && !signIn;
+  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
@@ -747,8 +750,9 @@ async function connectionPage(c, cap, all, agents, calls) {
     const missing = missingSecrets.has(s) || (i.optional && !i.set);
     // One its own sign-in fills (ABI 2.9) has Sign in… on its row.
     const own = fills.has(s) && !signIn;
-    // Missing and needed (an optional one not added yet isn't): marked as a missing setting is.
-    const blocks = missingSecrets.has(s);
+    // Missing and needed (an optional one not added yet isn't), with something to press here: marked as a missing
+    // setting is.
+    const blocks = marks(s);
     const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = own
       ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
@@ -780,9 +784,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
     // A setting with nothing stored is marked: a warn dot by its name and "Not set yet" under its box, a status (Needs
-    // setup in the head names nothing). A suggested value in the box isn't stored, so it's marked too, until the box is
-    // left: then it's saved, the page is drawn again, and the mark goes. A marked box has no placeholder: the example in
-    // its description read as a value. (A site setting whose stored value isn't a host is missing as well, but it has a
+    // setup in the head names nothing). A suggested value in the box isn't stored, so it's marked too, as "Not saved
+    // yet" (the box isn't empty), until the box is left: then it's saved, the page is drawn again, and the mark goes.
+    // A marked box has no placeholder: the example in its description read as a value. (A site setting whose stored value isn't a host is missing as well, but it has a
     // value, so it isn't marked "Not set yet".) Named as the Allow sheet names it (its description without its
     // example), never by the variable.
     const missing = cap.status.missingConfig.includes(x.name);
@@ -793,7 +797,7 @@ async function connectionPage(c, cap, all, agents, calls) {
       { class: "field" },
       h("span", { class: "label" }, unset && h("span", { class: "dot warn", "aria-hidden": "true" }), settingLabel(x.description, x.name)),
       input,
-      unset && h("span", { class: "small warn-text setting-missing" }, "Not set yet"),
+      unset && h("span", { class: "small warn-text setting-missing" }, x.suggested ? "Not saved yet" : "Not set yet"),
     );
     let saved = x.value ?? "";
     // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
@@ -827,7 +831,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     section(
       "Settings",
       [
-        signIn && h("ul", { class: "list" }, h("li", {}, h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
+        // Where the owner signs in, so where a missing sign-in is marked (the secrets it fills, under Allowed to, aren't).
+        signIn && h("ul", { class: "list" }, h("li", {}, missingSecrets.size > 0 && h("span", { class: "dot warn", "aria-hidden": "true" }), h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: missingSecrets.size ? "sub warn-text" : "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
         config.length > 0 && h("div", { class: "form-grid" }, config.map(box)),
       ],
       { order: 4 },
@@ -905,12 +910,20 @@ async function connectionPage(c, cap, all, agents, calls) {
         // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
         // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
-        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+        put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
+      } else
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
+        // word and what it reaches.
+        put(
+          healthLine,
+          ok
+            ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+        );
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
       } else healthRow.hidden = true;
     })

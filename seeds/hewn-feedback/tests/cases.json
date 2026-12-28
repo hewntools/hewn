@@ -563,5 +563,71 @@
    "direct": false,
    "login": null
   }
+ },
+ {
+  "name": "a draft you write is yours, not sample data: it can be posted",
+  "operation": "add_draft",
+  "input": {
+   "title": "Pin a tool",
+   "body": "First on Home."
+  },
+  "expect": {
+   "id": 4,
+   "sample": false
+  }
+ },
+ {
+  "name": "post_link gives the address for a draft of yours",
+  "operation": "post_link",
+  "input": {
+   "id": 4
+  },
+  "expect": {
+   "fits": true,
+   "url": "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home."
+  }
+ },
+ {
+  "name": "the same text kept again changes nothing on a draft of yours either",
+  "operation": "update_draft",
+  "input": {
+   "id": 4,
+   "title": "Pin a tool",
+   "body": "First on Home."
+  },
+  "expect": {
+   "id": 4,
+   "sample": false
+  }
+ },
+ {
+  "name": "its GitHub page opened from here",
+  "operation": "mark_opened",
+  "input": {
+   "id": 4
+  },
+  "expect": {
+   "id": 4,
+   "opened_at": "$any",
+   "sample": false
+  }
+ },
+ {
+  "name": "nothing added here came from the sample data",
+  "operation": "sample_rows",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "rows": 0
+  }
+ },
+ {
+  "name": "removing the sample data leaves the drafts you wrote",
+  "operation": "remove_sample_data",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "removed": 0
+  }
  }
 ]

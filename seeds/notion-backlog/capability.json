@@ -14,6 +14,10 @@
   "ui": {
     "available": true
   },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
+  },
   "requires": {
     "capabilities": [
       {
@@ -1790,6 +1794,54 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many items remove_sample_data would delete: those in the backlog from the sample data, until you pick a database.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample items left, open or ticked off"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the backlog the sample data added, with the items in it, and nothing from Notion.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Items deleted"
           }
         }
       }

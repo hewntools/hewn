@@ -138,7 +138,7 @@ export const operations = {
     }
   },
 
-  async "list_posts@1"(input: { status?: string; search?: string; tag?: string; limit?: number; page?: number }, ctx: Ctx) {
+  async "list_posts@1"(input: { status?: string; search?: string; tag?: string; limit?: number; page?: number; order?: string }, ctx: Ctx) {
     input = input ?? {};
     const base = siteUrl(ctx.config.GHOST_API_URL);
     const filters: string[] = [];
@@ -151,7 +151,10 @@ export const operations = {
     const limit = Math.min(50, Math.max(1, Math.round(input.limit ?? 15)));
     const page = Math.max(1, Math.round(input.page ?? 1));
     // The plain text is read only to count the words: it isn't passed on.
-    const q = new URLSearchParams({ limit: String(limit), page: String(page), order: "updated_at desc", include: "tags", formats: "plaintext" });
+    // The newest change first, or the newest published first (#848): Ghost lists by the last edit otherwise.
+    if (input.order !== undefined && input.order !== "changed" && input.order !== "published") throw new GhostError(0, `Order is changed or published, not "${input.order}".`);
+    const order = input.order === "published" ? "published_at desc" : "updated_at desc";
+    const q = new URLSearchParams({ limit: String(limit), page: String(page), order, include: "tags", formats: "plaintext" });
     if (filters.length) q.set("filter", filters.join("+"));
     const r = await request<Posts>(ctx, "GET", `/posts/?${q}`, NO_SITE);
     const pg = r.meta?.pagination;
