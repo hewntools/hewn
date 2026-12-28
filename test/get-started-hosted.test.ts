@@ -295,7 +295,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await settle();
       assert.deepEqual(await settings(own), [
         "Backups Backups are on the same disk as the data. Change…",
-        "Remote access Public address not set up yet. Set up…",
+        "Remote access The public address isn't set up yet. Set up…",
         "Send anonymous usage counts The counts help decide what to build and fix, and they're sent once a day as numbers alone. What Hewn sends › Answer…",
       ]);
       // The usage counts' question is Hewn's own, and asked once: its row goes.

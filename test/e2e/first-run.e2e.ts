@@ -1429,7 +1429,7 @@ try {
     await dialog("Public address").getByRole("button", { name: "Done" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
     if ((await nth(2)) !== "not-now") throw new Error(`address: ${JSON.stringify(await answers())}`);
-    await row("publicAddress").getByText("Public address not set up yet.").waitFor();
+    await row("publicAddress").getByText("The public address isn't set up yet.").waitFor();
     // What the frame heard, all of it: answers only, and never a key or an address.
     const all = (await heard()).join("\n");
     if (all.includes("sk-ant") || /hewn\.example/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);

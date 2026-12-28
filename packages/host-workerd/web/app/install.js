@@ -447,7 +447,7 @@ async function installSheet(p, opts = {}) {
           if (!stay) {
             if (open) {
               let saved = null;
-              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agent" } } }).catch(() => {}));
               pastDoor.set(b.buildId, { save, saved: () => saved });
               settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
             }

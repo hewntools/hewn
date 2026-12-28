@@ -473,7 +473,7 @@ const SCREENS = {
           arrow(),
           node(tile(HEWN, OWN.hue, 32, 1, "brand"), "Check", "The tests run on a copy of your data"),
           arrow(),
-          node(logo("claude", 32), "Scan", "Another agent reads the code"),
+          node(logo("claude", 32), "Scan", "Your builder reads the code"),
           arrow(),
           node(tile(a.glyph, a.hue, 32), "Live", "You promote it"),
         ),
@@ -653,7 +653,7 @@ function settingsList() {
     // Backups: where they go, while that's next to the data; how often, once a folder of the owner's is set.
     if ("backupFolder" in setup) rows.push(left("backups", kw("Backups", "data.md#backups"), setup.backupFolder ? "Every night, keeping 7 daily and 4 weekly." : "Backups are on the same disk as the data.", el("a", { class: "btn sm", href: "/#/settings/data" }, "Change…")));
     if ("publicAddress" in setup)
-      rows.push(setup.publicAddress ? left("publicAddress", kw("Remote access", "remote-access.md"), "A public address is set up.", null, true) : left("publicAddress", kw("Remote access", "remote-access.md"), "Public address not set up yet.", el("button", { class: "sm", onclick: askHewn("publicAddress") }, "Set up…")));
+      rows.push(setup.publicAddress ? left("publicAddress", kw("Remote access", "remote-access.md"), "A public address is set up.", null, true) : left("publicAddress", kw("Remote access", "remote-access.md"), "The public address isn't set up yet.", el("button", { class: "sm", onclick: askHewn("publicAddress") }, "Set up…")));
     // A passkey matters once Hewn is reached from outside: a hosted Hewn always is.
     if (setup.publicAddress === true || hosted)
       rows.push(setup.passkey ? left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "A passkey is set up.", null, true) : left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "Signs you in from your phone and other devices.", el("button", { class: "sm", onclick: askHewn("passkey") }, "Add…")));
