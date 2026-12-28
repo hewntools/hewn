@@ -2582,7 +2582,7 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });

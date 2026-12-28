@@ -1937,7 +1937,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
     // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
-    // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
+    // signsIn, so GitHub's pasted secret, beside the GitHub secret (Post), is Refused).
     const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
     // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
