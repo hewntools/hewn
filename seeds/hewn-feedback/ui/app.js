@@ -9,8 +9,8 @@
   const LOOK_EVERY_MS = 15 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
   const POSTED_MS = 30 * 60_000;
-  /** While Post can't post from here, the page asks this often (check_posting, nothing else) whether it can now. */
-  const LOOK_FOR_POSTING_MS = 60_000;
+  /** While Post can't post from here, the page asks at most this often (check_posting, nothing else) whether it can now. */
+  const LOOK_FOR_POSTING_MS = 5_000;
   /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
   const POST_WAITS = 8;
   /** What's typed is kept as a draft this long after the last key. */
@@ -47,13 +47,15 @@
 
   const state = {
     data: null,
-    box: 0, // which box this is: a new one each time a draft opens or New is pressed
+    box: 0, // which box this is: a new one each time a draft opens, posts or is deleted
     ids: {}, // the draft each box became, by box
     keeping: Promise.resolve(), // the saves of what's typed, one after the other
     timer: 0,
     dirty: false, // typed since the last keep
     busy: false,
     posting: false,
+    postingChecked: false, // this page asked whether Post can post from here (refresh or check_posting)
+    confirmWords: null, // post_issue's confirm words, from the manifest
   };
 
   /** One plain line for each action that failed. */
@@ -62,7 +64,6 @@
     update_draft: "The draft couldn't be kept.",
     delete_draft: "The draft couldn't be deleted.",
     mark_opened: "That didn't work.",
-    link_issue: "The draft couldn't be matched, so check the issue.",
     refresh: "GitHub couldn't be read.",
     mark_seen: "That didn't work.",
     list_feedback: "Your feedback couldn't be loaded.",
@@ -152,6 +153,7 @@
   async function lookForAllowance() {
     const m = await hewn.manifest().catch(() => null);
     const waiting = [...(m?.status?.pendingGrants ?? []), ...(m?.status?.declinedGrants ?? [])];
+    state.confirmWords = m?.operations?.find((o) => o.name === "post_issue" && o.version === 1)?.confirm ?? state.confirmWords;
     state.postingAllowed = !waiting.some((g) => /^capability:github\/(post_access|create_issue)@/.test(g));
   }
 
@@ -169,11 +171,13 @@
     $("posts-as").hidden = !direct;
     $("posts-as").textContent = direct && state.data.post.login ? `Posts as @${state.data.post.login} on hewntools/hewn.` : "Posts on hewntools/hewn.";
     // Not yet: the one step that turns on Post from here, on the GitHub connection page (with the GitHub connection
-    // there; without it, the page's other line says following needs it).
-    const setup = !direct && state.data?.github?.status === "ok";
+    // there; without it, the page's other line says following needs it). Only once this page asked whether Post can
+    // post from here: a sign-in done since the page last looked never shows as not done while it asks.
+    const setup = !direct && state.data?.github?.status === "ok" && state.postingChecked;
     $("post-setup").hidden = !setup;
     if (setup) drawSetup();
-    $("new").hidden = boxDraft() === null && empty();
+    // Only a kept draft: typed text not kept yet has nothing to undo to.
+    $("delete-draft").hidden = boxDraft() === null;
   }
 
   function onType() {
@@ -210,7 +214,10 @@
     $("subject").focus();
   }
 
-  /** Post on GitHub: the link opens GitHub's page; the clipboard write happens in the press itself, or not at all. */
+  /**
+   * Post on GitHub: the link opens GitHub's page; the clipboard write happens in the press itself, or not at all. The
+   * draft goes to Drafts until its issue is matched, and the box starts a new one.
+   */
   function post(e) {
     const parts = typed();
     if (!parts.title) {
@@ -222,24 +229,62 @@
     }
     const link = postLink(parts);
     $("post").href = link.url;
-    if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
-    $("after").textContent = link.fits
-      ? "Press Submit on GitHub's page to post it."
-      : "The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.";
-    $("after").hidden = false;
+    // The box keeps the text until the clipboard has it: a failed write leaves it there to copy.
+    const copied = link.fits ? Promise.resolve(true) : (navigator.clipboard?.writeText(link.text) ?? Promise.reject()).then(() => true, () => (toast("The text couldn't go on the clipboard: copy it from the box."), false));
+    // Too long for GitHub's address: what to do with the text on the clipboard. Otherwise GitHub's page says it all.
+    $("after").textContent = "The text is on your clipboard, so paste it into the box on GitHub in place of the line that asks for it, then press Submit there.";
+    $("after").hidden = link.fits;
     const box = state.box;
     (async () => {
       await keep();
       const id = state.ids[box] ?? null;
       if (id !== null) await call("mark_opened", { id });
+      // A new draft only once this one is kept, so the text is never lost.
+      if (id !== null && (await copied) && state.box === box && !state.dirty) newDraft();
       await load();
     })();
   }
 
+  /** The manifest's confirm words for post_issue, as written there, with "{title}" filled in. */
+  const CONFIRM = { title: "Post issue on hewntools/hewn?", summary: "“{title}”", action: "Post" };
   /**
-   * Post from here (post_issue), with the GitHub connection's secret for posting. Hewn shows its own sheet over the page
-   * for the owner's yes; the call waits for it, and is asked again while the sheet is still open. Posted: the box
-   * clears, and the issue heads the list.
+   * Ask before a post: the app's own dialog, with Cancel and Post. The words are the manifest's, with the title filled
+   * in, and the whole text under them (it goes public on GitHub too), in a block that scrolls when long. Resolves true
+   * for Post.
+   */
+  function confirmPost({ title, body }) {
+    const words = { ...CONFIRM, ...(state.confirmWords ?? {}) };
+    const dialog = $("confirm");
+    // A function puts the title in as it is: a string would read $& or $1 in it as a pattern.
+    $("confirm-title").textContent = words.title.replace(/\{title\}/g, () => title);
+    const lead = String(words.summary ?? "").replace(/\{title\}/g, () => title);
+    $("confirm-text").textContent = lead;
+    $("confirm-text").hidden = !lead;
+    $("confirm-body").textContent = body;
+    $("confirm-body").hidden = !body;
+    $("confirm-yes").textContent = words.action;
+    return new Promise((resolve) => {
+      const done = (answer) => {
+        dialog.removeEventListener("close", onClose);
+        dialog.removeEventListener("click", onClick);
+        if (dialog.open) dialog.close();
+        resolve(answer);
+      };
+      const onClose = () => done(false);
+      const onClick = (e) => {
+        const b = e.target.closest("[data-answer]");
+        if (b) done(b.dataset.answer === "yes");
+      };
+      dialog.addEventListener("close", onClose);
+      dialog.addEventListener("click", onClick);
+      dialog.showModal();
+    });
+  }
+
+  /**
+   * Post from here (post_issue), with the GitHub connection's secret for posting. The page asks first, on its own
+   * dialog. A Hewn that still holds a page's hitl call for its own sheet asks again there: the call waits for it, and is
+   * asked again while the sheet is still open. Posted: the box clears, and the issue heads the list.
    */
   async function postDirect() {
     const { title } = typed();
@@ -250,6 +295,10 @@
       return;
     }
     if (state.posting) return;
+    // The owner's own yes, on this page, before anything is sent: what's in the box now is what posts.
+    const shown = typed();
+    if (!(await confirmPost(shown))) return;
+    if (state.posting) return;
     state.posting = true;
     $("post-direct").textContent = "Posting…";
     drawBox();
@@ -259,9 +308,10 @@
       await keep();
       const id = state.ids[box] ?? null;
       const kept = state.data?.drafts.find((d) => d.id === id);
-      if (id === null || !kept) return void toast("The draft couldn't be kept.");
+      // What posts is what the confirm showed: a draft that couldn't be kept as that posts nothing.
+      if (id === null || !kept || kept.title !== shown.title || kept.body !== shown.body) return void toast("The draft couldn't be kept.");
       for (let ask = 0; ask < POST_WAITS; ask++) {
-        out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
+        out = await hewn.call("post_issue", { id, title: shown.title, body: shown.body }).catch(() => null);
         if (out?.error !== "awaiting_confirmation") break;
       }
     } finally {
@@ -312,8 +362,11 @@
    */
   function due() {
     const g = state.data?.github;
-    if (!g || g.status === "missing") return false;
+    if (!g) return false;
     const last = g.checked_at ? Date.parse(g.checked_at) : 0;
+    // Missing or not set up: added, allowed or given its secret since, each time the page is looked at (one call that
+    // fails at once while it's still so).
+    if (g.status === "missing" || g.status === "not_ready") return true;
     const posted = (state.data.drafts ?? []).some((d) => d.opened_at && Date.now() - Date.parse(d.opened_at) < POSTED_MS);
     return (posted && Date.now() - last > 5_000) || Date.now() - last > LOOK_EVERY_MS;
   }
@@ -329,6 +382,7 @@
     postingLookedAt = Date.now();
     await lookForAllowance();
     const r = await call("check_posting", {});
+    state.postingChecked = true;
     if (r.result?.direct) await load();
     else drawBox();
   }
@@ -342,7 +396,10 @@
     state.busy = false;
     $("refresh").disabled = false;
     $("refresh").textContent = "Refresh";
-    if (r.error) return void toast(r.error);
+    // GitHub not read: whether Post can post from here is still asked on its own.
+    if (r.error) return void (toast(r.error), lookForPosting());
+    // refresh asks whether Post can post from here too.
+    if (r.result.github.status === "ok") state.postingChecked = true;
     await load();
     if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "an issue" : "issues"} on GitHub.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
   }
@@ -353,7 +410,6 @@
     const { drafts, issues, counts, github } = state.data;
     renderHero(drafts, issues, counts, github);
     renderGithub(github);
-    renderMatch(drafts, issues);
     renderDrafts(drafts);
     const changed = issues.filter((i) => i.changes.length > 0);
     renderChanged(changed);
@@ -368,8 +424,6 @@
     const unread = !issues.length && github.status !== "ok";
     $("count").textContent = String(counts.open);
     $("hero-top").hidden = unread;
-    // What the number counts; the fold and Drafts count what they hold.
-    $("hero-sub").hidden = unread;
     // The picture: a mark per issue, open ones first, then closed, then drafts; a dot on one that changed.
     const shown = [...issues.filter((i) => i.state === "open"), ...issues.filter((i) => i.state === "closed")];
     const room = Math.max(0, 24 - drafts.length);
@@ -389,7 +443,9 @@
     const box = $("github");
     box.className = "notice info";
     if (github.status === "missing") {
-      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), "."), h("a", { class: "btn sm", href: "/#/new/tools/github" }, h("span", {}, "Add ", githubConnection(16))));
+      // Not installed, or not allowed yet: the page can't tell them apart (Hewn tells a tool nothing of another until it's
+      // allowed to call it), so one line names both, and Info has the way to each (Works with, and the grants).
+      box.replaceChildren(h("p", {}, "Your issues show here once ", githubConnection(), " is installed and allowed."), h("a", { class: "btn sm", href: "/#/c/hewn-feedback" }, "Open Info"));
     } else if (github.status === "not_ready") {
       box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {
@@ -397,19 +453,6 @@
       box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
     } else return void (box.hidden = true);
     box.hidden = false;
-  }
-
-  /** A draft in the box that was opened on GitHub, with a title changed there: matched to its issue by hand. */
-  function renderMatch(drafts, issues) {
-    const d = drafts.find((x) => x.id === boxDraft());
-    // Any draft, posted from here or not: the issues opened since it was written (a day's slack) and not matched yet.
-    const since = d ? Date.parse(d.created_at) - 86_400_000 : 0;
-    const free = issues.filter((i) => i.draft === null && (!i.created_at || Date.parse(i.created_at) >= since));
-    const box = $("match");
-    box.hidden = !d || free.length === 0;
-    if (box.hidden) return void box.replaceChildren();
-    const select = h("select", { "aria-label": "Your issue" }, h("option", { value: "" }, "Choose your issue"), free.map((i) => h("option", { value: String(i.number) }, `#${i.number} ${i.title}`)));
-    box.replaceChildren(h("span", {}, "If it was posted with another title, match it:"), select, h("button", { type: "button", class: "sm", onclick: () => select.value && linkIssue(d.id, Number(select.value)) }, "Match"));
   }
 
   function renderDrafts(drafts) {
@@ -491,12 +534,18 @@
     await load();
   }
 
-  async function linkIssue(id, number) {
-    const r = await call("link_issue", { id, number });
-    if (r.error) return void toast(r.error);
-    toast(`Matched to #${number}.`);
+  /**
+   * Delete draft, under the box: the draft in it goes, with Undo in the toast as a row's ✕ has, and the box starts a new
+   * one, empty. What's typed and not kept yet goes with it.
+   */
+  async function deleteBoxDraft() {
+    clearTimeout(state.timer);
+    state.dirty = false;
+    await state.keeping;
+    const id = boxDraft();
+    const d = state.data?.drafts.find((x) => x.id === id);
     newDraft();
-    await load();
+    if (d) await remove(d);
   }
 
   for (const box of ["subject", "body"]) {
@@ -510,21 +559,22 @@
   $("post").replaceChildren(h("span", {}, "Post on ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " ↗"));
   $("post").addEventListener("click", post);
   $("post-direct").addEventListener("click", postDirect);
-  $("new").addEventListener("click", () => {
-    if (state.dirty) keep();
-    newDraft();
-  });
+  $("delete-draft").addEventListener("click", deleteBoxDraft);
   $("refresh").addEventListener("click", () => refresh(false));
   $("retry").addEventListener("click", load);
   $("all-seen").addEventListener("click", () => seen());
 
   (async () => {
+    // The confirm words and what Hewn Feedback waits to be allowed, before anything is drawn.
+    await lookForAllowance();
     await load();
     // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
-    await lookForAllowance();
-    drawBox();
     if (due()) await refresh(true);
     else await lookForPosting();
   })();
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && (due() ? refresh(true) : lookForPosting()));
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible") return;
+    await lookForAllowance();
+    await (due() ? refresh(true) : lookForPosting());
+  });
 })();

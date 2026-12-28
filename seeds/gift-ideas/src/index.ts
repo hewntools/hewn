@@ -586,6 +586,18 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     return toOccasion(ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(Number(r.lastInsertRowid)));
   },
 
+  // Renamed or moved, it's the owner's own: no longer one the sample data wrote.
+  "update_occasion@1": (input: { id: number; name?: string; date?: string }, ctx: Ctx) => {
+    const row: any = ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(input.id);
+    if (!row) throw new Error(`No occasion with id ${input.id}`);
+    const name = input.name === undefined ? row.name : clean(input.name);
+    if (!name) throw new Error("Name the occasion");
+    const date = input.date ?? row.date;
+    parseMonthDay(date);
+    ctx.db.prepare("UPDATE occasions SET name = ?, date = ?, sample = 0 WHERE id = ?").run(name, date, row.id);
+    return toOccasion(ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(row.id));
+  },
+
   "delete_occasion@1": (input: { id: number }, ctx: Ctx) => {
     const row = ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(input.id);
     if (!row) throw new Error(`No occasion with id ${input.id}`);

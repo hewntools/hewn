@@ -387,10 +387,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
         const ticket = platform.createUiTicket(id);
-        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
+        // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
         const version = platform.registry.getCapability(id)?.activeVersion ?? null;
-        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
+        return {
+          url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
+          version,
+          getStarted: shippedGetStarted(platform, id),
+          asShipped: platform.madeByOfficialTools(id) !== null,
+          load: loadOfTicket(ticket),
+        };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -463,7 +470,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "PUT share": {
         if (arg !== "license") throw new PlatformError("not_found", `no route PUT /api/capabilities/${id}/share/${arg ?? ""}`);
         const b = await readJson(req);
-        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}) });
+        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}), ...(b.version !== undefined ? { version: Number(b.version) } : {}) });
       }
       // Share… › Link: one version, for anyone with the link, until it expires or is revoked. Needs a public address.
       case "POST links": {
@@ -476,7 +483,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "DELETE links":
         platform.revokeShareLink(owner, id, String(arg ?? ""));
         return { ok: true };
-      // Info › Data › Start over: empty the data, keep the tool (a backup is kept).
+      // Info › Data › Start over: empty the data, keep the tool (a copy is kept inside, not shown).
       case "POST start-over": {
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
@@ -1370,6 +1377,8 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
+      // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
+      asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
       // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
       // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
@@ -1899,7 +1908,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1931,7 +1940,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
-    // opens Connections, at its row; a sign-in, the sign-in.
+    // opens Connections, at its row; a sign-in still to do, or one that ran out (Expired), the sign-in.
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
     // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
@@ -1941,15 +1950,14 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
     const keys = setup && x.health.detail?.startsWith("needs ") ? x.health.detail.slice(6).split(", ") : [];
     const named = keys.length && keys.every((k) => x.secrets.some((s) => s.name === k)) ? `Needs ${andList(keys.map((k) => secretInWords(x.id, k)))}` : null;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && (x.secrets.some((k) => k.signIn && !k.optional && !k.set) || (x.health.status === "expired" && !refused)) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
-    // A day, not a moment (UTC midnight of it), in the owner's way of writing dates.
-    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString(localOf({ locale: platform.locale() }).locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    // The days left, not the date: the date is on the Models page (the steward on round 2).
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? "Apps can't call models until you replace it." : days === 0 ? "Expires today, so replace it to keep apps calling models." : `Expires in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1957,17 +1965,17 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const m = platform.models(owner);
     const { totalUsd, capUsd, rows } = m.spend;
     if (capUsd > 0 && totalUsd >= capUsd)
-      needs.push({ kind: "spend", id: "all", title: "Models", detail: `All ${usdText(capUsd)} of the model cap is used, so calls to models are refused until you raise it.`, severity: "danger", action: "Raise cap…" });
+      needs.push({ kind: "spend", id: "all", title: "Models", detail: `Calls to models are refused until you raise the ${usdText(capUsd)} cap.`, severity: "danger", action: "Raise cap…" });
     else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of the ${usdText(capUsd)} for this month is used.`, severity: "warn", action: "Open" });
     // Hosted: a tool over its own cap (in the host's unit).
     for (const [id, cap] of Object.entries(m.host ? m.capabilityCapsHost : {})) {
       const { spent, unit } = m.hostCapUse[id] ?? { spent: 0, unit: "Credits" };
       // As for the USD caps: 0 is "none for this tool", not something to flag.
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the cap of ${cap} ${unit}, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the cap of ${cap} ${unit}.`, severity: "danger", action: "Raise cap…" });
     }
     for (const [id, cap] of Object.entries(m.capabilityCapsUsd)) {
       const spent = rows.filter((r) => r.capabilityId === id).reduce((n, r) => n + r.costUsd, 0);
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the ${usdText(cap)} cap, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the ${usdText(cap)} cap.`, severity: "danger", action: "Raise cap…" });
     }
   }
   needs.push(...(await modelNotices(host)));
@@ -2026,7 +2034,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in on this Hewn, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in on this Hewn, so builds stop until you sign it in.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in, so builds stop until you sign it in on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {

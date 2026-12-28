@@ -31,13 +31,74 @@ const GPL_LATER = "This program is free software: you can redistribute it and/or
  * The LICENSE file for one of the four licenses Hewn ships, starting with its notice line. Undefined for all rights
  * reserved and for an id Hewn has no text for.
  */
-export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string }): string | undefined {
-  const line = noticeLine(id, o);
+export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string; forkedFrom?: string }): string | undefined {
+  // A fork's: "Forked from Daily Brief by Hewn" above its own copyright line, so both authors are named.
+  const line = `${o.forkedFrom ? `${o.forkedFrom}\n` : ""}${noticeLine(id, o)}`;
   // A function, so a name with "$&" in it is written as it is.
   if (id === "MIT") return TEXTS.MIT.replace("Copyright (c) [year] [fullname]", () => line);
   if (id === "GPL-3.0-or-later") return `${line}\n\n${GPL_LATER}\n\n${TEXTS[id]}`;
   const text = TEXTS[id as keyof typeof TEXTS];
   return text ? `${line}\n\n${text}` : undefined;
+}
+
+/**
+ * A fork's credit line, above its own copyright line: "Forked from Daily Brief by Hewn", or "Forked from Plant Care"
+ * when the original names no author.
+ */
+export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
+
+/** How much of a LICENSE is read for its author and its license: its head, where both are (a shared one can be MBs). */
+const HEAD = { chars: 4096, lines: 40, line: 200 };
+const headLines = (license: string) =>
+  license
+    .slice(0, HEAD.chars)
+    .split("\n")
+    .slice(0, HEAD.lines)
+    .map((l) => l.trim().slice(0, HEAD.line));
+/** "Copyright (c) 2019-2025, Name": the name is the rest of the line, read without a lazy group (a line is capped first). */
+const COPYRIGHT = /^Copyright\s+(?:\(c\)\s*|©\s*)?\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(\S.*)$/i;
+
+/**
+ * The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any,
+ * without a trailing "All rights reserved.". The line of a license text itself (GPL's "Free Software Foundation, Inc.")
+ * and the stand-in Hewn writes when no name was given ("the Plant Care authors") name no author.
+ */
+export function licenseAuthor(license: string | undefined): string | null {
+  for (const line of headLines(license ?? "")) {
+    const m = COPYRIGHT.exec(line);
+    if (!m) continue;
+    if (/Free Software Foundation/i.test(m[1])) continue;
+    const name = m[1].replace(/[\s.,]*All rights reserved\.?$/i, "").replace(/[\s.,]+$/, "");
+    return !name || /^the .+ authors$/i.test(name) ? null : name.slice(0, 80);
+  }
+  return null;
+}
+
+/**
+ * The license a LICENSE file is, by its fixed text, for an app whose manifest names none: MIT, Apache 2.0, BSD-2-Clause,
+ * BSD-3-Clause or ISC, else undefined (GPL's text doesn't say whether it's -only or -or-later).
+ */
+export function licenseIdOf(license: string | undefined): string | undefined {
+  const head = headLines(license ?? "").join("\n");
+  // The texts come wrapped at any width, or not at all: their sentences are read with each run of white space as one
+  // space, from the head without the cap on a line (that cap is for the copyright line's pattern).
+  const flat = (license ?? "").slice(0, HEAD.chars).replace(/\s+/g, " ").toLowerCase();
+  const says = (words: string) => flat.includes(words.toLowerCase());
+  // A clause may start with its number or a bullet ("3.", "*", "-"), and its words wrap anywhere.
+  const clause = (words: string) => new RegExp(`(?:^|\\n)(?:\\d+\\.|[-*•])?\\s*${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}`, "i").test(head);
+  if (/^(?:The )?MIT License$/im.test(head) || says("Permission is hereby granted, free of charge,")) return "MIT";
+  if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
+  if (/^(?:The )?ISC License(?: \(ISC\))?$/im.test(head)) return "ISC";
+  if (says("Permission to use, copy, modify, and/or distribute this software for any purpose")) {
+    // 0BSD has the same grant without the notice: no fixed id here.
+    return says("provided that the above copyright notice and this permission notice appear in all copies") ? "ISC" : undefined;
+  }
+  if (says("Redistribution and use in source and binary forms, with or without")) {
+    // The 4-clause one asks for credit in advertising: no fixed id here.
+    if (clause("All advertising materials")) return undefined;
+    return clause("Neither the name of") ? "BSD-3-Clause" : "BSD-2-Clause";
+  }
+  return undefined;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

@@ -183,8 +183,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
 
       // Deny: the row says so, and nothing is allowed.
       await page.eval(press(site, "Deny"));
-      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
+      assert.equal(await page.eval<boolean>(`!!${site}?.querySelector(".dot.warn")`), false, "a no has no dot, as on Info");
 
       // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
       await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
@@ -195,7 +196,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(until(`[...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Two Sites secret saved"))`));
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
-      await page.eval(until(`${site}?.textContent.includes("You said no")`));
+      await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"), "replacing the key allowed a site the owner said no to");
 
       // Allow, from the row.

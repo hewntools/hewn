@@ -1,8 +1,8 @@
 {
   "id": "issue-tracker",
   "name": "Issue Tracker",
-  "purpose": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
-  "description": "Follows whole repositories (their open issues) or single issues, read through the GitHub connection's list_issues and get_issue. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the app. A single pull request can be followed like an issue. What needs you: an open issue or pull request where someone mentioned you, or replied after your last comment, read from its comments; your priority orders it.",
+  "purpose": "See which GitHub issues need you.",
+  "description": "Follows whole repositories (their open issues) or single issues. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the app. A single pull request can be followed like an issue. What needs you: an open issue or pull request where someone mentioned you, or replied after your last comment, read from its comments; your priority orders it.",
   "abi": "2.8",
   "license": "Apache-2.0",
   "hue": 205,
@@ -266,8 +266,134 @@
     },
     {
       "name": "save_issues",
-      "description": "Keep issues read from GitHub some other way, such as by an agent or from an export. Each one comes as the GitHub connection's list_issues gives it. The repository is followed if it isn't. The first time a repository's issues are saved, they don't count as new. Give an issue's comments as the connection's get_issue gives them (a list, with its body and whether it's a pull request), and your login in `me`, and Issue Tracker tells from them whether it needs you. Comments given count even the first time a repository's issues are saved.",
+      "description": "Keep issues read from GitHub some other way, such as by an agent or from an export. Each one comes as list_issues of the GitHub connection gives it, with comments as a count. The repository is followed if it isn't. The first time issues of a repository are saved, they don't count as new.",
       "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "repo",
+          "issues"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$",
+            "description": "owner/name, e.g. hewntools/hewn"
+          },
+          "issues": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "required": [
+                "number",
+                "title",
+                "state"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
+                },
+                "state_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 39
+                },
+                "labels": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "milestone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "comments": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 300,
+                  "description": "Kept, but not linked to: the link on the screen is always https://github.com/<repo>/issues/<number>."
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "saved",
+          "changed"
+        ],
+        "properties": {
+          "saved": {
+            "type": "integer"
+          },
+          "changed": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "save_issues",
+      "description": "Keep issues read from GitHub some other way, such as by an agent or from an export. Each one comes as the GitHub connection's list_issues gives it. The repository is followed if it isn't. The first time a repository's issues are saved, they don't count as new. Give an issue's comments as the connection's get_issue gives them (a list, with its body and whether it's a pull request), and your login in `me`, and Issue Tracker tells from them whether it needs you. Comments given count even the first time a repository's issues are saved.",
+      "version": 2,
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",

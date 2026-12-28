@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, capRef, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast, toastRegion } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -30,8 +30,8 @@ const inboxPanel = h("div", { class: "menu inbox-panel", role: "dialog", "aria-l
 let inboxData = { needs: [], building: [] };
 let inboxTab = "needs";
 /** Blocking calls already shown as a banner, so a dismissed one doesn't come back until it changes. */
+// First among the toasts at the bottom, above any open sheet, once there's one to show.
 const banner = h("div", { class: "toast blocking-banner", role: "alert", hidden: true });
-document.body.append(banner);
 
 /**
  * The notice after an upgrade, once the open Inbox showed it: seen, so it goes when that Inbox closes (however it
@@ -88,14 +88,29 @@ function needIcon(n, all, size = 36) {
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
+/** The need whose sheet is open: Review again opens no second one, and while it is a call that waits, the banner stays away until it closes. */
+let needOpen = null;
+
+/** A row's line with the other app it names (`about`: "Wants to read Garmin (optional)") named with its glyph, as elsewhere. */
+const aboutNamed = (n, all) => {
+  const c = n.about && all.get(n.about.capabilityId);
+  const at = c?.name ? n.detail.indexOf(c.name) : -1;
+  return at < 0 ? n.detail : [n.detail.slice(0, at), capRef(c, n.about.capabilityId), n.detail.slice(at + c.name.length)];
+};
+
 /** What a Needs-you row opens: its own sheet (or page). */
 async function openNeed(n) {
+  if (needOpen) return;
+  needOpen = n;
+  // The banner steps aside only for the call it's about: a new wait during a grants sheet or the like still raises it.
+  if (n.kind === "confirmation") banner.hidden = true;
   // Home again once the need is dealt with, if that's where it started and still is; a page it opens after a request,
   // only from there too (hewn #346).
-  const again = routeAgain({ once: true });
-  const goOn = goAfter();
-  closeInbox();
+  let again = () => {};
   try {
+    again = routeAgain({ once: true });
+    const goOn = goAfter();
+    closeInbox();
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
     else if (n.kind === "connection" && n.action === "Sign in") await signInDialog(n.capabilityId);
     // What a connection's health check says (its key refused, its service not answering): Connections, at its row.
@@ -147,6 +162,8 @@ async function openNeed(n) {
     }
   } catch (e) {
     fail(e);
+  } finally {
+    needOpen = null;
   }
   pollInbox();
   if (location.hash === "" || location.hash === "#/") again();
@@ -238,7 +255,7 @@ async function renderInbox() {
         { class: "grow" },
         h("span", { class: "title" }, n.title),
         // A call that waits names where it came from with the app's glyph (#782's review).
-        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : n.detail),
+        h("span", { class: `small muted ${n.command ? "" : "clip-1 inbox-detail"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : aboutNamed(n, all)),
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),
@@ -305,10 +322,11 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
 
 /** The one exception to "everything goes to the Inbox": an agent blocked on a destructive call. */
 function showBanner(blocking, all) {
-  if (!blocking.length) return (banner.hidden = true);
+  if (!blocking.length || needOpen?.kind === "confirmation") return (banner.hidden = true);
   const first = blocking[0];
   // An agent waits itself. A call from anywhere else is the subject: where it came from, with the app's glyph.
   const caller = callerOf(first, all, { words: cadenceWords, name: first.detail.replace(/ wants to run .*$/, "") });
   put(banner, h("span", { class: "dot danger" }), h("span", {}, ...(caller.agent ? [caller.agent, " is waiting for you"] : [first.operation ? opWords(first.operation) : "A call", " ", ...caller.from, " waits for you"])), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
   banner.hidden = false;
+  toastRegion().prepend(banner);
 }
