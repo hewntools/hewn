@@ -493,6 +493,11 @@ type PlantFields = {
   notes?: string | null;
 };
 
+/** delete_plant@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deletePlantHitl(input: { id: number }, ctx: Ctx): unknown {
+  return ops["delete_plant@1"](input, ctx);
+}
+
 const ops = {
   "add_plant@1": (input: PlantFields & { name: string; last_watered?: string; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
@@ -546,6 +551,7 @@ const ops = {
     return loadPlant(db, input.id, localDate());
   },
 
+  "delete_plant@2": deletePlantHitl,
   "delete_plant@1": (input: { id: number }, ctx: Ctx) => {
     const db = ctx.db;
     plantRow(db, input.id);
