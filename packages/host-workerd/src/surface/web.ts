@@ -27,11 +27,11 @@ import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
+import { PUBLIC_FILES, WEB_CODE } from "./web-files.ts";
 import { dnsRecords, localSite, type Site } from "./site.ts";
 import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
-/** Served without a session: branding and install metadata only (browsers fetch manifests without cookies). */
-export const PUBLIC_FILES = new Set(["app.css", "passkey.js", "hewn-mark.svg", "hewn-glyph.svg", "manifest.webmanifest", "icons/hewn-180.png", "icons/hewn-192.png", "icons/hewn-512.png"]);
+export { PUBLIC_FILES, WEB_CODE };
 const SESSION_MAX_AGE = 30 * 86400;
 // On the public URL the cookie is __Host- (Secure, this exact host, Path=/). Capability UIs under
 // /tools/ run on opaque origins: they can neither read it nor send it (their requests are cross-site).
@@ -123,16 +123,6 @@ function publicSignIn(platform: Platform, site: Site, status: number, title?: st
 /** What a signed-out hosted owner does: sign in through the host (they have no terminal). */
 const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your account." : "Open Hewn again from your account.");
 
-/**
- * A fingerprint of the web client's code, sent on every API response (x-hewn-web) so a page that
- * stays open across an upgrade notices it is running old code and offers a reload. The host can't
- * list its files, so every one is named here, the client's modules in app/ too (`test/web.test.ts`
- * checks none is missing).
- */
-export const WEB_CODE = [
-  ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "docs-button", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "review-words", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
-];
 let webBuild: Promise<string> | undefined;
 
 function webBuildOf(host: SurfaceHost): Promise<string> {

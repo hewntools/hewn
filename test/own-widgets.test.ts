@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { deflateSync } from "node:zlib";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -16,7 +17,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
 import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
-import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { escapeHtml, FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_IMAGES_MAX, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { platformAsset } from "@hewntools/host-workerd/surface/ui.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { editText, FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
@@ -173,7 +174,55 @@ describe("a tool's own widget: the layout file", () => {
   });
 });
 
+
+/** A PNG of `w` × `h` in a data URL, its pixels varied so it stays big once packed: a book cover's size, about 39 000 characters. */
+const pngData = (w = 180, h = 270, seed = 7) => {
+  const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const t = Buffer.from(type); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  let x = seed;
+  const rows = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w * 3 }, (_, i) => ((x = (x * 1103515245 + 12345) & 0x7fffffff), (i % 3 === 0 ? y : i % 2 === 0 ? (x >> 16) & 0x03 : 40) & 0xff))])));
+  return `data:image/png;base64,${Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]).toString("base64")}`;
+};
 describe("a tool's own widget: filling the layout", () => {
+  test("an image in a data URL in an <img>'s src has room of its own beside the markup (a book cover, 2.9); what 2.8 filled there still fills the same", () => {
+    const read = parseLayout(`<template data-size="small"><div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<b>{{title}}</b></div></template>`, ["small"]);
+    assert.deepEqual(read.errors, []);
+    const cover = pngData();
+    assert.ok(cover.length > OWN_MAX && cover.length < OWN_IMAGES_MAX, `${cover.length}: more than the markup may hold`);
+    const html = ownViews(read.layout!, { title: "Dungeon Crawler Carl", image: cover }, ["small"]).small!.html;
+    assert.ok(html.includes(`<img src="${cover}" alt="">`));
+    // Every image the frame shows counts apart: SVG, not base64, upper case. Each fills in escaped, as in 2.8.
+    const svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E${"%20".repeat(9000)}`;
+    for (const image of [svg, `data:image/PNG;base64,${cover.slice(22)}`, `data:image/svg+xml;utf8,<svg fill="red"/>${" ".repeat(OWN_MAX)}`])
+      assert.ok(ownViews(read.layout!, { title: "t", image }, ["small"]).small!.html.includes(`<img src="${escapeHtml(image)}" alt="">`), image.slice(0, 30));
+    // Anything else fills in as any value, escaped, as markup: the frame shows no outside address or script.
+    for (const other of ["https://covers.example/x.jpg", "javascript:alert(1)", "data:text/html;base64,PGI+"])
+      assert.ok(ownViews(read.layout!, { title: "t", image: other }, ["small"]).small!.html.includes(`<img src="${other}" alt="">`), other);
+    assert.ok(ownViews(read.layout!, { title: "t", image: 'data:image/png;base64,AAAA" onerror="x()' }, ["small"]).small!.html.includes('src="data:image/png;base64,AAAA&quot; onerror=&quot;x()"'));
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: `https://x.example/${"a".repeat(OWN_MAX)}` }, ["small"]), /markup is over 24 KB/);
+    // A value inside a URL the template writes still fills in, as markup.
+    const drawn = parseLayout(`<template data-size="small"><div><img src="data:image/svg+xml;utf8,&lt;svg fill='{{c}}'/&gt;" alt=""></div></template>`, ["small"]);
+    assert.deepEqual(drawn.errors, []);
+    assert.ok(ownViews(drawn.layout!, { c: "red" }, ["small"]).small!.html.includes("fill='red'"));
+    // Text elsewhere still counts as markup, and the pictures have a cap of their own.
+    assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"]), /markup is over 24 KB/);
+    // However the src is written: single quotes, upper case, a section inside it.
+    for (const tpl of [`<img src='{{image}}' alt="">`, `<IMG SRC="{{image}}" alt="">`, `<img src="{{#image}}{{image}}{{/image}}" alt="">`]) {
+      const r = parseLayout(`<template data-size="small"><div>${tpl}<b>{{title}}</b></div></template>`, ["small"]);
+      assert.deepEqual(r.errors, [], tpl);
+      assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"]).small!.html.includes(cover), tpl);
+    }
+    // A picture inside a <time> is gone once the date is written out: it isn't taken off the markup.
+    const timed = parseLayout(`<template data-size="small"><div><time datetime="2026-12-28" data-format="date"><img src="{{image}}" alt="">{{pad}}</time><time datetime="2026-12-28T09:30:00Z" data-format="date-time"></time><b>{{title}}</b></div></template>`, ["small"]);
+    assert.deepEqual(timed.errors, []);
+    // Markup that fills to exactly 24 KB, then grows by the dates written out: over, though a picture was filled.
+    const room = OWN_MAX - fillLayout(timed.layout!.templates.small!, { title: "", pad: "" }).length;
+    assert.throws(() => ownViews(timed.layout!, { title: "x".repeat(room), pad: "", image: cover }, ["small"]), /markup is over 24 KB/);
+    const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"]), /images are over 96 KB/);
+  });
+
   test("a value is text, a section repeats or shows, an inverted one shows for nothing", () => {
     assert.equal(fillLayout("<b>{{count}}</b>/{{total}}", { count: 2, total: 4 }), "<b>2</b>/4");
     assert.equal(fillLayout("{{#items}}<li>{{name}}: {{n}}</li>{{/items}}", { items: [{ name: "a", n: 1 }, { name: "b", n: 0 }] }), "<li>a: 1</li><li>b: 0</li>");
@@ -543,6 +592,23 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.match(said, /^Hostile, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside\. Take out of ui\/widgets\/hostile\.html: /);
     for (const part of ["the CSS: it names an outside address", "onclick on <div>", "src on <img>", "onerror on <img>", "<a>", "<link>", "<meta>", "<form>", "<image>"]) assert.ok(said.includes(part), `${part}: ${said}`);
     assert.deepEqual(about(r.errors, "Raw"), ["Raw, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
+  });
+
+  test("a cover in a data URL, bigger than the markup may be, is drawn in the frame: the sheet passes, and the picture is there", { skip }, async () => {
+    const css = `.c { box-sizing: border-box; height: 100%; padding: 40px 12px 12px; display: flex; gap: 8px; } .c img { width: 60px; height: 90px; object-fit: cover; }`;
+    const html = `<div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<p>{{title}}</p></div>`;
+    const draw = (image: string) => {
+      const read = parseLayout(`<style>${css}</style><template data-size="small">${html}</template>`, ["small"]);
+      return { name: "cover", title: "Cover", sizes: ["small"], view: ownViews(read.layout!, { title: "A book", image }, ["small"]), layout: "ui/widgets/cover.html" } as VisualWidget;
+    };
+    const withCover = await sheet([draw(pngData())]);
+    assert.deepEqual(withCover.errors, []);
+    const without = await sheet([draw("")]);
+    assert.ok(!withCover.screenshot!.equals(without.screenshot!), "the cover is drawn: the picture differs from one without it");
+    // An SVG in a data URL, not base64, draws as it did in 2.8.
+    const svg = await sheet([draw(`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="60" height="90" fill="#c03"/></svg>`)}`)]);
+    assert.deepEqual(svg.errors, []);
+    assert.ok(!svg.screenshot!.equals(without.screenshot!), "the SVG is drawn");
   });
 
   test("CSS that names the page around the layout (html, body, :root) fails, named, whether it styles it or starts from it; a rule that names nothing of it passes", { skip }, async () => {

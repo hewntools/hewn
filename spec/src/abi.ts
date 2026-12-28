@@ -53,6 +53,7 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`suggest` `sign_in_code` on a secret's step: the code the sign-in step returned; and the sign-in step's `needs_input` `code` and `link`",
       'an operation\'s `hitl` flag, on a write or destructive operation: one that acts in the owner\'s name (publishing, posting, messaging other people, deleting what they keep). Only the owner\'s own start runs it at once (Run in Hewn, the CLI or the tool\'s own page as the first call of the chain, and the hitl calls it reaches through hitl operations alone). Any other call waits for the owner\'s yes, each time',
       "an operation's `confirm`, for an operation with `hitl` only: the title and summary line the owner is asked in Hewn when a call of it waits, and an action word for a question the tool asks on its page, with `{name}` or `{name|words}` for an input property",
+      "an image in a widget layout's `<img>` `src` (a `data:` image the frame shows, filled from the data): it counts against 96 KB of images a size, apart from the 24 KB of markup",
     ],
   },
 ];
