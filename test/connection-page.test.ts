@@ -253,7 +253,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       // Saved, each line goes: the suggestion as the box is left, the other once it's filled in.
       const box = (n: number) => `document.querySelectorAll(".info-section .form-grid > label.field input")[${n}]`;
       await page.eval(`(() => { const i = ${box(1)}; i.focus(); i.blur(); })()`);
-      await page.eval(until(`!document.querySelectorAll(".info-section .form-grid > label.field")[1]?.querySelector(".setting-missing")`));
+      // Saving redraws the page (a skeleton first): wait for the boxes again, the second unmarked.
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid > label.field").length === 3 && !document.querySelectorAll(".info-section .form-grid > label.field")[1].querySelector(".setting-missing")`));
       await page.eval(`(() => { const i = ${box(2)}; i.value = "docs"; i.dispatchEvent(new Event("change")); })()`);
       await page.eval(until(`document.querySelectorAll(".info-section .form-grid .setting-missing, .info-section .form-grid .dot").length === 0 && document.querySelectorAll(".info-section .form-grid > label.field").length === 3`));
       assert.deepEqual(t.platform.registry.config("three-settings"), { SITE_URL: "https://example.com", REGION: "eu", TEAM: "docs" });
