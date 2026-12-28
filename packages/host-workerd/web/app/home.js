@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, capRef, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -1535,6 +1535,7 @@ function openFolder(f, tiles, { density = "between", editing = () => false, out,
   }
   document.body.append(dlg);
   dlg.showModal();
+  raiseToasts();
   atHomesSpacing(inner, tiles.length);
   // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
   // only: after a tap or a click there is none (kit.js, quietFocus).

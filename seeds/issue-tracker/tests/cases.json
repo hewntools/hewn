@@ -737,5 +737,25 @@
         }
       ]
     }
+  },
+  {
+    "name": "an agent on the first version saves issues with a count of comments",
+    "operation": "save_issues",
+    "version": 1,
+    "input": {
+      "repo": "v/one",
+      "issues": [
+        {
+          "number": 1,
+          "title": "Counted",
+          "state": "open",
+          "labels": [],
+          "comments": 3
+        }
+      ]
+    },
+    "expect": {
+      "saved": 1
+    }
   }
 ]

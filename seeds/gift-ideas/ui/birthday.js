@@ -14,6 +14,12 @@ export function dayMonth(m, d, locale) {
  * half filled in, or names a day the month doesn't have (April 31, or February 29 in a year that isn't a leap year):
  * saving that again wouldn't help.
  */
+/** Whether the owner's locale writes the day before the month ("8 June" in en-GB and sv, "June 8" in en-US). */
+export function dayFirst(locale) {
+  const parts = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).formatToParts(new Date(Date.UTC(2000, 5, 8)));
+  return parts.findIndex((p) => p.type === "day") < parts.findIndex((p) => p.type === "month");
+}
+
 export function birthdayValue(month, day, year, locale) {
   // The error names the boxes to fix ("month", "day", "year"), so only those turn red.
   const wrong = (message, fields) => Object.assign(new Error(message), { fields });
