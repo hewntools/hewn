@@ -62,6 +62,10 @@ body > .wallpaper { position: fixed; }
 @media (max-width: 760px) { dialog .code-browser { flex: none; } }
 /* While a sheet is open on a phone, a drag over it never scrolls the page behind it (#662). */
 @media (max-width: 760px) { html:has(dialog[open]:modal) { overflow: hidden; } }
+/* A bright button on the page behind blurs into a band through the glass: a sheet's strong blur is heavier here,
+   without the boost in colour, and the page under the sheet takes it too. */
+dialog { --blur-strong: blur(60px) brightness(var(--glass-dim)); }
+dialog[open]::backdrop { -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 /* ---- the preview page ---- */
 /* A: a full-width strip under the tool's own header (the notice, square and flush). */
 .try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }
