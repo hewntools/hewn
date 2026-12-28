@@ -28,7 +28,7 @@ const now = () => new Date().toISOString();
  * (a call that ran out of time) is "Ghost couldn't be read.", and goes to the log whole.
  */
 function message(e: unknown): string {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Ghost in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Ghost connection isn't set up yet.";
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Ghost couldn't be read: ${m}`);
   return ownReason(m) ?? "Ghost couldn't be read.";

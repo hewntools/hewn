@@ -38,8 +38,12 @@
       }),
     );
   }
-  /** Read Ghost again when the page opens on a read older than this. */
-  const STALE_MS = 2 * 60 * 1000;
+  /** How often Ghost is read: the listing's schedule, hourly. The page reads again on open past it, and says when Ghost was read past twice it. */
+  const SCHEDULE_MS = 3600 * 1000;
+  /** The plain lines kept for a read that failed: each says what happened, and the notice has the way to act. */
+  const ACT = ["The Ghost connection isn't set up yet.", "Ghost refused the secret."];
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = { "Set up Ghost in Connections.": ACT[0], "Ghost refused the secret, so replace it in Connections.": ACT[1] };
   let data = null;
 
   async function call(operation, input) {
@@ -132,37 +136,60 @@
     $("next").hidden = !next;
     if (next) $("next").innerHTML = `Next: “${esc(next.title)}” <span class="when">${esc(goesOut(next.published_at))}</span>.`;
     $("drafts").innerHTML = data.drafts.map(row).join("");
-    // Before the first read, a failed one says it once: in the alert, not again under it.
-    $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = unread || data.drafts.length > 0;
     const rest = n - data.drafts.length;
     $("more").hidden = rest <= 0;
     $("more").textContent = rest > 0 ? `${rest} older ${rest === 1 ? "draft is" : "drafts are"} in Ghost.` : "";
-    // Only a line that needs you: posts saved here, or a read three hours or more ago (a refresh runs hourly).
-    $("fetched").textContent = data.sample ? "These are sample posts until Ghost is read." : data.saved ? "These are made-up posts." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Ghost read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
-    sayNamed($("fetch-error-text"), data.error ?? "");
-    // A line that doesn't name Connections gets its way there: the Ghost connection's page, where its state and secret are.
-    $("open-ghost").hidden = !data.error || data.error.includes("Connections");
-    // "Go to Ghost connection", with the connection's glyph by its name.
-    if (window.hewnCapRef && !$("open-ghost").querySelector(".cap-ref")) $("open-ghost").replaceChildren("Go to ", window.hewnCapRef("Ghost", GHOST), " connection");
+    // Only a line that needs you: posts not read from Ghost, or a read older than twice the schedule.
+    $("fetched").textContent = data.sample ? "These are sample posts until Ghost is read." : data.saved ? "These posts were saved here, not read from Ghost." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Ghost read ${ago(data.refreshed_at)}.` : "";
+    // Sample posts, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
+    const said = data.error ? (BEFORE[data.error] ?? data.error) : "";
+    failed(data.sample && said === ACT[0] && !byHand ? "" : said);
     // Ghost Admin for the site, once Ghost has said where it is.
     const admin = data.admin_url && /^https?:\/\//.test(data.admin_url) ? data.admin_url : null;
     $("admin").hidden = !admin;
     if (admin) $("admin").href = admin;
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([y, x]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while Ghost is read: it keeps focus, says Reading… with the loader and ignores a press (aria-disabled, not
+   * disabled), and the page's status says Reading… too.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
+  const isReading = () => $("refresh").getAttribute("aria-disabled") === "true";
+  /** Whether the last read was by hand: a quiet one that finds the connection not set up leaves sample posts quiet. */
+  let byHand = false;
+
+  /** The notice above the drafts for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayNamed($("fetch-error-text"), line);
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Ghost", GHOST), " connection");
+  }
+
+  async function refresh(hand = false) {
+    if (isReading()) return;
+    byHand = hand;
+    reading(true);
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    reading(false);
+    if (r.error) return failed(r.error);
     data = r.result;
     draw();
   }
 
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh(true));
+  $("retry").addEventListener("click", () => refresh(true));
 
   (async () => {
     const r = await call("get_deck", {});
@@ -171,14 +198,6 @@
     draw();
     // An old read (or none): read Ghost again, quietly; what's kept stays if Ghost can't be read. Posts saved by hand
     // stay until Refresh; the sample data's give way as soon as Ghost can be read.
-    if ((!data.saved || data.sample) && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) {
-      // The sample data stays as it was when this read fails: Refresh says why, and the page says why on the next open.
-      const was = data;
-      await refresh(true);
-      if (was.sample && data.sample && data.error && !was.error) {
-        data = was;
-        draw();
-      }
-    }
+    if ((!data.saved || data.sample) && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > SCHEDULE_MS)) await refresh();
   })();
 })();

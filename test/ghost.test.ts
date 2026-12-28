@@ -170,13 +170,13 @@ export const operations = {
     assert.deepEqual(await invoke("post-counter", "drafts"), { total: 31 });
   });
 
-  test("Ghost Deck keeps the connection's reason when Ghost can't be read: a refused key says where to replace it, a broken Ghost what it said, in one sentence", async () => {
+  test("Ghost Deck keeps the connection's reason when Ghost can't be read: a refused key says it was refused, a broken Ghost what it said, in one sentence", async () => {
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost-deck"));
     t.platform.approveGrants(USER, "ghost-deck");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     try {
       const r = await invoke("ghost-deck", "refresh");
-      assert.equal(r.error, "Ghost refused the secret, so replace it in Connections.");
+      assert.equal(r.error, "Ghost refused the secret.");
       assert.equal((await invoke("ghost-deck", "widget_deck")).failed, true);
     } finally {
       t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
