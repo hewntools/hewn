@@ -28,6 +28,9 @@ const PALETTE_GLYPHS = {
   chip: ["#####", "#...#", "#.#.#", "#...#", "#####"],
   play: [".#...", ".##..", ".###.", ".##..", ".#..."],
   read: ["#####", ".....", "####.", ".....", "###.."],
+  // The docs: an open book (the Docs button's menu, the palette's Documentation). The ? is the Docs button by the Inbox.
+  book: ["##.##", "#.#.#", "#.#.#", "#.#.#", "#####"],
+  question: [".###.", "#...#", "..##.", ".....", "..#.."],
   // A down chevron, its point dropping into a tray with sides (not backup's arrow onto a bar): on every Install button,
   // and the palette's install action.
   install: ["#.#.#", ".###.", "..#..", "#...#", "#####"],

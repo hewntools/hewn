@@ -228,6 +228,32 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Daily Brief: a failed send reads first, with the line about Change… under it; Suggest lines… answered refused turns into that line (#840 follow-up)", { skip, timeout: TEST_MS }, async () => {
+    const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Habits</b>\n• a", tools: [], lines: [] };
+    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." }];
+    const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      for (const screen of [DESK, PHONE]) {
+        const page = await b.page(screen);
+        await page.goto(site.url, 800);
+        const shown = (id: string) => `!document.querySelector("#${id}").hidden`;
+        await until(() => page.eval<boolean>(`${shown("last-failed")} || null`));
+        // What needs you comes first: the failed send, then the line about lines.
+        assert.equal(await page.eval<boolean>(`${shown("suggest-band")} && !!(document.querySelector("#last-failed").compareDocumentPosition(document.querySelector("#suggest-band")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector("#last-failed").getBoundingClientRect().bottom <= document.querySelector("#suggest-band").getBoundingClientRect().top`), true);
+        // The button path: Suggest lines… whose ask Hewn refuses (a changed copy, or here a page outside the web client) is
+        // the plain line at once, with no button left that can't.
+        await page.eval(`(document.querySelector("#suggest").hidden = false, document.querySelector("#suggest-line").textContent = "The brief gets better with lines from your other apps.", document.querySelector("#suggest").click())`);
+        await until(() => page.eval<boolean>(`document.querySelector("#suggest").hidden || null`));
+        assert.equal(await page.eval<string>(`document.querySelector("#suggest-line").textContent`), "Add lines from your other apps with Change…");
+        assert.deepEqual(page.errors, []);
+      }
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async () => {
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
     let sent: unknown[] = [];

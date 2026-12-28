@@ -59,7 +59,7 @@ export function uninstallPlan(o: {
   for (const dir of oldSkillDirs(o.userHome)) steps.push({ describe: `remove the Skill's old folder (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
   // Claude Code's keychain on this Hewn (macOS): its file and link (in Hewn's home) and its password in your login keychain.
   if (!o.linux && (o.claudeSignedInOnce || lstatSync(claudeKeychainDir(o.homeRoot), { throwIfNoEntry: false })))
-    steps.push({ describe: "remove Claude Code's keychain on this Hewn, and its password in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });
+    steps.push({ describe: "remove the Claude Code keychain and the password for it in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });
 
   // A checkout's `hewn` is install.sh's symlink to cli.ts; the npm package's is npm's own (npm uninstall removes it).
   const cli = o.bundled ? undefined : realpathSync(join(o.appDir, "packages", "cli", "src", "cli.ts"));

@@ -623,7 +623,7 @@ dialog .sheet-steps { flex-wrap: wrap; }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
-.inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
 /* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
@@ -819,6 +819,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
+/* The tabs fold into ☰ up to 720 px: from 641 px to about 700 px, Search, the tabs, ? and the Inbox ran into the brand. */
+@media (max-width: 720px) { .main-nav { display: none; } .nav-menu { display: inline-flex; } }
 /* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }
@@ -991,4 +993,7 @@ body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dia
 /* A primary button on the page fades the same way: its bright fill blurs into a band through the glass (the Install of
    an Official App page under the install sheet on a phone). */
 body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A connection's setting still missing (#653): the warn dot before the name; "Not set yet" under the box, spaced as a field error is. */
+label.field > .label > .dot { margin-right: 6px; vertical-align: 1px; }
+label.field > .setting-missing { display: block; margin-top: 4px; }
 } /* @layer hewn */
