@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, refList, satOf, sheetActions, sheetHead, verChip } from "../kit.js";
+import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, firstSentence, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, refList, satOf, sheetActions, sheetHead, verChip, withCode } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -239,11 +239,16 @@ const asSentence = (why) => {
 
 /**
  * The calls to another app, under their count behind a quiet fold: one a line, each with what it does (read, write,
- * destructive), as Hewn read it from that app (yours, or Official Apps' copy). Use where neither says, as the row's tag.
+ * destructive) in a column of its own, and the first sentence of its description, as Info shows it (whole, wrapped).
+ * As Hewn read them from that app (yours, or Official Apps' copy): Use where neither says, as the row's tag, and the
+ * operation's name in words where it has no description.
  */
 function opsFold(x) {
   const word = (k) => (k ?? "use")[0].toUpperCase() + (k ?? "use").slice(1);
-  const ops = x.operations.map((op, i) => h("li", {}, kindTag(word(x.kinds?.[i]), x.kinds?.[i] === "destructive" ? "danger" : ""), h("div", { class: "grow" }, h("span", {}, opWords(op.split("@")[0])))));
+  const ops = x.operations.map((op, i) => {
+    const o = x.ops?.[i] ?? { kind: null, description: null };
+    return h("li", {}, h("span", { class: "tag-col" }, kindTag(word(o.kind), o.kind === "destructive" ? "danger" : "")), h("div", { class: "grow" }, h("span", { "data-bare-name": "" }, o.description ? withCode(firstSentence(o.description)) : opWords(op.split("@")[0]))));
+  });
   return h("details", { class: "small op-more" }, h("summary", {}, "Operations"), h("ul", { class: "list ops-fold" }, ops));
 }
 
@@ -531,7 +536,7 @@ async function installSheet(p, opts = {}) {
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && [" at ", h("span", { class: "mono faint" }, findingAt(f))]))),
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
-        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "Access"), h("ul", { class: "list" }, asksRows(p.asks, names))),
+        h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "Access"), h("ul", { class: "list asks-rows" }, asksRows(p.asks, names))),
         missing.length > 0 && firstNotice(missing, close),
         suggested.length > 0 &&
           h(

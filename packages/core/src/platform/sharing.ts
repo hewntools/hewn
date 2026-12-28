@@ -109,6 +109,12 @@ export interface ShareLicense {
  */
 export type CallEffect = "read" | "write" | "destructive" | null;
 
+/** One call to another tool, as the install sheet lists it: what it does, and its description (null where nothing says). */
+export interface CallOp {
+  kind: CallEffect;
+  description: string | null;
+}
+
 /** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
 const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
@@ -216,7 +222,7 @@ export interface BundlePreview {
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
   /** `tools[].installed`: whether you have that tool with the operations it calls; one it needs that you don't have is installed first. */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect; kinds: CallEffect[] }[]; secrets: string[]; config: string[] };
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect; ops: CallOp[] }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
@@ -239,7 +245,7 @@ export interface BundleOrigin {
   host?: string;
   linkHost?: string;
   /** From Official Tools: the operations of the tools it calls, as Official Tools have them (each kind on the install sheet before you have them). */
-  shelfOps?: Record<string, { name: string; version?: number; sideEffect: string }[]>;
+  shelfOps?: Record<string, { name: string; version?: number; sideEffect: string; description?: string }[]>;
 }
 
 interface Staged extends BundleOrigin {
@@ -706,7 +712,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c), kinds: this.kindsOf(c, staged.shelfOps) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c), ops: this.callOps(c, staged.shelfOps) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -801,7 +807,7 @@ export class Sharing extends Domain {
     const shelfOps = Object.fromEntries(
       (manifestOf(t.files).requires?.capabilities ?? []).flatMap((c) => {
         const o = shelf.find((x) => x.id === c.id);
-        return o ? [[c.id, manifestOf(o.files).operations.map((x) => ({ name: x.name, ...(x.version !== undefined ? { version: x.version } : {}), sideEffect: x.sideEffect }))]] : [];
+        return o ? [[c.id, manifestOf(o.files).operations.map((x) => ({ name: x.name, ...(x.version !== undefined ? { version: x.version } : {}), sideEffect: x.sideEffect, ...(x.description ? { description: x.description } : {}) }))]] : [];
       }),
     );
     return this.stageBundle(owner, this.hubBundle(t), { from: "hub", shelfOps });
@@ -953,17 +959,18 @@ export class Sharing extends Domain {
   }
 
   /**
-   * What each call to another tool does, one for each operation in order: from that tool when you have it with all of
-   * them, else from Official Tools' copy (an install from there). Null where neither says: until you have it. An
-   * operation the one read doesn't have counts as a write, as in effectOf.
+   * Each call to another tool, one for each operation in order: what it does and its description, from that tool when
+   * you have it with all of them, else from Official Tools' copy (an install from there). Null kind where neither says:
+   * until you have it. An operation the one read doesn't have counts as a write, as in effectOf.
    */
-  private kindsOf(c: { id: string; operations: string[] }, shelfOps?: Staged["shelfOps"]): CallEffect[] {
-    const known = this.offersAll(c) ? this.activeManifest(this.d.grants.standIn(c.id)).operations : shelfOps?.[c.id];
+  private callOps(c: { id: string; operations: string[] }, shelfOps?: Staged["shelfOps"]): CallOp[] {
+    const known: { name: string; version?: number; sideEffect: string; description?: string }[] | undefined = this.offersAll(c) ? this.activeManifest(this.d.grants.standIn(c.id)).operations : shelfOps?.[c.id];
     return c.operations.map((op) => {
-      if (!known) return null;
+      if (!known) return { kind: null, description: null };
       const [name, v] = op.split("@");
-      const kind = known.find((o) => o.name === name && (o.version === undefined || o.version === Number(v)))?.sideEffect;
-      return (EFFECT_RANK as readonly string[]).includes(kind ?? "") ? (kind as CallEffect) : "write";
+      const o = known.find((x) => x.name === name && (x.version === undefined || x.version === Number(v)));
+      const kind = (EFFECT_RANK as readonly string[]).includes(o?.sideEffect ?? "") ? (o!.sideEffect as CallEffect) : "write";
+      return { kind, description: o?.description?.trim() || null };
     });
   }
 

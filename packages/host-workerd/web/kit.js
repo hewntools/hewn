@@ -267,6 +267,11 @@ export const enc = encodeURIComponent;
 /** A sentence's end: . ! or ? before a space or the end, but not the dot of e.g., i.e., etc., vs. or cf. */
 const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
 /** A description's first sentence (cut at 200 characters), and the rest. */
+/** A description's first sentence, whole: never cut short (the install sheet's Operations fold wraps it). */
+export const firstSentence = (d) => {
+  const t = (d ?? "").trim();
+  return FIRST_SENTENCE.exec(t)?.[0] ?? t;
+};
 export const summaryOf = (d) => {
   const t = (d ?? "").trim();
   const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;

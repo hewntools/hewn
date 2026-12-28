@@ -3163,8 +3163,12 @@ try {
     await gh.getByText("Optional: 5 operations", { exact: true }).waitFor();
     const ops = gh.locator("details", { has: page.getByText("Operations", { exact: true }) });
     await ops.locator("summary").click();
-    await ops.locator("li", { hasText: "List issues" }).getByText("Read", { exact: true }).waitFor();
-    await ops.locator("li", { hasText: "Create issue" }).getByText("Write", { exact: true }).waitFor();
+    // Each one by the first sentence of its description, as Info shows it, whole.
+    await ops.locator("li", { hasText: "List the issues in a repository, newest first." }).getByText("Read", { exact: true }).waitFor();
+    await ops.locator("li", { hasText: "Post an issue on hewntools/hewn as the GitHub account signed in for posting." }).getByText("Write", { exact: true }).waitFor();
+    // The words start at the same place on every line, whatever the tag.
+    const xs = await ops.locator("li .grow").evaluateAll((els: Element[]) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    if (new Set(xs).size !== 1) throw new Error(`the fold's lines start at ${xs.join(", ")}`);
     if ((await ops.locator("li").count()) !== 5) throw new Error(`the fold lists ${await ops.locator("li").count()} operations`);
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
