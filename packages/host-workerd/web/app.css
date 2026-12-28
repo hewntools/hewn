@@ -136,7 +136,7 @@ code.token { overflow-wrap: anywhere; }
 @container home (max-width: 427px) { .home-grid { --fit: 4; } }
 /* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 18 columns from 1720 px, 12 from 1280,
    8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 12 columns 140 px apart from
-   1780 px (one more on each side, the owner on round 2), 10 from 1720, 8 at 132 from 1280, 6 at 124 under it,
+   1780 px (one more on each side, the owner on round 2), 11 from 1720, 8 at 132 from 1280, 6 at 124 under it,
    3 at 112 on a phone. Between is halfway: 14 at 115, 10 at 111,
    7 at 107, and on a phone Spacious' 3 at 112. --step is a column and its 22 px gap; a tool keeps its 68 px tile in
    the middle of its cell. The rows are a column's step and a little more apart (Compact: 98 to 90), so a widget,
@@ -145,8 +145,8 @@ code.token { overflow-wrap: anywhere; }
 .home-grid.d-between { --step: 107; --cap: 7; --fit: 18; --gap-y: 52px; }
 .home-grid.d-spacious { --step: 124; --cap: 6; --fit: 18; --gap-y: 68px; }
 @media (min-width: 1280px) { .home-grid.d-between { --step: 111; --cap: 10; --gap-y: 56px; } .home-grid.d-spacious { --step: 132; --cap: 8; --gap-y: 80px; } }
-@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 14; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 10; --gap-y: 88px; } }
-/* Spacious' 12 columns take 1658 px: from 1780 px, so its margins stay as wide as the top bar's inset. */
+@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 14; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 11; --gap-y: 88px; } }
+/* Spacious' 12 columns take 1658 px: from 1780 px, so its margins stay wider than the top bar's inset (11 under it). */
 @media (min-width: 1780px) { .home-grid.d-spacious { --cap: 12; } }
 /* A window too narrow for them: as many as fit (n columns take n × step − 22 px), never fewer than 3. */
 @container home (max-width: 726px) { .home-grid.d-between { --fit: 6; } }
