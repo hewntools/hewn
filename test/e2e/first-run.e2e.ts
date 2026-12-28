@@ -2518,8 +2518,10 @@ try {
       await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
       if (await add.count()) throw new Error("Add to Home is still there");
       if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("the ring left Small");
-      // Placed: a press on another size changes nothing.
-      await sizes.getByRole("button", { name: /^Medium,/ }).click();
+      // Placed: the sizes are locked, and a press on another size changes nothing.
+      const medium = sizes.getByRole("button", { name: /^Medium,/ });
+      if ((await medium.getAttribute("aria-disabled")) !== "true") throw new Error("the sizes aren't locked after Add to Home");
+      await medium.click({ force: true });
       if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("a press after Add to Home moved the ring");
       const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
       if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "small")) throw new Error(`Home: ${JSON.stringify(layout)}`);
