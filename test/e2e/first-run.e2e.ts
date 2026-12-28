@@ -3670,6 +3670,8 @@ export const operations = {
     await sheet.getByText("2 more calls like it waiting").waitFor();
     await page.screenshot({ path: shot("allow-all") });
     await sheet.getByRole("button", { name: "Allow all 3" }).click();
+    // A count for several: it says what it counts.
+    await page.locator(".toast", { hasText: /^Claude Code may run all 3 calls now$/ }).waitFor();
     const counts = (await Promise.all(calls)).map((r: any) => (r.isError ? r.content[0].text : JSON.parse(r.content[0].text).result.count));
     if (counts.join() !== "7,8,9") throw new Error(`the calls answered ${counts.join(" · ")}`);
     await page.waitForFunction(() => document.title === "Hewn", undefined, { timeout: 20_000 });

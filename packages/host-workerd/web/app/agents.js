@@ -619,7 +619,7 @@ async function confirmationSheet(c) {
   };
   const allowAll = async (close) => {
     await api("/confirmations/all", { method: "POST", body: { ids: [c.id, ...alike.map((x) => x.id)] } });
-    toast(asker ? `${who} may run all ${alike.length + 1} now` : `The ${alike.length + 1} calls run now`);
+    toast(asker ? `${who} may run all ${alike.length + 1} calls now` : `The ${alike.length + 1} calls run now`);
     pollInbox();
     close(true);
   };
