@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -28,6 +28,11 @@
     {
       "version": 5,
       "line": "A shared occasion, like an anniversary, can be deleted from the sheet that opens on a tap",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "An occasion for several people reads as the occasion, with how many people under it, and a renamed occasion is deleted under the new name",
       "date": "2026-12-28"
     }
   ],

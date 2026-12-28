@@ -41,16 +41,19 @@ addEventListener("hewn:theme", themedImages);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
- * What a tool needs, in words, for its card, as sentences: nothing shown when it needs nothing; "Uses a model" and the
- * tools it uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see
- * toolRef). The model is set up on its install sheet, not named on the card (the owner, #872). The hosts it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
+ * What a tool needs, in words, for its card, a sentence a line: nothing shown when it needs nothing; "Uses a model" and the
+ * tools it uses, then those it works with but doesn't need (optional), one by name with its glyph (`names`: see
+ * toolRef), more as how many. The model is set up on its install sheet, not named on the card (the owner, #872). The hosts
+ * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, names) {
-  const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
+  const uses = (c.needs.tools ?? []).map((id) => toolRef(id, names));
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  // One sentence for what it uses and works with.
-  const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
-  return line && h("div", { class: "small hub-needs" }, line);
+  // One line for what it uses and one for what it works with: one app by name with its glyph, more as how many (the names
+  // are on the install sheet and the app page, a row each).
+  const apps = (refs) => (refs.length > 1 ? `${refs.length} apps` : refs[0]);
+  const line = (...parts) => h("div", { class: "small hub-needs" }, ...parts, ".");
+  return [c.needs.model && line("Uses a model"), uses.length > 0 && line("Uses ", apps(uses)), works.length > 0 && line("Works with ", apps(works))];
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */

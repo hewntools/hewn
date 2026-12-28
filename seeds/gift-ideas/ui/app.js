@@ -66,7 +66,6 @@ function localToday() {
 const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
 const longTodayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const monthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", timeZone: "UTC" });
-const andList = new Intl.ListFormat(globalThis.hewn?.locale, { type: "conjunction" });
 const shortMonthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthShortFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", timeZone: "UTC" });
@@ -458,12 +457,14 @@ function renderAgenda(allGroups) {
     <h3 class="later-head">Later</h3>
     <ul class="later">${later.map((g) => {
       const solo = soloPerson(g);
-      // One occasion for several people: "Christmas Eve for Ada, Ben and Maya", not a list that reads as four.
-      const who = !solo && g.items.some((u) => u.person_name) ? ` for ${andList.format(g.items.map((u) => u.person_name).filter(Boolean))}` : "";
+      // One occasion for several people: the title is the occasion alone ("Christmas Eve"), and the line under it says how
+      // many ("3 people"), not a list of names in a heading.
+      const names = g.items.map((u) => u.person_name).filter(Boolean);
+      const who = !solo && names.length ? `<span class="who">${names.length === 1 ? `For ${esc(names[0])}` : `${names.length} people`}</span>` : "";
       const occ = sharedOccasion(g);
       const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>
-        <span class="t">${esc(groupTitle(g))}${esc(who)}</span><span class="w">${farText(g.days_until)}</span></li>`;
+        <span class="t">${esc(groupTitle(g))}${who}</span><span class="w">${farText(g.days_until)}</span></li>`;
     }).join("")}</ul>` : "");
   const more = $("#agenda-more");
   if (more) more.addEventListener("click", () => { showAllAgenda = !showAllAgenda; renderAgenda(allGroups); });
@@ -518,7 +519,7 @@ function renderPeople() {
     if (p.idea_count) counts.push(plural(p.idea_count, "idea", "ideas"));
     if (p.bought_count) counts.push(`${p.bought_count} bought`);
     const shelf = boxes.length
-      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(", ")}</span>`
+      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(" and ")}</span>`
       : `${box("g-none")}<span class="count">No ideas yet</span>`;
     const initial = esc([...p.name.trim()][0]?.toUpperCase() ?? "?");
     return `<li class="person" tabindex="0" role="button" data-person="${p.id}">
@@ -753,7 +754,10 @@ function openOccasion(id) {
     read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
     save: async (name) => {
       await call("update_occasion", { id: o.id, name });
+      // The new name everywhere in the sheet: its heading, the ⋯ item and the confirm (which reads o.name).
+      o.name = name;
       $("#pd-name").textContent = name;
+      $("#delete-occasion .cut").textContent = name;
       refresh().catch(() => {});
     },
   });
