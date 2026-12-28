@@ -470,7 +470,9 @@ try {
     if ((await modeButton("Checking required").getAttribute("aria-pressed")) !== "true") throw new Error("not on Checking required at first");
     await modeButton("Auto Mode").click();
     await until("live");
-    await sheet.getByText("Goes live once the automated checks pass. New access and new settings still wait for you.").waitFor();
+    // Each sentence on its own line.
+    await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
+    await sheet.getByText("New access and new settings still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
