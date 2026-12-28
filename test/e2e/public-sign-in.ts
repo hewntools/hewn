@@ -24,6 +24,8 @@ function forward(publicPort: number, url: URL, method: string, headers: Record<s
   return new Promise<{ status: number; headers: Record<string, string>; body: Buffer }>((resolve, reject) => {
     // A connection each (the listener may close one after its answer).
     const r = request({ host: "127.0.0.1", port: publicPort, path: `${url.pathname}${url.search}`, method, headers: { ...headers, host: url.host }, agent: false }, (m) => {
+      // A connection closed mid-answer (or the timeout below) fails the answer, not the request.
+      m.on("error", reject);
       const chunks: Buffer[] = [];
       m.on("data", (c: Buffer) => chunks.push(c));
       m.on("end", () => resolve({ status: m.statusCode!, headers: Object.fromEntries(Object.entries(m.headers).map(([k, v]) => [k, [v ?? ""].flat().join("\n")])), body: Buffer.concat(chunks) }));
@@ -61,11 +63,11 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
    * `holdBack`: the cookie never comes with a page load (a browser that holds it back every time); `dropCookies`:
    * the browser keeps none; `noStorage`: the page's sessionStorage throws, as with site storage turned off.
    */
-  /** Forwards that failed twice: named in a step's failure, as what the page waited on. */
-  const forwardsFailed: string[] = [];
   const onPublic = async ({ holdBack = false, dropCookies = false, noStorage = false } = {}) => {
     const ctx = await browser.newContext();
     const loads: string[] = [];
+    /** Forwards that failed: named in a step's failure, as what the page waited on. */
+    const forwardsFailed: string[] = [];
     await ctx.route(`${PUBLIC}/**`, async (route: any) => {
       const r = route.request();
       const { "accept-encoding": _encoding, ...headers } = await r.allHeaders();
@@ -79,10 +81,12 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
         // The mark's value and a ticket differ each time; "with": the session cookie came along.
         loads.push(`${r.url().slice(PUBLIC.length).replace(/signed-in=[^&#]*/, "signed-in").replace(/ticket=[^&#]*/, "ticket")} ${/__Host-hewn_web=/.test(headers.cookie ?? "") ? "with" : "without"}`);
       }
-      // A forward that fails (the listener closed the connection) is tried once more, then fails the request in the
-      // page: a route left neither fulfilled nor aborted would hold that request forever, and the page with it.
-      const res = await send(new URL(r.url()), r.method(), headers, r.postDataBuffer())
-        .catch(() => send(new URL(r.url()), r.method(), headers, r.postDataBuffer()))
+      // A forward the listener refused (it never saw the request) is tried once more; any other failure fails the
+      // request in the page, as a request the listener may have handled isn't sent twice (a sign-in ticket is good once).
+      // A route left neither fulfilled nor aborted would hold that request forever, and the page with it.
+      const forwardOnce = () => send(new URL(r.url()), r.method(), headers, r.postDataBuffer());
+      const res = await forwardOnce()
+        .catch((e: NodeJS.ErrnoException) => (e.code === "ECONNREFUSED" ? forwardOnce() : Promise.reject(e)))
         .catch((e: Error) => (forwardsFailed.push(`${r.method()} ${r.url().slice(PUBLIC.length)}: ${e.message}`), null));
       if (!res) return route.abort("connectionreset");
       for (const h of ["transfer-encoding", "connection", "keep-alive", ...(dropCookies ? ["set-cookie"] : [])]) delete res.headers[h];
@@ -129,7 +133,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
       for (let i = 0; i < 50 && loads.length < n; i++) await page.waitForTimeout(100);
       await page.waitForTimeout(500);
     };
-    return { ctx, page, loads, follow, settle };
+    return { ctx, page, loads, follow, settle, forwardsFailed };
   };
   const expectLoads = (loads: string[], want: string[]) => {
     if (loads.join(", ") !== want.join(", ")) throw new Error(`loads: ${loads.join(", ")}; expected ${want.join(", ")}`);
@@ -278,7 +282,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
     });
 
     await step("a page that opens Hewn in a window of its own keeps no handle on it, so it can't move Hewn to an address of its choosing (#166)", async () => {
-      const { ctx, page } = await onPublic();
+      const { ctx, page, forwardsFailed } = await onPublic();
       try {
         const { ticket } = await sv.admin("web-ticket", {});
         await page.goto(`${PUBLIC}/auth?ticket=${ticket}`);
