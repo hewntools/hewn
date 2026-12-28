@@ -45,7 +45,7 @@ An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 
 
 **A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". The license of a fork is the one the manifest of the original names, locked, and the row says so (Apache 2.0 for one of the Official Apps). When that manifest names none, the fork is all rights reserved. A `LICENSE` file the original came with is never read for a license, since a few words in it can take rights away, and it goes with the fork as it came.
 
-An install sheet for an app whose manifest names no license, but that comes with a `LICENSE` file, points you to that file under **Source code**.
+An install sheet for an app whose manifest names no license, but that comes with a `LICENSE` file, says the license is in the `LICENSE` file, which opens from there.
 
 When a `LICENSE` is written, the original's author and you are both named:
 
