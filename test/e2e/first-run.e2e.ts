@@ -964,9 +964,12 @@ try {
     try {
       // Back to Get started's first step.
       const toFirst = async () => {
+        // Saved through Hewn's API: just after another app's page, the frame there may still be that app's.
+        const saved = await page.evaluate(() =>
+          fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) }).then((r) => r.status),
+        );
+        if (saved !== 200) throw new Error(`saving Get started's step answered ${saved}`);
         await page.goto(`${web}/#/app/get-started`);
-        await getStarted().locator("h1").first().waitFor();
-        await page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "install" }));
         await page.reload();
         await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       };
