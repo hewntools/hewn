@@ -74,11 +74,20 @@ export function licenseAuthor(license: string | undefined): string | null {
   return null;
 }
 
-/** The license a LICENSE file is, by its title, for an app whose manifest names none: MIT or Apache 2.0, else undefined. */
+/**
+ * The license a LICENSE file is, by its fixed text, for an app whose manifest names none: MIT, Apache 2.0, BSD-2-Clause,
+ * BSD-3-Clause or ISC, else undefined (GPL's text doesn't say whether it's -only or -or-later).
+ */
 export function licenseIdOf(license: string | undefined): string | undefined {
   const head = headLines(license ?? "").join("\n");
   if (/^MIT License$/im.test(head) || /^Permission is hereby granted, free of charge,/im.test(head)) return "MIT";
   if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
+  if (/^ISC License$/im.test(head) || /^Permission to use, copy, modify, and\/or distribute this software for any purpose/im.test(head)) return "ISC";
+  if (/^Redistribution and use in source and binary forms, with or without/im.test(head)) {
+    // The 4-clause one asks for credit in advertising: no fixed id here.
+    if (/^(?:\d\.\s*)?All advertising materials/im.test(head)) return undefined;
+    return /^(?:\d\.\s*)?Neither the name of/im.test(head) ? "BSD-3-Clause" : "BSD-2-Clause";
+  }
   return undefined;
 }
 
