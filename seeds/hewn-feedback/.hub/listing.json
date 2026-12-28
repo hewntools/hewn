@@ -4,7 +4,7 @@
     "Hewn",
     "Code"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
     {
       "version": 3,
       "line": "Post from Hewn asks first with the title and the text, Delete draft clears the box, and matching by hand and New are gone",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Sample drafts, offered unticked on the install sheet",
       "date": "2026-12-28"
     }
   ],

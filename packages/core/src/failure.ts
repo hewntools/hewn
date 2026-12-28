@@ -92,6 +92,9 @@ function explainLog(log: string[]): BuildFailure {
   if (hung) return say("Its code kept Hewn's apps from responding", `${hung[1][0].toUpperCase()}${hung[1].slice(1)} never let go (an endless loop?), so Hewn's apps were restarted. It wasn't tried again: it would do the same.`);
   const noModel = /^model unavailable: ([\s\S]*)$/.exec(msg);
   if (noModel) return say("Model not available", noModel[1].trim());
+  // An update from Official Apps that couldn't go on: the fact as the title (an app by its name), what to do under it.
+  const update = /^((?:The update of .+ (?:failed|was stopped))|(?:.+ changed while this update waited))\.\n([\s\S]+)$/.exec(msg);
+  if (update) return say(update[1], update[2].trim());
   const refused = /^refused: ([\s\S]*)$/.exec(msg);
   if (refused) return say("Not built", refused[1].trim() || "The builder declined it.");
   // The builder's sign-in (a build's copy of yours) stopped working, or runs out too soon to start: its own words say what to do.

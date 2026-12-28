@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 8,
+  "version": 9,
   "versions": [
     {
       "version": 1,
@@ -44,6 +44,11 @@
     {
       "version": 8,
       "line": "Suggest lines from your other apps, and see when the last brief went",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "Sample briefs, offered unticked on the install sheet, shown as samples and never as sent",
       "date": "2026-12-28"
     }
   ],

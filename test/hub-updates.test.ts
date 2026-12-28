@@ -3,6 +3,7 @@
 // offered, and Update makes the tool's next version with its data, keys, settings and grants kept. Nothing updates
 // without the owner's press, and a tool the owner changed gets no offer.
 import assert from "node:assert/strict";
+import { explainFailure } from "@hewntools/core/failure.ts";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -169,6 +170,13 @@ describe("updates from Official Tools (#472)", () => {
       assert.deepEqual([u.missing, u.behind, u.behindAs, u.updating], [[conn], [conn], { [conn]: connId }, []], "it needs the connection, which you have at the version before");
       assert.deepEqual(offered().find((x) => x.capabilityId === connId)!.behind, []);
       await assert.rejects(t.platform.hubUpdate(USER, shelf, appId), (e: any) => e.code === "conflict");
+      // Another change to the connection on its way (an agent's) isn't its update: nothing comes of it by itself.
+      t.platform.registry.insertBuild({ id: `b-agent-${conn}`, capabilityId: connId, kind: "modify", request: { request: "x" }, requestedBy: t.claude.id, baseVersion: 1, builder: "script" });
+      try {
+        assert.deepEqual(t.platform.hubUpdates(USER, shelf).find((x) => x.capabilityId === appId)?.updating ?? [], [], "an agent's change: the app's update doesn't say it waits");
+      } finally {
+        t.platform.registry.updateBuild(`b-agent-${conn}`, { status: "cancelled" });
+      }
 
       const first = await t.platform.hubUpdate(USER, shelf, connId);
       // The connection's update on its way: the app's is offered with Update, and starts after it.
@@ -280,7 +288,8 @@ describe("an update that waits for the update of what it needs (#821)", () => {
     assert.equal((await t.platform.settle(first.buildId)).status, "failed");
     const failed = await t.platform.settle(second.buildId);
     assert.equal(failed.status, "failed");
-    assert.match(failed.log.join("\n"), /both updates are offered again, so press Update all again/);
+    // The app by its name, never a build's id: the fact as the title, what to do under it.
+    assert.deepEqual(explainFailure(failed.log), { title: "The update of GitHub Stopped failed", detail: "Press Update all to try both updates again." });
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === connId || u.capabilityId === appId).map((u) => u.capabilityId).sort(), [appId, connId].sort());
   });
 

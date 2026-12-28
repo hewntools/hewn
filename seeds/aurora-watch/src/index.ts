@@ -222,7 +222,8 @@ export const operations = {
 
   "get_place@1": (_input: unknown, ctx: Ctx) => {
     const p = readPlace(ctx.db);
-    return p ? placeView(p) : null;
+    // `sample`: still the place the sample data chose: the page says what it shows is for the sample place.
+    return p ? { ...placeView(p), ...(placeIsSample(ctx.db) ? { sample: true } : {}) } : null;
   },
 
   "fetch_tonight@1": async (input: NightInput & { noaa?: unknown; met?: unknown; quiet?: boolean }, ctx: Ctx) => {
@@ -261,7 +262,7 @@ export const operations = {
     const place = readPlace(ctx.db);
     const now = Date.now();
     if (!place) return widgetData(null, null, now, input.date);
-    return widgetData(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date);
+    return widgetData(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date, placeIsSample(ctx.db));
   },
 };
 

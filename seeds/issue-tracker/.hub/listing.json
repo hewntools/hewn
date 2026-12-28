@@ -4,7 +4,7 @@
     "Code",
     "Work"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "The update from v2 no longer fails",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Sample data, offered unticked on the install sheet, and a sample issue with your note on it stays out of the daily brief",
       "date": "2026-12-28"
     }
   ],
