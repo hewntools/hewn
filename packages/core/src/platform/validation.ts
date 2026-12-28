@@ -973,24 +973,30 @@ export class Validation extends Domain {
   /**
    * Rule 2 (#823): whether an agent's change in Auto Mode waits for the owner's review because the tool acts in the
    * owner's name. "has": it has a hitl operation, live or in this change (one added counts, one removed too). "uses": it
-   * may call another tool's hitl operation, one it asks for (live or in this change) or holds a grant to. Its page's
-   * calls count as the owner's, so the code behind them is never an agent's the owner hasn't seen.
+   * may call another tool's hitl operation, one it asks for (live or in this change) or holds a grant to, in the tool
+   * that answers for the one it names (answerFor: an Official tool installed under another id). Its page's calls count
+   * as the owner's, so the code behind them is never an agent's the owner hasn't seen. A tool the agent can't see, or one
+   * not installed, is left out: whether the change waits says nothing of the owner's other tools (as `asked` below), and
+   * a call through to it from the page waits for the owner anyway (invocation: a hitl call the owner didn't start).
    */
-  private hitlOf(capabilityId: string, live: CapabilityManifest | undefined, manifest: CapabilityManifest): "has" | "uses" | undefined {
+  private hitlOf(build: BuildRow, live: CapabilityManifest | undefined, manifest: CapabilityManifest): "has" | "uses" | undefined {
     const versions = [live, manifest].filter((m): m is CapabilityManifest => !!m);
     if (versions.some((m) => m.operations.some((o) => actsInOwnersName(m, o)))) return "has";
-    // Another tool's operation, by its key ("post_issue@1"), as that tool's live version has it.
-    const actsFor = (callee: string, key: string) => {
+    const viewer = this.viewerOf(build);
+    // Another tool's operation, by its key ("post_issue@1"), as the live version of the tool answering for it has it.
+    const actsFor = (named: string, key: string) => {
+      const callee = this.d.grants.answerFor(build.capabilityId, named);
+      if (callee === build.capabilityId || (viewer && !this.canSee(viewer, callee))) return false;
       const c = this.registry.getCapability(callee);
       const m = c?.activeVersion ? this.registry.getVersion(callee, c.activeVersion)?.manifest : undefined;
       const op = m?.operations.find((o) => opKey(o.name, o.version) === key);
       return !!m && !!op && actsInOwnersName(m, op);
     };
     const asked = versions.flatMap((m) => (m.requires?.capabilities ?? []).flatMap((c) => c.operations.map((key) => [c.id, key] as const)));
-    const granted = [...this.registry.grants(capabilityId)]
+    const granted = [...this.registry.grants(build.capabilityId)]
       .filter((g) => g.startsWith("capability:"))
       .map((g) => g.slice("capability:".length).split("/") as [string, string]);
-    return [...asked, ...granted].some(([callee, key]) => callee !== capabilityId && actsFor(callee, key)) ? "uses" : undefined;
+    return [...asked, ...granted].some(([named, key]) => named !== build.capabilityId && actsFor(named, key)) ? "uses" : undefined;
   }
 
   private async decide(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
@@ -1007,7 +1013,7 @@ export class Validation extends Domain {
     const viewer = this.viewerOf(build);
     const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, this.d.grants.answerFor(build.capabilityId, callee))) && this.d.grants.offersTo(build.capabilityId, callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
-    const hitl = mode === "live" ? this.hitlOf(build.capabilityId, live, manifest) : undefined;
+    const hitl = mode === "live" ? this.hitlOf(build, live, manifest) : undefined;
     const held = mode === "wait" || asks || moved || hitl ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
     const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {

@@ -3458,12 +3458,13 @@ const reviewReason = (r: BuildReview, fix = false) =>
     ? "the owner asked for this fix and allows it before it goes live"
     : r.moved
       ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
-      : r.hitl
-      ? r.hitl === "has"
-        ? "the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner"
-        : "the tool can call operations that act in the owner's name (hitl), so changes to it wait for the owner"
-      : r.asks
-      ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
+      : r.asks || r.hitl
+      ? [
+          r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
+          r.hitl && (r.hitl === "has" ? "the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner" : "the tool can call operations that act in the owner's name (hitl), so changes to it wait for the owner"),
+        ]
+          .filter(Boolean)
+          .join("; ")
       : "an agent's new tools and changes wait for the owner's approval";
 
 /** The line a held build's log says why in (`reviewReason`, in parentheses). */

@@ -61,8 +61,10 @@ function reviewAsks(r, b, all) {
   const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The app was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
   // The app named as everywhere, with its glyph; a connection as "the ◎ GitHub connection".
   const c = b && all?.get(b.capabilityId);
-  const appNamed = () => (c?.kind === "connection" ? ["the ", capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
-  const hitl = r.hitl && b && h("div", { class: "small muted" }, "Changes to ", ...appNamed(), r.hitl === "has" ? " wait for you because it has HITL operations." : " wait for you because it can use HITL operations.");
+  const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
+  const because = r.hitl === "has" ? "because it has HITL operations." : "because it can use HITL operations.";
+  // A new app: the app itself waits, not changes to it.
+  const hitl = r.hitl && b && h("div", { class: "small muted" }, ...(b.kind === "create" ? [...appNamed("The "), ` waits for you ${because}`] : ["Changes to ", ...appNamed(), ` wait for you ${because}`]));
   if (!lines.length) return hitl || null;
   const rest = h("div", { class: "small muted" }, lines.join(" "));
   return hitl ? [hitl, rest] : rest;

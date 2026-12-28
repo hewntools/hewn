@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; in Auto Mode
-// ("live") it goes live once the checks pass, and only new access and new settings wait. The owner's retry of an
+// ("live") it goes live once the checks pass, and only new access, new settings and changes to apps with hitl operations wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -276,7 +276,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(reworded.review!.asks, undefined);
     assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (hitl)")), reworded.log.join("\n"));
     await t.platform.rejectBuild(USER, reworded.buildId);
-    // Another app's operation that doesn't act in the owner's name holds nothing.
+    // Asking for get@1 too: still allowed to use post@1, so it still waits.
     const plain = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["post@1", "get@1"] }])));
     assert.equal(plain.review?.hitl, "uses", "still allowed to use post@1");
     await t.platform.rejectBuild(USER, plain.buildId);
@@ -284,6 +284,17 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(away.status, "promoted", away.log.join("\n"));
     const after = await modify(t.claude, reword);
     assert.equal(after.status, "promoted", `only get@1 now: ${after.log.join("\n")}`);
+  });
+
+  test("an app named by the Official id it was installed as answers for it: its HITL operation holds the change too (#823)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    // Poster stands in for the Official "hub-poster", as an Official app installed under another id does.
+    t.platform.registry.setSource("poster", { from: "hub", id: "hub-poster", name: "Poster", version: 1, hash: "x" } as never);
+    mode(t.claude, "live");
+    const asked = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "hub-poster", operations: ["post@1"] }]))));
+    assert.equal(asked.status, "review", asked.log.join("\n"));
+    assert.equal(asked.review!.hitl, "uses");
   });
 
   test("the owner's own change goes live whatever the agents' modes, built on an agent's version too", async () => {
