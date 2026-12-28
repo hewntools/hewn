@@ -291,7 +291,7 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
   - Only an agent's own call, made directly, is kept for it (`confirmations.code_hash`). A call reached through another tool, a page's call and a schedule's aren't.
   - It runs as the agent's call: the agent as caller and origin, with the yes for that one operation on that code. What it calls is asked for as the agent's calls are, a destructive call included.
   - It runs only on the code the call was asked for: checked before it runs, and again if a version goes live while it loads (`expectCode`, carried through the restart). Code that changed is refused, with nothing run.
-  - The agent that's gone, or a tool that's gone, refuses it too. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
+  - It isn't run when the agent or the tool is gone. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 

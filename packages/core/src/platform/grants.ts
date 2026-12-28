@@ -671,7 +671,8 @@ export class Grants extends Domain {
     } catch (e) {
       const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
       // One refused before it ran leaves no call in Activity: Hewn's log has it.
-      if (error.code === "not_found" || error.code === "conflict" || error.code === "awaiting_confirmation") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "awaiting_confirmation") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
       return { error };
     }
   }

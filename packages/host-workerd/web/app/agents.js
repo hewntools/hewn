@@ -588,7 +588,9 @@ async function confirmationSheet(c) {
     const r = await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
     // A hitl call whose caller stopped waiting ran on this allow: how it went, as Activity has it.
     if (r?.ran) {
-      if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: Infinity, dismiss: true });
+      // It ran, and stopped at a call of its own that waits for the owner: that one is in the Inbox now.
+      if (r.ran.error?.code === "awaiting_confirmation") toast([opWords(op), " on ", capRef(cap, c.capabilityId), " stopped at a call that waits for you"], { dot: "warn", ms: Infinity, dismiss: true });
+      else if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: Infinity, dismiss: true });
       else toast([opWords(op), " ran on ", capRef(cap, c.capabilityId)]);
     } else toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
