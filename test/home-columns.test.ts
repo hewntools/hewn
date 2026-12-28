@@ -9,12 +9,12 @@ import { test } from "node:test";
 
 const css = readFileSync(join(import.meta.dirname, "..", "packages/host-workerd/web/app.css"), "utf8");
 
-/** The declarations of `selector` in the rules at `media` ("" for none), as a map. */
+/** The custom properties `selector` sets in the one-line rules at `media` ("" for those outside any), as a map. */
 const rule = (selector: string, media: string) => {
-  const body = media ? css.match(new RegExp(`@media \\(min-width: ${media}\\) \\{([^@]*?)\\}\\s*\\}`))?.[1] ?? "" : css;
+  const lines = css.split("\n").filter((l) => (media ? l.startsWith(`@media (min-width: ${media})`) : !l.startsWith("@")));
   const esc = selector.replace(/[.]/g, "\\.");
-  const found = [...body.matchAll(new RegExp(`(?:^|\\}|\\n)\\s*${esc} \\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(";");
-  return Object.fromEntries(found.split(";").map((d) => d.split(":").map((x) => x.trim())).filter(([k, v]) => k?.startsWith("--") && v));
+  const found = lines.flatMap((l) => [...l.matchAll(new RegExp(`(?:^|[{}]\\s*)${esc} \\{([^}]*)\\}`, "g"))].map((m) => m[1]));
+  return Object.fromEntries(found.join(";").split(";").map((d) => d.split(":").map((x) => x.trim())).filter(([k, v]) => k?.startsWith("--") && v));
 };
 
 test("Home's columns from 1720 px: 18 at Compact, 14 at Between and 12 at Spacious, one more on each side than before", () => {
