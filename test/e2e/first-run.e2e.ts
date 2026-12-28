@@ -3465,7 +3465,7 @@ try {
     if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("Cancel restored it");
   });
 
-  await step("Back goes to the page the owner came from: Home, Info, Versions, then Back to Info and Back to Home; a version page opened from a link goes back to its Info (#661)", async () => {
+  await step("Back goes to the page the owner came from: Home, Info, Versions, then Back to Info, and the Hewn mark to Home, since Back would only go there; a version page opened from a link goes back to its Info (#661)", async () => {
     const back = (p: any) => p.locator(".topbar-left .glass-bar a");
     await page.goto(`${web}/#/`);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
@@ -3474,9 +3474,14 @@ try {
     await page.goto(`${web}/#/c/reading-list/versions`);
     await page.getByRole("heading", { name: "Versions", exact: true }).waitFor();
     // Versions' Back is Info, under the tool's name and glyph, and goes there; Info's is Home, where the owner came from.
+    // The Hewn mark sits before it, and goes Home from any page (D8).
+    if ((await page.locator(".topbar-left > .home-mark").getAttribute("href")) !== "#/") throw new Error("Versions has no Hewn mark that goes Home");
     await back(page).filter({ hasText: "Reading List" }).click();
     await page.waitForURL(/#\/c\/reading-list$/);
-    await back(page).filter({ hasText: /^‹ Home$/ }).click();
+    await page.locator(".info-section", { hasText: "Versions" }).waitFor();
+    // Info's Back would go Home, where the owner came from: it isn't shown, and the Hewn mark at the far left goes there (D8).
+    if (await back(page).count()) throw new Error(`Info has a Back that only goes Home: ${await back(page).first().textContent()}`);
+    await page.locator(".topbar-left > .home-mark").click();
     await page.waitForURL(/#\/$/);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
     // From Official Tools to a tool's Info: Back goes to Official Tools, as Back.
@@ -4785,7 +4790,7 @@ export const operations = {
     if (notes !== 1) throw new Error(`${notes} Stopped. notes`);
     await page.unroute("**/api/intake");
   });
-  await step("on a phone, an open tool's bar keeps ••• alone, which holds Change… (the drawer) and Share…, and the tool's name has the room (#116)", async () => {
+  await step("on a phone, an open tool's bar keeps ••• alone, which holds Change… (the drawer) and Share…, and the tool's name has the room (#116); Info's bar folds the same way (D8)", async () => {
     // What each tool bar shows (its items not hidden by the phone rule).
     const shown = () => page.locator(".tool-actions").first().locator(":scope > *").evaluateAll((els: Element[]) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => (e.textContent ?? "").trim()));
     // The bar is drawn, then drawn again once the tool's state arrives: what it shows once that has held for 300 ms.
@@ -4814,9 +4819,10 @@ export const operations = {
       await page.getByRole("menuitem", { name: "Change", exact: true }).click();
       await page.locator(".drawer").waitFor();
       if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("•••'s Change… opened a new page");
-      // Info's bar is as it was (no name in it to make room for).
+      // Info's bar folds the same way, beside the Hewn mark and its Back (D8).
       await page.goto(`${web}/#/c/reading-list`);
-      await page.getByRole("link", { name: "Change…" }).waitFor();
+      await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
+      await settles("•••", "Info on a phone");
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();
@@ -10352,7 +10358,7 @@ export const operations = {
     const p = await ctx.newPage();
     try {
       await p.goto(`${web}/#/c/reading-list`);
-      await p.getByRole("link", { name: "Change…" }).waitFor();
+      await p.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       // Beside the icon and Open, a long name and its purpose had half the screen (366 / 174 / 80 px).
       const head = await p.locator(".info-page > .info-head").evaluate((e: Element) => {
         const r = (x: Element | null) => x!.getBoundingClientRect();
