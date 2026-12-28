@@ -623,7 +623,7 @@ dialog .sheet-steps { flex-wrap: wrap; }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
-.inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
 /* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
@@ -819,6 +819,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
+/* The tabs fold into ☰ up to 720 px: from 641 px to about 700 px, Search, the tabs, ? and the Inbox ran into the brand. */
+@media (max-width: 720px) { .main-nav { display: none; } .nav-menu { display: inline-flex; } }
 /* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }
