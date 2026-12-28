@@ -894,7 +894,7 @@ function saveOnLeave(field, { read, save }) {
   line.setAttribute("aria-live", "polite");
   const clear = () => { field.classList.remove("failed"); markBirthday(field, []); line.remove(); };
   const fail = (message, retry, fields) => {
-    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save, so open the person and try again."); return; }
+    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save, so open it and try again."); return; }
     // A birthday error names its boxes: only those turn red, not the whole field.
     if (fields?.length) markBirthday(field, fields);
     else field.classList.add("failed");

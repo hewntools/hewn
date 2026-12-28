@@ -252,7 +252,7 @@
     {
       "name": "update_occasion",
       "version": 1,
-      "description": "Rename an occasion of your own, or move its date. Date MM-DD repeats every year, and YYYY-MM-DD happens once.",
+      "description": "Rename an occasion you added, or move the date. Date MM-DD repeats every year, and YYYY-MM-DD happens once.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",

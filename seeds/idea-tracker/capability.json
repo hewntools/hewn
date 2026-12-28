@@ -752,7 +752,7 @@
       "name": "widget_best",
       "version": 1,
       "sideEffect": "read",
-      "description": "Widget: the best bet, the highest-rated idea still in play, with its stars and the stage it is at, in Idea Tracker's own look. Returns what its layout (ui/widgets/best.html) is filled with, and its plain words as text.",
+      "description": "Widget: the best bet, the highest-rated idea still in play, with the stars and the stage, in the look of Idea Tracker. Returns what the layout ui/widgets/best.html is filled with, and the same in plain words as text.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object" }
     }
@@ -760,7 +760,7 @@
   "widgets": [
     {
       "name": "ideas",
-      "version": 1,
+      "version": 2,
       "title": "Ideas",
       "operation": "widget_ideas@1",
       "layout": "ui/widgets/ideas.html",
