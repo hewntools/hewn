@@ -552,7 +552,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .install-first .cap-ref { white-space: nowrap; }
 .install-first > .row-buttons { display: flex; flex: none; justify-content: flex-end; }
 @media (max-width: 640px) {
-  .install-first { flex-wrap: wrap; }
+  .install-first { flex-wrap: wrap; align-items: flex-start; }
   .install-first > .row-buttons { flex-basis: 100%; }
 }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }

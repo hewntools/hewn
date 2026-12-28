@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNeeded, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -280,12 +280,19 @@ function needsWords(ids, cards, ref) {
   return parts;
 }
 
+/** Which of what an app needs its button installs: the first the words name (apps, then connections) on the shelf. */
+const firstNeeded = (ids, cards) => {
+  const on = ids.filter((id) => cards.some((t) => t.id === id));
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  return on.find((id) => !conn(id)) ?? on[0] ?? null;
+};
+
 /**
  * "Install ◎ GitHub": installs the first of what an app needs, on a card, its page and its install sheet alike. From
  * Get started (`guide`), a connection keeps the way back and an app opens once live. `close`: the sheet it's in, closed
  * first.
  */
-function installFirstButton(id, cards, { guide = false, close = null, cls = "sm" } = {}) {
+function installFirstButton(id, cards, { guide = false, close = null, cls = "sm", describedBy = null } = {}) {
   const card = cards.find((t) => t.id === id);
   const label = `Install ${card?.name ?? id}${card?.kind === "connection" ? " connection" : ""}`;
   let going = false;
@@ -294,12 +301,14 @@ function installFirstButton(id, cards, { guide = false, close = null, cls = "sm"
     {
       class: `${cls} install-first-btn`,
       "aria-label": label,
+      ...(describedBy ? { "aria-describedby": describedBy } : {}),
       onclick: async () => {
         if (going) return;
         going = true;
         try {
-          close?.();
           const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
+          // The sheet it's in goes only once the other one can open.
+          close?.();
           await installSheet(preview, { from: "Official App", ...(!guide ? {} : card?.kind === "connection" ? { guide: true } : { open: true }) });
         } catch (e) {
           fail(e);
@@ -339,7 +348,8 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     if (!subject) {
       // "Install the ◎ GitHub connection first.", each one a link to its page, and the button that installs the first.
       const linked = (id) => (on(id) ? link(id, toolRef(id, { shelf: cards })) : h("span", { class: "mono" }, id));
-      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), on(ids[0]) && h("div", { class: "row-buttons" }, installFirstButton(ids[0], cards, { guide, close })));
+      const first = firstNeeded(ids, cards);
+      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), first && h("div", { class: "row-buttons" }, installFirstButton(first, cards, { guide, close })));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };

@@ -7,7 +7,7 @@ import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag,
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNeeded, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -83,7 +83,7 @@ const official = () => h("span", { class: "row tight hub-official" }, brandTile(
  * What a card's app needs first, as one sentence, each with its glyph: "Needs the ◎ GitHub connection." (round 2, #838).
  * Its button installs the first of them, so the problem comes with what to do about it.
  */
-const needsFirst = (c, names = {}) => h("p", { class: "small warn-text hub-card-needs" }, "Needs ", ...refList(needsWords(c.missing, names.shelf ?? [], (id) => toolRef(id, names)), "."));
+const needsFirst = (c, names = {}) => h("p", { class: "small warn-text hub-card-needs", id: `hub-needs-${c.id}` }, "Needs ", ...refList(needsWords(c.missing, names.shelf ?? [], (id) => toolRef(id, names)), "."));
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
 function oneAtATime(run) {
@@ -110,12 +110,12 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
-    // One that needs another first says so, and its button installs that one (the first, when it needs more): never an
-    // Install that's off.
-    const first = c.missing.length > 0 ? names?.shelf?.find((t) => t.id === c.missing[0]) : null;
-    let button;
-    if (first) button = installFirstButton(first.id, names.shelf, { guide: !!guide, cls: "sm hub-card-install" });
-    else {
+    // One that needs another first says so, and its button installs that one (the first named, when it needs more):
+    // never an Install that's off. One whose need isn't on the shelf has the line and no button.
+    const first = c.missing.length > 0 ? firstNeeded(c.missing, names?.shelf ?? []) : null;
+    let button = null;
+    if (first) button = installFirstButton(first, names.shelf, { guide: !!guide, cls: "sm hub-card-install", describedBy: `hub-needs-${c.id}` });
+    else if (c.missing.length === 0) {
       button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}` });
       // One sheet for a double tap: the second waits for the first to open.
       button.addEventListener("click", oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
