@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen, updateFailTitle } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -57,7 +57,8 @@ const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, ite
 const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) === dayLabel(rowAt) ? null : h("span", { class: "mono faint small" }, clock(at)));
 
 /** A failed build in words, saying it once: "Build failed: a test didn't pass", or "The build didn't pass" as it is. */
-const buildFailed = (why) => (!why ? "Build failed: see log" : /^The build /.test(why) ? why : `Build failed: ${why}`);
+/** A failed build in words: an update's failure names its app by glyph and name (updateFailTitle). */
+const buildFailed = (why, all, own) => (!why ? "Build failed: see log" : /^The build /.test(why) ? why : ["Build failed: ", updateFailTitle(why, all, own)]);
 
 /** An app and one of its operations, as the rest of Activity names them: "◇ Set Counter: Reset". */
 // The app and its operation side by side, so a long app name gives way (its icon stays) and the operation stays whole.
@@ -142,7 +143,7 @@ function activityRow(g, all, showCap) {
     if (g.outcome === "promoted") text = on(g.installed ? installedWords(g, all.get(g.capabilityId)) : [what, verChip(g.version, { of: all.get(g.capabilityId) })], ref, g.submittedBy ? h("span", { class: "faint" }, `submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, ran));
     else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your approval", ref));
     else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref, g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
-    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, buildFailed(g.reason || g.failure?.title)), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
+    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, buildFailed(g.reason || g.failure?.title, all, all.get(g.capabilityId))), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
     else if (g.outcome === "cancelled") text = on("Build cancelled", ref);
     else (dot = "live"), (text = on("Building…", ref));
   } else if (g.kind === "lifecycle") {
@@ -340,7 +341,7 @@ async function buildsView(head, only, all0) {
       if (b.status === "review") return h("span", { class: "sub" }, `${actorLabel(b.requestedBy, all)} changed it: it waits for you`);
       if (LIVE_BUILD.has(b.status)) return h("span", { class: "sub row tight" }, askedBy(b) && h("span", { class: "faint" }, `${askedBy(b)} for it, on your ${builderLabel(b.builder)}`), milestones(b));
       const first = changeLine(String(b.request?.request || b.request?.purpose || ""));
-      return h("span", { class: "sub clip-1" }, (b.status === "failed" && b.failure?.title) || (first.length > 140 ? `${first.slice(0, 140)}…` : first) || (b.kind === "widgets" ? "Suggested by the builder" : " "));
+      return h("span", { class: "sub clip-1" }, (b.status === "failed" && b.failure?.title && updateFailTitle(b.failure.title, all, all.get(b.capabilityId))) || (first.length > 140 ? `${first.slice(0, 140)}…` : first) || (b.kind === "widgets" ? "Suggested by the builder" : " "));
     };
     // A paused build's Continue spends more of the host's allowance: it's chosen on the build page, next to the host's note (as from the Inbox and Info).
     const right = (b) =>

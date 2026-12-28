@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, verChip, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -561,20 +561,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       requestAnimationFrame(keepScroll);
     };
 
-    // An update that couldn't go on names the app by glyph and name: this one ("◎ Kid Quotes changed while this update
-    // waited"), or the one it waited for, read from that build ("The update of the ◎ GitHub connection failed").
-    const updateTitle = (title) => {
-      if (b.builder !== "bundle") return title;
-      if (/ changed while this update waited$/.test(title)) return h("span", {}, capRef(cap()), " changed while this update waited");
-      const of = /^The update of .+ (failed|was stopped)$/.exec(title);
-      if (!of || !b.dependsOn) return title;
-      const el = h("span", {}, title);
-      api(`/builds/${enc(b.dependsOn)}`).then((d) => {
-        const c = all.get(d.capabilityId);
-        if (c) put(el, "The update of ", c.kind === "connection" ? ["the ", capRef(c), " connection"] : capRef(c), ` ${of[1]}`);
-      }, () => {});
-      return el;
-    };
+    // An update that couldn't go on names the app by glyph and name: this one, or the one it waited for.
+    const updateTitle = (title) => (b.builder === "bundle" ? updateFailTitle(title, all, cap()) : title);
     const failed = () => {
       const f = b.failure ?? { title: "The build didn't pass", detail: b.log.at(-1) ?? "" };
       if (f.paused) return paused(f);
