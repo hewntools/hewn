@@ -387,17 +387,27 @@
     else drawBox();
   }
 
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while it reads (DESIGN-SYSTEM › Refresh): it keeps focus, takes aria-disabled and aria-busy, shows the loader
+   * and Reading…, and the status says Reading… for a screen reader.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
   async function refresh(quiet) {
     if (state.busy) return;
     state.busy = true;
-    $("refresh").disabled = true;
-    $("refresh").textContent = "Reading…";
-    $("refresh").setAttribute("aria-busy", "true");
+    reading(true);
     const r = await call("refresh", {});
     state.busy = false;
-    $("refresh").disabled = false;
-    $("refresh").textContent = "Refresh";
-    $("refresh").removeAttribute("aria-busy");
+    reading(false);
     // GitHub not read: whether Post can post from here is still asked on its own.
     // A failure is the notice above the issues, never a toast; what was read last stays under it.
     if (r.error) return void (renderGithub({ status: "failed", error: r.error }), lookForPosting());

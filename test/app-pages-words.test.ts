@@ -299,7 +299,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
+  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line on the page; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "todoist"));
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
     t.platform.approveGrants(USER, "todoist");
@@ -312,12 +312,12 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     try {
       const page = await b.page(DESK);
       await page.goto(site.url, 800);
-      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
-      assert.equal(await seen(), "ring=true today-group=true unread=true calm=true");
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(await seen(), "ring=true today-group=true calm=true");
       // Read empty before, then a read fails: the ring, Today and "Nothing left for today." stay, with the notice.
       read = new Date().toISOString();
       await page.goto(site.url, 800);
-      assert.equal(await seen(), "ring=false today-group=false unread=true calm=false");
+      assert.equal(await seen(), "ring=false today-group=false calm=false");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -436,6 +436,42 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Garmin Trend's Refresh (#912): it waits with the loader, keeps focus and takes no second press; a quiet read over sample data before Garmin is set up shows no notice, and Refresh by hand does", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "garmin"));
+    t.platform.approveGrants(USER, "garmin");
+    await installFrom(t.platform, resolve(SEEDS, "garmin-trend"));
+    t.platform.approveGrants(USER, "garmin-trend");
+    const base = await call("garmin-trend", "trend", {});
+    let reads = 0;
+    let answer: (() => void) | null = null;
+    const notSetUp = { result: { ...base, refreshed_at: null, saved: true, error: "The Garmin connection isn't set up yet." } };
+    const site = await serve("garmin-trend", (op) =>
+      op === "trend" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: true, error: null } }) : op === "refresh" ? (reads++, new Promise((ok) => (answer = () => ok(notSetUp)))) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const state = () => page.eval<string>(`(() => { const r = document.querySelector("#refresh"); return [r.getAttribute("aria-disabled"), r.getAttribute("aria-busy"), !!r.querySelector(".loader svg"), r.textContent, document.querySelector("#wait-status").textContent, document.querySelector("#fetch-error").hidden, document.querySelector("#fetched").textContent].join(" | "); })()`);
+      await page.goto(site.url, 800);
+      // The quiet read on open, waiting: the loader in Refresh, and the status says so.
+      assert.equal(await until(() => page.eval<boolean>(`!!document.querySelector("#refresh .loader")`).then((x) => x || null)), true);
+      assert.equal(await state(), "true | true | true | Reading… | Reading… | true | These are sample numbers until Garmin is read.");
+      answer!();
+      // Not set up, over sample data, read quietly: the sample line stays, and no notice.
+      assert.equal(await until(() => state().then((x) => (x.startsWith("false") ? x : null))), "false |  | false | Refresh |  | true | These are sample numbers until Garmin is read.");
+      // By hand: focus stays on Refresh, a second press while it reads does nothing, and the failure is the notice.
+      await page.eval(`(() => { const r = document.querySelector("#refresh"); r.focus(); r.click(); r.click(); })()`);
+      assert.equal(await page.eval<boolean>(`document.activeElement === document.querySelector("#refresh")`), true, "Refresh keeps focus");
+      assert.equal(reads, 2, "one read on open, one by hand");
+      answer!();
+      assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), "The Garmin connection isn't set up yet.");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Garmin Trend: a stored read error shows as the plain line, a refused secret says where to replace it, and days read still show", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "garmin"));
     t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-personal-api-key-test-only");
@@ -471,7 +507,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await shown();
       assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
-      assert.equal(await page.eval<boolean>(`document.querySelector("#unread").hidden`), true, "the failure notice alone, not Set up Garmin beside it");
+      assert.equal(await page.eval<boolean>(`!document.querySelector("#unread")`), true, "the failure notice alone, with no Set up Garmin line on the page");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

@@ -186,10 +186,30 @@
     // Only a line that needs you: a sample list, or a read older than twice the schedule.
     $("fetched").textContent = data.saved ? "These are sample items until Notion is read." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Notion read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    failed(!data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
+    // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
+    const quiet = data.saved && data.error === ACT[0] && !byHand;
+    failed(!data.error || quiet ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
     // Not shared: the step in Notion, folded under the line.
     $("fetch-share").hidden = data.error !== ACT[2];
   }
+
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while it reads (DESIGN-SYSTEM › Refresh): it keeps focus, takes aria-disabled and aria-busy, shows the loader
+   * and Reading…, and the status says Reading… for a screen reader.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
+  const isReading = () => $("refresh").getAttribute("aria-disabled") === "true";
+  /** Whether the last read was by hand: a quiet one that finds the connection not set up leaves sample data quiet. */
+  let byHand = false;
 
   /** The notice above the items for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
   function failed(line) {
@@ -201,15 +221,12 @@
   }
 
   /** A read of Notion: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
-  async function refresh() {
-    const button = $("refresh");
-    button.disabled = true;
-    button.textContent = "Reading…";
-    button.setAttribute("aria-busy", "true");
+  async function refresh(hand = false) {
+    if (isReading()) return;
+    byHand = hand;
+    reading(true);
     const r = await call("refresh", {});
-    button.disabled = false;
-    button.textContent = "Refresh";
-    button.removeAttribute("aria-busy");
+    reading(false);
     if (r.error) {
       $("fetch-share").hidden = true;
       return failed(r.error);
@@ -271,8 +288,8 @@
     if (p) pick(p.getAttribute("data-pick"), p.getAttribute("data-db"));
   });
   $("add").addEventListener("submit", add);
-  $("refresh").addEventListener("click", () => refresh());
-  $("retry").addEventListener("click", () => refresh());
+  $("refresh").addEventListener("click", () => refresh(true));
+  $("retry").addEventListener("click", () => refresh(true));
   $("pick-retry").addEventListener("click", () => showPick());
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);

@@ -76,7 +76,8 @@ body { font-family: var(--body); }
 .t-content { margin: 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; font-size: 12.5px; color: var(--text-2); }
 .t-meta .late { color: var(--tomato-ink); font-weight: 600; }
-.t-meta .time { font-variant-numeric: tabular-nums; }
+/* A task's time reads in its line: parts.css (loaded for the loader) sets a .time column for lists of its own. */
+.t-meta .time { min-width: 0; text-align: inherit; flex: initial; font-variant-numeric: tabular-nums; }
 /* The link out (#681's pattern): the service's own mark with the open-in-new icon. */
 .out { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
 .out:hover { background: var(--surface-2); color: var(--text); }

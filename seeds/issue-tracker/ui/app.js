@@ -376,20 +376,29 @@
   }
   $("retry").addEventListener("click", load);
 
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while it reads (DESIGN-SYSTEM › Refresh): it keeps focus, takes aria-disabled and aria-busy, shows the loader
+   * and Reading…, and the status says Reading… for a screen reader.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
   let fetching = false;
-  /** A read of GitHub: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  /** A read of GitHub: Refresh waits with the loader meanwhile, and nothing else moves; a failure is the notice, never a toast. */
   async function refresh() {
     if (fetching) return;
     fetching = true;
-    const b = $("refresh");
-    b.textContent = "Reading…";
-    b.disabled = true;
-    b.setAttribute("aria-busy", "true");
+    reading(true);
     const r = await call("refresh", {});
     fetching = false;
-    b.textContent = "Refresh";
-    b.disabled = false;
-    b.removeAttribute("aria-busy");
+    reading(false);
     readFailed = !!r.error;
     if (r.error) return fetchFailed(r.error);
     await load();

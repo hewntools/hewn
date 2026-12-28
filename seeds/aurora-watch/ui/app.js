@@ -779,14 +779,26 @@
     box.append(line, again);
     el.replaceChildren(box);
   }
-  /** The foot row, last: a quiet line once the forecast was read longer ago than twice the schedule, and Refresh. */
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * The foot row, last: a quiet line once the forecast was read longer ago than twice the schedule, and Refresh. While it
+   * reads, Refresh keeps focus, takes aria-disabled and aria-busy and shows the loader and Reading…, so it's changed in
+   * place, never drawn again.
+   */
   function renderFoot() {
     const el = region("r-foot");
     if (!el) return;
+    if (!el.firstChild) el.innerHTML = `<footer class="foot"><p class="fetched"></p><button type="button" class="sm" data-act="refresh">Refresh</button><p class="visually-hidden" role="status"></p></footer>`;
     const at = S.tonight ? Date.parse(S.tonight.fetched_at) : NaN;
-    const line = Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${esc(fetchedText(S.tonight.fetched_at))}.` : "";
-    const reading = S.fetch === "fetching";
-    el.innerHTML = `<footer class="foot"><p class="fetched">${line}</p><button type="button" class="sm" data-act="refresh"${reading ? ' disabled aria-busy="true"' : ""}>${reading ? "Reading…" : "Refresh"}</button></footer>`;
+    el.querySelector(".fetched").textContent = Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${fetchedText(S.tonight.fetched_at)}.` : "";
+    const on = S.fetch === "fetching";
+    const button = el.querySelector("button");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    el.querySelector("[role=status]").textContent = on ? "Reading…" : "";
   }
   /** Read tonight's forecast: Refresh reads Reading… meanwhile, and a failure is the notice, never a toast. */
   async function readTonight(quiet) {
