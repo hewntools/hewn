@@ -4588,7 +4588,7 @@ export const operations = {
       const toolRef = page.locator(".build-head").getByRole("link", { name: "Reading List" });
       await toolRef.locator(".cap-ref .app-icon").waitFor();
       // The glyph stays with the first word: a long name wraps after that word, never right after the glyph (#820).
-      if ((await toolRef.locator(".cap-ref-lead").evaluate((e) => e.lastChild?.textContent))?.trim() !== "Reading" || !(await toolRef.locator(".cap-ref-lead > .app-icon").count())) throw new Error("the glyph isn't kept with the first word of the name");
+      if ((await toolRef.locator(".cap-ref-lead").evaluate((e: Element) => e.lastChild?.textContent))?.trim() !== "Reading" || !(await toolRef.locator(".cap-ref-lead > .app-icon").count())) throw new Error("the glyph isn't kept with the first word of the name");
       await toolRef.click();
       await page.waitForURL(/#\/run\/reading-list$/);
     } finally {
