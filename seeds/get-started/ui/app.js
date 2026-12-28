@@ -58,8 +58,12 @@ const go = async (next) => {
   draw();
   scrollTo(0, 0);
 };
-/** To another step: the one left is seen, and ticked in the checklist. */
-const to = (screen) => () => go({ screen, done: [`seen-${stepOf(progress.screen)}`] });
+/** To another step: the one left is seen, and ticked in the checklist, when it's left for a later one. */
+const to = (screen) => () => {
+  const at = stepOf(progress.screen);
+  const later = STEPS.findIndex(([k]) => k === screen) > STEPS.findIndex(([k]) => k === at);
+  return go({ screen, done: later ? [`seen-${at}`] : [] });
+};
 /**
  * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
  * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
@@ -454,7 +458,10 @@ const SCREENS = {
         status.textContent = "";
         const answer = await window.hewn.ask("change", { app: a.id, text });
         b.disabled = false;
-        if (answer === "refused") status.textContent = installed(a) ? `${a.name} can't take a change from here.` : `${a.name} isn't installed now.`;
+        if (answer !== "refused") return;
+        // Not installed: the fact, and Install beside it, which stays on this step.
+        if (installed(a)) status.textContent = `${a.name} can't take a change from here.`;
+        else status.replaceChildren(`${a.name} isn't installed.`, " ", installButton(a, true, ["Install ", appRef(a, 16)]));
       };
       const row = ([text, mock], i) =>
         el(

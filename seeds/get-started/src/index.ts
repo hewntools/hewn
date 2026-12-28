@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Get started: where the owner is in it (the path chosen, the screen, the steps done). Its screen does the rest.
+// Get started: where the owner is in it (the step, the steps seen and done, the answers set). Its screen does the rest.
 type Db = {
   prepare(sql: string): { run(...p: unknown[]): { changes: number }; get(...p: unknown[]): any };
 };
@@ -48,7 +48,7 @@ export const operations = {
     return { ...now, skipped, updated_at: at };
   },
 
-  /** How agents work: the style picked and its answers, kept as the owner leaves them; set once Hewn's Allow set them. */
+  /** How agents work: the answers Allow set here (the style is a placeholder name), kept for coming back; set once Hewn's Allow set them. */
   "save_style@1": (input: Style, ctx: Ctx): Progress => {
     if (!STYLES.includes(input.style)) throw new Error(`No style ${input.style}: it's one of ${STYLES.join(", ")}.`);
     const now = read(ctx.db);

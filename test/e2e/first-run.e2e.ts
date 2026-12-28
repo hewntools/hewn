@@ -516,9 +516,11 @@ try {
       await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
     };
     await toChange();
-    // Habits isn't installed yet: nothing opens, not even who builds, and the step says so.
+    // Habits isn't installed yet: nothing opens, not even who builds, and the step says so, with Install beside it.
     await getStarted().getByRole("button", { name: "Ask for this change…" }).first().click();
-    await getStarted().getByText("Habits isn't installed now.").waitFor();
+    const said = getStarted().locator(".said", { hasText: "Habits isn't installed." });
+    await said.waitFor();
+    await said.getByRole("button", { name: "Install Habits" }).waitFor();
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a change to an app not installed");
     if (!/#\/app\/get-started/.test(page.url())) throw new Error(`Get started's change went on to ${page.url()}`);
     try {

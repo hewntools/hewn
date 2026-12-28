@@ -172,10 +172,6 @@ async function installOne(id, sheet, here) {
 }
 
 /**
- * Get started's ask "change" (tool.js, #839): one of the Official apps, opened where it's installed, with `text` in its
- * Change box. The words are only put in the box: nothing is sent. "refused" when it isn't installed.
- */
-/**
  * Get started's ask "change" (tool.js): one of the Official Apps, installed, opened with `text` in its Change box, sent
  * only by the owner's own Send. `pickFirst`: who builds, asked once the app is known to be there (false: not now).
  * "refused" for an app that isn't installed, before anything is asked.

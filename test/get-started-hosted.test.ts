@@ -243,7 +243,12 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     try {
       await refused.eval(`document.querySelector(".prev button").click()`);
       await settle();
-      assert.equal(await refused.eval<string>("document.querySelector('.main .said').textContent"), "Habits isn't installed now.");
+      // The fact, with Install beside it: Hewn's install, and the step stays.
+      assert.equal(await refused.eval<string>("document.querySelector('.main .said').firstChild.textContent"), "Habits isn't installed.");
+      await refused.eval(`document.querySelector(".main .said button").click()`);
+      await settle();
+      assert.deepEqual(await refused.eval<unknown[]>("window.__askedWith.map(([s, o]) => [s, o?.app ?? null])"), [["change", "habits"], ["install", "habits"]]);
+      assert.equal(await h1(refused), "Change any app");
     } finally {
       await refused.close();
     }

@@ -411,13 +411,13 @@ const guideStrip = (gs, buildId) =>
  * R3 the install sheet. `from`: the line under the title ("From a file · plant-log.hewn.zip"). `open`: Get started's
  * way in, with Install waiting meanwhile: its build's page then shows it ready (or still going) under a strip back to
  * Get started (#679, 679-return), and Open there opens it as from Home; else its build's page. `stay`: Install waits the same, and the sheet resolves with the live build in place of
- * going anywhere (Get started's Connect path goes on to the next sheet); one that doesn't go live goes to its build's
- * page, and resolves null. `steps`: the path's steps over the sheet, this one marked (Get started's Connect path).
+ * going anywhere (Get started's install in place stays on Get started); one that doesn't go live goes to its build's
+ * page, and resolves null.
  * `guide`: opened from Get started (`stay`'s callers there): a build's page it goes to leads back to Get started, as
  * `open`'s does.
  */
 async function installSheet(p, opts = {}) {
-  const { from, open = false, stay = false, steps = null, guide = false } = opts;
+  const { from, open = false, stay = false, guide = false } = opts;
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -451,12 +451,13 @@ async function installSheet(p, opts = {}) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          // Every install but Connect's opens its build's page at once (B5), Get started's too: a tool that
+          // Every install but one in place opens its build's page at once (B5), Get started's too: a tool that
           // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
+          // One of the three apps Get started offers becomes the app its steps are about (ready-<id>).
           if (!stay) {
             if (open) {
               let saved = null;
-              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agent" } } }).catch(() => {}));
+              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agent", done: [`ready-${p.id}`] } } }).catch(() => {}));
               pastDoor.set(b.buildId, { save, saved: () => saved });
               settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
             }
@@ -464,8 +465,8 @@ async function installSheet(p, opts = {}) {
             close(null);
             return goOn(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
           }
-          // Connect's way in: Install waits, and what comes next happens only if the sheet is still open and the owner
-          // is still on the page where they pressed Install.
+          // An install in place: Install waits, and what comes next happens only if the sheet is still open and the
+          // owner is still on the page where they pressed Install.
           let here = false;
           const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
           const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
@@ -489,7 +490,6 @@ async function installSheet(p, opts = {}) {
       // a file or a link nobody read (code is read only when you ask).
       const check = (p.summaryBy === "hewn" || !p.summary) && h("button", { class: "link sm", onclick: () => ((checking = true), close()) }, "Run a scan");
       return [
-        steps,
         installHead(p, from),
         h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("div", { class: "eyebrow" }, "Summary"), check), whatItDoes(p, p.summary), !p.summary && p.summaryBy !== "hewn" && settings?.codeReading === "asked" && h("div", { class: "small muted" }, "The code wasn't read, since code is read only when you ask (Settings › AI), so the text above came with the app.")),
         flags.map((f) => h("div", { class: "notice warn" }, h("span", { class: "grow" }, f.title, f.file && [" at ", h("span", { class: "mono faint" }, findingAt(f))]))),

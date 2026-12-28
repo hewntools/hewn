@@ -16,7 +16,7 @@
     {
       "name": "get_progress",
       "version": 1,
-      "description": "Where the owner is in Get started: the path they chose (none before they choose), the page they were on, the steps done and the style picked for how agents work.",
+      "description": "Where the owner is in Get started: the step they were on, the steps seen and done, the answers Allow set there for how agents work, and the steps skipped. `path` is kept from before #839, when a way in was chosen.",
       "sideEffect": "read",
       "inputSchema": {
         "type": "object",

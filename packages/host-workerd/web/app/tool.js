@@ -337,7 +337,7 @@ async function setupState() {
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
-  // The Official Apps installed or on their way: Start with something ready shows each as it is.
+  // The Official Apps installed or on their way: Get started's first step shows each as it is.
   const apps = appsOf(hub, builds);
   if (apps) state.apps = apps;
   // Which kinds of agent are connected (F4): Get started marks their rows Connected.
@@ -406,16 +406,15 @@ async function answerChange(m, frame, asShipped, drawerApi) {
 }
 
 /**
- * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), or "install",
- * "open" and "change" (one of the Official Apps, installed in place, opened, or opened with words in its Change box). Only Get started as shipped with Hewn may ask, only from the
- * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
+ * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): a step's sheet
+ * (STEP_SHEETS), "usage-counts" (the usage counts' question), or "install", "open" and "change" (one of the Official
+ * Apps, installed in place, opened, or opened with words in its Change box). Only Get started as shipped with Hewn may
+ * ask, only from the owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
 async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
-  // A hosted Hewn's builder is its own: nothing to choose.
   // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
   // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
   // so the question is still to ask.
