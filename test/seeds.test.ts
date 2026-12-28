@@ -447,7 +447,7 @@ describe("seeds", () => {
       // post_access renews the GitHub secret (Post) and keeps the new one: a write, so no widget reaches it read-only and drops that.
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string; hitl?: boolean }) => [o.name, o.sideEffect, !!o.hitl]), [["connect", "write", false], ["post_access", "write", false], ["create_issue", "write", true]]);
       const post = m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_POST");
-      assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "Secret for posting"]);
+      assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "GitHub secret (Post)"]);
       assert.deepEqual(m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_TOKEN").operations, undefined, "the token is pasted, for every operation");
     });
 
@@ -493,13 +493,13 @@ describe("seeds", () => {
         assert.deepEqual([first.status, first.code, first.link], ["needs_input", "WDJB-MJHT", "https://github.com/login/device"]);
         assert.equal(fake.seen[0].body, CLIENT, "the client id alone");
         const pending = await t.platform.connect(USER, "github", { state: first.state });
-        assert.deepEqual([pending.status, pending.message, pending.code], ["needs_input", "GitHub doesn't have the code yet, so type it there first.", "WDJB-MJHT"]);
+        assert.deepEqual([pending.status, pending.message, pending.code], ["needs_input", "GitHub doesn't have the code yet.", "WDJB-MJHT"]);
         assert.equal(new URLSearchParams(fake.seen[1].body).get("grant_type"), "urn:ietf:params:oauth:grant-type:device_code");
         assert.equal(new URLSearchParams(fake.seen[1].body).get("device_code"), "dev-code-1");
         token = () => Response.json({ error: "slow_down", interval: 10 });
-        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub doesn't have the code yet, so type it there first.");
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "GitHub doesn't have the code yet.");
         token = () => Response.json({ error: "expired_token" });
-        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out, so press Back for a new one.");
+        assert.equal((await t.platform.connect(USER, "github", { state: first.state })).message, "The code ran out.");
         assert.equal(t.platform.secrets.get("github", "GITHUB_POST"), undefined);
         token = () => signedIn();
         assert.equal((await t.platform.connect(USER, "github", { state: first.state })).status, "connected");
@@ -571,7 +571,7 @@ describe("seeds", () => {
 
     test("create_issue posts on hewntools/hewn with the GitHub secret (Post), never renewing it; GitHub's refusal is one plain line; without the secret it says to sign in", async () => {
       await connect();
-      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no GitHub secret \(Post\) yet, so sign in on the GitHub connection page\./);
+      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no GitHub secret \(Post\) yet\./);
       t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() - 1000, refresh_expires_at: null }));
       let answer = () => Response.json({ number: 812, html_url: "https://github.com/hewntools/hewn/issues/812", title: "Hi", user: { login: "octo" }, created_at: "2026-12-27T10:00:00Z" }, { status: 201 });
       const fake = fakeGitHub(() => answer());
@@ -580,7 +580,7 @@ describe("seeds", () => {
         assert.deepEqual([fake.seen[0].method, fake.seen[0].url.href, fake.seen[0].auth, JSON.parse(fake.seen[0].body)], ["POST", "https://api.github.com/repos/hewntools/hewn/issues", `Bearer ${ACCESS}`, { title: "Hi", body: "Text" }]);
         assert.equal(fake.seen.length, 1, "no renewal");
         answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the GitHub secret \(Post\), so sign in again on the GitHub connection page\.$/);
+        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the GitHub secret \(Post\)\.$/);
         await assert.rejects(call("github", "create_issue", { repo: "o/r", title: "Hi" }), /does not match create_issue@1 inputSchema/);
       } finally {
         fake.restore();
@@ -612,7 +612,7 @@ describe("seeds", () => {
         // A pull request reads like an issue; merged is why it was closed.
         const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
         assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
-        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this secret can't read it/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or the GitHub secret \(Token\) can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
         for (const s of fake.seen) assert.deepEqual([s.method, s.url.host, s.auth], ["GET", "api.github.com", `Bearer ${TOKEN}`]);
@@ -654,7 +654,7 @@ describe("seeds", () => {
       try {
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /failed: The request wasn't sent: api\.github\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(Date.parse("2026-12-22T15:30:00Z") / 1000) } });
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub's rate limit for this secret is used up(\. Try again in \d+ minutes?)?\./);
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /The GitHub rate limit is used up( for \d+ more minutes?)?\./);
         answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
         await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub answered 403 for The repository o\/r: Resource not accessible by personal access token\./);
       } finally {
@@ -685,8 +685,8 @@ describe("seeds", () => {
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.equal(refused.detail, "GitHub refused the secret, so replace it in Connections.", "no narration: the page has Replace…");
-        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the secret/);
+        assert.equal(refused.detail, "GitHub refused the GitHub secret (Token).", "no narration: the page has Replace…");
+        await assert.rejects(call("github", "list_issues", { repo: "o/r" }), /GitHub refused the GitHub secret \(Token\)\./);
       } finally {
         fake.restore();
       }
@@ -968,7 +968,7 @@ describe("seeds", () => {
         try {
           const first = await call("issue-tracker", "follow_issue", { repo: "o/r", number: 5 });
           assert.equal(first.follows[0].issues, 0);
-          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet: give it a secret under Connections.");
+          assert.equal(first.follows[0].error, "The GitHub connection isn't set up yet.");
           assert.equal(fake.seen.length, 0, "no token: nothing is sent");
           assert.match((await call("issue-tracker", "list_follows")).follows[0].error, /isn't set up yet/);
           assert.equal((await call("issue-tracker", "widget_attention")).failed, true);
@@ -995,13 +995,19 @@ describe("seeds", () => {
         try {
           await call("issue-tracker", "follow_repo", { repo: "u/x" });
           const r = await call("issue-tracker", "refresh");
-          const why = "Your GitHub account couldn't be read, so check the GitHub secret (Token) under Connections.";
+          const why = "Your GitHub account couldn't be read.";
           assert.deepEqual(r.follows, [{ repo: "u/x", number: null, issues: 1, error: why }]);
           const w = await call("issue-tracker", "widget_attention");
           assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
           assert.equal(w.text, "Issue Tracker: mentions and replies couldn't be checked.");
           assert.equal((await call("issue-tracker", "list_follows")).follows[0].unread, true, "the page can tell it apart from a fetch that failed");
           assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: mentions and replies couldn't be checked.", "Daily Brief's line says so too");
+          // The line kept before 0.5.0, with its step, still counts as mentions not checked.
+          const db = new DatabaseSync(join(t.home.capabilities, "issue-tracker", "state.db"));
+          db.prepare("UPDATE follows SET error = ?").run("Your GitHub account couldn't be read, so check the GitHub secret under Connections.");
+          db.close();
+          assert.equal((await call("issue-tracker", "list_follows")).follows[0].unread, true, "a line kept before is still unread");
+          assert.equal((await call("issue-tracker", "widget_attention")).unread, true);
         } finally {
           fake.restore();
         }
@@ -1016,11 +1022,11 @@ describe("seeds", () => {
           const error = async () => (await call("issue-tracker", "refresh")).follows[0].error;
           assert.equal((await call("issue-tracker", "follow_repo", { repo: "o/r" })).follows[0].error, "GitHub is asking to wait a while before it's read again.");
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-          assert.equal(await error(), "GitHub refused the secret, so replace it in Connections.");
+          assert.equal(await error(), "GitHub refused the GitHub secret (Token).");
           answer = () => Response.json({ message: "Not Found" }, { status: 404 });
           assert.equal(await error(), "It isn't on GitHub, or the secret can't read it.");
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.equal(await error(), "GitHub didn't let the secret read it, so check the secret in Connections.");
+          assert.equal(await error(), "GitHub didn't let the secret read it.");
           answer = () => Response.json({ message: "Server Error" }, { status: 500 });
           assert.equal(await error(), "GitHub couldn't be read.");
           assert.equal((await call("issue-tracker", "list_follows")).follows[0].error, "GitHub couldn't be read.");
@@ -1040,7 +1046,7 @@ describe("seeds", () => {
           answer = () => Response.json({ message: "Server Error" }, { status: 500 });
           assert.equal(await follow(403), "GitHub couldn't be read.");
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.equal(await follow(401), "GitHub didn't let the secret read it, so check the secret in Connections.");
+          assert.equal(await follow(401), "GitHub didn't let the secret read it.");
         } finally {
           fake.restore();
         }
@@ -1159,11 +1165,11 @@ describe("seeds", () => {
         const fake = await posting("octo", () => Response.json({ message: "Bad credentials" }, { status: 401 }));
         try {
           const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the GitHub secret \(Post\), so sign in again on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the GitHub secret \(Post\)\.$/);
           t.platform.deleteSecret(USER, "github", "GITHUB_POST");
           await call("hewn-feedback", "refresh");
           assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the GitHub secret \(Post\), so sign in on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the GitHub secret \(Post\)\.$/);
           assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
           assert.ok(!fake.seen.some((x) => x.method === "POST" && x.auth !== `Bearer ${ACCESS}`), "the token never posts");
         } finally {
@@ -1274,9 +1280,9 @@ describe("seeds", () => {
         };
         try {
           answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-          assert.deepEqual(await said(), ["failed", "GitHub refused the secret, so replace it in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub refused the GitHub secret (Token)."]);
           answer = () => Response.json({ message: "Resource not accessible by personal access token" }, { status: 403 });
-          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues, so check the secret in Connections."]);
+          assert.deepEqual(await said(), ["failed", "GitHub didn't let the secret read your issues."]);
           answer = () => Response.json({ message: "API rate limit exceeded" }, { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" } });
           assert.deepEqual(await said(), ["failed", "GitHub is asking to wait a while before it's read again."]);
         } finally {
@@ -1508,18 +1514,18 @@ describe("seeds", () => {
       try {
         code = (await call("telegram", "pairing_code")).code;
         assert.equal((await health()).status, "connected");
-        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /Telegram won't deliver to your chat, so open the bot in Telegram and press Start or unblock it\./);
+        await assert.rejects(call("telegram", "send_message", { text: "Hi" }), /Telegram won't deliver to your chat\./);
         fail = new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.equal(refused.detail, "Telegram refused the secret, so replace it in Connections.");
+        assert.equal(refused.detail, "Telegram refused the secret.");
         await call("telegram", "forget_chat");
         // A webhook makes getUpdates answer 409; getMe answers it here too.
         fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: can't use getUpdates method while webhook is active" }), { status: 409 });
-        assert.match((await health()).detail!, /gets messages somewhere else \(a webhook\), so make a bot just for Hewn/);
+        assert.match((await health()).detail!, /^This bot gets messages somewhere else \(a webhook\)\.$/);
         // Another reader at the same moment: not a webhook, so no new bot for it.
         fail = new Response(JSON.stringify({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }), { status: 409 });
-        assert.match((await health()).detail!, /Another reader was reading the messages of the bot at the same moment, so try again/);
+        assert.match((await health()).detail!, /^Another reader was reading the messages of the bot at the same moment\.$/);
         // Not a token at all: 404, read as expired too.
         fail = new Response(JSON.stringify({ ok: false, error_code: 404, description: "Not Found" }), { status: 404 });
         assert.equal((await health()).status, "expired");
@@ -1527,7 +1533,7 @@ describe("seeds", () => {
         fail = new Response("egress denied: api.telegram.org is not in this capability's approved hosts", { status: 403 });
         assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
-        assert.match((await health()).detail!, /try again in 7 s/);
+        assert.match((await health()).detail!, /Telegram asks to wait 7 more seconds\./);
       } finally {
         fake.restore();
       }
@@ -1642,36 +1648,37 @@ describe("seeds", () => {
           assert.equal(run.ok, false);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
-          assert.equal(kept[0].error, "The bot is blocked, so open it in Telegram and press Start.", "one plain line with what to do, not the connection's words");
-          assert.deepEqual([kept[0].because, kept[1].because], [" because the bot is blocked, so open it in Telegram and press Start.", ""], "the page joins it to \"… wasn't sent\"");
+          assert.equal(kept[0].error, "The bot is blocked.", "one plain line of what happened, not the connection's words");
+          assert.deepEqual([kept[0].because, kept[1].because], [" because the bot is blocked.", ""], "the page joins it to \"… wasn't sent\"");
           const w = await call("daily-brief", "widget_brief");
           assert.equal(w.failed, true);
-          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked, so open it in Telegram and press Start.", "Today"]);
-          assert.equal(w.notSent, "Today's brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.", "the widget's line is one sentence");
-          assert.match(w.text, /^The last brief \(today\) wasn't sent because the bot is blocked, so open it in Telegram and press Start\. Brief sent today to /);
+          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked.", "Today"]);
+          assert.equal(w.notSent, "Today's brief wasn't sent because the bot is blocked.", "the widget's line is one sentence");
+          assert.match(w.text, /^The last brief \(today\) wasn't sent because the bot is blocked\. Brief sent today to /);
           assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
         } finally {
           fake.restore();
         }
       });
 
-      test("a send that failed says what to do: a bot with no token yet is set up, a refused one replaced", () => {
+      test("a send that failed says what happened: a bot with no token yet isn't set up, a refused one is refused", () => {
         const log = mock.method(console, "log", () => {});
         try {
-          assert.equal(whyNotSent(new Error("No Telegram secret yet.")), "Set up Telegram in Connections.");
-          assert.equal(whyNotSent(new Error("Telegram refused the secret, so replace it in Connections.")), "Telegram refused the secret, so replace it in Connections.");
-          assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "Set up Telegram in Connections.");
+          assert.equal(whyNotSent(new Error("No Telegram secret yet.")), "The Telegram connection isn't set up yet.");
+          assert.equal(whyNotSent(new Error("Telegram refused the secret.")), "Telegram refused the secret.");
+          assert.equal(whyNotSent(new Error("Telegram won't deliver to your chat.")), "The bot is blocked.");
+          assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "The Telegram connection isn't set up yet.");
         } finally {
           log.mock.restore();
         }
       });
 
-      test("a reason joins \"… wasn't sent\" as one sentence: what to do after \"so\", why after \"because\" (#653)", () => {
+      test("a reason joins \"… wasn't sent\" as one sentence, after \"because\" (#653)", () => {
         const line = (why: string | null) => `The brief wasn't sent${becauseOf(why) || "."}`;
-        assert.equal(line("Set up Telegram in Connections."), "The brief wasn't sent, so set up Telegram in Connections.");
-        assert.equal(line("Telegram refused the secret, so replace it in Connections."), "The brief wasn't sent because Telegram refused the secret, so replace it in Connections.");
-        assert.equal(line("The bot is blocked, so open it in Telegram and press Start."), "The brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.");
-        assert.equal(line("Your chat isn't paired yet, so pair it in Connections."), "The brief wasn't sent because your chat isn't paired yet, so pair it in Connections.");
+        assert.equal(line("The Telegram connection isn't set up yet."), "The brief wasn't sent because the Telegram connection isn't set up yet.");
+        assert.equal(line("Telegram refused the secret."), "The brief wasn't sent because Telegram refused the secret.");
+        assert.equal(line("The bot is blocked."), "The brief wasn't sent because the bot is blocked.");
+        assert.equal(line("Your chat isn't paired yet."), "The brief wasn't sent because your chat isn't paired yet.");
         assert.equal(line("Telegram didn't take the brief."), "The brief wasn't sent because Telegram didn't take the brief.");
         assert.equal(line(null), "The brief wasn't sent.");
       });
@@ -1693,6 +1700,24 @@ describe("seeds", () => {
       };
       /** What Telegram shows of its HTML: tags dropped, entities read. */
       const shownOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+      test("a reason kept before 0.5.0, with its step, reads as the line that replaced it", async () => {
+        const { ctx } = alone({});
+        const keep = ctx.db.prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error) VALUES (?, 'b', 1, 'schedule', NULL, NULL, ?)");
+        keep.run("2026-12-27T07:00:00.000Z", "Telegram refused the secret, so replace it in Connections.");
+        keep.run("2026-12-26T07:00:00.000Z", "Set up Telegram in Connections.");
+        keep.run("2026-12-25T07:00:00.000Z", "Telegram said something of its own.");
+        const kept = (await dailyBrief["list_sent@1"]({}, ctx as any)).sent as { error: string; because: string }[];
+        // Newest kept first.
+        assert.deepEqual(
+          kept.map((x) => [x.error, x.because]),
+          [
+            ["Telegram didn't take the brief.", " because Telegram didn't take the brief."],
+            ["The Telegram connection isn't set up yet.", " because the Telegram connection isn't set up yet."],
+            ["Telegram refused the secret.", " because Telegram refused the secret."],
+          ],
+        );
+      });
 
       test("it goes as Telegram's HTML: each app's name in bold, every line's words escaped, and a web address a link", async () => {
         const { ctx, sent } = alone({
@@ -1896,7 +1921,7 @@ describe("seeds", () => {
       try {
         await assert.rejects(call("todoist", "list_tasks"), /failed: The request wasn't sent: api\.todoist\.com is not in this capability's approved hosts\.$/);
         answer = () => Response.json({ error: "Too many requests", error_extra: { retry_after: 12 } }, { status: 429 });
-        await assert.rejects(call("todoist", "add_task", { content: "x" }), /Todoist's rate limit for this secret is used up\. Try again in 12 seconds\./);
+        await assert.rejects(call("todoist", "add_task", { content: "x" }), /The Todoist rate limit is used up for 12 more seconds\./);
         answer = () => Response.json({ error: "Invalid argument value", error_code: 20 }, { status: 400 });
         await assert.rejects(call("todoist", "list_tasks", { filter: "((" }), /Todoist answered 400 for the filter "\(\(": Invalid argument value\./);
       } finally {
@@ -1923,7 +1948,7 @@ describe("seeds", () => {
         status = 401;
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.equal(refused.detail, "Todoist refused the secret, so replace it in Connections.");
+        assert.equal(refused.detail, "Todoist refused the secret.");
         await assert.rejects(call("todoist", "list_tasks"), /Todoist refused the secret/);
       } finally {
         fake.restore();
@@ -2006,13 +2031,13 @@ describe("seeds", () => {
           await call("todoist-today", "refresh");
           fail = true;
           const r = await call("todoist-today", "refresh");
-          assert.equal(r.error, "Todoist refused the secret, so replace it in Connections.", "one plain line, not the connection's words");
+          assert.equal(r.error, "Todoist refused the secret.", "one plain line, not the connection's words");
           assert.deepEqual(r.due_today.map((x: { id: string }) => x.id), ["a1"], "the last list stays");
           assert.equal((await call("todoist-today", "widget_today")).failed, true);
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines.map((l: { id: string }) => l.id), ["today"], "the brief uses the last list");
           const widget = await call("todoist-today", "widget_today");
           assert.deepEqual([widget.failed, widget.count, widget.shown], [true, 1, "1"], "the widget draws the kept list, and says it couldn't be read");
-          assert.match(widget.text, / Todoist refused the secret, so replace it in Connections\. This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
+          assert.match(widget.text, / Todoist refused the secret\. This is the list read on (\d{1,2} \w+|\w+ \d{1,2})(,| at) \d{2}:\d{2}(\s[AP]M)?\.$/);
           // A line kept before 0.5.0, in the connection's own words: the widget's text says the plain line instead (#653).
           const db = new DatabaseSync(join(t.home.capabilities, "todoist-today", "state.db"));
           db.prepare("UPDATE list SET error = ? WHERE one = 1").run("todoist: HTTP 503 from api.todoist.com: upstream connect error");
@@ -2040,7 +2065,7 @@ describe("seeds", () => {
         try {
           const r = await call("todoist-today", "refresh");
           assert.equal(r.refreshed_at, null);
-          assert.equal(r.error, "Set up Todoist in Connections.");
+          assert.equal(r.error, "The Todoist connection isn't set up yet.");
           assert.deepEqual(await call("todoist-today", "brief_lines"), { lines: [] });
           assert.equal(fake.seen.length, 0);
         } finally {
@@ -2386,7 +2411,7 @@ describe("seeds", () => {
         refused = true;
         const expired = await health();
         assert.equal(expired.status, "expired");
-        assert.equal(expired.detail, "Garmin refused the secret, so replace it in Connections.");
+        assert.equal(expired.detail, "Garmin refused the secret.");
         await assert.rejects(call("garmin", "get_sleep"), /Garmin refused the secret/);
         // A new key, pasted on the same connection: back without installing it again.
         t.platform.setSecret(USER, "garmin", "GARMIN_API_KEY", "garmin-new-key-test-only");
@@ -2570,7 +2595,7 @@ describe("seeds", () => {
         await trendTool();
         const r = await call("garmin-trend", "refresh");
         assert.equal(r.refreshed_at, null);
-        assert.equal(r.error, "Set up Garmin in Connections.");
+        assert.equal(r.error, "The Garmin connection isn't set up yet.");
         assert.deepEqual(await call("garmin-trend", "brief_lines"), { lines: [] });
       });
 
@@ -2723,9 +2748,13 @@ describe("seeds", () => {
         const quiet = mock.method(console, "log", () => {});
         let fake = garmin(() => [], 401);
         try {
-          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin refused the secret, so replace it in Connections."]);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin refused the secret."]);
           fake.restore();
           fake = garmin(() => [], 503);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read."]);
+          // Garmin's limit on requests used up: the same plain line, never a failure of the app.
+          fake.restore();
+          fake = garmin(() => [], 429);
           assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read."]);
           assert.deepEqual(await runs(), []);
           assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "no failure kept for Running Log");
@@ -2838,7 +2867,7 @@ describe("seeds", () => {
         assert.equal(items.done_property, "Status");
         assert.equal(items.next_cursor, null);
         assert.deepEqual(fake.seen.at(-1)!.body, { page_size: 30, start_cursor: "abc" });
-        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with the secret\. .*••• › Connections/);
+        await assert.rejects(call("notion", "list_items", { database_id: "33333333333333333333333333333333" }), /isn't there, or isn't shared with the secret\.$/);
         for (const s of fake.seen) assert.deepEqual([s.url.host, s.auth, s.version], ["api.notion.com", `Bearer ${TOKEN}`, "2022-06-28"]);
       } finally {
         fake.restore();
@@ -2991,14 +3020,14 @@ describe("seeds", () => {
         t.platform.setSecret(USER, "notion", "NOTION_TOKEN", TOKEN);
         const empty = await health();
         assert.equal(empty.status, "connected", "an empty answer isn't a broken connection");
-        assert.match(empty.detail!, /^No database is shared with the secret yet\. To share a database, open it in Notion, then ••• › Connections, and add the connection\.$/);
+        assert.match(empty.detail!, /^No database is shared with the secret yet\.$/);
         assert.match((await call("notion", "list_databases")).hint, /The secret sees no database yet\. .*••• › Connections/);
         answer = () => Response.json({ object: "list", results: [database({ Name: NAME })], has_more: false, next_cursor: null });
         assert.deepEqual(await health(), { status: "connected", detail: undefined });
         answer = () => Response.json({ object: "error", status: 401, code: "unauthorized", message: "API token is invalid." }, { status: 401 });
         const refused = await health();
         assert.equal(refused.status, "expired");
-        assert.equal(refused.detail, "Notion refused the secret, so replace it in Connections.");
+        assert.equal(refused.detail, "Notion refused the secret.");
         await assert.rejects(call("notion", "list_databases"), /Notion refused the secret/);
         answer = () => new Response("egress denied: api.notion.com is not in this capability's approved hosts", { status: 403 });
         await assert.rejects(call("notion", "list_databases"), /The request wasn't sent: api\.notion\.com is not in this capability's approved hosts\.$/);
@@ -3360,7 +3389,7 @@ describe("seeds", () => {
         await backlogTool();
         const fake = notion(() => []);
         try {
-          await assert.rejects(call("notion-backlog", "choose", { database_id: ITEM2, done_property: "Status" }), /add the connection/);
+          await assert.rejects(call("notion-backlog", "choose", { database_id: ITEM2, done_property: "Status" }), /That database can't be read\./);
           await assert.rejects(call("notion-backlog", "choose", { database_id: DB, done_property: "Shelf" }), /isn't a checkbox or a status/);
           assert.equal((await call("notion-backlog", "backlog")).database, null);
         } finally {

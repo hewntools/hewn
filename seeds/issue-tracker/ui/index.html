@@ -24,10 +24,14 @@
       <label for="follow-what" class="visually-hidden">Follow a repository or an issue</label>
       <input type="text" id="follow-what" name="what" placeholder="owner/name or a GitHub link" spellcheck="false">
       <button type="submit" id="follow-btn">Follow</button>
-      <button type="button" class="ghost" id="refresh" hidden>Refresh</button>
     </form>
     <div class="notice danger" id="follow-error" role="alert" hidden></div>
-    <p class="fetched" id="fetched" hidden></p>
+
+    <div class="notice danger" id="fetch-error" role="alert" hidden>
+      <p id="fetch-error-text"></p>
+      <button type="button" class="sm" id="fetch-retry">Try again</button>
+      <a class="btn sm go-connection" id="go-connection" href="/#/c/github">Go to GitHub connection</a>
+    </div>
 
     <div class="notice danger" id="load-error" role="alert" hidden>
       <p id="load-error-text"></p>
@@ -37,6 +41,12 @@
     <div id="lists" aria-live="polite">
       <ul class="list"><li class="sk"><span class="skeleton row-skeleton"></span></li><li class="sk"><span class="skeleton row-skeleton"></span></li></ul>
     </div>
+
+    <footer class="foot" id="foot" hidden>
+      <p class="fetched" id="fetched"></p>
+      <p class="visually-hidden" id="wait-status" role="status"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
   </main>
   <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
     <form method="dialog">

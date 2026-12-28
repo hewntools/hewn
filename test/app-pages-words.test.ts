@@ -3,6 +3,7 @@
 // and a call that fails shows one plain line, not the operation's name and the raw error. A line of the app's own that
 // says what to do (a photo that's too large, a secret Garmin refused) comes through as it is.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { findBrowser, launchBrowser, PHONE, serveCandidate, type Screen } from "@hewntools/cli/visual.ts";
@@ -237,7 +238,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
 
   test("Daily Brief: a failed send reads first, with the line about Change… under it; Suggest lines… answered refused turns into that line (#840 follow-up)", { skip, timeout: TEST_MS }, async () => {
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Habits</b>\n• a", tools: [], lines: [] };
-    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." }];
+    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "Telegram didn't take the brief." }];
     const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
     const b = await launchIn("en-GB");
     try {
@@ -246,6 +247,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         await page.goto(site.url, 800);
         const shown = (id: string) => `!document.querySelector("#${id}").hidden`;
         await until(() => page.eval<boolean>(`${shown("last-failed")} || null`));
+        // What happened and why, a line each, then Go to Telegram connection (the Refresh notice's way, #895).
+        assert.match(
+          await page.eval<string>(`[document.querySelector("#last-failed-text").textContent, document.querySelector("#last-failed-why").textContent, document.querySelector("#last-failed-step").hidden, document.querySelector("#last-failed-go").getAttribute("href")].join(" | ")`),
+          /^The brief of .+ wasn't sent\. \| Telegram didn't take the brief\. \| true \| \/#\/c\/telegram$/,
+        );
         // What needs you comes first: the failed send, then the line about lines.
         assert.equal(await page.eval<boolean>(`${shown("suggest-band")} && !!(document.querySelector("#last-failed").compareDocumentPosition(document.querySelector("#suggest-band")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector("#last-failed").getBoundingClientRect().bottom <= document.querySelector("#suggest-band").getBoundingClientRect().top`), true);
         // The button path: Suggest lines… whose ask Hewn refuses (a changed copy, or here a page outside the web client) is
@@ -337,7 +343,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line beside it; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
+  test("Todoist Today: a failed read with nothing ever read shows the notice only, with no ring of 0 left, no empty Today and no Set up line on the page; a list read empty before keeps them", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "todoist"));
     t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", "todoist-page-words-token-test-only");
     t.platform.approveGrants(USER, "todoist");
@@ -350,12 +356,12 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     try {
       const page = await b.page(DESK);
       await page.goto(site.url, 800);
-      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "unread", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
-      assert.equal(await seen(), "ring=true today-group=true unread=true calm=true");
+      const seen = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); if (!e || e.hidden) return ""; return ["ring", "today-group", "calm"].map((id) => id + "=" + document.getElementById(id).hidden).join(" "); })()`));
+      assert.equal(await seen(), "ring=true today-group=true calm=true");
       // Read empty before, then a read fails: the ring, Today and "Nothing left for today." stay, with the notice.
       read = new Date().toISOString();
       await page.goto(site.url, 800);
-      assert.equal(await seen(), "ring=false today-group=false unread=true calm=false");
+      assert.equal(await seen(), "ring=false today-group=false calm=false");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -406,6 +412,32 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   /** Types into one of the boxes as the owner does. */
   const type = (id: string, value: string) => `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 
+  test("Hewn Feedback: GitHub with no GitHub secret (Token) says which secret, with Go to GitHub connection; a refused one draws the glyph once, in place of the square", { skip, timeout: TEST_MS }, async () => {
+    let github: Record<string, unknown> = { status: "not_ready", error: null };
+    const { site } = await feedback((op) =>
+      op === "list_feedback" ? call("hewn-feedback", op, {}).then((r) => ({ result: { ...r, github } })) : op === "refresh" ? Promise.resolve({ result: { github, issues: 0, changed: 0, matched: 0 } }) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!document.querySelector("#github").hidden || null`));
+      assert.deepEqual(await page.eval<string[]>(`[document.querySelector("#github p").textContent, document.querySelector("#github .cap-ref") ? "glyph" : "bare", document.querySelector("#github a").textContent]`), ["There's no GitHub secret (Token) yet.", "glyph", "Go to GitHub connection"]);
+      github = { status: "failed", error: "GitHub refused the GitHub secret (Token).", checked_at: new Date().toISOString(), read_at: new Date(Date.now() - 3 * 86_400_000).toISOString() };
+      await page.goto(site.url, 800);
+      assert.equal(
+        await until(() => page.eval<string>(`(() => { const n = document.querySelector("#github"); return n.classList.contains("danger") ? [n.querySelector("p").textContent, n.querySelectorAll("p .cap-ref").length, n.classList.contains("named")].join(" | ") : null; })()`)),
+        "GitHub refused the GitHub secret (Token). | 1 | true",
+      );
+      // Under the notice, the foot says when GitHub was last read through: a look that failed just now doesn't count.
+      assert.match(await page.eval<string>(`document.querySelector("#fetched").textContent`), /^GitHub read 3 days ago\.$/);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Hewn Feedback: the confirm shows a title as it is, $& and $1 too", { skip, timeout: TEST_MS }, async () => {
     const { site } = await feedback();
     const b = await launchIn("en-GB");
@@ -446,7 +478,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Go to Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
+  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, with Go to Ghost connection, and a line kept before 0.5.0 reads as the new one", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
@@ -462,13 +494,117 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Ghost asks to slow down for a minute.", "the connection's reason shows as it was kept");
-      assert.equal(await page.eval<string>(`(() => { const a = document.querySelector("#open-ghost"); return a.hidden ? "" : a.getAttribute("href"); })()`), "/#/c/ghost", "with a way to the connection");
+      assert.equal(await page.eval<string>(`(() => { const a = document.querySelector("#go-connection"); return a.hidden ? "" : a.getAttribute("href"); })()`), "/#/c/ghost", "with a way to the connection");
+      // A line kept before 0.5.0, with its step: the line that replaced it, and Go to Ghost connection is the way to act.
       error = "Ghost refused the secret, so replace it in Connections.";
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Ghost refused the secret, so replace it in Connections.");
-      const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href")].join(" "); })()`);
-      assert.equal(drawn, "true true /#/c/ghost", "the notice names Ghost with its glyph, without the square, and links Connections");
-      assert.equal(await page.eval<boolean>(`document.querySelector("#open-ghost").hidden`), true, "a line that links Connections needs no second way there");
+      assert.equal(await shown(), "Ghost refused the secret.");
+      const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector("#fetch-error-text .cap-ref .app-icon svg"), !!n.querySelector("#go-connection .cap-ref"), document.querySelector("#go-connection").hidden].join(" "); })()`);
+      assert.equal(drawn, "true true true false", "the notice names Ghost with its glyph, without the square, and Go to Ghost connection shows");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Issue Tracker over sample follows: the sample line, no notice from a quiet read before GitHub is set up, and the notice by hand", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "github"));
+    t.platform.approveGrants(USER, "github");
+    await installFrom(t.platform, resolve(SEEDS, "issue-tracker"));
+    t.platform.approveGrants(USER, "issue-tracker");
+    const notSetUp = "The GitHub connection isn't set up yet.";
+    let error: string | null = null;
+    let reads = 0;
+    const follows = () => ({ follows: [{ repo: "hewntools/hewn", number: null, added_at: "2026-12-28T08:00:00.000Z", refreshed_at: null, error, unread: false, issues: 0, sample: "followed" }] });
+    const site = await serve("issue-tracker", (op) =>
+      op === "list_follows" ? Promise.resolve({ result: follows() }) : op === "refresh" ? ((reads++, (error = notSetUp)), Promise.resolve({ result: { follows: [] } })) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const state = () => page.eval<string>(`[document.querySelector("#fetch-error").hidden, document.querySelector("#fetched").textContent].join(" | ")`);
+      await page.goto(site.url, 800);
+      // The quiet read on open found GitHub not set up: the sample line stays, and no notice.
+      await until(async () => reads === 1 || null);
+      await sleep(500);
+      assert.equal(await state(), "true | These are sample issues until GitHub is read.");
+      await page.eval(`document.querySelector("#refresh").click()`);
+      await until(async () => reads === 2 || null);
+      assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), notSetUp);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Ghost Deck's Refresh (#912): the loader while it reads, sample posts read quietly before Ghost is set up show no notice, Refresh by hand does, and saved posts say so", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "ghost"));
+    t.platform.approveGrants(USER, "ghost");
+    await installFrom(t.platform, resolve(SEEDS, "ghost-deck"));
+    t.platform.approveGrants(USER, "ghost-deck");
+    const base = await call("ghost-deck", "get_deck", {});
+    let answer: (() => void) | null = null;
+    let reads = 0;
+    let deck = { ...base, refreshed_at: null, saved: true, sample: true, error: null };
+    const notSetUp = () => ({ result: { ...deck, error: "The Ghost connection isn't set up yet." } });
+    const site = await serve("ghost-deck", (op) => (op === "get_deck" ? Promise.resolve({ result: deck }) : op === "refresh" ? (reads++, new Promise((ok) => (answer = () => ok(notSetUp())))) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const state = () => page.eval<string>(`(() => { const r = document.querySelector("#refresh"); return [r.getAttribute("aria-disabled"), !!r.querySelector(".loader svg"), r.textContent, document.querySelector("#wait-status").textContent, document.querySelector("#fetch-error").hidden, document.querySelector("#fetched").textContent].join(" | "); })()`);
+      await page.goto(site.url, 800);
+      assert.equal(await until(() => page.eval<boolean>(`!!document.querySelector("#refresh .loader")`).then((x) => x || null)), true);
+      assert.equal(await state(), "true | true | Reading… | Reading… | true | These are sample posts until Ghost is read.");
+      answer!();
+      assert.equal(await until(() => state().then((x) => (x.startsWith("false") ? x : null))), "false | false | Refresh |  | true | These are sample posts until Ghost is read.");
+      await page.eval(`document.querySelector("#refresh").click()`);
+      // By hand: the read is asked for, then answered.
+      await until(async () => reads === 2 || null);
+      answer!();
+      assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), "The Ghost connection isn't set up yet.");
+      // Posts saved here, not the sample: they say so, and the page doesn't read Ghost over them on open.
+      deck = { ...base, refreshed_at: null, saved: true, sample: false, error: null };
+      await page.goto(site.url, 800);
+      assert.equal(await until(() => page.eval<string>(`document.querySelector("#fetched").textContent || null`)), "These posts were saved here, not read from Ghost.");
+      assert.equal(await page.eval<string>(`document.querySelector("#refresh").textContent`), "Refresh");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Garmin Trend's Refresh (#912): it waits with the loader, keeps focus and takes no second press; a quiet read over sample data before Garmin is set up shows no notice, and Refresh by hand does", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "garmin"));
+    t.platform.approveGrants(USER, "garmin");
+    await installFrom(t.platform, resolve(SEEDS, "garmin-trend"));
+    t.platform.approveGrants(USER, "garmin-trend");
+    const base = await call("garmin-trend", "trend", {});
+    let reads = 0;
+    let answer: (() => void) | null = null;
+    const notSetUp = { result: { ...base, refreshed_at: null, saved: true, error: "The Garmin connection isn't set up yet." } };
+    const site = await serve("garmin-trend", (op) =>
+      op === "trend" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: true, error: null } }) : op === "refresh" ? (reads++, new Promise((ok) => (answer = () => ok(notSetUp)))) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const state = () => page.eval<string>(`(() => { const r = document.querySelector("#refresh"); return [r.getAttribute("aria-disabled"), r.getAttribute("aria-busy"), !!r.querySelector(".loader svg"), r.textContent, document.querySelector("#wait-status").textContent, document.querySelector("#fetch-error").hidden, document.querySelector("#fetched").textContent].join(" | "); })()`);
+      await page.goto(site.url, 800);
+      // The quiet read on open, waiting: the loader in Refresh, and the status says so.
+      assert.equal(await until(() => page.eval<boolean>(`!!document.querySelector("#refresh .loader")`).then((x) => x || null)), true);
+      assert.equal(await state(), "true | true | true | Reading… | Reading… | true | These are sample numbers until Garmin is read.");
+      answer!();
+      // Not set up, over sample data, read quietly: the sample line stays, and no notice.
+      assert.equal(await until(() => state().then((x) => (x.startsWith("false") ? x : null))), "false |  | false | Refresh |  | true | These are sample numbers until Garmin is read.");
+      // By hand: focus stays on Refresh, a second press while it reads does nothing, and the failure is the notice.
+      await page.eval(`(() => { const r = document.querySelector("#refresh"); r.focus(); r.click(); r.click(); })()`);
+      assert.equal(await page.eval<boolean>(`document.activeElement === document.querySelector("#refresh")`), true, "Refresh keeps focus");
+      assert.equal(reads, 2, "one read on open, one by hand");
+      answer!();
+      assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), "The Garmin connection isn't set up yet.");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -492,9 +628,9 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Garmin couldn't be read.", "a line kept before #653, in the connection's words, isn't shown");
-      error = "Garmin refused the secret, so replace it in Connections.";
+      error = "Garmin refused the secret.";
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Garmin refused the secret, so replace it in Connections.");
+      assert.equal(await shown(), "Garmin refused the secret.");
       // Garmin drawn with its glyph in place of the notice's square, and Connections a link to the connection's page.
       const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href"), getComputedStyle(n, "::before").display].join(" "); })()`);
       assert.equal(drawn, "true true /#/c/garmin none", "the notice names Garmin with its glyph, without the square, and links Connections");
@@ -511,11 +647,34 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await shown();
       assert.equal(await hidden(), "true true", "nothing read yet: the notice only, no empty rows or charts");
-      assert.equal(await page.eval<boolean>(`document.querySelector("#unread").hidden`), true, "the failure notice alone, not Set up Garmin beside it");
+      assert.equal(await page.eval<boolean>(`!document.querySelector("#unread")`), true, "the failure notice alone, with no Set up Garmin line on the page");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
       await site.close();
     }
+  });
+});
+
+describe("the line at the foot after a Refresh: one way to say how long ago, in every app (DS › Refresh)", () => {
+  const APPS = ["garmin-trend", "todoist-today", "notion-backlog", "issue-tracker", "hewn-feedback", "ghost-deck", "aurora-watch"];
+  const source = (app: string) => {
+    const s = readFileSync(resolve(import.meta.dirname, "..", "seeds", app, "ui", "app.js"), "utf8");
+    const at = s.indexOf("  function readAgo(at) {");
+    assert.ok(at >= 0, `${app} has readAgo`);
+    return s.slice(at, s.indexOf("\n  }\n", at) + 4);
+  };
+
+  test("the same words in all seven: minutes, hours, days up to 6, then the day with no clock time", () => {
+    const one = source(APPS[0]);
+    for (const app of APPS) assert.equal(source(app), one, `${app} says it as the others do`);
+    const readAgo = new Function("globalThis", `${one}; return readAgo;`)({ hewn: { locale: "en-US", timeZone: "UTC" } }) as (at: number) => string;
+    const MIN = 60_000;
+    const back = (ms: number) => readAgo(Date.now() - ms);
+    assert.deepEqual(
+      [back(40 * MIN), back(60 * MIN), back(5 * 60 * MIN), back(24 * 60 * MIN), back(3 * 1440 * MIN), back(6 * 1440 * MIN)],
+      ["40 min ago", "1 hour ago", "5 hours ago", "1 day ago", "3 days ago", "6 days ago"],
+    );
+    assert.equal(readAgo(Date.UTC(2026, 0, 2, 17, 44)), "on Jan 2");
   });
 });

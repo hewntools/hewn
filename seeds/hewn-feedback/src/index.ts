@@ -67,7 +67,7 @@ type IssueRow = {
   seen_at: string | null;
   draft: number | null;
 };
-type SyncRow = { status: string; login: string | null; checked_at: string | null; error: string | null; baseline_at: string | null; poster: string | null };
+type SyncRow = { status: string; login: string | null; checked_at: string | null; read_at: string | null; error: string | null; baseline_at: string | null; poster: string | null };
 type Change = { kind: "opened" | "closed" | "reopened" | "labels" | "milestone" | "comments" | "title"; text: string };
 
 const now = () => new Date().toISOString();
@@ -75,10 +75,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Titles compared as GitHub's page might leave them: trimmed, spaces folded, case ignored. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, error, baseline_at, poster FROM sync WHERE one = 1").get() as SyncRow;
+const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, read_at, error, baseline_at, poster FROM sync WHERE one = 1").get() as SyncRow;
 const github = (db: DatabaseSync) => {
   const s = sync(db);
-  return { status: s.status, login: s.login, checked_at: s.checked_at, error: s.error };
+  return { status: s.status, login: s.login, checked_at: s.checked_at, read_at: s.read_at, error: s.error };
 };
 
 function draftRow(db: DatabaseSync, id: number): DraftRow {
@@ -205,12 +205,12 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   // The GitHub connection's own words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
   // "GitHub answered 403 for …" (the secret may not read the repository). A status is matched only in those words: an
   // issue's own number (#401 in hewntools/hewn) is in the message too.
-  const said = /refused the secret|bad credentials/i.test(message)
-    ? "GitHub refused the secret, so replace it in Connections."
+  const said = /refused the (GitHub )?secret(?! \(Post\))|bad credentials/i.test(message)
+    ? "GitHub refused the GitHub secret (Token)."
     : /rate limit/i.test(message)
       ? "GitHub is asking to wait a while before it's read again."
       : /GitHub answered 403\b|can't read it/i.test(message)
-        ? "GitHub didn't let the secret read your issues, so check the secret in Connections."
+        ? "GitHub didn't let the secret read your issues."
         : /timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|didn't send the request|request wasn't sent/i.test(message)
           ? "GitHub couldn't be reached."
           : "GitHub couldn't be read.";
@@ -218,7 +218,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
 }
 
 /** What post_issue says when the GitHub secret (Post) isn't there or doesn't work. */
-const NOT_SIGNED_IN = "Posting from here needs the GitHub secret (Post), so sign in on the GitHub connection page.";
+const NOT_SIGNED_IN = "Posting from here needs the GitHub secret (Post).";
 
 /**
  * Why posting through the GitHub connection failed, as one plain line of this app's own (the connection's words go to
@@ -228,15 +228,15 @@ function postFailure(e: unknown): string {
   const code = (e as { code?: unknown })?.code;
   if (code === "not_allowed" || code === "not_installed") return "Posting from here needs the GitHub connection, and your yes for it to post.";
   const message = String((e as { message?: unknown })?.message ?? e).slice(0, 500);
-  if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet, so set it up in Connections.";
+  if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet.";
   console.log(`GitHub couldn't post: ${message}`);
-  if (/refused the GitHub secret \(Post\)/.test(message)) return "GitHub refused the GitHub secret (Post), so sign in again on the GitHub connection page.";
-  if (/no GitHub secret \(Post\)/.test(message)) return NOT_SIGNED_IN;
-  if (/didn't let the GitHub secret \(Post\)/.test(message)) return "GitHub didn't let the GitHub secret (Post) create the issue, so sign in again on the GitHub connection page.";
+  if (/refused the (secret for posting|GitHub secret \(Post\))/.test(message)) return "GitHub refused the GitHub secret (Post).";
+  if (/no (secret for posting|GitHub secret \(Post\))/.test(message)) return NOT_SIGNED_IN;
+  if (/didn't let the (secret for posting|GitHub secret \(Post\))/.test(message)) return "GitHub didn't let the GitHub secret (Post) create the issue.";
   if (/wait a while/.test(message)) return "GitHub is asking to wait a while before posting again.";
   if (/Issues are turned off/.test(message)) return `Issues are turned off on ${REPO}.`;
-  if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue, so check the subject and text, then try again.";
-  return "GitHub couldn't be reached to post, so try again.";
+  if (/didn't take the issue/.test(message)) return "GitHub didn't take the subject or the text of the issue.";
+  return "GitHub couldn't be reached to post.";
 }
 
 /** Whether the GitHub secret (Post) works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
@@ -402,7 +402,7 @@ export const operations = {
         db.prepare("UPDATE issues SET comments_read = ?, last_author = COALESCE(?, last_author), last_at = COALESCE(?, last_at) WHERE number = ?").run(full.comment_count, last?.author ?? null, last?.created_at ?? null, number);
       }
       const matched = match(db);
-      db.prepare("UPDATE sync SET status = 'ok', login = ?, error = NULL, checked_at = ?, baseline_at = COALESCE(baseline_at, ?) WHERE one = 1").run(login, at, at);
+      db.prepare("UPDATE sync SET status = 'ok', login = ?, error = NULL, checked_at = ?, read_at = ?, baseline_at = COALESCE(baseline_at, ?) WHERE one = 1").run(login, at, at, at);
       return { github: github(db), issues: count, changed: changedCount(db), matched };
     } catch (e) {
       const f = failure(e);

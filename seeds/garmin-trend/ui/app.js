@@ -2,20 +2,42 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
-  /** Read Garmin again when the screen opens on days older than this. */
-  const STALE_MS = 30 * 60 * 1000;
+  /** How often Garmin is read on its own: the listing's suggested schedule, daily (a page can't read the owner's own). */
+  const SCHEDULE_MS = 24 * 3600 * 1000;
+  /** Read Garmin again when the screen opens on days older than the schedule. */
+  const STALE_MS = SCHEDULE_MS;
   /** Each measure's numbers in `days`, for its line. */
   const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
   const KINDS = 4;
 
   let data = null;
 
-  /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret, so replace it in Connections."];
+  // The plain lines the app keeps for a read that failed (#653): each says what happened, and the notice has the way to act.
+  const ACT = ["The Garmin connection isn't set up yet.", "Garmin refused the secret."];
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = { "Set up Garmin in Connections.": ACT[0], "Garmin refused the secret, so replace it in Connections.": ACT[1] };
   /** A read that got part of Garmin: the server names the part that wasn't read (#653). */
   const PARTLY = /^(?:(?:Sleep|Steps|Heart rate variability and Body Battery|Activities) couldn't be read from Garmin|Part of Garmin couldn't be read)\.$/;
 
@@ -53,13 +75,6 @@
   /** A week's name: the last one is the last 7 days; the others go by their first day. */
   const weekName = (w, i) => (i === 3 ? "Last 7 days" : `From ${fmtShort.format(day(w.start))}`);
   const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}` : `${Math.round(min)} min`);
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtShort.format(new Date(at))}`;
-  }
 
   /**
    * A measure's trend: each day the 7 days up to it (training added up, the others averaged, from the days there are),
@@ -165,7 +180,6 @@
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
     // Nothing read yet: the failure notice when a read failed, else this line, never both.
-    $("unread").hidden = !unread || !!data.error;
     const n = data.last_night;
     $("night").hidden = !n || failing;
     if (n) {
@@ -181,11 +195,39 @@
     }
     drawMeasures();
     drawWeeks();
-    // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
-    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
+    // Only a line that needs you: sample numbers, or a read older than twice the schedule.
+    $("fetched").textContent = data.saved ? "These are sample numbers until Garmin is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Garmin read ${readAgo(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
+    // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
+    const said = BEFORE[data.error] ?? data.error;
+    const quiet = data.saved && said === ACT[0] && !byHand;
+    failed(!data.error || quiet ? "" : ACT.includes(said) || PARTLY.test(said) ? said : "Garmin couldn't be read.");
+  }
+
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while it reads (DESIGN-SYSTEM › Refresh): it keeps focus, takes aria-disabled and aria-busy, shows the loader
+   * and Reading…, and the status says Reading… for a screen reader.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
+  const isReading = () => $("refresh").getAttribute("aria-disabled") === "true";
+  /** Whether the last read was by hand: a quiet one that finds the connection not set up leaves sample data quiet. */
+  let byHand = false;
+
+  /** The notice above the numbers for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayNamed($("fetch-error-text"), line);
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Garmin", GARMIN), " connection"));
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */
@@ -210,17 +252,20 @@
     );
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** A read of Garmin: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  async function refresh(hand = false) {
+    if (isReading()) return;
+    byHand = hand;
+    reading(true);
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    reading(false);
+    if (r.error) return failed(r.error);
     data = r.result;
     draw();
   }
 
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh(true));
+  $("retry").addEventListener("click", () => refresh(true));
 
   (async () => {
     const r = await call("trend", {});
@@ -228,6 +273,6 @@
     data = r.result;
     draw();
     // Old days (or none): read Garmin again, quietly; what's kept stays if it can't be.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
   })();
 })();

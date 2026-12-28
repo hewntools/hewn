@@ -4,7 +4,7 @@
     "Hewn",
     "Code"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "Sample drafts, offered unticked on the install sheet",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A read that fails says why above the issues and names which GitHub secret, with a button to the connection",
       "date": "2026-12-28"
     }
   ],

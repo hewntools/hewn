@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Todoist Today</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -28,6 +29,7 @@
     <div class="notice danger" id="fetch-error" role="alert" hidden>
       <p id="fetch-error-text"></p>
       <button type="button" class="sm" id="retry">Try again</button>
+      <a class="btn sm go-connection" id="go-connection" href="/#/c/todoist">Go to Todoist connection</a>
     </div>
 
     <section class="group overdue" id="overdue-group" aria-labelledby="overdue-title" hidden>
@@ -39,7 +41,6 @@
       <h2 id="today-title"><span>Today</span><span class="group-n" id="today-n"></span></h2>
       <ul class="tasks" id="today" aria-live="polite"></ul>
       <p class="calm" id="calm" hidden>Nothing left for today.</p>
-      <p class="unread" id="unread" hidden>Set up Todoist in Connections, then press Refresh.</p>
     </section>
 
     <form class="add" id="add" autocomplete="off">
@@ -51,6 +52,7 @@
 
     <footer class="foot">
       <p class="fetched" id="fetched"></p>
+      <p class="visually-hidden" id="wait-status" role="status"></p>
       <button type="button" class="sm" id="refresh">Refresh</button>
     </footer>
     <div class="toasts" id="toasts" aria-live="polite"></div>

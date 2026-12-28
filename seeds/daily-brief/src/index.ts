@@ -143,23 +143,33 @@ async function build(ctx: Ctx) {
   return { date: dayIn(now, ctx.timeZone), text: rows.map((r) => r.text).join("\n"), html: rows.map((r) => r.html).join("\n"), lines, tools, count: on.length };
 }
 
-/** Why a brief wasn't sent, as the plain lines kept with it: each says what to do, in one sentence. Anything else is SENT_GENERIC. */
+/**
+ * Why a brief wasn't sent, as the plain lines kept with it: each says what happened, in one sentence, and the page's
+ * Go to Telegram connection is the way to act. Anything else is SENT_GENERIC.
+ */
 const WHY = {
-  notReady: "Set up Telegram in Connections.",
-  refused: "Telegram refused the secret, so replace it in Connections.",
-  blocked: "The bot is blocked, so open it in Telegram and press Start.",
-  unpaired: "Your chat isn't paired yet, so pair it in Connections.",
+  notReady: "The Telegram connection isn't set up yet.",
+  refused: "Telegram refused the secret.",
+  blocked: "The bot is blocked.",
+  unpaired: "Your chat isn't paired yet.",
 } as const;
 const SENT_GENERIC = "Telegram didn't take the brief.";
 const PLAIN = new Set<string>([...Object.values(WHY), SENT_GENERIC]);
+/** The lines kept before 0.5.0, each with its step: read as the line that replaced it. */
+const BEFORE: Record<string, string> = {
+  "Set up Telegram in Connections.": WHY.notReady,
+  "Telegram refused the secret, so replace it in Connections.": WHY.refused,
+  "The bot is blocked, so open it in Telegram and press Start.": WHY.blocked,
+  "Your chat isn't paired yet, so pair it in Connections.": WHY.unpaired,
+};
 
 /** The plain line for a send that failed. The Telegram connection's own words go to the log. */
 export function whyNotSent(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return WHY.notReady;
   const m = oneLine(e instanceof Error ? e.message : e, 300);
   console.log(`The brief wasn't sent: ${m}`);
-  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret, so replace it in Connections." (401), "Telegram won't deliver to your
-  // chat: you blocked the bot…" (403), "No chat is set yet…".
+  // The connection's words: "No Telegram secret yet." (or "No bot token yet…" before 0.5.0), "Telegram refused the secret." (401), "Telegram won't deliver to your
+  // chat." (403), "No chat is set yet…".
   if (/no (bot token|telegram secret)/i.test(m)) return WHY.notReady;
   if (/refused the (token|secret)/i.test(m)) return WHY.refused;
   if (/won.t deliver|blocked the bot/i.test(m)) return WHY.blocked;
@@ -167,13 +177,9 @@ export function whyNotSent(e: unknown): string {
   return SENT_GENERIC;
 }
 /** A kept reason as a plain line: one kept before these lines were (a connection's own words) reads as the generic one. */
-const plainWhy = (stored: string | null) => (stored === null ? null : PLAIN.has(stored) ? stored : SENT_GENERIC);
-/**
- * A kept reason joined to "… wasn't sent", so the two read as one sentence: ", so set up Telegram in Connections." for
- * one that only says what to do, else " because the bot is blocked, so open it in Telegram and press Start.".
- */
-export const becauseOf = (why: string | null) =>
-  why === null ? "" : why.startsWith("Set up ") ? `, so s${why.slice(1)}` : ` because ${/^(The|Your) /.test(why) ? why[0]!.toLowerCase() + why.slice(1) : why}`;
+const plainWhy = (stored: string | null) => (stored === null ? null : PLAIN.has(stored) ? stored : (BEFORE[stored] ?? SENT_GENERIC));
+/** A kept reason joined to "… wasn't sent", so the two read as one sentence: " because the bot is blocked.". */
+export const becauseOf = (why: string | null) => (why === null ? "" : ` because ${/^(The|Your) /.test(why) ? why[0]!.toLowerCase() + why.slice(1) : why}`);
 
 /**
  * When a brief went, for the widget, in words with no clock time (#772), counted in the owner's zone (ctx.timeZone):

@@ -27,8 +27,11 @@ const now = () => new Date().toISOString();
  * reason, written for the owner ("Ghost asks to slow down for a minute."), is kept as its first sentence. Anything else
  * (a call that ran out of time) is "Ghost couldn't be read.", and goes to the log whole.
  */
+const NOT_SET_UP = "The Ghost connection isn't set up yet.";
+/** Sample posts over a read that found Ghost not set up: the page keeps the sample line and no notice, and so does the widget (DS › Refresh). */
+const quietSample = (v: { sample: boolean; error: string | null }) => v.sample && (v.error === NOT_SET_UP || v.error === "Set up Ghost in Connections.");
 function message(e: unknown): string {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Ghost in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return NOT_SET_UP;
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Ghost couldn't be read: ${m}`);
   return ownReason(m) ?? "Ghost couldn't be read.";
@@ -41,7 +44,14 @@ function ownReason(m: string): string | null {
   if (at < 0) return null;
   const from = m.slice(at).replace(/^: /, "");
   const first = from.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? from;
-  return first.length > 240 ? `${first.slice(0, 239).trimEnd()}…` : first;
+  // Plain words only: what follows a colon is Ghost's own message or an address ("Ghost couldn't take the request:
+  // Internal error…"), which goes to the log, not the notice. A request Ghost couldn't take says nothing the owner can
+  // act on: it is the fallback (DS › Refresh: refused, a limit, can't reach, else "couldn't be read").
+  if (first.startsWith("The request wasn't sent")) return "The request to Ghost wasn't sent.";
+  if (first.startsWith("Ghost couldn't take the request")) return null;
+  const colon = first.indexOf(": ");
+  const plain = colon < 0 ? first : `${first.slice(0, colon)}.`;
+  return plain.length > 240 ? `${plain.slice(0, 239).trimEnd()}…` : plain;
 }
 
 /** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
@@ -244,7 +254,7 @@ export const operations = {
     const top = v.drafts.slice(0, 3).map((d) => ({ title: d.title, ago: ago(d.updated_at, zone, v.today) }));
     return {
       unread,
-      failed: !!v.error,
+      failed: !!v.error && !quietSample(v),
       drafts: v.drafts_total,
       shown: unread ? "–" : String(v.drafts_total),
       word: v.drafts_total === 1 ? "draft waiting" : "drafts waiting",

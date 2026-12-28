@@ -2,6 +2,9 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const BY = { you: "you", schedule: "a schedule", agent: "an agent", tool: "another app" };
@@ -121,8 +124,15 @@
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
-    // The kept reason is one plain line that says what to do (#653).
-    if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent${tried.because || "."}`);
+    // What happened, then the kept reason, each a line of its own, and Go to Telegram connection to act (#653).
+    if (tried && tried.error) {
+      $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent.`;
+      sayNamed($("last-failed-why"), tried.error);
+      // A blocked bot is undone in Telegram, which no button here can do: the step, on a line of its own.
+      $("last-failed-step").hidden = tried.error !== "The bot is blocked.";
+      const go = $("last-failed-go");
+      if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Telegram", TELEGRAM), " connection"));
+    }
     // Beside Send now: when the last brief went, and to whom, so a send that's done shows it went.
     // A sample brief never went: it's never the last send.
     const last = state.sent.find((s) => !s.error && !s.sample);
