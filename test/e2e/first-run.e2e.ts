@@ -857,8 +857,11 @@ try {
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
-    // secretsKey names a kind of place ("keychain"…), never a value.
-    if (!Object.entries(heard).every(([k, v]) => (k === "secretsKey" ? typeof v === "string" : typeof v === "boolean")) || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
+    // never a name); apps, the Official Apps installed or on their way, by shelf id.
+    const kindOf = ([k, v]: [string, unknown]) =>
+      k === "secretsKey" ? typeof v === "string" : k === "connected" ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x)) : k === "apps" ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing") : typeof v === "boolean";
+    if (!Object.entries(heard).every(kindOf) || heard.builder !== true || heard.agents !== true || !heard.connected?.length) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
     // Answered in Settings (here by its request), then back: done.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
@@ -1191,7 +1194,7 @@ try {
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "about how agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      await sheet.locator(".allow-from", { hasText: "wants to change how agents work." }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
@@ -1517,7 +1520,7 @@ try {
       // Allow sets the answers, and a sentence says where to change them, with links.
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
-      const said = getStarted().getByText(/^These are set, and you change them in Settings › AI and each agent in Agents\.$/);
+      const said = getStarted().getByText(/^Change these later in Settings › AI, or for one agent in Agents\.$/);
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
@@ -1616,7 +1619,7 @@ try {
       await shoot("gs-reach-computer");
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
       await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
       // On a Mac: the words as they were.
@@ -1625,7 +1628,7 @@ try {
       await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key kept in the Keychain on this Mac\./).waitFor({ timeout: 15_000 });
       // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
       await open("done");
       const row = getStarted().locator('li[data-step="background"]');
