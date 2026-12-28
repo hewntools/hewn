@@ -109,13 +109,19 @@ export interface ShareLicense {
  */
 export type CallEffect = "read" | "write" | "destructive" | null;
 
+/**
+ * What the calls to another tool do, as the install sheet's row tags it: the most any of them does (read, write,
+ * destructive), the same words the Operations fold under it shows. Null (Use) where any of them is unknown.
+ */
+const rowEffect = (ops: CallOp[]): CallEffect => (ops.every((o) => o.kind) ? EFFECT_RANK[Math.max(0, ...ops.map((o) => EFFECT_RANK.indexOf(o.kind as (typeof EFFECT_RANK)[number])))] : null);
+
 /** One call to another tool, as the install sheet lists it: what it does, and its description (null where nothing says). */
 export interface CallOp {
   kind: CallEffect;
   description: string | null;
 }
 
-/** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
+/** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (rowEffect). */
 const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
 /** A card in Official Tools (Q2): enough to choose, and whether you have it. */
@@ -712,7 +718,10 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c), ops: this.callOps(c, staged.shelfOps) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => {
+          const ops = this.callOps(c, staged.shelfOps);
+          return { id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: rowEffect(ops), ops };
+        }),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -955,22 +964,10 @@ export class Sharing extends Domain {
   }
 
   /** What the calls `c` names do, from the tool you have (see CallEffect). */
-  private effectOf(c: { id: string; operations: string[] }): CallEffect {
-    if (!this.offersAll(c)) return null;
-    const ops = this.activeManifest(this.d.grants.standIn(c.id)).operations;
-    // An operation it doesn't know counts as a write, as it always did.
-    const rank = (op: string) => {
-      const [name, v] = op.split("@");
-      const i = EFFECT_RANK.indexOf(ops.find((o) => o.name === name && o.version === Number(v))?.sideEffect as (typeof EFFECT_RANK)[number]);
-      return i < 0 ? 1 : i;
-    };
-    return EFFECT_RANK[Math.max(0, ...c.operations.map(rank))];
-  }
-
   /**
    * Each call to another tool, one for each operation in order: what it does and its description, from that tool when
    * you have it with all of them, else from Official Tools' copy (an install from there). Null kind where neither says:
-   * until you have it. An operation the one read doesn't have counts as a write, as in effectOf.
+   * until you have it. An operation the one read doesn't have counts as a write, as it always did.
    */
   private callOps(c: { id: string; operations: string[] }, shelfOps?: Staged["shelfOps"]): CallOp[] {
     const known: { name: string; version?: number; sideEffect: string; description?: string }[] | undefined = this.offersAll(c) ? this.activeManifest(this.d.grants.standIn(c.id)).operations : shelfOps?.[c.id];

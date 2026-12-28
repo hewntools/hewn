@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen, updateFailTitle } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen, updateFailTitle, deletedApp } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -91,7 +91,9 @@ function callDetail(c, rowAt, alone) {
 function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
   // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
-  const ref = showCap && g.capabilityId ? capRef(g.name ? { id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
+  // A deleted app by the name it had (`g.name`), with its own glyph from the deleted list when that list still has it.
+  const gone = g.name && deletedApp(g.capabilityId);
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { ...(gone?.id === g.capabilityId ? gone : {}), id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
   // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
   // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.

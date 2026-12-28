@@ -2603,6 +2603,14 @@ try {
     if (!(await info.getByRole("checkbox", { name: "On" }).isChecked())) throw new Error("Info › Schedules: its switch isn't on");
     // Gone again, schedule and all: later steps count what Home shows (a widget its tool draws, its marks), as before.
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
+    // Deleted, it's in the Inbox's Recent by its name and its own glyph, not a letter (#822).
+    await page.goto(`${web}/#/`);
+    await page.reload();
+    await page.locator(".inbox-btn").click();
+    const deleted = page.locator(".inbox-recent li", { hasText: /^(?!.*Permanently).*Deleted/ }).filter({ hasText: "Aurora Watch" }).first();
+    await deleted.waitFor();
+    if ((await deleted.locator(".app-icon").first().innerText()).trim()) throw new Error("Recent draws a deleted app as a letter, not its glyph");
+    await page.keyboard.press("Escape");
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
     // Gone for good, it's still named as it was in the Inbox's Recent, never by its id (#822).
@@ -3176,6 +3184,8 @@ try {
     // The count of GitHub's calls, and each one a line in the fold under it with its kind, from Official Apps' GitHub.
     const gh = sheet.locator("li", { hasText: "Works with" });
     await gh.getByText("Optional: 5 operations", { exact: true }).waitFor();
+    // The row's tag says what the calls do, as the fold under it does: the most any of them does (two write).
+    if ((await gh.locator(":scope > .pill").textContent())?.trim() !== "Write") throw new Error(`the GitHub row's tag says ${await gh.locator(":scope > .pill").textContent()}`);
     const ops = gh.locator("details", { has: page.getByText("Operations", { exact: true }) });
     await ops.locator("summary").click();
     // Each one by the first sentence of its description, as Info shows it, whole.
