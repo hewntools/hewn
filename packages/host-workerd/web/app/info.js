@@ -767,7 +767,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
   const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
@@ -885,8 +885,11 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.btn.className = "sm primary";
         }
       } else if (hl.status === "needs_setup") {
-        // Needs setup is worked out now, not checked: one status, what it waits on after it.
-        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
+        // Needs setup is worked out now, not checked: one state, the one Set up acts on. What it waits on is in the
+        // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
+        // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
+        const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
+        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
