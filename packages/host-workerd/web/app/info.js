@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -63,7 +63,7 @@ function statusPills(c, cap, all) {
         : cap.status.ready
           ? h("span", { class: "pill ok with-dot" }, "ready")
           : c.saidNo
-            ? h("span", { class: "pill with-dot" }, "you said no")
+            ? h("span", { class: "pill with-dot" }, "not allowed")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
     // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
     // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
@@ -260,10 +260,25 @@ async function infoPage(id) {
   // A no to an optional tool's operation isn't: it runs without it. Quiet, with no dot: nothing waits on the owner once
   // they've decided (as on the widget, Home and the run form).
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
+  // What isn't allowed, named as Allowed to names it, never by id, to start the line: "Reaching api.example.com",
+  // "Reading ◎ Running Log", "The Telegram secret", "Using a model".
+  const notAllowed = (i) => {
+    if (i.kind === "capability") {
+      const verb = i.sideEffect === "read" ? "Reading" : i.sideEffect === "destructive" ? "Changing" : i.sideEffect === "missing" ? "Using" : "Writing to";
+      // One that isn't installed is named as its Needs line names it ("◎ Telegram connection"), from notInstalled.
+      const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
+      return [`${verb} `, t ? dependencyRef(t, 16) : capRef(all.get(i.target), i.target, { size: 16 })];
+    }
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
+    if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
+    if (i.kind === "model") return ["Using a model"];
+    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
+    return [`The ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)}`];
+  };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}, so it won't run until you allow it or it changes.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for, so it won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `${plural(saidNo.length, "thing")} this app asks for aren't allowed, so it can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)

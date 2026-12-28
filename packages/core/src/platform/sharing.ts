@@ -72,6 +72,8 @@ interface Fork {
   by: string | null;
   id: string;
   original: string | undefined;
+  /** The base version's files couldn't be read: its LICENSE is unknown, so the fork's own goes as it is. */
+  unread: boolean;
 }
 
 export interface ShareLicense {
@@ -349,12 +351,15 @@ export class Sharing extends Domain {
     const hub = label.base.from === "hub";
     // The LICENSE the original came with, as it came (Official Apps have none: seeds/LICENSE covers them). A change in the
     // fork can't touch it: this one travels on.
-    const original = hub ? undefined : await this.loadVersion(capabilityId, label.base.own).then((v) => (v.files.LICENSE ? text(v.files.LICENSE) : undefined), () => undefined);
+    // Not read (its stored files missing): undefined, and the fork's own LICENSE stays as it is.
+    const loaded = hub ? null : await this.loadVersion(capabilityId, label.base.own).then((v) => v, () => undefined);
+    if (loaded === undefined) return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: null, id: base.manifest.license ?? NO_LICENSE, original: undefined, unread: true };
+    const original = loaded?.files.LICENSE ? text(loaded.files.LICENSE) : undefined;
     // Official Apps are Hewn's; another's author is the one its own LICENSE names, if it came with one.
     const by = hub ? "Hewn" : licenseAuthor(original);
     // Its license: the manifest's, Apache 2.0 for an Official App, or what its LICENSE file is when the manifest names none.
     const id = base.manifest.license ?? (hub ? "Apache-2.0" : (licenseIdOf(original) ?? NO_LICENSE));
-    return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by, id, original };
+    return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by, id, original, unread: false };
   }
 
   /** The license a version would be shared under, and the choices. */
@@ -437,7 +442,7 @@ export class Sharing extends Domain {
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
     // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy.
-    const original = fork ? fork.original : files.LICENSE ? text(files.LICENSE) : undefined;
+    const original = fork && !fork.unread ? fork.original : files.LICENSE ? text(files.LICENSE) : undefined;
     const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
     // A fork under a license Hewn has no text for (its original has it): the two lines alone, above the original.
     const file = license.id === NO_LICENSE ? undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (license.fork && original ? `${license.fork.line}\n${noticeLine(license.id, notice)}` : undefined));

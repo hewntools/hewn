@@ -78,7 +78,7 @@ A widget whose app can't run yet says why in one line, with what helps. A line w
 
 - **Waits for your approval.**, **Needs a secret.**, **Needs a setting.**, **Not signed in.** or **Needs a model.**, with **Set it up** to open Info for the app, where you give it what it needs.
 - **Needs Telegram connection.**, when another app it needs isn't installed (Daily Brief after you deleted Telegram), with **Restore it**, which brings it back with the data. Once it's deleted for good, the button is **Install it**, from Official Apps.
-- **You said no to what it asks for, so it can't run.**, with no dot, and **Set it up** to allow it after all.
+- **This app can't run until you allow what it asks for.**, with no dot, and **Set it up** to allow it after all.
 - **Needs a newer Hewn.**, with **Update Hewn…**, for a version this Hewn can't run: upgrade Hewn, or roll the app back on Info.
 - **This widget can't be drawn.**, with **Ask builder to fix this**, when it calls something an installed app no longer has, or an app that is nowhere to install from.
 
