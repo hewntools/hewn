@@ -512,9 +512,9 @@ async function dataSection() {
     "data",
     h("h1", { class: "flush" }, "Data"),
     // Hosted: the host keeps backups off the machine; the folder is its business.
-    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as your data, so a failed disk loses both.")),
+    !s.hosted && backups?.sameDisk && h("div", { class: "notice" }, h("span", {}, "Backups are on the same disk as the data.")),
     settingsCard(
-      backups && setting("Backups", last ? `Every night, keeping 7 daily and 4 weekly, and the last one (${Math.round(last.bytes / 1024)} KB) ran ${ago(last.at)}.` : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
+      backups && setting("Backups", last ? [h("div", {}, "Every night, keeping 7 daily and 4 weekly."), h("div", {}, `The last one (${Math.round(last.bytes / 1024)} KB) ran ${ago(last.at)}.`)] : "Every night, keeping 7 daily and 4 weekly.", backupBtn),
       !s.hosted && backups && h("div", { class: "setting" }, h("div", { class: "grow" }, h("span", {}, "Folder"), h("span", { class: "sub mono" }, backups.dir)), h("button", { class: "sm", onclick: folderSheet }, "Change…")),
       setting("Keep call logs", "Builds, grants and access changes are always kept", keep),
       setting("Data per app", null, limit),
@@ -525,7 +525,7 @@ async function dataSection() {
         "div",
         { class: "card settings-card" },
         h("div", { class: "eyebrow card-eyebrow" }, "Deleted apps"),
-        deleted.map((d) => h("div", { class: "setting" }, appIcon(d, { size: 32 }), h("div", { class: "grow" }, h("span", {}, d.name), h("span", { class: "sub" }, `Deleted ${ago(d.archivedAt)}, data kept`)), h("button", { class: "ghost sm danger", onclick: purge(d) }, "Delete forever…"), h("button", { class: "sm", onclick: restore(d) }, "Restore"))),
+        deleted.map((d) => h("div", { class: "setting" }, appIcon(d, { size: 32 }), h("div", { class: "grow" }, h("span", {}, d.name), h("span", { class: "sub" }, `Deleted ${ago(d.archivedAt)} with the data kept`)), h("button", { class: "ghost sm danger", onclick: purge(d) }, "Delete forever…"), h("button", { class: "sm", onclick: restore(d) }, "Restore"))),
       ),
   );
 }

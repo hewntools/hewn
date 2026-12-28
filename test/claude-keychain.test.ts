@@ -97,14 +97,14 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     }
   });
 
-  test("the Keychain not answering (a timeout, an error): can't tell, nothing is made again, and the build ends in its words, not tried again", async () => {
+  test("the Keychain not answering (a timeout, an error): can't tell, nothing is made again, and the build tries again", async () => {
     fresh();
     await makeClaudeKeychain(root);
     forgetKeychainPasswords();
     const silent = useSecurity(async (args, o) => (args[0] === "find-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
     try {
       assert.equal(await claudeKeychain(root), "unclear");
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && e.unavailable && e.signIn && /^The Keychain didn't answer when the Claude Code keychain was opened\.\nTry again in a moment\.$/.test(e.message));
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && !e.unavailable && !e.signIn && /^The Keychain didn't answer when the Claude Code keychain was opened\.\nTry again in a moment\.$/.test(e.message));
     } finally {
       useSecurity(silent);
     }
@@ -168,12 +168,14 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     assert.equal(await claudeKeychain(root), "open");
   });
 
-  test("a renewal another run left held (it stopped partway): said in words, with when to try again", async () => {
+  test("a renewal another run left held (it stopped partway): said in words, with when to try again, and tried again", async () => {
     fresh();
     await makeClaudeKeychain(root);
     const run = await claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {});
     const e = (await run.failed(new Error("exited 1"), "API Error: OAuth access token could not be refreshed: another Claude Code process is holding the refresh lock")) as Error;
     assert.match(e.message, /^A run that renewed the Claude Code sign-in stopped partway\.\nTry again in a minute or two\.$/);
+    // A passing fault: the build tries again.
+    assert.ok(!(e as any).unavailable && !(e as any).signIn && !(e as any).notSignedIn);
     run.done();
   });
 

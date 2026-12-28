@@ -1123,9 +1123,6 @@ try {
       // The newest build, to see that none started.
       const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
       await page.goto(`${web}/#/app/habits`);
-      // A fresh load: the step before ends with clicks in Get started's frame, and a hash change keeps that click's user
-      // activation (some seconds) and the frame's focus, which a call "without a click" here would ride on.
-      await page.reload();
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
@@ -1149,9 +1146,15 @@ try {
       if ((await inHabits(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
-      // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
+      // Not from a click in the page: refused, and nothing opens. Playwright runs each evaluate as a user gesture (CDP
+      // userGesture), which Chrome counts as a click for some seconds (5 s), in the frame and in Hewn's page over it. So
+      // the call runs on a timer in the page, once that's over, and says its answer in the console: no evaluate (no
+      // gesture) runs while it waits.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
+      await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
+      const noClick = (await said).text().slice("hewn-change-no-click:".length);
+      if (noClick !== "refused") throw new Error(`hewn.change without a click in the page answered ${noClick}`);
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });

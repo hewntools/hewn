@@ -163,7 +163,7 @@ Each row has one action. **Activity** in the Inbox shows what just happened, and
 
 ![The Inbox open over Home: a failed build to show, an agent that wants to connect, an app that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)
 
-Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say), and any call to a *hitl* operation (posting an issue on GitHub, say) that you didn't start yourself. A banner shows on every page until you allow each call or stop it, and the title of the tab counts the calls waiting ("(3) Hewn"). **Allow all** lets several destructive calls of the same operation from one agent run. You allow a hitl call one at a time.
+Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say), and any call to a *hitl* operation (posting an issue on GitHub, say) that you didn't start yourself. A banner shows on every page until you allow each call or stop it. It steps aside while an Inbox sheet is open, and the title of the tab counts the calls waiting ("(3) Hewn"). **Allow all** lets several destructive calls of the same operation from one agent run. You allow a hitl call one at a time.
 
 <a id="a-tools-page"></a>
 <a id="an-apps-page"></a>

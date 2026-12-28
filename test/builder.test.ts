@@ -336,16 +336,16 @@ describe("platform-assigned builder", () => {
     assert.equal(done.log.at(-1), `FAILED: ${said}`);
   });
 
-  test("a renewal another run left partway, or the Keychain not answering, ends the build once in its own words (#900)", async () => {
+  test("a renewal another run left partway, or the Keychain not answering, is tried again; the last attempt's words stay whole (#900)", async () => {
     for (const e of [renewalHeld(), keychainUnclear()]) {
       useBuilder(fakeBuilder("fake", () => {
         throw e;
       }));
       const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" })).buildId);
       assert.equal(done.status, "failed");
-      assert.equal(builder.jobs.length, 1, "not tried again: a moment later is soon enough");
-      assert.equal(done.log.at(-1), `FAILED: ${e.message}`);
-      assert.equal(explainFailure(done.log).detail, e.message, "both lines, what to do too");
+      assert.equal(builder.jobs.length, 3, "a passing fault: every attempt runs");
+      assert.equal(done.log.at(-1), "FAILED: no valid candidate after 3 attempts");
+      assert.deepEqual(explainFailure(done.log), { title: "The builder stopped", detail: e.message, attempt: 3, maxAttempts: 3 }, "both lines, what to do too");
     }
   });
 
