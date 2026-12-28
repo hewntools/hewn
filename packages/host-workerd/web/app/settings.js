@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -81,8 +81,8 @@ async function generalSection() {
     if (ok) saveSettings({ sandbox: false }, "Sandbox is off", again);
     else sandbox.checked = true;
   });
-  const theme = localStorage.getItem(THEME_KEY) ?? "system";
-  const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
+  const theme = localStore.get(THEME_KEY) ?? "system";
+  const appearance = segmented([["system", "System"], ["dark", "Dark"], ["light", "Light"]], theme, (v) => (v === "system" ? localStore.remove(THEME_KEY) : localStore.set(THEME_KEY, v), applyTheme(v)), { label: "Appearance" });
   const zone = s.timeZone ?? browserZone();
   const locale = s.locale ?? browserLocale() ?? "en-US";
   // How long an open Home nobody touches keeps asking for changes (home.js). Hosted: the host's, not shown.

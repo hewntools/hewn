@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu, sessionStore } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -72,8 +72,8 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   setWallpaper(list.map(tintOf), { dim: !list.length });
   // A new Hewn: Get started opens by itself, once a visit, while it's the only tool (Later comes back to this Home).
   const onlyGetStarted = list.some((c) => c.id === GET_STARTED && c.version) && !list.some((c) => c.id !== GET_STARTED && (c.version || c.building));
-  if (onlyGetStarted && !sessionStorage.getItem(GET_STARTED_OPENED)) {
-    sessionStorage.setItem(GET_STARTED_OPENED, "1");
+  if (onlyGetStarted && !sessionStore.get(GET_STARTED_OPENED)) {
+    sessionStore.set(GET_STARTED_OPENED, "1");
     return drawn?.stop(), (drawn = null), location.replace(`#/app/${GET_STARTED}`);
   }
   // Home arrives in one step: the icons' glyphs and the widget renderer first (a moment at most),
