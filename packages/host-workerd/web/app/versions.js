@@ -53,7 +53,8 @@ function versionRow(c, v, active, all) {
     "li",
     {},
     chip,
-    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(", "))),
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), // How, then when, in one phrase ("Built with Claude Code just now"); with no change line, the time is the title.
+      h("span", { class: "sub clip-1" }, what ? `${capital(madeBy(v, all))} ${ago(v.createdAt)}` : capital(madeBy(v, all)))),
     details,
   );
 }

@@ -29,7 +29,7 @@
   ],
   "summary": {
     "message": "See how your training trends over four weeks, from Garmin.",
-    "keeps": "The last 28 days read from Garmin, a row a day: sleep and sleep stages, steps, overnight HRV, Body Battery charged and drained, and each day's activities added up by kind.",
+    "keeps": "The last 28 days read from Garmin are kept in the app, a row a day with sleep, steps, HRV, Body Battery and activities.",
     "reaches": "",
     "findings": [
       {

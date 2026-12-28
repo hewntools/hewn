@@ -404,7 +404,7 @@ async function main() {
       if (!hosted)
         void (async () => {
           const set = (await tokenFetch(`${sv.url}/_admin/settings`, "x-hewn-admin", sv.adminToken).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
-          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in, so builds stop until you run this once: ${claudeSignInCommand(home.root)}`);
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code is not signed in.\nBuilds stop until you run this once:\n  ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
         });
@@ -622,7 +622,7 @@ async function main() {
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
-        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
+        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
         console.log("  Codex and OpenCode run on your own sign-in.");
         return;
       }
@@ -867,7 +867,7 @@ async function main() {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
         const failed = r.sample?.failed;
         console.log(`✔ ${id} started over${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
-        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}. The calls before that one are in the app's data.\n    ${failed.error}`);
+        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}.\n  The app's data was emptied again.\n    ${failed.error}`);
       });
       return;
     }

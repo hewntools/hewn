@@ -34,7 +34,7 @@
   ],
   "summary": {
     "message": "Log your runs to see how far you go each week.",
-    "keeps": "Your runs, each with a date, distance, duration and a note, are kept in the app, and for a run from Garmin, which activity it came from.",
+    "keeps": "Your runs are kept in the app with a date, distance, duration, note and the Garmin activity a run came from.",
     "reaches": "",
     "findings": [
       {

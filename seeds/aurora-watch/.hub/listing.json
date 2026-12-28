@@ -29,8 +29,8 @@
   ],
   "summary": {
     "message": "See each evening whether it's worth looking for the aurora where you are.",
-    "keeps": "Your place (a name, coordinates and a time zone), one rated forecast per night and the last answers from NOAA and MET Norway are kept in the app.",
-    "reaches": "Requests go to NOAA for the Kp forecast, to MET Norway with your place rounded to about a kilometre, and to Open-Meteo with a place name or rounded coordinates for the time zone.",
+    "keeps": "Your place, a rated forecast for each night and the last answers from NOAA and MET Norway are kept in the app.",
+    "reaches": "Requests go to NOAA for the forecast, to MET Norway with your place rounded to a kilometre and to Open-Meteo with the place name or rounded coordinates for the time zone.",
     "findings": [
       {
         "kind": "warn",

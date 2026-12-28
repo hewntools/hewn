@@ -88,7 +88,7 @@ function needIcon(n, all, size = 36) {
   return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--s": 0 } }, n.kind === "spend" ? "$" : "·");
 }
 
-/** The need whose sheet is open: Review again opens no second one, and while it is a call that waits, the banner stays away until it closes. */
+/** The need whose sheet is open: Review again opens no second one, and the banner stays away until it closes. */
 let needOpen = null;
 
 /** A row's line with the other app it names (`about`: "Wants to read Garmin (optional)") named with its glyph, as elsewhere. */
@@ -102,8 +102,9 @@ const aboutNamed = (n, all) => {
 async function openNeed(n) {
   if (needOpen) return;
   needOpen = n;
-  // The banner steps aside only for the call it's about: a new wait during a grants sheet or the like still raises it.
-  if (n.kind === "confirmation") banner.hidden = true;
+  // The banner stays away while any of its sheets is open: its Review opens no second one, and closing a sheet the owner
+  // is in (a model sheet may hold a typed secret) loses what they typed (the steward on round 2). It shows once that closes.
+  banner.hidden = true;
   // Home again once the need is dealt with, if that's where it started and still is; a page it opens after a request,
   // only from there too (hewn #346).
   let again = () => {};
@@ -128,7 +129,7 @@ async function openNeed(n) {
       if (x?.status === "paused") {
         const cap = await api(`/capabilities/${enc(x.capabilityId)}`);
         await schedulesSheet({ ...((await caps()).get(x.capabilityId) ?? {}), ...cap }, runnableOps(cap));
-      } else if (x) await proposalSheet(x);
+      } else if (x) await proposalSheet({ ...x, by: n.by });
     } else if (n.kind === "model") {
       const c = (await caps(true)).get(n.capabilityId);
       if (n.action === "Replace…" && c) await toolModelSheet(c, { replace: true });
@@ -322,7 +323,7 @@ async function pollInbox(withRecent = false, { refresh = false } = {}) {
 
 /** The one exception to "everything goes to the Inbox": an agent blocked on a destructive call. */
 function showBanner(blocking, all) {
-  if (!blocking.length || needOpen?.kind === "confirmation") return (banner.hidden = true);
+  if (!blocking.length || needOpen) return (banner.hidden = true);
   const first = blocking[0];
   // An agent waits itself. A call from anywhere else is the subject: where it came from, with the app's glyph.
   const caller = callerOf(first, all, { words: cadenceWords, name: first.detail.replace(/ wants to run .*$/, "") });

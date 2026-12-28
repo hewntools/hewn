@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -147,13 +147,13 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    // The operation and the cadence in words, as the browser writes a time: "Fetch tonight, daily at 6:00 PM" (#653).
+    // The operation and the cadence in words, as the browser writes a time: "for Fetch tonight daily at 6:00 PM" (#653).
     const said = (rest) => {
       const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
-      return m ? [opWords(m[1]), m[2] && cadenceWords(m[2])].filter(Boolean).join(", ") : rest;
+      return m ? [opWords(m[1]), m[2] && runsWhen(m[2])].filter(Boolean).join(" ") : rest;
     };
     // One that paused itself says why in words of its own ("after 3 failures"), not an operation and a cadence.
-    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}`;
+    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? ` for ${said(sm[2])}` : ""}`;
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = opWords(stallOp);

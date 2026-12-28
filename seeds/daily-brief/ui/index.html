@@ -26,12 +26,6 @@
       </div>
     </section>
 
-    <!-- What makes the brief your own: lines from your other apps, asked for in Change (prefilled, never sent). -->
-    <div class="suggest" id="suggest-band" hidden>
-      <p id="suggest-line">The brief gets better with lines from your other apps.</p>
-      <button type="button" id="suggest">Suggest lines…</button>
-    </div>
-
     <div class="notice danger" id="last-failed" role="status" hidden>
       <p id="last-failed-text"></p>
     </div>
@@ -39,6 +33,13 @@
     <div class="notice danger" id="load-error" role="alert" hidden>
       <p id="load-error-text"></p>
       <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <!-- What makes the brief your own: lines from your other apps, asked for in Change (prefilled, never sent). Under the
+         notices: a failed send or load needs you first. -->
+    <div class="suggest" id="suggest-band" hidden>
+      <p id="suggest-line">The brief gets better with lines from your other apps.</p>
+      <button type="button" id="suggest">Suggest lines…</button>
     </div>
 
     <section class="block" aria-labelledby="lines-h">
