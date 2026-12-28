@@ -7,9 +7,9 @@ import { go } from "./frame.js";
 import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
-import { openCapability } from "./tool-actions.js";
+import { openCapability, openChange } from "./tool-actions.js";
 
-export { connectService, installReady, keySheet, openReady, readyMadeFor };
+export { changeReady, connectService, installReady, keySheet, openReady, readyMadeFor };
 
 /** The Official tool made for a connection: one on the shelf that needs it, and nothing else that isn't installed. */
 const readyMadeFor = (tools, service) =>
@@ -223,6 +223,18 @@ async function installOne(id, sheet, here) {
   // What it asks for, allowed or not now: it's installed either way, and opening it asks again. Not over another page.
   const cap = await api(`/capabilities/${enc(capId)}`);
   if (!cap.status.ready && cap.status.pendingGrants?.length && here()) await sheet(() => grantsSheet(capId));
+  return "done";
+}
+
+/**
+ * Get started's ask "change" (tool.js, #839): one of the Official apps, opened where it's installed, with `text` in its
+ * Change box. The words are only put in the box: nothing is sent. "refused" when it isn't installed.
+ */
+async function changeReady(id, text) {
+  const capId = (await readyApp(id))?.installedAs;
+  const cap = capId && (await caps(true)).get(capId);
+  if (!cap) return "refused";
+  openChange(cap, { m: text, guide: "get-started" });
   return "done";
 }
 

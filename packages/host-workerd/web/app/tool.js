@@ -5,7 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { connectService, installReady, openReady } from "./connect-service.js";
+import { changeReady, connectService, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
@@ -443,8 +443,8 @@ async function answerChange(m, frame, asShipped, drawerApi) {
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
- * "open" (one of the Official Apps, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
+ * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install",
+ * "open" and "change" (one of the Official Apps, installed in place, opened, or opened with words in its Change box). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
@@ -473,6 +473,23 @@ async function answerAsk(m, frame, shipped, drawerApi, here) {
   if (m.sheet === "open" && typeof m.app === "string") {
     if (sheetOpen) return answer("refused");
     return answer(await openReady(m.app).catch((e) => (fail(e), "not-now")));
+  }
+  // One of the Official Apps opened with words in its Change box (#839): `app` names it on the shelf, `text` is what goes in
+  // the box, as hewn.change's. Nothing is sent: only the owner's own Send sends it. With no builder yet, who builds comes
+  // first (the owner's pick in Hewn's own sheet), and the box opens once one is picked.
+  if (m.sheet === "change" && typeof m.app === "string") {
+    const text = typeof m.text === "string" ? m.text.trim() : "";
+    if (sheetOpen || !text || text.length > CHANGE_TEXT_MAX) return answer("refused");
+    sheetOpen = "change";
+    try {
+      if (!(await setupState()).builder && !(await jobPicker())) return answer("not-now");
+      return answer(await changeReady(m.app, text));
+    } catch (e) {
+      fail(e);
+      return answer("not-now");
+    } finally {
+      sheetOpen = null;
+    }
   }
   // One of the Official Apps, installed in place (#679). Its sheets, when it opens one, are held as the others are; the
   // wait for it is only while the owner is on this page.

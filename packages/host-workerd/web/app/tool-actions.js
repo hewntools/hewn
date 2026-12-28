@@ -83,10 +83,11 @@ const suspendedSheet = (c) =>
 /**
  * Change… always opens the tool with the change drawer beside it (P1): its own UI, or the Run view
  * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
- * a held change the change is made to; `failed`: a failed build it carries on from.
+ * a held change the change is made to; `failed`: a failed build it carries on from; `guide`: the guide it was opened
+ * from (Get started), so its back button goes there.
  */
-function changeHref(c, { widget, from, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, held, failed, guide } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}), ...(guide ? { guide } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 /** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */

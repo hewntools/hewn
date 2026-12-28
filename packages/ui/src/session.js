@@ -214,12 +214,12 @@
    */
   const asks = new Map();
   let asked = 0;
-  const ask = (sheet, { service, app } = {}) =>
+  const ask = (sheet, { service, app, text } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }), ...(app === undefined ? {} : { app: String(app) }) }, "*");
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }), ...(app === undefined ? {} : { app: String(app) }), ...(text === undefined ? {} : { text: String(text) }) }, "*");
     });
   /**
    * Ask Hewn to open this app's own Change box with `text` in it (since Hewn 0.5.0; Official Apps as shipped only, and
