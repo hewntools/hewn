@@ -1,7 +1,7 @@
 {
   "id": "get-started",
   "name": "Get started",
-  "purpose": "Set up Hewn and start using your first app, picking up where you left off (agents can't call it).",
+  "purpose": "Set up Hewn one step at a time.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,

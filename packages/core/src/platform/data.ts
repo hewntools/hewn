@@ -237,7 +237,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}${backup ? ", a backup kept" : ""}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
     this.logger(`${capabilityId}: sample data removed by ${owner.id} (${removed} rows, backup ${backup})`);
     return { removed, backup };
   }
@@ -356,8 +356,25 @@ export class Data extends Domain {
     return this.platform.promotionLock(capabilityId, async () => {
       const backup = await this.emptyNow(owner, capabilityId, req.sample);
       const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
+      // Sample data that stopped part way leaves no rows of it: emptied again, so it starts over without the sample data, as it says.
+      if (sample?.failed) await this.emptyAgain(capabilityId, owner.id);
       return { backup, sample };
     }, `${capabilityId} is being started over`);
+  }
+
+  /** Empty its data again after sample data stopped part way (no new copy: the data from before Start over is in the one just made). */
+  private async emptyAgain(capabilityId: string, actor: string): Promise<void> {
+    const cap = this.registry.getCapability(capabilityId)!;
+    const active = await this.loadVersion(capabilityId, cap.activeVersion!);
+    const live = { capabilityId };
+    await this.runtime.dropState(live);
+    await this.runtime.migrate(live, migrationsOf(active.files), active.code);
+    this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
+    // Activity reads it after "Sample data stopped…": the rows that went in are gone again.
+    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied again after the sample data stopped", actor);
+    this.logger(`${capabilityId}: emptied again after its sample data stopped`);
   }
 
   /** Start over's emptying, under the tool's promotion lock: back up, drop and migrate again from scratch. */
@@ -379,7 +396,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
     return backup;
   }

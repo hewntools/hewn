@@ -105,8 +105,8 @@ Use it (as the owner; talks to the running Hewn)
   rollback <id> [version]
   export <id> [--out file.json]
   data reset <id> [--sample]
-                      Start over: empty an app's data and keep the app (a backup is kept; asks you to
-                      type the id); --sample replays its sample data after
+                      Start over: empty an app's data and keep the app (asks you to type the id);
+                      --sample replays its sample data after
   data limit [<MB>] | data limit <id> <MB>|default
                       how big each app's data may grow (100 MB unless you change it), or one app's own
   purge <id>          permanently delete a deleted app (asks you to type the id)
@@ -404,7 +404,7 @@ async function main() {
       if (!hosted)
         void (async () => {
           const set = (await tokenFetch(`${sv.url}/_admin/settings`, "x-hewn-admin", sv.adminToken).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
-          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in, so builds stop until you run this once: ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
         });
@@ -861,12 +861,12 @@ async function main() {
       }
       if (sub !== "reset" || !id) throw new Error("usage: hewn data reset <id> [--sample] | hewn data limit [<MB>] | hewn data limit <id> <MB>|default");
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const typed = (await rl.question(`Start ${id} over: its data is emptied (a backup is kept), the app stays.\nType ${id} to confirm: `)).trim();
+      const typed = (await rl.question(`Start ${id} over: the data is deleted and the app stays.\nType ${id} to confirm: `)).trim();
       rl.close();
       await owner(async (c) => {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
         const failed = r.sample?.failed;
-        console.log(`✔ ${id} started over${r.backup ? ` (backup kept: ${r.backup})` : ""}${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
+        console.log(`✔ ${id} started over${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
         if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}. The calls before that one are in the app's data.\n    ${failed.error}`);
       });
       return;

@@ -160,7 +160,7 @@ function activityRow(g, all, showCap) {
     // Sample data that stopped part way: "Sample data stopped after 2 of 5 calls", why behind the fold.
     const [sampleWords, ...sampleWhy] = (g.detail ?? "").split("\n");
     if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: sampleWords, share: typeof g.shared === "number" ? h("span", {}, "Shared ", verChip(g.shared), (g.detail ?? "").replace(/^v\d+/, "")) : `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding and were restarted, and the app holding them wasn't found.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps, which were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied", sample: sampleWords, share: typeof g.shared === "number" ? h("span", {}, "Shared ", verChip(g.shared), (g.detail ?? "").replace(/^v\d+/, "")) : `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding and were restarted, and the app holding them wasn't found.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps, which were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
     dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" || (g.outcome === "sample" && sampleWhy.length) ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref);
@@ -176,8 +176,10 @@ function activityRow(g, all, showCap) {
       agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
       agent_capabilities: () => {
         if (g.detail === "*") return on(`${subject} sees every app`);
-        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
-        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),

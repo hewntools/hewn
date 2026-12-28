@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, siteWords, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -181,7 +181,7 @@ const kindPill = (i) =>
   i.kind === "capability"
     ? [
         kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
-        i.hitl && hitlTag(),
+        i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
@@ -538,8 +538,10 @@ async function signInDialog(capId, secretName) {
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const op = cap.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0];
   if (!op) return false;
-  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words.
-  const secret = (cap.requires?.secrets ?? []).find((s) => s.signIn && (!secretName || s.name === secretName));
+  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words. Unnamed (the Inbox row of a sign-in
+  // that ran out), a needed one before an optional one.
+  const signs = (cap.requires?.secrets ?? []).filter((s) => s.signIn && (!secretName || s.name === secretName));
+  const secret = signs.find((s) => !s.optional) ?? signs[0];
   if (secret) return secretSignIn(capId, c, op, secret);
   return modal(
     (close) => {

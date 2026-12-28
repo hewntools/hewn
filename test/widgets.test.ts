@@ -548,7 +548,7 @@ describe("widgets: redrawn when their tool's data changes", () => {
     }
   });
 
-  test("sample data that stops part way is a change too: what it wrote stays", async () => {
+  test("sample data that stops part way on Start over leaves none of its rows, and Home hears of it", async () => {
     const f = fixtureCopy((_m, dir) => {
       mkdirSync(join(dir, "sample"), { recursive: true });
       writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
@@ -556,17 +556,19 @@ describe("widgets: redrawn when their tool's data changes", () => {
     const s = setup();
     try {
       await installFrom(s.platform, f.dir);
-      // The second call fails this time (the first one's write stays).
+      // The second call fails this time: the first one's write is emptied again.
       const validation = (s.platform as any).d.validation;
       const replay = validation.replayCall.bind(validation);
       let n = 0;
       validation.replayCall = (...a: unknown[]) => (++n === 2 ? Promise.reject(new Error("it broke")) : replay(...a));
       let between = "";
       const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
-      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && !between && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
       const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
       assert.equal(r.sample?.calls, 1);
       assert.ok(r.sample?.failed);
+      const { result } = await s.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
+      assert.equal((result as { value: number }).value, 0, "started over without the sample data");
       assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"]);
     } finally {
       s.cleanup();
