@@ -29,11 +29,11 @@ export { infoPage };
  */
 function modelMissingLine(m, req) {
   if (!m || m.host || !req) return null;
-  // The provider the app uses: the one its pinned model names, else the one Settings picked for the tiers. (No provider
-  // at all, or none with a secret, leaves the model among what it waits for: the grants sheet says it, not this line.)
+  // The provider the app uses: the one its pinned model names, else the one Settings picked for the tiers. One pinned to a
+  // provider Hewn doesn't know keeps the longer text.
   const id = req.model ? req.model.split("/")[0] : m.provider;
   const prov = m.providers?.find((p) => p.id === id);
-  if (!prov) return null;
+  if (!prov) return req.model ? null : "No model provider is set up yet.";
   if (!req.model && req.tier && !prov.tiers?.[req.tier]) return `No ${prov.label} model is set for the ${req.tier} tier.`;
   if (!prov.keySet) return `No ${prov.label} secret is set yet.`;
   return null;
@@ -483,26 +483,31 @@ async function infoPage(id, { at = null } = {}) {
   const capRow = () => {
     const own = ownCap(m, id);
     const unit = modelSpend(m, id).unit;
-    const input = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
-    // Saved on leaving the box or Enter, as the app's settings are: no Save button. Only a value the box holds as a
-    // number, or empty for none: a half-typed one ("3e", "1.") reads as empty, and isn't taken as no cap. The spin
-    // arrows save nothing until the box is left.
+    const input = h("input", { type: "number", min: 0, step: 0.01, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
+    const text = h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps"));
+    const row = h("li", { class: "model-cap-row field" }, text, h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit)));
+    // Saved on leaving the box or Enter, as a form that saves as you edit does (DESIGN-SYSTEM.md): no Save button, and
+    // nothing shows while it saves. A value the box can't hold as a cap (below 0, part of a cent, "3e") isn't saved, and
+    // the box shows the cap there is again. One that couldn't save keeps what was typed, with a red border and "Couldn't
+    // save" with Try again under it. The spin arrows save nothing until the box is left.
     let saving = null;
     const store = () => {
+      if (saving) return;
+      if (!input.validity.valid) return void (input.value = own ?? "");
       const v = input.value.trim();
-      if (!input.validity.valid || v === String(own ?? "") || saving) return;
-      saving = saveOwnCap(c, m, v)
-        .then(() => refresh(), (e) => ((input.value = own ?? ""), fail(e)))
+      if (v === String(own ?? "")) return;
+      row.classList.remove("failed");
+      text.querySelector(".field-error")?.remove();
+      saving = saveOwnCap(c, m, v, { quiet: true })
+        .then(
+          () => refresh(),
+          (e) => (row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+        )
         .finally(() => (saving = null));
     };
     input.addEventListener("blur", store);
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
-    return h(
-      "li",
-      { class: "model-cap-row" },
-      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps")),
-      h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit)),
-    );
+    return row;
   };
   // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
   const blocked = cap.blockedSites ?? [];
@@ -958,15 +963,11 @@ async function connectionPage(c, cap, all, agents, calls) {
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
-      // Refused: a red Refused under the name. With one secret, it's that one the service refused: its row says who
-      // refused it, and Replace… is its main button (#674). With more, what the check said follows, with when it ran.
+      // Refused: a red Refused under the name, then what the check said (it can say what to do: "Paste the secret of
+      // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
+      // who refused it, and Replace… is its main button (#674).
       if (refused) {
-        put(
-          healthLine,
-          keyRows.size === 1 || !hl.detail
-            ? h("span", { class: "pill danger with-dot" }, "Refused")
-            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
-        );
+        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";

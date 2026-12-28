@@ -142,7 +142,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/`, 500);
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const refused = await page.eval<any>(read);
-      assert.equal(refused.head, "Refused");
+      // No detail from the check: Refused, then when it ran (an old refusal told from a new one).
+      assert.match(refused.head, /^Refused\nChecked .+$/);
       // Said once, under the name: Operations has no health row besides.
       assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-section .list > li")].some((li) => li.textContent.startsWith("health"))`), false);
       assert.equal(refused.key.sub, "Refused by Site Connection");
@@ -156,6 +157,35 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
     } finally {
       await b.close();
+    }
+  });
+
+  test("refused with one secret: what the check said (it can say what to do) and when it ran under Refused; the key's row says who refused it", async () => {
+    const one = mkdtempSync(join(tmpdir(), "hewn-one-key-"));
+    cpSync(join(FIXTURES, "site-connection"), one, { recursive: true });
+    const m = JSON.parse(readFileSync(join(one, "capability.json"), "utf8"));
+    writeFileSync(join(one, "capability.json"), JSON.stringify({ ...m, id: "one-key", name: "One Key" }));
+    const src = join(one, "src", "index.ts");
+    writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "This is the secret of @new_bot. Paste the secret of @old_bot, or forget the chat to pair again." }`));
+    await installFrom(t.platform, one);
+    rmSync(one, { recursive: true, force: true });
+    t.platform.setConfig(USER, "one-key", "SITE_URL", "https://example.com");
+    t.platform.setSecret(USER, "one-key", "API_KEY", "expired");
+    t.platform.approveGrants(USER, "one-key");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/one-key`, 1000);
+      const seen = await page.eval<any>(read);
+      assert.match(seen.head, /^Refused\nThis is the secret of @new_bot\. Paste the secret of @old_bot, or forget the chat to pair again\.\nChecked .+$/);
+      assert.equal(seen.key.sub, "Refused by One Key");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
+      t.platform.setSecret(USER, "one-key", "API_KEY", "good-key-1234");
     }
   });
 
@@ -475,10 +505,23 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
       await page.eval(`${box}.blur()`);
       await new Promise((r) => setTimeout(r, 400));
       assert.equal(own(), 3);
+      // The box shows the cap there is again, not what can't be saved; so does one below 0 or with part of a cent.
+      assert.equal(await page.eval<string>(`${box}.value`), "3");
+      for (const bad of ["-1", "2.555"]) {
+        await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, ${JSON.stringify(bad)}); i.blur(); })()`);
+        await new Promise((r) => setTimeout(r, 300));
+        assert.deepEqual([own(), await page.eval<string>(`${box}.value`)], [3, "3"], bad);
+      }
+      // Cents are a cap.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2.5"); i.blur(); })()`);
+      await settle(2.5);
+      assert.equal(own(), 2.5);
       // Enter saves.
       await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "5"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
       await settle(5);
       assert.equal(own(), 5);
+      // Saved without a word, as a form that saves as you edit is.
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("At most"))`), false);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
