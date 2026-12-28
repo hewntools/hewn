@@ -5,8 +5,8 @@ type Db = {
 };
 type Ctx = { db: Db };
 type Path = "ready" | "build" | "connect" | null;
-/** How agents work, as the owner answered it here: the style picked, its answers as changed, and whether Allow set them. */
-type Style = { style: string; approvalMode: "wait" | "live"; codeReading: "always" | "asked"; secondLook: "both" | "critique" | "off"; set: boolean };
+/** How agents work, as set here: each answer Allow set (one not set yet is left out), and whether Allow set any (#839). */
+type Style = { style: string; approvalMode?: "wait" | "live"; codeReading?: "always" | "asked"; secondLook?: "both" | "critique" | "off"; set: boolean };
 type Progress = { path: Path; screen: string; done: string[]; skipped: string[]; style: Style | null; updated_at: string | null };
 /** The steps of Set up the owner may leave out (Skip): only the terminal's "Hewn runs in the background". */
 const SKIPPABLE = ["background"];
@@ -52,7 +52,8 @@ export const operations = {
   "save_style@1": (input: Style, ctx: Ctx): Progress => {
     if (!STYLES.includes(input.style)) throw new Error(`No style ${input.style}: it's one of ${STYLES.join(", ")}.`);
     const now = read(ctx.db);
-    const style: Style = { style: input.style, approvalMode: input.approvalMode, codeReading: input.codeReading, secondLook: input.secondLook, set: input.set };
+    const style: Style = { style: input.style, set: input.set };
+    for (const k of ["approvalMode", "codeReading", "secondLook"] as const) if (input[k] !== undefined) (style as Record<string, unknown>)[k] = input[k];
     const at = new Date().toISOString();
     ctx.db
       .prepare("INSERT INTO progress (id, path, screen, done, style, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET style = excluded.style, updated_at = excluded.updated_at")

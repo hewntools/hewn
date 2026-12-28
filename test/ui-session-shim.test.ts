@@ -206,14 +206,14 @@ describe("UI session shim: the owner's light or dark", () => {
   });
 
   test("hewn.ask (Get started): done or not-now from the web client, anything else refused; refused outside it", async () => {
-    assert.equal(await frame("").win.hewn.ask("builder"), "refused");
+    assert.equal(await frame("").win.hewn.ask("modelKey"), "refused");
     const f = frame("", { embedded: true });
-    const asked = f.win.hewn.ask("new");
+    const asked = f.win.hewn.ask("modelKey");
     const { id } = f.posted.at(-1);
-    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "ask", sheet: "new", id });
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "ask", sheet: "modelKey", id });
     f.message({ hewn: 1, type: "answer", id, result: "done" });
     assert.equal(await asked, "done");
-    const odd = f.win.hewn.ask("builder");
+    const odd = f.win.hewn.ask("passkey");
     f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "Track my beans" });
     assert.equal(await odd, "refused");
     // An app and its words (#839): passed on as text, nothing else.

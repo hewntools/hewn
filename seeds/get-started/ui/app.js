@@ -58,8 +58,8 @@ const go = async (next) => {
   draw();
   scrollTo(0, 0);
 };
-/** To another step. */
-const to = (screen) => () => go({ screen });
+/** To another step: the one left is seen, and ticked in the checklist. */
+const to = (screen) => () => go({ screen, done: [`seen-${stepOf(progress.screen)}`] });
 /**
  * A step done in Hewn's own sheet, opened over this screen (hewn.ask): Get started never sees an address, a key or a
  * folder. Once the sheet closes, what's set up is read again and the screen drawn again.
@@ -269,6 +269,8 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
  */
 function side(at, links) {
   const now = STEPS.findIndex(([k]) => k === at);
+  // Ticked: a step the owner went on from, and the first one once an app is installed, wherever it was installed.
+  const ticked = (key, i) => i !== now && (progress.done.includes(`seen-${key}`) || (key === "install" && READY.some(installed)));
   return el(
     "aside",
     { class: "side" },
@@ -279,8 +281,8 @@ function side(at, links) {
       STEPS.map(([key, name], i) =>
         el(
           "li",
-          { class: i < now ? "ok" : i === now ? "here" : "" },
-          el("button", { class: "stepbtn", "aria-current": i === now ? "step" : false, "aria-label": name, onclick: i === now ? null : to(key) }, el("span", { class: "ck", "aria-hidden": "true" }, i < now ? "✓" : ""), el("span", { class: "lbl" }, name)),
+          { class: ticked(key, i) ? "ok" : i === now ? "here" : "" },
+          el("button", { class: "stepbtn", "aria-current": i === now ? "step" : false, "aria-label": name, onclick: i === now ? null : to(key) }, el("span", { class: "ck", "aria-hidden": "true" }, ticked(key, i) ? "✓" : ""), el("span", { class: "lbl" }, name)),
         ),
       ),
     ),
@@ -489,15 +491,19 @@ const SCREENS = {
     docs: [["Your approval", "building-tools.md#your-approval"], ["What the code does", "building-tools.md#what-the-code-does"], ["The build", "building-tools.md#the-build"]],
     draw: () => {
       const kept = progress.style;
-      // As set here last, else as a new Hewn has them.
-      const answers = kept ? { approvalMode: kept.approvalMode, codeReading: kept.codeReading, secondLook: kept.secondLook } : { approvalMode: "wait", codeReading: "always", secondLook: "both" };
+      // Pressed: only an answer Allow set here (Get started can't read Hewn's settings, which may differ from a new
+      // Hewn's). An answer kept before #839 without Allow (set false) counts for nothing.
+      const answers = {};
+      if (kept?.set) for (const k of ["approvalMode", "codeReading", "secondLook"]) if (kept[k]) answers[k] = kept[k];
       const status = el("p", { class: "said", role: "status" });
       const pick = async (key, value, b) => {
         if (answers[key] === value) return;
         b.disabled = true;
+        status.textContent = "";
         const answer = await window.hewn.allow({ area: "agents", set: { [key]: value } });
         b.disabled = false;
-        if (answer !== "done") return (status.textContent = answer === "not-now" ? "Nothing changed." : "Change it in Settings › AI.");
+        // Not now: as it was, with no line. Refused: where it can be changed.
+        if (answer !== "done") return void (answer === "refused" && (status.textContent = "Change it in Settings › AI."));
         answers[key] = value;
         // The style's id stays for the record's shape: what counts is the answers, as Allow set them.
         const r = await call("save_style", { style: kept?.style ?? "look-first", ...answers, set: true });

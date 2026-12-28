@@ -7,9 +7,9 @@ import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { changeReady, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
-import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
+import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
-import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
+import { addressSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
 import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { screenGate } from "./screen-gate.js";
@@ -98,15 +98,14 @@ function resizable(el, grip) {
  * new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
  * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
-function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, create = false, onSent }) {
+function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
   const body = h("div", { class: "drawer-body" });
   const close = h("button", { class: "ghost sm icon-only", "aria-label": "Close", onclick: () => onClose() }, "×");
   // Its left edge drags to make it wider or narrower; the width is kept (in this browser).
   const grip = h("div", { class: "drawer-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Drawer width", tabindex: 0 });
   const headTools = h("span", { class: "row tight" });
-  // `create`: a new tool (Get started's Build path asks for it): the box where the owner describes one and sends it.
-  const label = create ? h("span", { class: "eyebrow" }, "New app") : [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
-  const el = h("aside", { class: "drawer", "aria-label": create ? "New app" : `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
+  const label = [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
+  const el = h("aside", { class: "drawer", "aria-label": `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
   /** The versions a build's panel here said were ready ("vN is ready", with Reload): the page's note leaves them to it. */
@@ -116,8 +115,6 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
     buildPanel(buildId, {
       compact: true,
       onPromoted: (b) => {
-        // A new tool: it's on Home now, and opens from here.
-        if (create) return h("div", { class: "notice ok drawer-ready" }, h("span", { class: "grow" }, h("b", {}, "It's ready."), " It's on Home too."), h("a", { class: "btn sm primary", href: `#/app/${enc(b.capabilityId)}` }, "Open it"));
         if (b.resultVersion) said.add(b.resultVersion);
         onPromoted?.(b.resultVersion);
         const v = () => verChip(b.resultVersion ?? "?", { of: c });
@@ -139,31 +136,22 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
     put(body, panelOf(buildId).el);
   };
   const showIntake = () => {
-    intake = create
-      ? intakeView({
-          mode: "create",
-          q: new URLSearchParams(),
-          embedded: true,
-          onBuilt: (b) => (invalidateCaps(), onSent?.(b), showBuild(b.buildId)),
-          // Several at once: each is a tile on Home that fills in as it builds; the drawer goes, the tool stays open.
-          onSeveral: onSent && ((bs) => (invalidateCaps(), onSent(bs[0]), onClose?.())),
-        })
-      : intakeView({
-          mode: "modify",
-          cap: c,
-          q,
-          embedded: true,
-          // In the thread, a build stays in it; otherwise the drawer follows the build.
-          onBuilt: (b, inThread) => (invalidateCaps(), inThread || showBuild(b.buildId)),
-          // A panel draws itself again in its place now and then: the thread keeps the box it's in.
-          thread: { build: (buildId) => h("div", {}, panelOf(buildId, { inThread: true }).el), building: c.building?.buildId },
-        });
+    intake = intakeView({
+      mode: "modify",
+      cap: c,
+      q,
+      embedded: true,
+      // In the thread, a build stays in it; otherwise the drawer follows the build.
+      onBuilt: (b, inThread) => (invalidateCaps(), inThread || showBuild(b.buildId)),
+      // A panel draws itself again in its place now and then: the thread keeps the box it's in.
+      thread: { build: (buildId) => h("div", {}, panelOf(buildId, { inThread: true }).el), building: c.building?.buildId },
+    });
     put(body, intake.el);
     put(headTools, intake.startOver);
     setTimeout(() => intake?.focus());
   };
-  // A change already building: the thread shows it; elsewhere (not a new tool), the drawer follows it.
-  if (!create && c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
+  // A change already building: the thread shows it; elsewhere, the drawer follows it.
+  if (c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
   // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
   return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), addText: (t) => intake?.addText(t), says: (v) => said.has(v) };
@@ -276,22 +264,6 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   if (q.get("change") === "1") open();
   /** Open the drawer (if it isn't), with `text` in the composer when given; without, what's typed stays. */
   drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.addText(text));
-  // The box for a new tool, in a drawer of its own (Get started's Build path): "done" once a build starts from it,
-  // "not-now" when it's closed before one did. The tool's own Change drawer steps aside meanwhile; asked again, the one
-  // open goes (as closed).
-  let newOne = null;
-  drawerApi.openNew = () =>
-    new Promise((resolve) => {
-      if (shown()) toggle(false);
-      newOne?.close();
-      let built = false;
-      const close = () => (drawer.el.remove(), newOne?.drawer === drawer && ((newOne = null), layout.classList.remove("drawer-open")), resolve(built ? "done" : "not-now"));
-      const drawer = changeDrawer(c, q, { create: true, onReload: reload, onClose: close, onSent: () => ((built = true), resolve("done")) });
-      newOne = { drawer, close };
-      layout.append(drawer.el);
-      layout.classList.add("drawer-open");
-      setTimeout(() => drawer.focus());
-    });
   return [barEl, layout, note.refresh];
 }
 
@@ -396,14 +368,6 @@ const STEP_SHEETS = {
   modelKey: ["modelKey", () => modelKeySheet()],
   publicAddress: ["publicAddress", async () => addressSheet(await api("/remote").catch(() => null))],
   passkey: ["passkey", () => passkeySheet()],
-  backupFolder: [
-    "backupFolder",
-    async () => {
-      const [s, backups] = await Promise.all([api("/settings"), api("/backups").catch(() => null)]);
-      const change = await backupFolderSheet(s, backups);
-      if (change) setSettings(await api("/settings", { method: "PUT", body: change }));
-    },
-  ],
 };
 /** One of Hewn's sheets open at Get started's ask (its ask's name): a second ask meanwhile is refused. */
 let sheetOpen = null;
@@ -452,28 +416,30 @@ async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
   // A hosted Hewn's builder is its own: nothing to choose.
-  if (m.sheet === "builder") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : (await jobPicker().catch(() => null)) ? "done" : "not-now");
-  if (m.sheet === "new") return answer(await drawerApi.openNew());
   // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
   // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
   // so the question is still to ask.
   if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
   // One of the Official Apps opened (#679): `app` names it on the shelf. It opens no sheet. An app installing meanwhile
-  // holds no sheet while it's waited for, so it doesn't stop this, nor Set it up or Connect.
+  // holds no sheet while it's waited for, so it doesn't stop this, nor another ask.
   if (m.sheet === "open" && typeof m.app === "string") {
     if (sheetOpen) return answer("refused");
     return answer(await openReady(m.app).catch((e) => (fail(e), "not-now")));
   }
   // One of the Official Apps opened with words in its Change box (#839): `app` names it on the shelf, `text` is what goes in
-  // the box, as hewn.change's. Nothing is sent: only the owner's own Send sends it. With no builder yet, who builds comes
-  // first (the owner's pick in Hewn's own sheet), and the box opens once one is picked.
+  // the box, as hewn.change's. Nothing is sent: only the owner's own Send sends it. An app that isn't installed is
+  // refused at once. With no builder chosen yet, who builds comes first (the owner's pick in Hewn's own sheet), and the
+  // box opens once one is picked. Chosen but not signed in: the box opens, and Finish setup has the sign-in.
   if (m.sheet === "change" && typeof m.app === "string") {
     const text = typeof m.text === "string" ? m.text.trim() : "";
     if (sheetOpen || !text || text.length > CHANGE_TEXT_MAX) return answer("refused");
     sheetOpen = "change";
     try {
-      if (!(await setupState()).builder && !(await jobPicker())) return answer("not-now");
-      return answer(await changeReady(m.app, text));
+      const chosen = async () => {
+        const s = await loadSettings();
+        return s.hosted || ["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true;
+      };
+      return answer(await changeReady(m.app, text, async () => (await chosen()) || !!(await jobPicker())));
     } catch (e) {
       fail(e);
       return answer("not-now");

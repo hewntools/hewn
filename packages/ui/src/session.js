@@ -205,21 +205,20 @@
 
   /**
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
-   * "builder" (who builds tools), "new" (the box where the owner describes a new tool and sends it), "agent" (connect
-   * an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "backupFolder", "connect" with
-   * `{ service }` (one of the Official connections, its key, then the tool made for it), or "install" and "open" with
-   * `{ app }` (one of the Official Apps, installed in place with its install sheet's defaults, or opened). Called from a click. Resolves
-   * "done" or "not-now"; never a value (no address, key or folder). Hewn refuses it for any other tool, and while one
+   * "agent" (connect an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "usage-counts",
+   * "install" and "open" with `{ app }` (one of the Official Apps, installed in place with its install sheet's defaults,
+   * or opened), or "change" with `{ app, text }` (one of them opened with `text` in its Change box, unsent). Called from
+   * a click. Resolves "done" or "not-now"; never a value (no address or key). Hewn refuses it for any other tool, and while one
    * of its sheets is open: "refused".
    */
   const asks = new Map();
   let asked = 0;
-  const ask = (sheet, { service, app, text } = {}) =>
+  const ask = (sheet, { app, text } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }), ...(app === undefined ? {} : { app: String(app) }), ...(text === undefined ? {} : { text: String(text) }) }, "*");
+      window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(app === undefined ? {} : { app: String(app) }), ...(text === undefined ? {} : { text: String(text) }) }, "*");
     });
   /**
    * Ask Hewn to open this app's own Change box with `text` in it (since Hewn 0.5.0; Official Apps as shipped only, and

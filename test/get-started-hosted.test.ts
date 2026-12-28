@@ -28,7 +28,7 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
       window.__calls.push(op);
       if (op === "save_progress") kept = { ...kept, ...input, done: [...new Set([...(kept.done ?? []), ...(input.done ?? [])])] };
       if (op === "skip_step") kept = { ...kept, skipped: input.skipped ? [...kept.skipped, input.step] : kept.skipped.filter((x) => x !== input.step) };
-      if (op === "save_style") kept = { ...kept, style: input };
+      if (op === "save_style") kept = { ...kept, style: (window.__style = input) };
       return { result: kept };
     },
     setup: async () => (${JSON.stringify(setup)}),
@@ -76,7 +76,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   const settle = () => new Promise((r) => setTimeout(r, 400));
   const skip = !binary && "no Chromium-based browser on this machine";
 
-  test("six steps in a checklist, the ones before ticked; a step left before #839 opens at the step nearest it; Back and Next walk them", { skip }, async () => {
+  test("six steps in a checklist, ticked once gone on from (the first once an app is installed); a step left before #839 opens at the step nearest it; Back and Next walk them", { skip }, async () => {
     for (const [was, now] of [["start", "Pick your first app"], ["builder", "Pick your first app"], ["connect-github", "Pick your first app"], ["agents", "Let an agent use your apps"], ["approve", "Choose what waits for you"], ["done", "Finish setup"]]) {
       const p = await open(SELF, at(was));
       try {
@@ -89,10 +89,13 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     try {
       // On a phone: dots, and where the owner is in words.
       assert.equal(await p.eval<string>("document.querySelector('.side .now').textContent"), "3 of 6: Let an agent use it");
-      assert.deepEqual(await p.eval<string[]>(`[...document.querySelectorAll(".side li")].map((e) => e.className)`), ["ok", "ok", "here", "", "", ""]);
+      const classes = () => p.eval<string[]>(`[...document.querySelectorAll(".side li")].map((e) => e.className)`);
+      // An app installed ticks the first step; Open it, never shown, isn't ticked.
+      assert.deepEqual(await classes(), ["ok", "", "here", "", "", ""]);
       await click(p, ".gsfoot button", "Next");
       await settle();
       assert.equal(await h1(p), "Change any app");
+      assert.deepEqual(await classes(), ["ok", "", "ok", "here", "", ""]);
       await click(p, ".gsfoot button", "Back");
       await settle();
       assert.equal(await h1(p), "Let an agent use your apps");
@@ -250,11 +253,13 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     const pressed = (p: Page) => rowsIn(p, ".seg button[aria-pressed=true]");
     const p = await open(SELF, at("waits"));
     try {
-      assert.deepEqual(await pressed(p), ["Checking required", "Every time", "Critique and craft"]);
+      // Get started can't read Hewn's settings: nothing is pressed until Allow set it here.
+      assert.deepEqual(await pressed(p), []);
       await click(p, ".seg button", "When I ask");
       await settle();
       assert.deepEqual(await p.eval<unknown[]>("window.__allowed"), [{ area: "agents", set: { codeReading: "asked" } }]);
-      assert.deepEqual(await pressed(p), ["Checking required", "When I ask", "Critique and craft"]);
+      assert.deepEqual(await pressed(p), ["When I ask"]);
+      assert.deepEqual(await p.eval<unknown>("window.__style"), { style: "look-first", codeReading: "asked", set: true });
     } finally {
       await p.close();
     }
@@ -262,8 +267,9 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     try {
       await click(no, ".seg button", "Auto Mode");
       await settle();
-      assert.deepEqual(await pressed(no), ["Checking required", "Every time", "Critique and craft"]);
-      assert.equal(await no.eval<string>("document.querySelector('.main .said').textContent"), "Nothing changed.");
+      // Not now: as it was, with no line.
+      assert.deepEqual(await pressed(no), []);
+      assert.equal(await no.eval<string>("document.querySelector('.main .said').textContent"), "");
     } finally {
       await no.close();
     }

@@ -410,6 +410,9 @@ const agentToken = async () => {
 };
 
 try {
+  // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
+  let toIntake = 0;
+  page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
   await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit (#478)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
@@ -482,7 +485,7 @@ try {
     await sheet.waitFor({ state: "detached" });
   });
 
-  await step("Get started: the first Ask for this change… asks who builds, in Hewn's own sheet; Codex can't be picked and says how to fix; with no app installed, the change says so (#478, #839)", async () => {
+  await step("Get started: Ask for this change… on an app not installed says so and asks nothing; installed, the first asks who builds, in Hewn's own sheet, where Codex can't be picked and says how to fix, then the app's Change box holds the words, unsent (#478, #839)", async () => {
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
@@ -490,24 +493,53 @@ try {
     await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     const stray = (await getStarted().locator("body").innerText()).match(/^(false|null|undefined)$/m);
     if (stray) throw new Error(`Get started's first step shows "${stray[0]}"`);
-    await getStarted().getByRole("button", { name: "Change it" }).click();
-    await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
-    // No builder yet: who builds comes first, in Hewn's own sheet.
+    const toChange = async () => {
+      await getStarted().getByRole("button", { name: "Change it" }).click();
+      await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
+    };
+    await toChange();
+    // Habits isn't installed yet: nothing opens, not even who builds, and the step says so.
     await getStarted().getByRole("button", { name: "Ask for this change…" }).first().click();
-    const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
-    await picker.waitFor();
-    if (!real) {
-      if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
-      await picker.getByText(/Install it/).waitFor();
-    }
-    await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
-    await picker.getByRole("button", { name: "Use Claude Code" }).click();
-    await picker.waitFor({ state: "detached" });
-    // Habits isn't installed yet: no Change box opens, and the step says so.
     await getStarted().getByText("Habits isn't installed now.").waitFor();
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a change to an app not installed");
     if (!/#\/app\/get-started/.test(page.url())) throw new Error(`Get started's change went on to ${page.url()}`);
-    if (await page.locator(".drawer textarea").count()) throw new Error("a Change box opened for an app not installed");
-    await page.screenshot({ path: shot("agents") });
+    try {
+      // Installed from its first step, with one tap.
+      await getStarted().getByRole("button", { name: "Install an app" }).click();
+      const habits = getStarted().getByRole("list", { name: "Official Apps" }).locator('li[data-app="habits"]');
+      await habits.getByRole("button", { name: "Install" }).click();
+      await habits.getByText("Installed").waitFor({ timeout: 60_000 });
+      await toChange();
+      // No builder yet: who builds comes first, in Hewn's own sheet.
+      toIntake = 0;
+      await getStarted().getByRole("button", { name: "Ask for this change…" }).first().click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
+      await picker.waitFor();
+      if (!real) {
+        if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
+        await picker.getByText(/Install it/).waitFor();
+      }
+      await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
+      await picker.getByRole("button", { name: "Use Claude Code" }).click();
+      await picker.waitFor({ state: "detached" });
+      // Picked: Habits opens with the words in its own Change box, and nothing is sent.
+      await page.waitForURL(/#\/app\/habits\?change=1&guide=get-started$/);
+      const box = page.locator(".drawer textarea").first();
+      await box.waitFor();
+      if ((await box.inputValue()) !== "Add a weekly chart of my check-ins") throw new Error(`Habits' Change box holds ${JSON.stringify(await box.inputValue())}`);
+      await page.waitForTimeout(800);
+      if (toIntake) throw new Error(`the first Ask for this change… sent the box ${toIntake} times`);
+      await page.screenshot({ path: shot("agents") });
+    } finally {
+      // Not installed again, for the install step later.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/habits", { method: "DELETE", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) });
+      });
+      await page.evaluate(() => sessionStorage.clear());
+    }
   });
 
   await step("Settings › AI: one Builds apps row; pick its model", async () => {
@@ -534,16 +566,6 @@ try {
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     const drawn = (await homeDraws()) - before;
     if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times after Settings' picker`);
-    // The picker opened from Get started right after stays: nothing redraws over it.
-    await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("button", { name: "Choose another…" }).click();
-    const again = page.locator("dialog[open]", { hasText: "Who builds apps?" });
-    await again.waitFor();
-    await page.waitForTimeout(600);
-    if (!(await again.count())) throw new Error("the picker opened from Get started closed by itself");
-    await again.getByRole("button", { name: "Cancel" }).click();
-    await again.waitFor({ state: "detached" });
-    await getStarted().getByText("Nothing changed.").waitFor();
   });
 
   await step("Settings › AI: Second look for new apps is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
@@ -660,9 +682,7 @@ try {
     }
   });
 
-  // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
-  let toIntake = 0;
-  page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
+  // An empty box with nothing sent (an address alone).
   const nothingPut = async (p: any, where: string, box = p.getByRole("textbox", { name: "Message" })) => {
     await box.waitFor();
     await p.waitForTimeout(600);
@@ -872,12 +892,14 @@ try {
       if ((await picks.locator("li").count()) !== 3) throw new Error("Get started's first step doesn't list three apps");
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
+      // Builds before this install (Habits was installed once already, by the first Ask for this change… step).
+      const seen = new Set<string>((await page.evaluate(() => fetch("/api/builds?n=20&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).map((b: any) => b.id));
       await habits.getByRole("button", { name: "Install" }).click();
       // A reload while it installs (#847): once Hewn has its build, the card is as Hewn says it is, Installing or already
       // Installed, never Install again, and it goes on to Installed by itself.
       for (let i = 0; i < 100; i++) {
-        const b = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.text()));
-        if (b.includes('"habits"')) break;
+        const b: any[] = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+        if (b.some((x) => !seen.has(x.id) && JSON.stringify(x).includes('"habits"'))) break;
         if (i === 99) throw new Error("Habits' install didn't start");
         await page.waitForTimeout(100);
       }
@@ -1382,7 +1404,7 @@ try {
     if (unasked !== "refused" || (await page.locator("dialog[open]").count())) throw new Error(`an ask without a click: ${unasked}`);
   });
 
-  await step("Choose what waits for you, in Get started: each pick goes through Hewn's Allow for that one setting, Not now sets nothing and the pick stays where it was, Allow sets it and the pick moves and stays; Next goes on and sets nothing (#504, #839)", async () => {
+  await step("Choose what waits for you, in Get started: each pick goes through Hewn's Allow for that one setting, nothing is picked until then, Not now sets nothing, Allow sets it and the pick shows and stays; Next goes on and sets nothing (#504, #839)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
     const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
     const before = await get("/settings");
@@ -1408,8 +1430,8 @@ try {
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Next set something");
       await getStarted().getByRole("button", { name: "‹ Back" }).click({ timeout: 15_000 });
       await heading().waitFor({ timeout: 15_000 });
-      // As a new Hewn has them.
-      if (JSON.stringify(await pressed()) !== JSON.stringify(["Checking required", "Every time", "Critique and craft"])) throw new Error(`picked at first: ${await pressed()}`);
+      // Nothing pressed until Allow set it here: Get started can't read Hewn's settings.
+      if ((await pressed()).length) throw new Error(`picked at first: ${await pressed()}`);
       const shoot = async (name: string) => {
         for (const colorScheme of ["light", "dark"] as const)
           for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -1428,9 +1450,10 @@ try {
       await sheet.getByText("Second look for new apps").waitFor({ timeout: 15_000 });
       if ((await sheet.locator(".allow-list li").count()) !== 1) throw new Error("a pick listed more than its own change");
       await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
-      await getStarted().getByText("Nothing changed.").waitFor({ timeout: 15_000 });
+      await sheet.waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
-      if ((await pressed())[2] !== "Critique and craft") throw new Error("the pick moved on Not now");
+      if ((await pressed()).length) throw new Error("the pick moved on Not now");
       // Allow: set, and the pick moves.
       await seg("Critique only").click({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
@@ -1445,7 +1468,7 @@ try {
       // Back on this step later: the picks as set.
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
-      if (JSON.stringify(await pressed()) !== JSON.stringify(["Auto Mode", "Every time", "Critique only"])) throw new Error(`picked after a reload: ${await pressed()}`);
+      if (JSON.stringify(await pressed()) !== JSON.stringify(["Auto Mode", "Critique only"])) throw new Error(`picked after a reload: ${await pressed()}`);
       await shoot("agents-waits-set");
     } finally {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
@@ -1637,7 +1660,7 @@ try {
     await getStarted().getByText("The setup can't be read here.").waitFor({ timeout: 30_000 });
     if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page itself reloaded");
     if ((await inFrame(() => (window as any).hewn.setup())) !== "refused") throw new Error("a changed copy's setup was read after Reload");
-    if ((await inFrame(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
+    if ((await inFrame(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
     if ((await inFrame(() => (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered after Reload");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
     // Away from the tool's screen, for the step after (not Home: while Get started is the only tool, Home can open it).
@@ -1665,7 +1688,7 @@ try {
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("The setup can't be read here.").waitFor();
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
+    if ((await frame.evaluate(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered");
     if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
   });
@@ -3482,7 +3505,7 @@ export const operations = {
       const b = document.createElement("button");
       b.id = "ask-490";
       b.textContent = "Ask";
-      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("builder"));
+      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("modelKey"));
       document.body.append(b);
     });
     await page.frameLocator(".app-frame").locator("#ask-490").click();
@@ -11615,7 +11638,7 @@ export const operations = {
     const answers = await tryFrame.evaluate(() => {
       const w = window as any;
       const within = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(() => r("no answer"), 2000))]);
-      return Promise.all([within(w.hewn.setup()), within(w.hewn.ask("new"))]);
+      return Promise.all([within(w.hewn.setup()), within(w.hewn.ask("modelKey"))]);
     });
     if (JSON.stringify(answers) !== '["refused","refused"]') throw new Error(`a preview's setup and ask were answered ${JSON.stringify(answers)}`);
     const renewals: string[] = [];
