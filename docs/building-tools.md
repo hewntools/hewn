@@ -102,7 +102,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
   - A change you make on that version goes live without your approval too.
   - Calls from the page run at once again when you approve a change on review, or press **OK this version** in Info.
   - On an app built on an earlier 0.5.0 candidate, a hitl call from the page waits on the sheet the same way, until you press **OK this version**.
-  - An app installed or updated from Official Apps runs the call at once.
+  - An app that you installed or updated from Official Apps, a file or a link runs the call at once.
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 

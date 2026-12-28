@@ -7,6 +7,8 @@ import type { CheckWarning, Sql } from "./ports.ts";
 export const STORE_CREATED = "store:created";
 /** platform_kv: the version of Hewn that made this store, set with STORE_CREATED when the version is known (none on stores made before it was). */
 export const STORE_MADE_BY = "store:made-by";
+/** platform_kv: set once the owner's OK was given again to the installs an earlier backfill left without it (#936). */
+const OWNER_OK_INSTALLS = "owner-ok:installs";
 
 /** What a tool's page was opened at (#869): its live version, and the tool's `liveCount` then. */
 export type UiOpened = { version: number; liveCount: number };
@@ -688,6 +690,8 @@ export class Registry {
     }
     // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
     if (!fresh && !hadThreads) this.threadsFromBuilds();
+    // Once, whatever ran before: the installs an earlier 0.5.0 candidate's backfill left without the owner's OK get it.
+    if (!this.getKv(OWNER_OK_INSTALLS)) this.transaction(() => (this.ownerOkFromBuilds({ installsOnly: true }), this.setKv(OWNER_OK_INSTALLS, true)));
   }
 
   /**
@@ -695,12 +699,12 @@ export class Registry {
    * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
    * no agent's in its retries (an owner's Retry of an agent's build is that agent's) whose code is all new (an install
    * or an update, builder "bundle") or the first version, or else built on a version with the OK. An install or an
-   * update from Official Apps has it whatever it does: no agent wrote its code. Any other version with an operation that
-   * acts in the owner's name (hitl, or deprecated for one) has no OK, approved on review or not: builders of an earlier
+   * update has it whatever it does, the same as one today: from Official Apps, or the owner's own from a file or a link.
+   * No agent wrote its code. Any other version with an operation that acts in the owner's name (hitl, or deprecated for one) has no OK, approved on review or not: builders of an earlier
    * 0.5.0 candidate were told not to ask before a page's hitl call, so its page keeps Hewn's sheet until the owner
-   * presses OK this version.
+   * presses OK this version. `installsOnly`: only gives the OK to the installs and updates, and changes nothing else.
    */
-  private ownerOkFromBuilds() {
+  private ownerOkFromBuilds({ installsOnly = false } = {}) {
     const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
     const builds = new Map((this.db.prepare("SELECT id, requested_by, request, base_version, builder FROM builds").all() as Row[]).map((r) => [r.id as string, r]));
     const request = (r: Row | undefined) => {
@@ -736,8 +740,12 @@ export class Registry {
       const r = request(b);
       const allNew = b?.builder === "bundle" && r.manifestOnly !== true && !r.filesOnly;
       const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
-      const official = allNew && r.source?.from === "hub";
-      const yes = official || (!actsForOwner(v.manifest) && (approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false))));
+      const installed = allNew && (r.source?.from === "hub" || ownersOwn(v.build_id));
+      if (installsOnly) {
+        if (installed) set.run(1, v.capability_id, v.version);
+        continue;
+      }
+      const yes = installed || (!actsForOwner(v.manifest) && (approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false))));
       ok.set(`${v.capability_id}:${v.version}`, yes);
       set.run(yes ? 1 : 0, v.capability_id, v.version);
     }
