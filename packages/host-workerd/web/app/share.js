@@ -105,7 +105,18 @@ async function shareSheet(c, { version } = {}) {
             "ul",
             { class: "list" },
             l.fork
-              ? h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, "A fork keeps the license of ", forkedOf)))
+              ? h(
+                  "li",
+                  {},
+                  h(
+                    "div",
+                    { class: "grow" },
+                    h("span", {}, chosen.label),
+                    h("span", { class: "sub" }, "A fork keeps the license of ", forkedOf),
+                    // All rights reserved, as the manifest of the original named none: the file it came with still goes along.
+                    l.id === "none" && l.fork.kept && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " goes with it as it came."),
+                  ),
+                )
               : h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
             l.id !== "none" &&
               h(

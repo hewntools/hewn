@@ -8,7 +8,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { USER } from "@hewntools/core/auth.ts";
 import { packBundle, unpackBundle } from "@hewntools/core/bundle.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
-import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, licenseIdOf } from "@hewntools/core/licenses.ts";
+import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile } from "@hewntools/core/licenses.ts";
 import { ABI_FEATURES, validateManifest } from "@hewntools/core/manifest.ts";
 import { editJson, installFrom, SEED, setup } from "./helpers.ts";
 
@@ -86,7 +86,7 @@ describe("a license on a shared tool", () => {
     // Shared as all rights reserved, it arrives without a license: another Hewn's sheet starts at all rights reserved, and says why.
     other = setup();
     const preview = await other.platform.stageBundle(USER, bundle);
-    assert.equal(preview.license, null);
+    assert.deepEqual([preview.license, preview.licenseFile], [null, false]);
     await other.platform.settle((await other.platform.installBundle(USER, preview.token, { name: "Running Log", sample: true })).buildId);
     assert.deepEqual(((x) => [x.id, x.why])((await other.platform.shareCheck(USER, "running-log")).license), ["none", "arrived-without"]);
     // A purge forgets the choice.
@@ -184,7 +184,7 @@ describe("a license on a shared tool", () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "none" });
     const o = await forked((await t.platform.shareBundle(USER, "running-log")).bundle, true);
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn" }], "the owner's changes are theirs");
+    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn", kept: false }], "the owner's changes are theirs");
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: Apache-2\.0/);
     assert.equal((await o.platform.setShareLicense(USER, "running-log", { license: "Apache-2.0" })).id, "Apache-2.0", "its own license is no change");
     const shared = (await o.platform.shareBundle(USER, "running-log")).bundle;
@@ -237,15 +237,6 @@ describe("a license on a shared tool", () => {
     assert.ok(!license.includes("Someone Else"), "the fork's edit to the LICENSE it came with isn't the notice that travels on");
   });
 
-  test("a fork of an app whose manifest names no license keeps the license its LICENSE file is (#825)", async () => {
-    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
-    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
-    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
-    const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.arrivedWithout], ["MIT", "fork", false]);
-  });
-
   /** A fork of Running Log, its manifest naming no license, that came with `license` as its LICENSE. */
   const forkWith = async (license: string) => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
@@ -254,18 +245,50 @@ describe("a license on a shared tool", () => {
     return forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(license) }, sidecar));
   };
 
-  test("a fork whose original came with a LICENSE that isn't a license word for word is locked at all rights reserved, and that LICENSE goes as it came (#825)", async () => {
-    const theirs = `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nThe logo is mine.\n`;
+  test("a fork of an app whose manifest names MIT is locked at MIT (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const o = await forked((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why], ["MIT", "fork"]);
+    await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "GPL-3.0-or-later" }), /a fork keeps the license of Running Log: MIT/);
+  });
+
+  test("a fork of an app whose manifest names no license is locked at all rights reserved, though its LICENSE is MIT, and that LICENSE goes as it came (#825)", async () => {
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
     const o = await forkWith(theirs);
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.arrivedWithout, l.fork], ["none", "fork", true, { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper" }]);
+    assert.deepEqual([l.id, l.why, l.fork], ["none", "fork", { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper", kept: true }]);
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: none/);
     assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), theirs);
   });
 
-  test("a fork whose original came with a blank LICENSE is locked at all rights reserved, as one with none (#825)", async () => {
+  test("an install sheet for a bundle with a LICENSE and no license named shows the file, never an id read from it", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    other = setup();
+    const p = await other.platform.stageBundle(USER, packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    assert.deepEqual([p.license, p.licenseFile], [null, true]);
+  });
+
+  test("a LICENSE never gives a fork a license, whatever it says: restricted texts, other licenses, BSD, ISC (#825)", async () => {
+    for (const license of [
+      TEXT_MIT("Copyright (c) 2025 Grace Hopper, commercial use prohibited"),
+      `Forked from X by Y who forbids redistribution\n${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}`,
+      "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n",
+      "ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n",
+    ]) {
+      const o = await forkWith(license);
+      assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none", license.slice(0, 60));
+      other?.cleanup();
+      other = undefined;
+    }
+  });
+
+  test("a fork whose original came with a blank LICENSE is locked at all rights reserved, with no file to carry (#825)", async () => {
     const o = await forkWith("  \n\n \t\n");
-    assert.deepEqual([(await o.platform.shareCheck(USER, "running-log")).license.id, (await o.platform.shareCheck(USER, "running-log")).license.why], ["none", "fork"]);
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why, l.fork?.kept], ["none", "fork", false]);
   });
 
   test("a fork locked at all rights reserved shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
@@ -276,13 +299,6 @@ describe("a license on a shared tool", () => {
     const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "All mine now.\n"));
     assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none");
     assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), theirs);
-  });
-
-  test("a fork of a 0BSD app keeps 0BSD, locked (#825)", async () => {
-    const o = await forkWith("Copyright (C) 2025 by Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.\n");
-    const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why], ["0BSD", "fork"]);
-    await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: 0BSD/);
   });
 
   test("a fork whose original can't be read shares its own LICENSE as it is (#825)", async () => {
@@ -299,7 +315,7 @@ describe("a license on a shared tool", () => {
     assert.ok(license.endsWith(theirs), license.slice(-200));
   });
 
-  test("a fork whose original can't be read, from an app whose manifest names no license, is credited and licensed by its own LICENSE (#825)", async () => {
+  test("a fork whose original can't be read, from an app whose manifest names no license, is credited by its own LICENSE and locked at all rights reserved (#825)", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
@@ -308,7 +324,7 @@ describe("a license on a shared tool", () => {
     const load = sharing.loadVersion.bind(sharing);
     sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.fork?.by], ["MIT", "fork", "Grace Hopper"]);
+    assert.deepEqual([l.id, l.why, l.fork?.by, l.fork?.kept], ["none", "fork", "Grace Hopper", true]);
   });
 
   test("a license's author is the name on its first copyright line", () => {
@@ -339,100 +355,7 @@ test("a LICENSE is read by its head, so a huge one with a long padded line answe
   const started = performance.now();
   assert.equal(licenseAuthor(padded), null, "a line past its cap names no one");
   licenseAuthor(huge);
-  assert.equal(licenseIdOf(huge), undefined);
   assert.ok(performance.now() - started < 200, `${Math.round(performance.now() - started)} ms`);
-});
-
-// The texts as SPDX and choosealicense.com give them, wrapped as they come.
-const BSD_HEAD = `Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-`;
-const BSD_CLAUSE3 = `
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-`;
-const BSD_TAIL = `
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-`;
-const SPDX_BSD2 = `BSD 2-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\n${BSD_HEAD}${BSD_TAIL}`;
-const SPDX_BSD3 = `BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\n${BSD_HEAD}${BSD_CLAUSE3}${BSD_TAIL}`;
-const ISC_TAIL = `
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-`;
-const SPDX_ISC = `ISC License\n\nCopyright (c) 2025, Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-${ISC_TAIL}`;
-const SPDX_0BSD = `Copyright (C) 2025 by Grace Hopper <grace@example.com>\n\nPermission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted.
-${ISC_TAIL}`;
-const APACHE = licenseFile("Apache-2.0", { year: 2025, toolName: "x", holder: "Grace Hopper" })!;
-
-test("a LICENSE file is read as a license only when the whole text is that license's word for word: MIT, Apache 2.0, BSD 2 and 3, ISC and 0BSD", () => {
-  assert.equal(licenseIdOf(TEXT_MIT("Copyright (c) 2025 Grace Hopper")), "MIT");
-  assert.equal(licenseIdOf(`The MIT License (MIT)\n\n${TEXT_MIT("Copyright (c) 2025 Grace Hopper").replace(/^MIT License\n\n/, "")}`), "MIT");
-  assert.equal(licenseIdOf(APACHE), "Apache-2.0");
-  assert.equal(licenseIdOf(APACHE.slice(0, APACHE.indexOf("END OF TERMS AND CONDITIONS") + 27)), "Apache-2.0", "without its appendix");
-  assert.equal(licenseIdOf(SPDX_BSD2), "BSD-2-Clause");
-  assert.equal(licenseIdOf(SPDX_BSD3), "BSD-3-Clause");
-  assert.equal(licenseIdOf(SPDX_BSD3.replace("with or without\nmodification", "with or\nwithout modification").replace(/\r?\n   /g, "\n")), "BSD-3-Clause", "wrapped elsewhere");
-  assert.equal(licenseIdOf(SPDX_BSD3.replace(/\n/g, "\r\n")), "BSD-3-Clause", "Windows line ends");
-  assert.equal(licenseIdOf(SPDX_ISC), "ISC");
-  assert.equal(licenseIdOf(SPDX_ISC.replace(/^ISC License\n\n/, "")), "ISC", "no title");
-  assert.equal(licenseIdOf(`The ISC License\n\n${SPDX_ISC.replace(/^ISC License\n\n/, "")}`), "ISC");
-  assert.equal(licenseIdOf(SPDX_0BSD), "0BSD");
-  assert.equal(licenseIdOf(APACHE.replace("Copyright [yyyy] [name of copyright owner]", "Copyright 2019-2025 Grace Hopper Inc.")), "Apache-2.0", "its appendix filled in");
-  assert.equal(licenseIdOf(TEXT_MIT("Copyright (c) 2019, 2021 Grace Hopper <grace@example.com>. All rights reserved.")), "MIT", "years, an address, all rights reserved");
-  // The common real MIT heads.
-  for (const line of ["Copyright (c) Grace Hopper", "Copyright (c) Meta Platforms, Inc. and affiliates.", "Copyright (c) 2015-present Grace Hopper", "Copyright © 2025 Grace Hopper (https://example.com)", "Copyright (c) 2025 grace@example.com", "(c) 2025 Grace Hopper"]) assert.equal(licenseIdOf(TEXT_MIT(line)), "MIT", line);
-});
-
-test("a LICENSE that is half a license, or a license changed, is none: the fork's owner picks (#825)", () => {
-  const none = {
-    "clauses numbered (3)": SPDX_BSD3.replace(/^(\d)\. /gm, "($1) "),
-    "clauses numbered 3)": SPDX_BSD3.replace(/^(\d)\. /gm, "$1) "),
-    "clauses lettered c.": SPDX_BSD3.replace(/^1\. /m, "a. ").replace(/^2\. /m, "b. ").replace(/^3\. /m, "c. "),
-    "bulleted clauses": SPDX_BSD3.replace(/^(\d)\. /gm, "* "),
-    "clauses past line 40, under words of our own": SPDX_BSD3.replace(BSD_HEAD, `${"Some words of our own first.\n".repeat(45)}\n${BSD_HEAD}`),
-    "a copyright line with terms after it": TEXT_MIT("Copyright (c) 2025 Grace Hopper. Not for commercial use; the MIT terms below apply only to non-profits."),
-    "a (c) line that is terms": TEXT_MIT("(c) you may not sell this"),
-    "a credit line with terms": `Forked from X, but no redistribution allowed\n${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}`,
-    "a copyright line, then not for commercial use": TEXT_MIT("Copyright (c) 2025 Grace Hopper, not for commercial use"),
-    "a copyright line, then - no resale": TEXT_MIT("Copyright (c) 2025 Grace Hopper - no resale"),
-    "a copyright line, then but you may not": TEXT_MIT("Copyright (c) 2025 Grace Hopper but you may not sell it"),
-    "a 60k-dot header line": TEXT_MIT(`Copyright (c) 2025 ${".".repeat(60_000)}`),
-    "a 60k-dot line in the text": `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}${".".repeat(60_000)}\n`,
-    "4-clause": SPDX_BSD3.replace(BSD_CLAUSE3, "\n3. All advertising materials mentioning features or use of this software must\n   display the following acknowledgement: This product includes software\n   developed by Grace Hopper.\n" + BSD_CLAUSE3.replace("3.", "4.")),
-    "BSD with a clause added": SPDX_BSD3.replace(BSD_TAIL, `\n4. Be nice.\n${BSD_TAIL}`),
-    "ISC grant alone": "ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n",
-    "MIT with words after": `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nExcept for the logo.\n`,
-    "GPL": "                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n",
-    empty: "",
-  };
-  for (const [what, text] of Object.entries(none)) assert.equal(licenseIdOf(text), undefined, what);
 });
 
 describe("the license texts and the field", () => {
