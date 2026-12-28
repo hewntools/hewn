@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
 // A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
-// (create_issue): both are hitl, so the owner confirms each post on a sheet in Hewn first, and an agent's call waits for them.
+// (create_issue): both are hitl. A post from the page is the owner's own, so the page asks first; an agent's call waits for
+// the owner on a sheet in Hewn, each time.
 // Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
 

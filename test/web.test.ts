@@ -375,7 +375,9 @@ describe("web client (owner surface)", () => {
       const { json } = await api("/capabilities/ui-counter/open", { method: "POST" });
       assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/tools/ui-counter/auth\\?ticket=`));
       // The version it opens at, and that it isn't Get started as shipped (the page's gates hold to this load).
-      assert.deepEqual([json.version, json.getStarted], [(await api("/capabilities")).json.find((c: any) => c.id === "ui-counter").version, false]);
+      const listed = (await api("/capabilities")).json.find((c: any) => c.id === "ui-counter");
+      // Not from Official Apps: not as shipped, on the open answer and in the list alike.
+      assert.deepEqual([json.version, json.getStarted, json.asShipped, listed.asShipped], [listed.version, false, false, false]);
     });
 
     test("rename and logo are owner presentation; the id never changes", async () => {
@@ -1413,7 +1415,7 @@ describe("web client (owner surface)", () => {
         // The optional ask alone: it holds nothing back, and the row says it's optional.
         await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
         assert.equal(platform.readiness("maybe-setting").ready, true);
-        assert.match((await row("maybe-setting")).detail, /^Wants to read .+, and can do without$/);
+        assert.match((await row("maybe-setting")).detail, /^Wants to read .+ \(optional\)$/);
         // It runs without it: told, not warned.
         assert.equal((await row("maybe-setting")).severity, "info");
       } finally {
@@ -1495,7 +1497,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "Needs the Maybe Key secret", "Set up"]]);
         // Its key given: only the optional ask is left, told and not warned.
         assert.equal((await api("/capabilities/maybe-key/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
-        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(", and can do without"), n.severity]), [[true, "info"]]);
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(" (optional)"), n.severity]), [[true, "info"]]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -1514,7 +1516,7 @@ describe("web client (owner surface)", () => {
         const st = platform.readiness("maybe-unready");
         assert.deepEqual([st.pendingGrants, !!st.missingModel, st.ready], [["capability:running-log/list_runs@1"], true, false]);
         // Left: the optional ask, on a tool that doesn't run without a model. Warned, not told.
-        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(", and can do without"), n.severity]), [[true, "warn"]]);
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(" (optional)"), n.severity]), [[true, "warn"]]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -1527,7 +1529,7 @@ describe("web client (owner surface)", () => {
       for (const n of r.needs) {
         // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask just tell
         // (info). An optional ask warns only when its tool doesn't run for another reason (below).
-        const tells = n.kind === "release" || /, and can do without$/.test(n.detail);
+        const tells = n.kind === "release" || / \(optional\)$/.test(n.detail);
         const may = n.kind === "release" ? ["info"] : tells ? ["info", "warn"] : ["warn", "danger"];
         assert.ok(may.includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));

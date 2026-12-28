@@ -1,7 +1,7 @@
 {
   "id": "todoist-today",
   "name": "Todoist Today",
-  "purpose": "See today's and overdue Todoist tasks, tick them off and add new ones.",
+  "purpose": "Work through the Todoist tasks due today.",
   "description": "Today's and overdue tasks come through the Todoist connection's list_tasks (the filter today | overdue), with project names from list_projects; the last list read is kept, and the widget draws from it. A task ticked off goes to complete_task; a task added goes to add_task, due today unless another day is given. No task is edited or deleted. brief_lines gives Daily Brief a line for overdue tasks and one for today's.",
   "abi": "2.9",
   "license": "Apache-2.0",

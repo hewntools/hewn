@@ -470,7 +470,9 @@ try {
     if ((await modeButton("Checking required").getAttribute("aria-pressed")) !== "true") throw new Error("not on Checking required at first");
     await modeButton("Auto Mode").click();
     await until("live");
-    await sheet.getByText("Goes live once the automated checks pass. New access and new settings still wait for you.").waitFor();
+    // Each sentence on its own line.
+    await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
+    await sheet.getByText("New access and new settings still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
@@ -922,6 +924,18 @@ try {
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
       await habits.getByRole("button", { name: "Install" }).click();
+      // A reload while it installs (#847): once Hewn has its build, the card is as Hewn says it is, Installing or already
+      // Installed, never Install again, and it goes on to Installed by itself.
+      for (let i = 0; i < 100; i++) {
+        const b = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.text()));
+        if (b.includes('"habits"')) break;
+        if (i === 99) throw new Error("Habits' install didn't start");
+        await page.waitForTimeout(100);
+      }
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      await habits.waitFor();
+      if (await habits.getByRole("button", { name: "Install" }).count()) throw new Error("Habits shows Install again after a reload while it installs");
       await habits.getByText("Installed").waitFor({ timeout: 60_000 });
       if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
       if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
@@ -978,6 +992,30 @@ try {
       await appsGrid.locator(".hub-card").first().waitFor();
       if (!(await conGroup.isVisible())) throw new Error("the Connections group didn't come back");
       await page.screenshot({ path: shot("get-started-install") });
+      // A connection installed from there (#852): its build's page keeps the way back to Get started and asks for its
+      // secret next, and it doesn't take Get started on past its door as an app does.
+      const invokeGs = (operation: string) => page.evaluate((op: string) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: op, operationVersion: 1, input: {} }) }).then((r) => r.json()), operation);
+      const progressBefore = JSON.stringify((await invokeGs("get_progress")).result);
+      if (!progressBefore) throw new Error("get_progress answered nothing");
+      try {
+        await conGroup.locator(".hub-card", { hasText: "Telegram" }).getByRole("button", { name: "Install Telegram" }).click();
+        const tSheet = page.locator("dialog[open]", { hasText: "Install Telegram" });
+        await tSheet.getByRole("button", { name: "Install", exact: true }).click();
+        await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
+        await page.locator(".guide-strip").getByRole("link", { name: /Back to .*Get started ›/ }).waitFor();
+        // It asks for its secret next, by itself, with no Set up… to press first.
+        await page.locator("dialog[open]", { hasText: "Telegram secret" }).waitFor({ timeout: 60_000 });
+        if (JSON.stringify((await invokeGs("get_progress")).result) !== progressBefore) throw new Error("a connection installed from Official Apps took Get started on");
+      } finally {
+        await page.keyboard.press("Escape");
+        await page.evaluate(async () => {
+          const h = { "x-hewn-ui": "1", "content-type": "application/json" };
+          await fetch("/api/capabilities/telegram", { method: "DELETE", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
+          await fetch("/api/capabilities/telegram/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
+        });
+      }
+      await page.goto(`${web}/#/new/tools?guide=get-started`);
+      await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
       await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
@@ -1020,6 +1058,104 @@ try {
         // Get started back on its last screen, where the steps after this one start.
         await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
       });
+    }
+  });
+
+  await step("an Official App as shipped puts words in its own Change box from a click (hewn.change), and nothing is sent; a changed copy can't, and says so before a click (#840)", async () => {
+    const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+    // Anything that would send the box: a request for a build (intake) or a word to the builder (thread).
+    const sends: string[] = [];
+    const onRequest = (q: any) => q.method() === "POST" && /\/api\/(intake|capabilities\/habits\/thread)\b/.test(q.url()) && sends.push(q.url());
+    page.on("request", onRequest);
+    const promoted = async (id: string, what: string) => {
+      for (let i = 0; i < 120; i++) {
+        const b = await page.evaluate((x: string) => fetch(`/api/builds/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), id);
+        if (b.status === "promoted") return;
+        if (b.status === "failed") throw new Error(`${what} failed: ${JSON.stringify(b.log?.slice(-3))}`);
+        await page.waitForTimeout(500);
+      }
+      throw new Error(`${what} didn't go live in a minute`);
+    };
+    try {
+      // Habits from Official Apps, as shipped.
+      const buildId = await page.evaluate(async (h: Record<string, string>) => {
+        const p = await fetch("/api/hub/habits/stage", { method: "POST", headers: h }).then((r) => r.json());
+        const b = await fetch(`/api/bundles/${p.token}/install`, { method: "POST", headers: h, body: JSON.stringify({ name: p.suggestedName, sample: false, schedules: [] }) }).then((r) => r.json());
+        return b.buildId as string;
+      }, headers);
+      await promoted(buildId, "Habits' install");
+      // The newest build, to see that none started.
+      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
+      await page.goto(`${web}/#/app/habits`);
+      await page.frameLocator(".app-frame").locator("body").waitFor();
+      // Its page, once loaded (the frame's first load is its sign-in).
+      const habits = async () => {
+        for (let i = 0; i < 75; i++) {
+          const f = page.frames().find((x: any) => /\/tools\/habits\//.test(x.url()));
+          if (f && (await f.evaluate(() => typeof (window as any).hewn?.canChange === "function").catch(() => false))) return f;
+          await page.waitForTimeout(200);
+        }
+        throw new Error("Habits' page didn't open");
+      };
+      // A call in its page: once more when the frame went on (its sign-in loads it again) between finding and calling.
+      const inHabits = async <T,>(fn: () => T): Promise<T> => {
+        for (let i = 0; ; i++) {
+          try {
+            return await (await habits()).evaluate(fn);
+          } catch (e: any) {
+            if (i >= 3 || !/detached|destroyed/i.test(String(e?.message))) throw e;
+          }
+        }
+      };
+      if ((await inHabits(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
+      if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
+      const before = await builds();
+      // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
+      // From a click in the page: the words in the box, and nothing sent.
+      await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
+      const answer = await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
+      if (answer !== "done") throw new Error(`hewn.change answered ${answer}`);
+      const box = page.locator(".drawer textarea").first();
+      await box.waitFor();
+      if ((await box.inputValue()) !== "Add a weekly chart of my streaks.") throw new Error(`the Change box holds ${JSON.stringify(await box.inputValue())}`);
+      await page.waitForTimeout(800);
+      if ((await builds()) !== before) throw new Error("hewn.change started a build");
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
+      // A draft in the box stays: the words go under it, once.
+      await box.fill("My own draft.");
+      for (let i = 0; i < 2; i++) {
+        await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
+        if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "done") throw new Error("hewn.change over a draft wasn't done");
+      }
+      if ((await box.inputValue()) !== "My own draft.\n\nAdd a weekly chart of my streaks.") throw new Error(`a draft in the Change box became ${JSON.stringify(await box.inputValue())}`);
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
+      await box.fill("");
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      // Words too long, refused in the page itself.
+      if ((await inHabits(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
+      // A changed copy (its sample data, a version Official Apps didn't make): canChange says no, and a click is refused.
+      const r = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/habits/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "add_habit", input: { name: "Read" } }]) }) }).then((x) => x.json()), headers);
+      await promoted(r.buildId, "Habits' sample data");
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/app/habits`);
+      await page.frameLocator(".app-frame").locator("body").waitFor();
+      if ((await inHabits(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
+      await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
+      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
+      if (await page.locator(".drawer textarea").count()) throw new Error("a changed copy opened its Change box");
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
+    } finally {
+      page.off("request", onRequest);
+      // Off Habits' page first (the next step finds its app's frame by address), then Habits goes.
+      await page.goto(`${web}/#/`);
+      await page.locator(".app-frame").waitFor({ state: "detached" }).catch(() => {});
+      await page.evaluate(async (h: Record<string, string>) => {
+        await fetch("/api/capabilities/habits", { method: "DELETE", headers: h, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/habits/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "habits" }) });
+      }, headers);
     }
   });
 
@@ -1193,8 +1329,8 @@ try {
       if (unclicked !== "refused" || (await sheet.count())) throw new Error(`an ask without a click: ${unclicked}`);
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
-      // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "wants to change how agents work." }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      // Get started is named with its glyph in the note under the list, not as the one that acts at the top.
+      if (await sheet.getByText(/wants to change/).count()) throw new Error("the Allow sheet has Get started as the one that acts");
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
@@ -2448,8 +2584,6 @@ try {
       await fb.locator("#post-direct").click();
       await ask.getByRole("button", { name: "Post", exact: true }).click();
       await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
-      // Asked once: no sheet of Hewn came up over the page.
-      if (await page.locator("dialog[open]").count()) throw new Error("Hewn asked again over the page");
       page.off("request", onPost);
       if (posts !== 1) throw new Error(`post_issue was called ${posts} times`);
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "") throw new Error("the box kept its text after the post");
@@ -2956,9 +3090,11 @@ try {
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     await page.goto(`${web}/#/c/host-counter`);
     await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
-    const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
+    const saidNo = page.locator(".info-notice", { hasText: "Reaching api.example.com isn't allowed, so this app can't run." });
     await saidNo.waitFor();
-    await page.locator(".pill", { hasText: "you said no" }).waitFor();
+    await page.locator(".pill.with-dot", { hasText: "not allowed" }).waitFor();
+    // Under Allowed to, the row says what it does, and "not allowed" is its state by Allow, with no dot.
+    await page.locator("li", { hasText: "Reach api.example.com" }).locator(".pill:not(.with-dot)", { hasText: "not allowed" }).waitFor();
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
@@ -2972,7 +3108,7 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823)", async () => {
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
@@ -3008,7 +3144,6 @@ try {
       await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
       const r: any = await call;
-      await client.close();
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
       // Allowed after the agent stopped waiting (about 25 seconds, #823): the allow runs it, once, as the owner saw it, and a
@@ -3033,6 +3168,71 @@ try {
       await again;
       await agent.close();
       if ((await count()) !== 2) throw new Error("the call again ran without a yes");
+
+      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
+      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
+      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
+      const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+      try {
+        const parse = (x: any) => JSON.parse(x.content[0].text);
+        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
+        const files = pack.files
+          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
+      } finally {
+        await client.close();
+        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      }
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = over.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
+      // Hewn that asks.
+      await over.waitFor({ timeout: 20_000 });
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
+      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
+      await over.getByRole("button", { name: "Cancel", exact: true }).click();
+      await over.waitFor({ state: "detached" });
+      if ((await count()) !== 2) throw new Error("Cancel ran the call");
+      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
+      // runner slow enough that the button is on before the press, that part is left out.)
+      await fr.getByRole("button", { name: "+1" }).click();
+      await over.waitFor({ timeout: 20_000 });
+      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
+      const box = await yes.boundingBox();
+      if (box && (await yes.isDisabled())) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await on.waitFor();
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if (!(await over.isVisible()) || (await count()) !== 2) throw new Error("a press that went down while the button was off ran the call");
+      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
+      // Once on, the button runs the one call, and the page has its answer.
+      await on.waitFor();
+      await yes.click();
+      await over.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      if ((await count()) !== 3) throw new Error("the button didn't run the call");
+      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
+      await page.goto(`${web}/#/c/hitl-counter`);
+      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
+      await why.waitFor();
+      await why.getByRole("button", { name: "OK this version…" }).click();
+      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
+      await why.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^4$/ }).waitFor();
+      if ((await count()) !== 4) throw new Error("the page's press didn't run the call after OK this version");
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
@@ -4564,6 +4764,8 @@ export const operations = {
       // The tool, one click away, named with its glyph.
       const toolRef = page.locator(".build-head").getByRole("link", { name: "Reading List" });
       await toolRef.locator(".cap-ref .app-icon").waitFor();
+      // The glyph stays with the first word: a long name wraps after that word, never right after the glyph (#820).
+      if ((await toolRef.locator(".cap-ref-lead").evaluate((e: Element) => e.lastChild?.textContent))?.trim() !== "Reading" || !(await toolRef.locator(".cap-ref-lead > .app-icon").count())) throw new Error("the glyph isn't kept with the first word of the name");
       await toolRef.click();
       await page.waitForURL(/#\/run\/reading-list$/);
     } finally {
@@ -11125,9 +11327,9 @@ export const operations = {
     // The command Hewn made for this Hewn (its home in front: not the CLI's own).
     const command = await page.evaluate(async () => (await (await fetch("/api/tools/sign-in-command", { headers: { "x-hewn-ui": "1" } })).json()).command);
     if (!/^HEWN_HOME=\S+ hewn builder sign-in claude$/.test(command ?? "")) throw new Error(`Hewn's command reads ${command}`);
-    const words = `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: ${command}`;
+    const words = `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: ${command}`;
     // An error whose words end with a command Hewn didn't make: its words, no block to copy.
-    const crafted = "Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: HEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
+    const crafted = "Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: HEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
     const replies = [["error", { message: crafted }], ["error", { message: words }], ["reply", { kind: "answer", message: "Signed in now. What should it track?" }]] as const;
     let n = 0;
     const sse = ([name, data]: readonly [string, unknown]) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });

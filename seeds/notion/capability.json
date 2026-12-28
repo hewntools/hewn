@@ -1,7 +1,7 @@
 {
   "id": "notion",
   "name": "Notion",
-  "purpose": "Read your Notion databases, tick items off and add new ones.",
+  "purpose": "Connect your Notion databases to Hewn.",
   "description": "A connection to Notion's API with the Notion secret. A secret from an internal connection sees the pages and databases shared with it, and a personal secret sees what you see. It reads databases and their items, ticks an item off or back on (its checkbox or its status) and adds items. It has no operation that deletes, archives or changes other properties of an item.",
   "abi": "2.9",
   "license": "Apache-2.0",

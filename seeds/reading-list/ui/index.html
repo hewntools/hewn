@@ -99,6 +99,14 @@
     </form>
   </dialog>
 
+  <dialog id="confirmDlg" class="confirm" role="alertdialog" aria-labelledby="cdTitle" aria-describedby="cdText">
+    <form method="dialog">
+      <h2 id="cdTitle"></h2>
+      <p id="cdText" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cdCancel">Cancel</button><button value="ok" class="danger solid" id="cdOk">Delete</button></div>
+    </form>
+  </dialog>
+
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

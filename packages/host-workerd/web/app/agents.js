@@ -93,14 +93,18 @@ const scopeWords = (a, all) => {
   const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
   const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
   if (!parts.length) return "No access.";
-  const said = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(", and ");
+  const said = andList(parts);
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
 };
-/** Its apps in words: "every app except Aurora Watch and Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
+/**
+ * Its apps in words: "only Running Log", "only 3 apps", "every app except Gift Ideas", "every app except 2 apps", or "" for
+ * every tool. One app by name, more as how many: the names are in the sheet's Only some apps list. Deleted tools aren't counted.
+ */
 const toolWords = (a, all) => {
-  const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
-  if (a.capabilities === "*") return names && `every app except ${names}`;
-  return names ? `only ${names}` : "no apps";
+  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
+  const said = names.length > 1 ? `${names.length} apps` : names[0] ?? "";
+  if (a.capabilities === "*") return said && `every app except ${said}`;
+  return said ? `only ${said}` : "no apps";
 };
 
 /**
@@ -374,7 +378,8 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
+        // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all)].filter(Boolean).map((l) => h("div", {}, l)), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );
@@ -455,7 +460,7 @@ function agentSheet(a, all) {
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
-                put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+                put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
               };
               draw();
               return h("div", { class: "stack-xs" }, toggle, line);
@@ -538,7 +543,7 @@ async function agentRequestSheet(p, { inline } = {}) {
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
-            put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+            put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
           };
           draw();
           return [toggle, line];
@@ -610,7 +615,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     // A hitl call shows the words of the operation (confirm, from the record): what the owner says yes to.
     extra: hitl && c.confirm ? h("div", { class: "dialog-body" }, h("div", { class: "strong" }, c.confirm.title), c.confirm.summary && h("div", { class: "muted" }, c.confirm.summary)) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,

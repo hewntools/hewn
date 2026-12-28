@@ -253,8 +253,9 @@
   function confirmPost({ title, body }) {
     const words = { ...CONFIRM, ...(state.confirmWords ?? {}) };
     const dialog = $("confirm");
-    $("confirm-title").textContent = words.title.replace(/\{title\}/g, title);
-    const lead = String(words.summary ?? "").replace(/\{title\}/g, title);
+    // A function puts the title in as it is: a string would read $& or $1 in it as a pattern.
+    $("confirm-title").textContent = words.title.replace(/\{title\}/g, () => title);
+    const lead = String(words.summary ?? "").replace(/\{title\}/g, () => title);
     $("confirm-text").textContent = lead;
     $("confirm-text").hidden = !lead;
     $("confirm-body").textContent = body;
@@ -293,7 +294,8 @@
     }
     if (state.posting) return;
     // The owner's own yes, on this page, before anything is sent: what's in the box now is what posts.
-    if (!(await confirmPost(typed()))) return;
+    const shown = typed();
+    if (!(await confirmPost(shown))) return;
     if (state.posting) return;
     state.posting = true;
     $("post-direct").textContent = "Posting…";
@@ -304,8 +306,9 @@
       await keep();
       const id = state.ids[box] ?? null;
       const kept = state.data?.drafts.find((d) => d.id === id);
-      if (id === null || !kept) return void toast("The draft couldn't be kept.");
-      out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
+      // What posts is what the confirm showed: a draft that couldn't be kept as that posts nothing.
+      if (id === null || !kept || kept.title !== shown.title || kept.body !== shown.body) return void toast("The draft couldn't be kept.");
+      out = await hewn.call("post_issue", { id, title: shown.title, body: shown.body }).catch(() => null);
     } finally {
       state.posting = false;
       $("post-direct").textContent = "Post";
@@ -314,6 +317,9 @@
     if (!out) return void toast("Hewn couldn't be reached.");
     if (out.error) {
       console.warn("post_issue", out.message);
+      // After an agent's change in Auto Mode the call waits on a sheet in Hewn too (#869): a no there, or no answer in time.
+      if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
+      if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
       // This app's own line, after the platform's words.
       const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
       return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);

@@ -626,7 +626,7 @@ export const notReadyLine = (status = {}, cap = {}) => {
     const ref = () => (t.name ? dependencyRef(t) : "the app");
     return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.id, ref };
   }
-  if (st.onlySaidNo) return { words: "You said no to what it asks for, so it can't run.", act: "setup" };
+  if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
   if (st.missingSecrets?.length) return { words: signIn ? "Not signed in." : "Needs a secret.", waits: true, act: "setup" };
   if (st.missingConfig?.length) return { words: st.missingConfig.length > 1 ? "Needs settings." : "Needs a setting.", waits: true, act: "setup" };
@@ -654,6 +654,8 @@ export const refList = (refs, end = "") =>
     const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
     return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
   }).filter((x) => x !== null);
+/** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
+export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
 export const chip = (cap, label, props = {}) => h(props.href ? "a" : "button", { class: "chip", ...props }, appIcon(cap, { size: 24 }), label ?? cap.name);
 
@@ -802,11 +804,12 @@ export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` },
 let hitlTips = 0;
 /**
  * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
- * `focus: false` for one inside a button, where it can't take the focus itself.
+ * `focus: false` for one inside a button, where it can't take the focus itself; `start: true` for one at the start of
+ * its row (a request's pill column), whose tooltip then runs from the tag's start rather than ending at its end.
  */
-export const hitlTag = ({ focus = true } = {}) => {
+export const hitlTag = ({ focus = true, start = false } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
-  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+  return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
 /** Bottom-right actions: secondary first, then the primary. */
@@ -906,14 +909,22 @@ export const commandBlock = (text, what = "Command") =>
     h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
   );
 
-/** Confirmation dialog. Resolves true when confirmed. */
-export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {
+/**
+ * Confirmation dialog. Resolves true when confirmed.
+ * `hold` (ms): for a sheet that opens when something else chooses, such as a page's hitl call (ABI 2.9). The page
+ * picks the moment, so it could put something to click where the button shows up, or ask for quick clicks. The button
+ * stays off for `hold` after the sheet shows, and takes only a press that went down on it once it was on. A key press
+ * has no pointer, and counts.
+ */
+export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel", hold = 0 }) {
   return modal(
-    (close) => [
-      h("h2", {}, title),
-      body && h("div", { class: "muted dialog-body" }, body),
-      h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), h("button", { class: danger ? "danger solid" : "primary", onclick: () => close(true) }, confirm)),
-    ],
+    (close) => {
+      let pressed = false;
+      const yes = h("button", { class: danger ? "danger solid" : "primary", disabled: hold > 0, onpointerdown: () => (pressed = !yes.disabled), onclick: (e) => (!hold || e.detail === 0 || pressed) && close(true) }, confirm);
+      // From when the sheet is drawn, not from when it was asked for.
+      if (hold > 0) requestAnimationFrame(() => setTimeout(() => (yes.disabled = false), hold));
+      return [h("h2", {}, title), body && h("div", { class: "muted dialog-body" }, body), h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), yes)];
+    },
     { width: 420 },
   ).then(Boolean);
 }

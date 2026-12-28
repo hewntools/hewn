@@ -176,8 +176,10 @@ function activityRow(g, all, showCap) {
       agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
       agent_capabilities: () => {
         if (g.detail === "*") return on(`${subject} sees every app`);
-        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
-        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
@@ -185,6 +187,8 @@ function activityRow(g, all, showCap) {
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
+      // OK this version (#869): the owner's OK for a version that went live without it.
+      version_ok: () => ((dot = "ok"), on(`Approved ${g.subject} of`, ref ?? "an app")),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
       // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
       // for where it came from, as its sheet named it, not "You".
