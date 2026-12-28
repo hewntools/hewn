@@ -133,27 +133,20 @@
   // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
   const BEFORE_05 = new Set(["habits"]);
   /**
-   * The tools that gave no lines, as one group with one line: each is not installed, not allowed yet, too old (from
+   * A tool that gave no lines, as a group of its own with one line: it is not installed, not allowed yet, too old (from
    * before Hewn 0.5), or its brief_lines@1 failed. Daily Brief can't tell which; the line names what the owner can do
-   * about the likely ones, once for all of them.
+   * about the likely ones. Each app has its own heading: names are never joined in one.
    */
-  function noLinesGroup(tools) {
+  function noLinesGroup(tool) {
     const box = el("div", "group");
     const head = el("h3", "group-name");
-    // Each name with the comma after it, so a line breaks between names and never before a comma.
-    tools.forEach((tool, i) => {
-      const name = el("span", "group-name-one");
-      name.append(nameOf(tool), i < tools.length - 2 ? "," : "");
-      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), name);
-    });
-    const one = tools.length === 1;
-    const old = tools.some((t) => BEFORE_05.has(t.id));
+    head.append(nameOf(tool));
     const p = el("p", "group-none");
     // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it in
-    // this app's Info (••• › Info). The heading above names the apps, so "these apps" is right under them.
+    // this app's Info (••• › Info). The heading above names the app, so "this app" is right under it.
     const shelf = el("a", "", "Official Apps");
     shelf.href = "/#/new/tools";
-    p.append(`${old ? "Install or update" : "Install"} ${one ? "this app" : "these apps"} from `, shelf, `, then allow ${one ? "it" : "each"} in `, el("b", "", "Info › Allowed to"), ".");
+    p.append(`${BEFORE_05.has(tool.id) ? "Install or update" : "Install"} this app from `, shelf, ", then allow it in ", el("b", "", "Info › Allowed to"), ".");
     box.append(head, p);
     return box;
   }
@@ -221,7 +214,7 @@
       }
       g.append(box);
     }
-    if (none.length) g.append(noLinesGroup(none));
+    for (const tool of none) g.append(noLinesGroup(tool));
   }
 
   async function setLine(line, on, sw) {

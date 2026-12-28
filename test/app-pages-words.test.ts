@@ -258,7 +258,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Daily Brief: the apps with no lines yet are named together under one line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
+  test("Daily Brief: each app with no lines yet has a group of its own with its line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
     const tools = [
       { id: "habits", name: "Habits", answered: false },
       { id: "issue-tracker", name: "Issue Tracker", answered: true },
@@ -282,7 +282,10 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.deepEqual(groups, [
         { head: "Issue Tracker", none: "Nothing today." },
         { head: "Notion Backlog", none: "" },
-        { head: "Habits, Todoist Today and Garmin Trend", none: "Install or update these apps from Official Apps, then allow each in Info › Allowed to." },
+        // Each app that gave no lines has a group of its own: names are never joined in one heading.
+        { head: "Habits", none: "Install or update this app from Official Apps, then allow it in Info › Allowed to." },
+        { head: "Todoist Today", none: "Install this app from Official Apps, then allow it in Info › Allowed to." },
+        { head: "Garmin Trend", none: "Install this app from Official Apps, then allow it in Info › Allowed to." },
       ]);
       assert.deepEqual(page.errors, []);
     } finally {

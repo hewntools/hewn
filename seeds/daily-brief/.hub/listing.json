@@ -59,7 +59,7 @@
       {
         "kind": "ok",
         "title": "Only the brief lines of Official Apps are read",
-        "detail": "Lines come from Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog when you have them and allow them, and apps you built yourself are not in the brief.",
+        "detail": "Lines come only from the Official Apps you have and allow.",
         "file": "src/index.ts",
         "line": 17
       },
