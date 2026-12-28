@@ -389,7 +389,7 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 ### Connections (#673)
 One line per connection: its glyph and name, then the apps that use it as their glyphs on the right.
 - A state shows only when the connection needs you (a token close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
-- A status pixel (`.dot`, 8 px) left of every glyph, in the colour of the status: green connected, amber needs you, red refused or not working, pulsing (`.dot.live`) while it builds (#846, D3).
+- A status pixel (`.dot`, 8 px) left of every glyph, 14 px from it, in the colour of the status: green connected, amber needs you, red refused or not working, pulsing (`.dot.live`) while it builds (#846, D3).
   - Hover shows the line from the top of the connection's Info, with the detail of a failed check under it (a `.tip`). The pixel has an aria-label with the same words.
   - The state pill has no dot of its own: the pixel is it.
 

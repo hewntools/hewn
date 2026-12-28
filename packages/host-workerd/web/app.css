@@ -762,8 +762,9 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .account-row > .account-state { flex: none; }
 .account-user { display: inline-flex; }
 /* The status pixel left of a connection's glyph (#846, D3), its hover box under it: the line, the detail of a failed
-   check under that, in from the dot. A hit area bigger than the 8 px dot, so the pointer finds it. */
-.account-px { flex: none; margin-right: -4px; }
+   check under that, in from the dot. A hit area bigger than the 8 px dot, so the pointer finds it. Set off from the
+   glyph a little more than the row's own gap (the owner, on #935). */
+.account-px { flex: none; margin-right: 2px; }
 .account-px-hit { display: inline-flex; padding: 12px 6px; margin: -12px -6px; }
 .account-px > .tip { left: -9px; max-width: min(340px, calc(100vw - 2 * var(--s4))); display: flex; flex-direction: column; gap: 4px; }
 .account-px > .tip > .faint { padding-left: 14px; }
