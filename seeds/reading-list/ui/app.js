@@ -265,13 +265,17 @@
         failLine(err, "Couldn't save.", () => { input.focus(); savePage(); });
         return;
       }
-      // The cards are drawn again: focus stays where it went (another card's page, Finished it, ⋯), and a page typed in another card stays typed.
-      const focusId = document.activeElement?.id;
-      const typed = [...document.querySelectorAll(".page-big")].filter((i) => i !== input && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
+      // Only this card is drawn again, so the other cards stay as they are: a page typed there, and a save that failed
+      // with Try again. Focus stays where it went (this card's Finished it or ⋯, or another card).
+      const card = input.closest(".now-card");
+      const focusId = card?.contains(document.activeElement) ? document.activeElement.id : null;
       b.page = r.result.page;
       // Nothing says it saved: the bar and the pace line show the new page.
-      render();
-      for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
+      if (!card?.isConnected) return render();
+      const fresh = nowCard(b, pace);
+      card.replaceWith(fresh);
+      fitCovers(fresh);
+      paintCovers();
       if (focusId) document.getElementById(focusId)?.focus();
     };
     const form = el("form", { class: "page-field", novalidate: true },
