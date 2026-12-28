@@ -33,6 +33,11 @@
     },
     {
       "version": 6,
+      "line": "The listing says plainly that the brief leaves Hewn through Telegram",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
       "line": "Suggest lines from your other apps, and see when the last brief went",
       "date": "2026-12-28"
     }
@@ -70,8 +75,8 @@
       },
       {
         "kind": "warn",
-        "title": "Lines from your apps leave Hewn",
-        "detail": "What the brief says (habit names, issue titles) goes to Telegram, as any message to your chat does."
+        "title": "The brief leaves Hewn through Telegram",
+        "detail": "The brief holds names from your apps, such as habits and issue titles."
       }
     ]
   }
