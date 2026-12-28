@@ -77,15 +77,13 @@ export class Invocation extends Domain {
     const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
     // hitl (ABI 2.9): it acts in the owner's name, so it runs at once only when the owner started the chain: their own
     // first call (Hewn's Run, the CLI: origin kind "user"), or the tool's own page's (origin kind "ui", which asks first
-    // in its own words: the owner's ruling, 2026-12-28), nothing before it; or a hitl call inside one they started or
-    // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
-    // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
-    // keeps its own rule: an agent's call waits.
-    // The page counts as the owner only on a version with the owner's OK (#869): one an agent's change put live without it
-    // (Auto Mode) can't act in the owner's name from its page, so the call waits, as an agent's does. And only a page
-    // opened since the last version went live or was gone back to (`liveCount`): a frame left open can hold the code of
-    // another version, from before, or loaded since, so its calls wait on Hewn's sheet until it's opened again.
-    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiOpened?.liveCount === cap.liveCount && origin.uiOpened.version === cap.activeVersion && version.row.ownerOk;
+    // in its own words: the owner's ruling, 2026-12-28), nothing before it; or any call inside a chain they started, or
+    // inside a hitl call they allowed (hitlStart): one yes covers the whole call (#845). Every other start waits for the
+    // owner: an agent's, at the first hitl call in its chain. A destructive hitl operation waits by this rule alone, once.
+    // Destructive without hitl keeps its own rule: an agent's call waits.
+    // The page always counts as the owner: an agent's change to an app with a hitl operation waits for the owner's review
+    // (Validation.decide), so its code is Official, the owner's own, or reviewed by the owner.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}`;
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
     const hitl = actsInOwnersName(manifest, op);
@@ -104,8 +102,9 @@ export class Invocation extends Domain {
       // the chain's deadline.
       if (hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
     }
-    // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
-    const startsHitl = hitl;
+    // What this call passes on to the calls it makes: the owner started the chain, or allowed this hitl call (it runs here
+    // only then), so the hitl calls under it run on that.
+    const startsHitl = ownerStarted || hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.
