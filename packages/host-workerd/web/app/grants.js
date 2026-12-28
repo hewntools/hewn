@@ -76,13 +76,14 @@ const secretStepItems = (steps, { code, link } = {}) => {
  * token." `wants`: what it needs allowed (hosts, other tools, a model); `secrets` and `settings`: what's unset;
  * `model`: no model is set up.
  */
-function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
+function setUpText(name, { wants = [], secrets = [], allSecrets = [], labels = {}, settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
     // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
-    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, allSecrets.length ? allSecrets : secrets)))}`,
+    // One with a name of its own (`labels`) is called by it.
+    secrets.length && `add the ${andList(secrets.map((s) => (labels[s] ? labelledSecret(name, labels[s]) : secretLabel(s, name, allSecrets.length ? allSecrets : secrets.filter((x) => !labels[x])))))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -433,7 +434,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (fills.has(name)) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": ((own) => (own ? labelledSecret(c.name, own) : secretLabel(name, c.name, secretNames)))(items.find((i) => i.grant === `secret:${name}`)?.secretLabel), oninput: check });
         secrets.set(name, input);
         return input;
       };

@@ -66,4 +66,6 @@ test("a secret with a name of its own has one name everywhere: the app's secret,
   // The Inbox reads back what Share and the Inbox write: any label, not only "Secret for …".
   assert.equal(secretsWords([`your ${coreLabelled("GitHub", "Secret to post with")}`]), "GitHub secret to post with");
   assert.equal(secretsWords([`your ${coreLabelled("Tally", "Webhook token")}`, "your GitHub secret"]), "Tally secret (Webhook token) and GitHub secret");
+  // An app with "secret" in its name stays plain.
+  assert.equal(secretsWords(["your Vault secret store secret", "your Tally secret"]), "Vault secret store and Tally secrets");
 });

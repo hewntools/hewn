@@ -67,6 +67,21 @@ describe("one Allow", () => {
     assert.equal(ready().ready, true);
   });
 
+  test("a secret with a name of its own: the card is given it (secretLabels), and the others are named without it", async () => {
+    t.queue((ws) => {
+      cpSync(join(FIXTURES, "secret-echo"), ws, { recursive: true });
+      editJson(join(ws, "capability.json"), (m) => {
+        m.abi = "2.9";
+        m.requires.secrets.push({ name: "HOOK_TOKEN", description: "The hook", label: "Webhook token" });
+      });
+      editJson(join(ws, "tests", "cases.json"), (c) => c.forEach((x: { expect?: { secretNames?: unknown } }) => x.expect?.secretNames && (x.expect.secretNames = "$any")));
+    });
+    const held = await t.platform.settle((await t.platform.create(t.claude, { name: "Secret Echo", purpose: "Echo.", requirements: "A connection.", kind: "connection" })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.deepEqual(held.review!.allow?.secretLabels, { HOOK_TOKEN: "Webhook token" });
+    assert.equal(held.review!.allow?.secretNames, undefined, "one without a label: nothing to tell apart");
+  });
+
   test("a new tool with a key: Allow without it changes nothing; with it, live with its key (and its grant) set", async () => {
     t.queue((ws) => cpSync(join(FIXTURES, "secret-echo"), ws, { recursive: true }));
     const held = await t.platform.settle((await t.platform.create(t.claude, { name: "Secret Echo", purpose: "Echo.", requirements: "A connection.", kind: "connection" })).buildId);

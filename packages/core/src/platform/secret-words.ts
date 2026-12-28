@@ -18,7 +18,9 @@ export const labelledSecret = (app: string, label: string): string => (!app ? la
  * name (null: "one of your secrets"). The Inbox, its Recent row and Look… all say it this way.
  */
 export function secretsWords(labels: string[] = []): string | null {
-  const parts = labels.map((l) => /^your (.+?) secret(?: \((.+)\)| (.+))?$/.exec(l));
+  // The rest after "secret" as labelledSecret writes it: in brackets, or words that don't say "secret" again (an app
+  // named "Vault secret store" is "your Vault secret store secret", plain).
+  const parts = labels.map((l) => /^your (.+) secret(?: \((.+)\)| ((?:(?! secret\b).)+))?$/.exec(l) ?? /^your (.+?) secret(?: \((.+)\)| (.+))?$/.exec(l));
   if (!labels.length || parts.some((p) => !p)) return null;
   const ms = parts as RegExpExecArray[];
   if (ms.every((m) => !m[2] && !m[3])) return `${andList([...new Set(ms.map((m) => m[1]))])} ${labels.length > 1 ? "secrets" : "secret"}`;
