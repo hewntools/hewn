@@ -419,6 +419,12 @@ Right-click on Home gives three lines, each with its glyph beside its word: Add 
 - **Done stays in place.** A ticked item keeps its card and its place in the list: the card is tinted leaf, its words stay readable in leaf with no strike, and its box fills leaf. Unticking puts it back. No "Done today" section. (Notion Backlog and Todoist Today, #682)
 - **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
 - **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
+- **Refresh, the same in every app that reads a service** (the maintainer, 2026-12-28: "Have them all in the same place and work in the same way"; Ghost Deck, #893):
+  - *Where:* the foot row, the last thing on the page. One quiet line on the left, `.fetched`, and **Refresh** as a small button on the right. Another foot action (Notion Backlog's Change database) sits left of Refresh. The foot row stays one row on a phone, and the line wraps above the button when it's long.
+  - *While it reads:* the button is disabled and reads **Reading…**, then turns back to **Refresh**. Nothing else moves, so there's no spinner and no toast.
+  - *The line:* empty while the data is fresh. It says "<Service> read <time ago>." once the last read is older than twice the schedule (three hours for an hourly read). With sample data it says "These are sample <things> until <Service> is read." With saved data it says "These <things> were saved here, not read from <Service>."
+  - *A failed read,* by hand or on its own: a notice above the content, never a toast. It holds the reason the connection gave, or "<Service> couldn't be read." Then **Try again** and **Go to ◎ <Service> connection** as small buttons, on one row on desktop and stacked full width on a phone, Try again first. What was read last stays on the page under the notice.
+  - *On open:* an app reads quietly when its data is older than the schedule. A quiet read that fails shows the same notice.
 
 ### Get started (#679)
 - The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.
