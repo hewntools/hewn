@@ -399,9 +399,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return platform.callLogEntryFor(owner, id, Number(arg));
       case "GET icon": {
         // A deleted app's too, for the owner: its row in Settings › Data, and where an app that needs it names it.
-        if (!platform.archived(owner).some((a) => a.id === id)) platform.get(owner, id);
+        const deleted = platform.archived(owner).some((a) => a.id === id);
+        if (!deleted) platform.get(owner, id);
         // ?default=1: the builder's glyph, without the owner's (what Use default goes back to).
-        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1" });
+        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1", keep: !deleted });
         if (!icon) throw new PlatformError("not_found", "no icon");
         // Uploaded SVGs are untrusted: sandboxed, no scripts, even if opened directly on this origin.
         return new Response(body(icon.data), {
@@ -1346,7 +1347,7 @@ async function deletedList(platform: Platform, owner: Agent) {
       const from = platform.registry.getCapability(a.id)?.source;
       return {
         ...a,
-        iconKind: await platform.iconKind(a.id).catch(() => null),
+        iconKind: await platform.iconKind(a.id, { keep: false }).catch(() => null),
         hue: platform.hueOf(a.id),
         saturation: platform.saturationOf(a.id),
         ...(from?.from === "hub" && from.id && from.id !== a.id ? { standsFor: from.id } : {}),

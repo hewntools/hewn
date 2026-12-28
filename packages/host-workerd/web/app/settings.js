@@ -453,6 +453,8 @@ async function dataSection() {
     try {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
       toast([capRef(d, d.id), " permanently deleted"], { dot: "" });
+      // Pages name a deleted app from the cached list: this one is gone from it.
+      invalidateCaps();
       again();
     } catch (e) {
       fail(e);

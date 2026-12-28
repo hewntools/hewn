@@ -40,7 +40,8 @@ export interface Readiness {
    * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
    * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
    * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
-   * `official` (it's in Official Apps, to install from there), and the name and kind from there. Missing when there are none.
+   * `official` (it's in Official Apps, to install from there), and the name and kind from there. `answeredBy`: the deleted
+   * copy that answered under another id ("telegram-2"), the one to name and restore. Missing when there are none.
    */
   notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; answeredBy?: string }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
@@ -99,7 +100,7 @@ export class Grants extends Domain {
       // named and restored (`answeredBy`), not an older copy, or one removed for good, under the id it names.
       const had = row?.archivedAt ? row : this.registry.getCapability(id);
       const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(had.id)); } catch { return false; } })();
-      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id ? { answeredBy: had.id } : {}) }];
+      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id && sees(had.id) ? { answeredBy: had.id } : {}) }];
     });
     return {
       ready,
@@ -125,7 +126,7 @@ export class Grants extends Domain {
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
-              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: ${notInstalled.every((t) => t.deleted) ? "the owner restores what it needs from the deleted apps in the Hewn web client" : notInstalled.some((t) => t.deleted) ? "the owner restores the deleted ones in the Hewn web client, and installs the others from Official Apps if they're there; one that isn't needs a change to this app" : "the owner installs it from Official Apps in the Hewn web client if it's there; if it isn't (one removed for good), this app needs a change"}.`
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: ${notInstalled.every((t) => t.deleted) ? "the owner restores what it needs from the deleted apps in the Hewn web client" : notInstalled.some((t) => t.deleted) ? "the owner restores the deleted ones in the Hewn web client and installs the others from Official Apps, and one that isn't there needs a change to this app" : "the owner installs what it needs from Official Apps in the Hewn web client, and one that isn't there needs a change to this app"}.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : missingSecrets.length && missingSecrets.every((n) => signInSecrets(manifest).has(n)) && !required.length && !missingConfig.length
@@ -178,11 +179,12 @@ export class Grants extends Domain {
       const cap = this.registry.getCapability(id);
       return !!cap?.activeVersion && !!cap.archivedAt;
     };
-    for (const g of this.registry.capabilityGrants(caller)) {
-      if (calleeOf(g.grant)[0] === target && deleted(g.answeredBy ?? target)) return g.answeredBy ?? target;
-    }
-    const same = this.registry.listArchivedCapabilities().filter((c) => c.activeVersion && (c.id === target || (c.source?.from === "hub" && c.source.id === target)));
-    return same.sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? "") || a.id.localeCompare(b.id))[0]?.id;
+    const last = (ids: string[]) =>
+      ids.map((id) => this.registry.getCapability(id)!).sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? "") || a.id.localeCompare(b.id))[0]?.id;
+    // Grants bound to more than one deleted copy: the one deleted last, as below.
+    const bound = [...new Set(this.registry.capabilityGrants(caller).filter((g) => calleeOf(g.grant)[0] === target).map((g) => g.answeredBy ?? target))].filter(deleted);
+    if (bound.length) return last(bound);
+    return last(this.registry.listArchivedCapabilities().filter((c) => c.activeVersion && (c.id === target || (c.source?.from === "hub" && c.source.id === target))).map((c) => c.id));
   }
 
   /**
@@ -249,7 +251,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; missing?: true; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; /** the tool answering is deleted: sideEffect is what it did */ missing?: true; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {

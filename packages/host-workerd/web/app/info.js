@@ -312,7 +312,8 @@ async function infoPage(id) {
     let actions;
     // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
-    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
+    // A secret revoked keeps its value: it's allowed again, not set.
+    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" && !i.set ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace"), h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"));
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).

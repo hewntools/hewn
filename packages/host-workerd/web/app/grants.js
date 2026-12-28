@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -79,7 +79,7 @@ const secretStepItems = (steps, { code, link } = {}) => {
  */
 function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
-  const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
+  const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${(all.get(i.target) ?? deletedApp(i.target))?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
     // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
@@ -164,7 +164,7 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
     i.kind === "host"
       ? `reach ${i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5)))}`
       : i.kind === "capability"
-        ? `${i.sideEffect === "read" ? "read" : "write to"} ${all.get(i.target)?.name ?? i.target}`
+        ? `${i.sideEffect === "read" ? "read" : "write to"} ${(all.get(i.target) ?? deletedApp(i.target))?.name ?? i.target}`
         : i.kind === "model"
           ? "use a model"
           : null;

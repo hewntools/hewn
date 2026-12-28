@@ -463,10 +463,11 @@ export async function caps(refresh = false, { poll = false } = {}) {
     return fresh;
   }
   if (!capCache || refresh) {
-    // The deleted apps come with it (a page can't tell one from another app it never had otherwise), without holding
-    // it up when they can't be read.
+    // The deleted apps come with it (a page can't tell one from another app it never had otherwise), never holding it
+    // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come.
     const gone = api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(rememberDeleted, () => {});
-    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), gone]).then(([list]) => new Map(list.map((c) => [c.id, c])));
+    const shortly = Promise.race([gone, new Promise((r) => setTimeout(r, 1000))]);
+    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly]).then(([list]) => new Map(list.map((c) => [c.id, c])));
   }
   const mine = capCache;
   try {

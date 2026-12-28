@@ -83,6 +83,6 @@ describe("an app it needs, deleted", () => {
     await t.platform.purge(USER, "telegram-2", "telegram-2");
     const st = t.platform.readiness("daily-brief");
     assert.deepEqual(st.notInstalled, [{ id: "telegram", name: null }]);
-    assert.match(st.userAction!, /the owner installs it from Official Apps in the Hewn web client if it's there; if it isn't \(one removed for good\), this app needs a change\.$/);
+    assert.match(st.userAction!, /the owner installs what it needs from Official Apps in the Hewn web client, and one that isn't there needs a change to this app\.$/);
   });
 });
