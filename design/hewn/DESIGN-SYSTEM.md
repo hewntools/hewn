@@ -55,7 +55,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
   - **Official Apps**, everywhere ("Official Tools everywhere", 2026-12-22; apps since #649, "app: OK page").
   - **App**, not tool or capability; the UI of an app is a **page** (#649).
   - **Connections**, not Accounts (#511).
-  - **Auto Mode**, Claude Code's mode, is a name: capital M in labels and in sentences ("Put Claude Code in Auto Mode"), never "auto mode" or "Full auto" (2026-12-28). Sentence case applies around it, not to it.
+  - **Auto Mode**, the approval mode where an agent's changes go live after the checks, is a name: capital M in labels and in sentences, never "auto mode" or "Full auto" (2026-12-28). Sentence case applies around it, not to it.
   - **Anonymous usage counts**, by that name everywhere, said to help guide development, with a link to [What Hewn sends](../../docs/what-hewn-sends.md) for the rest. No list of what is never sent: "It says anonymous, they can click the link if they want to know more" (2026-12-22).
 - A hosted Hewn never shows "this Mac" or the Keychain, on any screen.
 - Machine names stay literal and in mono: `record_run@1`, `running-log`. Human names in sans: Running Log.
