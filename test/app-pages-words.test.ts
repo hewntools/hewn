@@ -399,9 +399,10 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   /** Types into one of the boxes as the owner does. */
   const type = (id: string, value: string) => `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 
-  test("Hewn Feedback: GitHub with no GitHub secret (Token) says which secret, with Go to GitHub connection", { skip, timeout: TEST_MS }, async () => {
+  test("Hewn Feedback: GitHub with no GitHub secret (Token) says which secret, with Go to GitHub connection; a refused one draws the glyph once, in place of the square", { skip, timeout: TEST_MS }, async () => {
+    let github: Record<string, unknown> = { status: "not_ready", error: null };
     const { site } = await feedback((op) =>
-      op === "list_feedback" ? call("hewn-feedback", op, {}).then((r) => ({ result: { ...r, github: { status: "not_ready", error: null, refreshed_at: null } } })) : op === "refresh" ? Promise.resolve({ result: { github: { status: "not_ready", error: null }, issues: 0, changed: 0, matched: 0 } }) : undefined,
+      op === "list_feedback" ? call("hewn-feedback", op, {}).then((r) => ({ result: { ...r, github } })) : op === "refresh" ? Promise.resolve({ result: { github, issues: 0, changed: 0, matched: 0 } }) : undefined,
     );
     const b = await launchIn("en-GB");
     try {
@@ -409,6 +410,12 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await until(() => page.eval<boolean>(`!document.querySelector("#github").hidden || null`));
       assert.deepEqual(await page.eval<string[]>(`[document.querySelector("#github p").textContent, document.querySelector("#github .cap-ref") ? "glyph" : "bare", document.querySelector("#github a").textContent]`), ["There's no GitHub secret (Token) yet.", "glyph", "Go to GitHub connection"]);
+      github = { status: "failed", error: "GitHub refused the GitHub secret (Token)." };
+      await page.goto(site.url, 800);
+      assert.equal(
+        await until(() => page.eval<string>(`(() => { const n = document.querySelector("#github"); return n.classList.contains("danger") ? [n.querySelector("p").textContent, n.querySelectorAll("p .cap-ref").length, n.classList.contains("named")].join(" | ") : null; })()`)),
+        "GitHub refused the GitHub secret (Token). | 1 | true",
+      );
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
