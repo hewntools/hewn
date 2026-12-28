@@ -104,6 +104,9 @@
   }
 
   /** "today 14:00", "yesterday 21:10", "15 Feb, 15:00", in the place's time. */
+  /** When a night was read, or, for one the sample data made up, that it's a sample until a real read. */
+  const readLine = (n) => (n.sample ? "This is a sample forecast until the forecast is read." : `Fetched ${fetchedText(n.fetched_at)}`);
+
   function fetchedText(iso) {
     const ms = iso ? Date.parse(iso) : NaN;
     if (!Number.isFinite(ms)) return "at an unknown time";
@@ -597,7 +600,7 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row"><span class="fetched">Fetched ${esc(fetchedText(t.fetched_at))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
+        <div class="actions-row"><span class="fetched">${esc(readLine(t))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
@@ -638,7 +641,7 @@
             ${f.verdict ? `<p class="verdict-line">${esc(f.verdict)}</p>` : ""}
           </div>
           <p class="reason">${esc(f.reason)}</p>
-          <p class="fetched">Fetched ${esc(fetchedText(f.fetched_at))}</p>
+          <p class="fetched">${esc(readLine(f))}</p>
         </div>
         ${skyFigure(skyOf(f, key), "mini")}
       </div>

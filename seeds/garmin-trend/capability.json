@@ -15,6 +15,10 @@
   "ui": {
     "available": true
   },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
+  },
   "requires": {
     "capabilities": [
       {
@@ -1176,6 +1180,54 @@
           "saved": {
             "type": "boolean",
             "description": "true: the days were saved here (save_days), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many days remove_sample_data would delete: those from the sample data, but not one you saved again.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample days left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the days the sample data added, and nothing you saved or read from Garmin.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Days deleted"
           }
         }
       }

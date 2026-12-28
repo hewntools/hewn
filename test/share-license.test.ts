@@ -259,7 +259,18 @@ describe("a license on a shared tool", () => {
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
     assert.deepEqual([l.id, l.why, l.fork], ["none", "fork", { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper", kept: true }]);
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: none/);
-    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), theirs);
+    // Both authors are named, above the original's LICENSE, which goes as it came.
+    const year = new Date().getUTCFullYear();
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.\n\n${KEPT_LICENSE}\n\n${theirs}`);
+  });
+
+  test("a fork locked at all rights reserved names both authors with no LICENSE to carry, the owner's name included (#825)", async () => {
+    const o = await forkWith("  \n");
+    await o.platform.setShareLicense(USER, "running-log", { holder: "Ada Lovelace" });
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    const year = new Date().getUTCFullYear();
+    assert.deepEqual([l.id, l.fork?.line, l.copyright], ["none", "Forked from Running Log", `Copyright (c) ${year} Ada Lovelace`]);
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.`);
   });
 
   test("an install sheet for a bundle with a LICENSE and no license named shows the file, never an id read from it", async () => {
@@ -298,7 +309,9 @@ describe("a license on a shared tool", () => {
     const theirs = `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nThe logo is mine.\n`;
     const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "All mine now.\n"));
     assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none");
-    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), theirs);
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}`), license);
+    assert.doesNotMatch(license, /All mine now/);
   });
 
   test("a fork whose original can't be read shares its own LICENSE as it is (#825)", async () => {
@@ -324,7 +337,12 @@ describe("a license on a shared tool", () => {
     const load = sharing.loadVersion.bind(sharing);
     sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.fork?.by, l.fork?.kept], ["none", "fork", "Grace Hopper", true]);
+    // Its own copy travels, not the original's: Share… doesn't say the original's goes unchanged.
+    assert.deepEqual([l.id, l.why, l.fork?.by, l.fork?.kept], ["none", "fork", "Grace Hopper", false]);
+    // Both authors are named above it, as in every fork's LICENSE.
+    const year = new Date().getUTCFullYear();
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.\n\n${KEPT_LICENSE}\n\n${theirs}`);
   });
 
   test("a license's author is the name on its first copyright line", () => {
