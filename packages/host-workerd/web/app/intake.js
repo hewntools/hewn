@@ -744,7 +744,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     document.addEventListener("visibilitychange", onVisible);
     onLeave(() => (channel?.close(), clearTimeout(pollTimer), document.removeEventListener("visibilitychange", onVisible)));
     // What was typed and not sent comes back, unless the page that opened the drawer put text in.
-    if (!handed) input.value = sessionStore.get(draftKey) ?? "";
+    if (!handed?.text) input.value = sessionStore.get(draftKey) ?? "";
     input.disabled = draftNow.disabled = true;
     threadReady = api(`/capabilities/${enc(capId)}/thread`)
       .then(drawThread)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -321,7 +321,7 @@ function namesOf(hub, apps) {
   return Object.fromEntries(
     hub.tools
       .filter((t) => apps[t.id] && typeof t.name === "string")
-      .map((t) => [t.id, { name: t.name, glyph: rows(t.icon?.glyph), hue: hueOf({ id: t.id, hue: t.icon?.hue }), s: Number.isInteger(t.icon?.saturation) ? t.icon.saturation / 100 : 1 }]),
+      .map((t) => [t.id, { name: t.name, glyph: rows(t.icon?.glyph), hue: hueOf({ id: t.id, hue: t.icon?.hue }), s: satOf({ saturation: t.icon?.saturation }) }]),
   );
 }
 /** The Official Apps installed ("installed") or on their way ("installing"), by shelf id; null when the shelf can't be read. */

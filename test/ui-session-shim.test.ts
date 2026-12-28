@@ -214,6 +214,8 @@ describe("UI session shim: the owner's light or dark", () => {
       "reading-list": { name: "" },
       "Bad Id": { name: "X" },
       "idea-tracker": { name: "Idea\u0000Tracker" },
+      "garmin-trends": { name: "Garmin\u202eTrends" },
+      notes: { name: "   " },
     };
     f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: { names } });
     assert.deepEqual(plain(await asked), { names: { habits: { name: "Habits", glyph: "..#../.###./#####/.###./..#..", hue: 130, s: 1 }, "plant-log": { name: "Plant Log" } } });

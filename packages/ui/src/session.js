@@ -197,7 +197,7 @@
    * Ask Hewn to open one of its own sheets over this screen (since Hewn 0.5.0; Get started as shipped with Hewn only):
    * "agent" (connect an agent), "modelKey" (a model provider's key), "publicAddress", "passkey", "usage-counts",
    * "install" and "open" with `{ app }` (one of the Official Apps, installed in place with its install sheet's defaults,
-   * or opened), or "change" with `{ app, text }` (one of them opened with `text` in its Change box, unsent). Called from
+   * or opened), or "change" with `{ app, text }` (one of them opened with `text` in its Change box, unsent; no text: the box opens empty). Called from
    * a click. Resolves "done" or "not-now"; never a value (no address or key). Hewn refuses it for any other tool, and while one
    * of its sheets is open: "refused".
    */
@@ -284,7 +284,7 @@
                 ? {
                     names: Object.fromEntries(
                       Object.entries(r.names)
-                        .filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && v && typeof v.name === "string" && /^[^\p{Cc}]{1,64}$/u.test(v.name))
+                        .filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && v && typeof v.name === "string" && /^[^\p{Cc}\p{Cf}]{1,64}$/u.test(v.name) && /\S/.test(v.name))
                         .slice(0, 64)
                         .map(([k, v]) => [
                           k,
