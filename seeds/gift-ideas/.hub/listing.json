@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -33,6 +33,11 @@
     {
       "version": 6,
       "line": "An occasion for several people reads as the occasion, with how many people under it, and a renamed occasion is deleted under the new name",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "An occasion for one person names them under Later",
       "date": "2026-12-28"
     }
   ],
