@@ -353,7 +353,12 @@ export class Sharing extends Domain {
     // fork can't touch it: this one travels on.
     // Not read (its stored files missing): undefined, and the fork's own LICENSE stays as it is.
     const loaded = hub ? null : await this.loadVersion(capabilityId, label.base.own).then((v) => v, () => undefined);
-    if (loaded === undefined) return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: null, id: base.manifest.license ?? NO_LICENSE, original: undefined, unread: true };
+    if (loaded === undefined) {
+      // The fork's own LICENSE is then what credits and licenses it, as it is what travels. The fork may have changed
+      // that copy, but nothing else is left to read.
+      const own = await this.loadVersion(capabilityId, version).then((v) => (v?.files.LICENSE ? text(v.files.LICENSE) : undefined), () => undefined);
+      return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: licenseAuthor(own), id: base.manifest.license ?? licenseIdOf(own) ?? NO_LICENSE, original: undefined, unread: true };
+    }
     const original = loaded?.files.LICENSE ? text(loaded.files.LICENSE) : undefined;
     // Official Apps are Hewn's; another's author is the one its own LICENSE names, if it came with one.
     const by = hub ? "Hewn" : licenseAuthor(original);

@@ -80,13 +80,23 @@ export function licenseAuthor(license: string | undefined): string | null {
  */
 export function licenseIdOf(license: string | undefined): string | undefined {
   const head = headLines(license ?? "").join("\n");
-  if (/^MIT License$/im.test(head) || /^Permission is hereby granted, free of charge,/im.test(head)) return "MIT";
+  // The texts come wrapped at any width, or not at all: their sentences are read with each run of white space as one
+  // space, from the head without the cap on a line (that cap is for the copyright line's pattern).
+  const flat = (license ?? "").slice(0, HEAD.chars).replace(/\s+/g, " ").toLowerCase();
+  const says = (words: string) => flat.includes(words.toLowerCase());
+  // A clause may start with its number or a bullet ("3.", "*", "-"), and its words wrap anywhere.
+  const clause = (words: string) => new RegExp(`(?:^|\\n)(?:\\d+\\.|[-*•])?\\s*${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}`, "i").test(head);
+  if (/^(?:The )?MIT License$/im.test(head) || says("Permission is hereby granted, free of charge,")) return "MIT";
   if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
-  if (/^ISC License$/im.test(head) || /^Permission to use, copy, modify, and\/or distribute this software for any purpose/im.test(head)) return "ISC";
-  if (/^Redistribution and use in source and binary forms, with or without/im.test(head)) {
+  if (/^(?:The )?ISC License(?: \(ISC\))?$/im.test(head)) return "ISC";
+  if (says("Permission to use, copy, modify, and/or distribute this software for any purpose")) {
+    // 0BSD has the same grant without the notice: no fixed id here.
+    return says("provided that the above copyright notice and this permission notice appear in all copies") ? "ISC" : undefined;
+  }
+  if (says("Redistribution and use in source and binary forms, with or without")) {
     // The 4-clause one asks for credit in advertising: no fixed id here.
-    if (/^(?:\d\.\s*)?All advertising materials/im.test(head)) return undefined;
-    return /^(?:\d\.\s*)?Neither the name of/im.test(head) ? "BSD-3-Clause" : "BSD-2-Clause";
+    if (clause("All advertising materials")) return undefined;
+    return clause("Neither the name of") ? "BSD-3-Clause" : "BSD-2-Clause";
   }
   return undefined;
 }

@@ -260,6 +260,18 @@ describe("a license on a shared tool", () => {
     assert.ok(license.endsWith(theirs), license.slice(-200));
   });
 
+  test("a fork whose original can't be read, from an app whose manifest names no license, is credited and licensed by its own LICENSE (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    const sharing = (o.platform as any).d.sharing;
+    const load = sharing.loadVersion.bind(sharing);
+    sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why, l.fork?.by], ["MIT", "fork", "Grace Hopper"]);
+  });
+
   test("a license's author is the name on its first copyright line", () => {
     assert.equal(licenseAuthor("MIT License\n\nCopyright (c) 2025 Grace Hopper\n"), "Grace Hopper");
     assert.equal(licenseAuthor("BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n"), "Grace Hopper");
@@ -299,8 +311,60 @@ test("a LICENSE file is MIT, Apache 2.0, BSD or ISC by its fixed text, and GPL i
   assert.equal(licenseIdOf(`${bsd}\n3. Neither the name of the copyright holder nor the names of its contributors may be used.\n`), "BSD-3-Clause");
   assert.equal(licenseIdOf(`${bsd}\n3. All advertising materials mentioning features or use of this software must display an acknowledgement.\n`), undefined, "4-clause");
   assert.equal(licenseIdOf("ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n"), "ISC");
-  assert.equal(licenseIdOf("Copyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n"), "ISC");
+  assert.equal(licenseIdOf("Copyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.\n"), "ISC");
+  assert.equal(licenseIdOf("Copyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n"), undefined, "0BSD: the grant without the notice");
   assert.equal(licenseIdOf("                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n"), undefined);
+});
+
+// The texts as SPDX and choosealicense.com give them, wrapped as they come.
+const SPDX_BSD3 = `BSD 3-Clause License
+
+Copyright (c) 2025, Grace Hopper
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED.
+`;
+const SPDX_ISC = `Copyright (c) 2025 Grace Hopper
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS.
+`;
+
+test("the SPDX texts of BSD and ISC read as what they are: numbered or bulleted clauses, wrapped at any width, with or without a heading", () => {
+  assert.equal(licenseIdOf(SPDX_BSD3), "BSD-3-Clause");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace(/^(\d)\. /gm, "* ")), "BSD-3-Clause", "bullets for numbers");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace(/^(\d)\. /gm, "  - ")), "BSD-3-Clause", "dashes, indented");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace(/\n3\. Neither[\s\S]*?permission\.\n/, "")), "BSD-2-Clause");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace("with or without\nmodification", "with or\nwithout modification")), "BSD-3-Clause", "wrapped elsewhere");
+  assert.equal(licenseIdOf(SPDX_ISC), "ISC", "the standard wrapped text, no heading");
+  assert.equal(licenseIdOf(`The ISC License\n\n${SPDX_ISC}`), "ISC");
+  assert.equal(licenseIdOf(`ISC License (ISC)\n\n${SPDX_ISC}`), "ISC");
+  assert.equal(licenseIdOf(`The MIT License\n\nCopyright (c) 2025 Grace Hopper\n`), "MIT");
+  assert.equal(licenseIdOf(SPDX_ISC.replace("copyright notice and this permission notice appear in all copies.", "").replace("granted, provided that the above", "granted.")), undefined, "0BSD, wrapped");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace(/^3\. Neither the name of the copyright holder nor the names of its/m, "* All advertising materials mentioning features or use of this").replace(/^\d\. /gm, "* ")), undefined, "4-clause, bulleted");
+  assert.equal(licenseIdOf(SPDX_BSD3.replace("3. Neither the name of", "3. Neither the\n   name of")), "BSD-3-Clause", "a clause wrapped in its first words");
+  assert.equal(licenseIdOf(TEXT_MIT("Copyright (c) 2025 Grace Hopper").toLowerCase()), "MIT", "any case");
 });
 
 describe("the license texts and the field", () => {

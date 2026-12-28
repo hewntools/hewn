@@ -61,7 +61,7 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds apps   Claude Code found, signed in on this Hewn
+✔ Builds apps   Claude Code found, signed in
 ✔ Claude -p     uses Claude Code's sign-in
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
