@@ -49,3 +49,25 @@ test("a version is read from the database once, shared, and forgotten with its t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("versions stored before the owner's OK was kept get it once, from what the store kept (#869)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-registry-"));
+  try {
+    const sql = nodeSql(join(dir, "hewn.db"));
+    const before = new Registry(sql);
+    before.insertCapability({ id: "log", name: "Log", purpose: "p", createdBy: "user" });
+    const made = [["owner", "web"], ["agent", "claude-code"], ["approved", "claude-code"]] as const;
+    made.forEach(([id, by], i) => {
+      before.insertBuild({ id, capabilityId: "log", kind: "modify", request: {}, requestedBy: by, baseVersion: null, builder: "test" });
+      before.insertVersion({ capabilityId: "log", version: i + 1, manifest: { id: "log", name: "Log", purpose: "p", operations: [] } as any, contentHash: id, buildId: id, ownerOk: true });
+    });
+    before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "log", detail: "approved" });
+    // As a Hewn from before it left the table.
+    sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
+    const after = new Registry(sql);
+    assert.deepEqual([1, 2, 3].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true]);
+    sql.close?.();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

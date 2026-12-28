@@ -79,7 +79,10 @@ export class Invocation extends Domain {
     // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
     // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
     // keeps its own rule: an agent's call waits.
-    const ownerStarted = hitlStart || ((origin.kind === "user" || (origin.kind === "ui" && origin.id === `ui:${cap.id}`)) && trace.length === 1);
+    // The page counts as the owner only when the live version went live with the owner's OK (#869): one an agent's change
+    // put live without it (Auto Mode) can't act in the owner's name from its page, so the call waits, as an agent's does.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && version.row.ownerOk;
+    const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
       await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);

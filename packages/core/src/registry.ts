@@ -37,6 +37,12 @@ export interface VersionRow {
   contentHash: string;
   buildId: string;
   createdAt: string;
+  /**
+   * It went live with the owner's OK (#869): the owner's own install, update or change, or a version the owner approved
+   * on review. Set once, as it goes live, never worked out again from builds. Without it (an agent's change that went
+   * live in Auto Mode), a call from its page to a hitl operation waits for the owner as an agent's does.
+   */
+  ownerOk: boolean;
 }
 
 /** "widgets": a follow-up build that adds or changes widgets only (the core stays as it is). */
@@ -248,6 +254,7 @@ CREATE TABLE IF NOT EXISTS capability_versions (
   content_hash  TEXT NOT NULL,
   build_id      TEXT NOT NULL,
   created_at    TEXT NOT NULL,
+  owner_ok      INTEGER,
   PRIMARY KEY (capability_id, version)
 );
 CREATE TABLE IF NOT EXISTS grants (
@@ -560,6 +567,7 @@ const toVersion = (r: Row): VersionRow => ({
   contentHash: r.content_hash,
   buildId: r.build_id,
   createdAt: r.created_at,
+  ownerOk: r.owner_ok === 1,
 });
 
 const toAttachment = (r: Row): AttachmentRef & { session: string; buildId: string | null; createdAt: string } => ({
@@ -615,6 +623,7 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "thread", "TEXT"],
   ["grants", "answered_by", "TEXT"],
   ["lifecycle_events", "data", "TEXT"],
+  ["capability_versions", "owner_ok", "INTEGER"],
 ];
 
 /** A lifecycle line's `data`: one that won't read is left out, never in the way of the rest of Activity. */
@@ -653,7 +662,14 @@ export class Registry {
     if (fresh && version) this.setKv(STORE_MADE_BY, version);
     // Columns added after their table first shipped: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
     for (const [table, column, type] of ADDED_COLUMNS) {
-      if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      if ((this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) continue;
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      // The versions stored before it (#869), once, from what the store kept: a build the owner asked for, or one the
+      // owner approved on review. Any other (an agent's that went live in Auto Mode) wasn't the owner's OK.
+      if (column === "owner_ok")
+        this.db.exec(
+          "UPDATE capability_versions SET owner_ok = CASE WHEN EXISTS (SELECT 1 FROM builds b WHERE b.id = capability_versions.build_id AND b.requested_by IN ('user', 'web')) OR EXISTS (SELECT 1 FROM authority_events e WHERE e.action = 'build_approved' AND e.detail = capability_versions.build_id) THEN 1 ELSE 0 END",
+        );
     }
     // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
     if (!fresh && !hadThreads) this.threadsFromBuilds();
@@ -980,10 +996,10 @@ export class Registry {
     return r.v ?? 0;
   }
 
-  insertVersion(v: Omit<VersionRow, "createdAt">) {
+  insertVersion(v: Omit<VersionRow, "createdAt" | "ownerOk"> & { ownerOk?: boolean }) {
     this.db
-      .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now());
+      .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at, owner_ok) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now(), v.ownerOk ? 1 : 0);
   }
 
   insertBuild(b: Pick<BuildRow, "id" | "capabilityId" | "kind" | "request" | "requestedBy" | "baseVersion" | "builder"> & { dependsOn?: string }) {

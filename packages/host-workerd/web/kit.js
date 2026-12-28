@@ -909,14 +909,22 @@ export const commandBlock = (text, what = "Command") =>
     h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
   );
 
-/** Confirmation dialog. Resolves true when confirmed. */
-export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {
+/**
+ * Confirmation dialog. Resolves true when confirmed.
+ * `hold` (ms): for a sheet that opens when something else chooses, such as a page's hitl call (ABI 2.9). The page
+ * picks the moment, so it could put something to click where the button shows up, or ask for quick clicks. The button
+ * stays off for `hold` after the sheet shows, and takes only a press that went down on it once it was on. A key press
+ * has no pointer, and counts.
+ */
+export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel", hold = 0 }) {
   return modal(
-    (close) => [
-      h("h2", {}, title),
-      body && h("div", { class: "muted dialog-body" }, body),
-      h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), h("button", { class: danger ? "danger solid" : "primary", onclick: () => close(true) }, confirm)),
-    ],
+    (close) => {
+      let pressed = false;
+      const yes = h("button", { class: danger ? "danger solid" : "primary", disabled: hold > 0, onpointerdown: () => (pressed = !yes.disabled), onclick: (e) => (!hold || e.detail === 0 || pressed) && close(true) }, confirm);
+      // From when the sheet is drawn, not from when it was asked for.
+      if (hold > 0) requestAnimationFrame(() => setTimeout(() => (yes.disabled = false), hold));
+      return [h("h2", {}, title), body && h("div", { class: "muted dialog-body" }, body), h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), yes)];
+    },
     { width: 420 },
   ).then(Boolean);
 }

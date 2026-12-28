@@ -1014,28 +1014,33 @@ export class Validation extends Domain {
           if (gone) dropFromHome(this.registry, build.capabilityId, gone);
         }
       : undefined;
-    return { version: await this.activate(build, manifest, files, code, step, withVersion) };
+    // The owner's OK (#869): the owner's own build, with no agent in it. A quick change keeps the code of the version it
+    // changes, so it keeps that version's OK too: it says nothing about code the owner didn't OK.
+    const keepsCode = marks.manifestOnly === true || !!(build.request as { filesOnly?: unknown }).filesOnly;
+    const ownerOk = mode === undefined && (!keepsCode || !cap?.activeVersion || this.registry.getVersion(build.capabilityId, cap.activeVersion)?.ownerOk === true);
+    return { version: await this.activate(build, manifest, files, code, step, ownerOk, withVersion) };
   }
 
   /**
    * 8. promote a frozen candidate: back up live state, migrate it, make the version active, under the tool's promotion
    * lock (one at a time per tool; a rollback waits for it, a delete or a restore is refused meanwhile). `builtOn`: the
    * version it was built on, which must be the live one, on a tool not deleted, when the lock is taken; else it fails
-   * before anything changes.
+   * before anything changes. It's the owner's approval on review, so the version goes live with the owner's OK (#869).
    */
   async promoteVersion(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, builtOn?: number | null, withIt?: (version: number) => void): Promise<number> {
     return this.platform.promotionLock(build.capabilityId, async () => {
       const now = this.registry.getCapability(build.capabilityId);
       if (builtOn !== undefined && ((now?.activeVersion ?? null) !== builtOn || now?.archivedAt)) throw new Error(MOVED_UNDER_IT);
-      return this.activate(build, manifest, files, code, step, withIt);
+      return this.activate(build, manifest, files, code, step, true, withIt);
     });
   }
 
   /**
    * `promoteVersion`'s work, under the tool's promotion lock (the caller holds it). `withIt`: what goes live with the
-   * version in the same transaction (the owner's Allow: the grants it names and the values it took).
+   * version in the same transaction (the owner's Allow: the grants it names and the values it took). `ownerOk`: it goes
+   * live with the owner's OK, stored with the version (#869).
    */
-  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, withIt?: (version: number) => void): Promise<number> {
+  private async activate(build: BuildRow, manifest: CapabilityManifest, files: Files, code: CodeRef, step: (message: string) => void, ownerOk: boolean, withIt?: (version: number) => void): Promise<number> {
     const id = build.capabilityId;
     const migrations = migrationsOf(files);
     const next = this.registry.latestVersionNumber(id) + 1;
@@ -1063,7 +1068,7 @@ export class Validation extends Domain {
     const installed = installedFrom(build);
     try {
       this.registry.transaction(() => {
-        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id });
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id, ownerOk });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
         // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
         // version is stamped from.

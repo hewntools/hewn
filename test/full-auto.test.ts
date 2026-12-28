@@ -200,6 +200,29 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const own = await modify(WEB_USER, asking({ hosts: ["api.example.com"] }));
     assert.equal(own.status, "promoted", own.log.join("\n"));
   });
+
+  test("each version keeps whether it went live with the owner's OK, set as it goes live (#869)", async () => {
+    const { t, mode, active, modify } = h;
+    const ok = (v = active()!) => t.platform.registry.getVersion("running-log", v)!.ownerOk;
+    assert.equal(ok(), true, "the owner's install");
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    assert.equal(ok(), false, "an agent's change in Auto Mode");
+    // A quick change keeps the code of the version it changes, and so its fact: the owner OKed the sample, not the code.
+    const sample = JSON.stringify([{ operation: "record_run", input: { distanceKm: 6, durationSeconds: 2000, date: "2026-10-02" } }]);
+    assert.equal((await t.platform.settle((await t.platform.setSample(USER, "running-log", sample)).buildId)).status, "promoted");
+    assert.equal(ok(), false, "a quick change on an agent's version");
+    const own = await modify(WEB_USER, reword);
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(ok(), true, "the owner's own change");
+    mode(t.claude, "wait");
+    const held = await modify(t.claude, reword);
+    assert.equal(held.status, "review");
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    assert.equal(ok(), true, "approved by the owner on review");
+    await t.platform.rollback(USER, "running-log", 2);
+    assert.equal(ok(), false, "gone back to the agent's version: that version keeps its own fact");
+  });
 });
 
 describe("a retry follows the mode of the agent whose build it carries on", () => {

@@ -132,6 +132,41 @@ describe("hitl: only the owner's own start runs it at once", () => {
     clear();
   });
 
+  test("the page counts as the owner only on a version the owner OKed: an agent's change in Auto Mode waits, one the owner approved runs at once (#869)", async () => {
+    const at = await count();
+    const post = (title: string) => t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title } });
+    // The owner's install: its page runs the call at once.
+    await post("owner's install");
+    assert.equal(await count(), at + 1);
+    // An agent's change in Auto Mode went live without the owner: its page's call waits, as an agent's does.
+    const reword = (n: string) => (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (${n})`));
+    const change = async () => t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "poster", request: "change" })).buildId);
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
+    t.queue(reword("auto"));
+    const auto = await change();
+    assert.equal(auto.status, "promoted", auto.log.join("\n"));
+    await assert.rejects(post("after auto"), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 1, "nothing ran");
+    assert.deepEqual(waiting().filter((c) => c.status === "pending").map((c) => [c.agentId, c.operation]), [["ui:poster", "post@1"]]);
+    clear();
+    // On Checking required the next change waits; the owner approves it, and its page runs the call at once again.
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
+    t.queue(reword("held"));
+    const held = await change();
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    await post("after approval");
+    assert.equal(await count(), at + 2);
+    // Gone back to the agent's version: that version keeps its own fact, so its page waits again.
+    const approved = t.platform.registry.getCapability("poster")!.activeVersion!;
+    await t.platform.rollback(USER, "poster", approved - 1);
+    await assert.rejects(post("rolled back"), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 2);
+    clear();
+    // Back on the approved one, for the tests after this.
+    await t.platform.rollback(USER, "poster", approved);
+  });
+
   test("a schedule can't run a hitl, and a hitl its operation reaches waits", async () => {
     assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
     assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
