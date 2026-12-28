@@ -24,8 +24,8 @@
   ],
   "summary": {
     "message": "Connect your Garmin account to Hewn.",
-    "keeps": "Your secret is kept in the secret store, and the short-lived token Garmin trades it for is kept in memory.",
-    "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your secret, to get a short-lived token and read your own data.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to the Garmin Personal API (personal.connectapi.garmin.com) with your secret to read your own data.",
     "findings": [
       {
         "kind": "warn",

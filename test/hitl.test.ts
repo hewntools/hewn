@@ -580,10 +580,10 @@ describe("a second secret, optional and given to its operations alone", () => {
     assert.equal(t.platform.secrets.get("secret-echo", "EXTRA"), "rotated-by-extra");
   });
 
-  test("its page row: its own label, optional, filled by signing in", async () => {
+  test("its page row: optional, filled by signing in, with no label (two or more are named from the key)", async () => {
     const { connections } = await t.platform.accounts(USER);
     const extra = connections.find((c) => c.id === "secret-echo")!.secrets.find((s) => s.name === "EXTRA")!;
-    assert.deepEqual([extra.label, extra.optional, extra.signIn], ["Secret for posting", true, true]);
+    assert.deepEqual([(extra as { label?: string }).label, extra.optional, extra.signIn], [undefined, true, true]);
   });
 
   test("a secret given to an operation that isn't the connection's own is refused", () => {

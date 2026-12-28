@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
-// A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
+// A draft is posted one of two ways. With the GitHub secret (Post), post_issue makes the issue from Hewn
 // (create_issue): both are hitl. A post from the page is the owner's own, so the page asks first; an agent's call waits for
 // the owner on a sheet in Hewn, each time.
 // Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
@@ -212,8 +212,8 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   return { status: "failed", error: said };
 }
 
-/** What post_issue says when the secret for posting isn't there or doesn't work. */
-const NOT_SIGNED_IN = "Posting from here needs the secret for posting, so sign in on the GitHub connection page.";
+/** What post_issue says when the GitHub secret (Post) isn't there or doesn't work. */
+const NOT_SIGNED_IN = "Posting from here needs the GitHub secret (Post), so sign in on the GitHub connection page.";
 
 /**
  * Why posting through the GitHub connection failed, as one plain line of this app's own (the connection's words go to
@@ -225,16 +225,16 @@ function postFailure(e: unknown): string {
   const message = String((e as { message?: unknown })?.message ?? e).slice(0, 500);
   if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet, so set it up in Connections.";
   console.log(`GitHub couldn't post: ${message}`);
-  if (/refused the secret for posting/.test(message)) return "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
-  if (/no secret for posting/.test(message)) return NOT_SIGNED_IN;
-  if (/didn't let the secret for posting/.test(message)) return "GitHub didn't let the secret for posting create the issue, so sign in again on the GitHub connection page.";
+  if (/refused the GitHub secret \(Post\)/.test(message)) return "GitHub refused the GitHub secret (Post), so sign in again on the GitHub connection page.";
+  if (/no GitHub secret \(Post\)/.test(message)) return NOT_SIGNED_IN;
+  if (/didn't let the GitHub secret \(Post\)/.test(message)) return "GitHub didn't let the GitHub secret (Post) create the issue, so sign in again on the GitHub connection page.";
   if (/wait a while/.test(message)) return "GitHub is asking to wait a while before posting again.";
   if (/Issues are turned off/.test(message)) return `Issues are turned off on ${REPO}.`;
   if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue, so check the subject and text, then try again.";
   return "GitHub couldn't be reached to post, so try again.";
 }
 
-/** Whether the secret for posting works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
+/** Whether the GitHub secret (Post) works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
 async function lookForPoster(ctx: Ctx): Promise<void> {
   let poster: string | null = null;
   try {
@@ -315,7 +315,7 @@ export const operations = {
   },
 
   /**
-   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title and
+   * A draft posted from Hewn: post_access (the GitHub secret (Post), renewed when due), then create_issue. The title and
    * body must be the draft's as they are now, and exactly those post: what the owner confirmed is what posts. The draft
    * becomes its issue, as link_issue does.
    */
@@ -393,7 +393,7 @@ export const operations = {
   },
 
   /**
-   * Whether the secret for posting works now, and as whom (post_access, which renews it when due), with nothing else read
+   * Whether the GitHub secret (Post) works now, and as whom (post_access, which renews it when due), with nothing else read
    * from GitHub: the page asks this when Post can't post from here yet, so a sign-in on the GitHub connection page shows.
    */
   async "check_posting@1"(_input: unknown, ctx: Ctx) {

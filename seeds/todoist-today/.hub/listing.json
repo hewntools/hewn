@@ -24,7 +24,7 @@
   ],
   "summary": {
     "message": "Work through the Todoist tasks due today.",
-    "keeps": "The last list read from Todoist, when it was read, the tasks ticked off today and your time zone are kept in the app.",
+    "keeps": "The tasks last read from Todoist are kept in the app with the ones ticked off today and your time zone.",
     "reaches": "",
     "findings": [
       {

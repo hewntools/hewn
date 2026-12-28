@@ -49,6 +49,7 @@ describe("Reading List's page (#842): fields that save as you edit, ISBNs from �
     const kindred = (await call("add_book", { title: "Kindred", author: "Octavia E. Butler", pages: 300, status: "reading", isbn: A })).bookId;
     await call("set_progress", { bookId: kindred, page: 50 });
     const dune = (await call("add_book", { title: "Dune", pages: 600, status: "reading" })).bookId;
+    const circe = (await call("add_book", { title: "Circe", pages: 400, status: "reading" })).bookId;
     const piranesi = (await call("add_book", { title: "Piranesi", pages: 272, status: "reading", isbn: B })).bookId;
     await call("finish_book", { bookId: piranesi, rating: 4 });
 
@@ -102,26 +103,52 @@ describe("Reading List's page (#842): fields that save as you edit, ISBNs from �
       await ev(`document.getElementById("page-${kindred}-err").querySelector("button").click()`);
       await until(async () => (await book("Kindred"))?.page === 200);
 
+      // Two cards: a save on one leaves the other as it is, with its failed save and Try again, and a page typed there
+      // saves when that box is left.
+      failNext = true;
+      await ev(`(() => { const i = document.getElementById("page-${dune}"); i.value = "50"; i.dispatchEvent(new Event("change")); })()`);
+      await until(() => ev<boolean>(`!document.getElementById("page-${dune}-err").hidden`));
+      await ev(`(() => { const i = document.getElementById("page-${kindred}"); i.value = "210"; i.form.requestSubmit(); })()`);
+      await until(async () => (await book("Kindred"))?.page === 210);
+      await sleep(300);
+      assert.equal(
+        await ev<string>(`(() => { const i = document.getElementById("page-${dune}"); const e = document.getElementById("page-${dune}-err"); return [i.value, i.getAttribute("aria-invalid"), e.hidden ? "" : e.textContent].join(" | "); })()`),
+        "50 | true | Couldn't save.Try again",
+        "the other card keeps its failed save",
+      );
+      await ev(`(() => { const i = document.getElementById("page-${circe}"); i.value = "33"; })()`);
+      await ev(`(() => { const i = document.getElementById("page-${kindred}"); i.value = "215"; i.form.requestSubmit(); })()`);
+      await until(async () => (await book("Kindred"))?.page === 215);
+      await sleep(300);
+      assert.equal(await ev<string>(`document.getElementById("page-${circe}").value`), "33", "a page typed in another card stays typed");
+      await ev(`document.getElementById("page-${circe}").dispatchEvent(new Event("change"))`);
+      await until(async () => (await book("Circe"))?.page === 33);
+
       // Change ISBN… from the card's ⋯: the new ISBN's cover takes the old one's place.
       const pick = (id: string, label: string) =>
         ev(`(() => { const s = document.getElementById("more-${id}"); s.click(); [...s.parentElement.querySelectorAll(".book-menu button")].find((x) => x.textContent.startsWith(${JSON.stringify(label)})).click(); })()`);
       const box = (id: string) => `document.getElementById("isbn-${id}")`;
-      await pick(kindred, "Change ISBN…");
+      // The box is drawn as the menu closes: wait for it, never read it at once (CI read it before it was there).
+      const changeIsbn = async (id: string) => {
+        await pick(id, "Change ISBN…");
+        return until(() => ev<boolean>(`!!${box(id)}`));
+      };
+      await changeIsbn(kindred);
       assert.equal(await ev<string>(`${box(kindred)}.value`), A, "the box opens with the ISBN it has");
       await ev(`(() => { const i = ${box(kindred)}; i.value = "${C}"; i.form.requestSubmit(); })()`);
       await until(async () => (await book("Kindred"))?.isbn === C);
       assert.match(await until(async () => ((await coverOf(kindred)).includes(C) ? coverOf(kindred) : "")), new RegExp(C), "the cover follows the new ISBN");
       // Esc puts the box away, and Change ISBN… opens it again, as often as wanted.
-      await pick(kindred, "Change ISBN…");
+      await changeIsbn(kindred);
       await ev(`${box(kindred)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       assert.equal(await ev<boolean>(`!${box(kindred)}`), true, "Esc closes it");
-      await pick(kindred, "Change ISBN…");
+      await changeIsbn(kindred);
       assert.equal(await ev<boolean>(`!!${box(kindred)}`), true, "a second Change ISBN… opens it");
       await ev(`${box(kindred)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       assert.equal((await book("Kindred"))?.isbn, C, "Esc saved nothing");
 
       // A finished book: Change ISBN… from its ⋯, saved as the box is left.
-      await pick(piranesi, "Change ISBN…");
+      await changeIsbn(piranesi);
       await ev(`(() => { const i = ${box(piranesi)}; i.value = "${D}"; i.dispatchEvent(new FocusEvent("blur")); })()`);
       await until(async () => (await book("Piranesi"))?.isbn === D);
 

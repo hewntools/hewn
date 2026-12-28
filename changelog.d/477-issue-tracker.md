@@ -1,4 +1,4 @@
 ### New
 
 - **Issue Tracker** is in Official Apps: it follows GitHub repositories and issues through the GitHub connection, and keeps your own priority and note on each. An issue needs you when someone mentions you, or replies after your last comment. What needs you is one list, on its page, in a widget and for your agents. It writes nothing to GitHub. See [Issue Tracker](docs/connections.md#issue-tracker).
-- An app in Official Apps that needs one you don't have yet says so on its page and its install sheet ("Depends on GitHub connection, install it first.", linked), and **Install** waits until you have it. See [Official Apps](docs/sharing.md#official-tools).
+- An app in Official Apps that needs one you don't have yet says so on its card, its page and its install sheet ("Needs the GitHub connection."), and its button goes to that one's page in Official Apps, where you install it. See [Official Apps](docs/sharing.md#official-tools).
