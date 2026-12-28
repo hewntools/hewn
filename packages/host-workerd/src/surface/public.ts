@@ -58,6 +58,12 @@ export const RULES: Record<string, Rule> = {
   /** The web client and capability UIs on the public URL. */
   web: { perClient: 1200, total: 3000, windowMs: MIN },
   /**
+   * The web client's own files (its modules, styles and icons), apart from `web`: a page load asks for some sixty,
+   * each again on every load (no-cache), and behind a tunnel or a proxy every visitor has the same address. This fits
+   * more than a hundred page loads a minute, and the requests the pages make keep their own limit.
+   */
+  static: { perClient: 12_000, total: 30_000, windowMs: MIN },
+  /**
    * Share links, per address: a person installs a tool now and then; a token can't be guessed, and
    * this keeps anyone from trying. The total is only a backstop, so busy addresses can't use it up.
    */
@@ -70,8 +76,12 @@ export const RULES: Record<string, Rule> = {
   shareLink: { perClient: 30, total: Infinity, windowMs: 10 * MIN },
 };
 
-const ruleFor = (path: string) =>
-  path.startsWith(PACK_PATH) ? "pack" : path === "/register" ? "register" : path === "/authorize" ? "authorize" : path === "/authorize/poll" ? "poll" : path === "/token" || path === "/revoke" ? "token" : path === "/mcp" ? "mcp"
+/** A file of the web client, the same for every visitor: a module, a style sheet, an icon or a logo (never the page itself, `/`). */
+const WEB_FILE = /^\/(?:app\/[\w-]+\.js|[\w-]+\.(?:js|css|svg|webmanifest)|icons\/[\w-]+\.png|logos\/[\w.-]+\.svg|_platform\/[\w.-]+\.(?:js|css))$/;
+
+const ruleFor = (path: string, method = "GET") =>
+  (method === "GET" || method === "HEAD") && WEB_FILE.test(path) ? "static"
+  : path.startsWith(PACK_PATH) ? "pack" : path === "/register" ? "register" : path === "/authorize" ? "authorize" : path === "/authorize/poll" ? "poll" : path === "/token" || path === "/revoke" ? "token" : path === "/mcp" ? "mcp"
   : path === "/auth" || path.startsWith("/passkey/") ? "signin" : path.startsWith(SHARE_PREFIX) ? "share" : PUBLIC_PATHS.has(path) ? "metadata" : "web";
 
 /** Fixed-window counters, in memory (one process serves the public path). */
@@ -160,7 +170,7 @@ export function gatePublic(req: Request, limiter: RateLimiter, log: (line: strin
     log(`[public] ${ip} ${req.method} ${url.pathname} -> 404 (not exposed)`);
     return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "content-type": "application/json" } });
   }
-  const wait = limiter.take(ruleFor(url.pathname), ip);
+  const wait = limiter.take(ruleFor(url.pathname, req.method), ip);
   if (wait) {
     log(`[public] ${ip} ${req.method} ${loggedPath(url.pathname)} -> 429 (retry in ${wait}s)`);
     return new Response(JSON.stringify({ error: "rate_limited", message: `Too many requests; retry in ${wait}s` }), {
