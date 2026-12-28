@@ -41,7 +41,7 @@ describe("rows on a phone", { skip: !browser && "no Chromium-based browser on th
       const cols = await page.eval<number[][]>(`(async () => {
         const k = await import("/kit.js");
         const card = k.h("div", { class: "card pending-card", id: "probe" }, k.requestRows([
-          { pill: [k.kindTag("destructive", "danger"), k.kindTag("HITL")], main: "Delete every entry in the list" },
+          { pill: [k.kindTag("destructive", "danger"), k.hitlTag({ start: true })], main: "Delete every entry in the list" },
           { pill: k.kindTag("write"), main: "Add an entry to the list" },
           { pill: k.kindTag("read"), main: "List the entries" },
         ]));
