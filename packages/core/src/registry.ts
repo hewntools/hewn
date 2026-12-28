@@ -1690,6 +1690,16 @@ export class Registry {
     return r && confirmationRow(r as Row);
   }
 
+  /**
+   * The owner allowed a hitl call in this agent's call (`root`): what else of that call waits for the owner is answered
+   * by that yes, spent (#845).
+   */
+  coverConfirmations(agentId: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">) {
+    this.db
+      .prepare("UPDATE confirmations SET status = 'used', decided_at = COALESCE(decided_at, ?) WHERE agent_id = ? AND status = 'pending' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?")
+      .run(now(), agentId, root.capabilityId, root.operation, root.inputHash);
+  }
+
   /** A late allow's run went through: its result, kept for the agent's next call with the same input (takeRanResult). */
   keepRanResult(id: string, result: unknown) {
     this.db.prepare("UPDATE confirmations SET status = 'ran', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);

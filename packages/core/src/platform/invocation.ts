@@ -9,7 +9,7 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { CONFIRM_RESERVE_MS, resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
@@ -30,8 +30,6 @@ const newChain = (late: boolean): Chain => {
   return chain;
 };
 
-/** How long a late allow's result waits for the agent's call again (#845). */
-export const KEPT_RESULT_MS = 30 * 60_000;
 
 export interface InvokeRequest {
   capabilityId: string;
@@ -53,6 +51,16 @@ export const maskInput = (v: unknown, depth = 0): unknown => {
 
 export class Invocation extends Domain {
   /**
+   * The owner allowed a hitl call in this agent's call (#845): every hitl call after it runs on that yes, and what else of
+   * this call still waits for the owner is answered by it (a call waiting beside it, or one a run from before left
+   * waiting), so no later allow starts the call again.
+   */
+  private coverChain(chain: Chain, origin: Agent, root: ConfirmationRoot | undefined) {
+    if (origin.kind === "agent" && root) this.registry.coverConfirmations(origin.id, root);
+    chain.give();
+  }
+
+  /**
    * `record: false`: not written to the call log (Accounts' health checks, which run on every visit).
    * `readOnly`: a widget's call. Its own state may only be read, and the whole chain may run read
    * operations only, without a model (`readChain`, passed on to the operations it calls).
@@ -60,7 +68,8 @@ export class Invocation extends Domain {
    * destructive call waits for the owner however many capabilities it goes through. `reaching`: the tools the chain may
    * reach, whose stored secrets each of its calls looks for (each call adds those it may reach: reachedFrom), passed on
    * too. `hitlStart`: the call is made inside a chain the owner started, or inside a hitl operation (ABI 2.9) they
-   * allowed: a hitl operation it calls runs on that start, without asking again (#845).
+   * allowed: a hitl operation it calls runs on that start, without asking again (#845). `chain`: the agent's call it is
+   * part of, passed on: a yes for a hitl call in it covers every hitl call after it (Chain).
    */
   async invoke(
     agent: Agent,
@@ -133,7 +142,7 @@ export class Invocation extends Domain {
       // first asked inside a late allow's run. A hitl call waiting beside one the owner allows runs on that yes.
       await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, hitl ? { released: chain.given, keepRoot: !chain.late } : undefined);
       yes = { op: key, code: version.code.hash };
-      if (hitl) chain.give();
+      if (hitl) this.coverChain(chain, origin, root);
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
       // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
@@ -143,7 +152,7 @@ export class Invocation extends Domain {
     // What this call passes on to the calls it makes: the owner started the chain, or allowed this hitl call (it runs here
     // only then), so the hitl calls under it run on that.
     const startsHitl = ownerStarted || hitl;
-    if (hitl && saidYes) chain.give();
+    if (hitl && saidYes) this.coverChain(chain, origin, root);
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.

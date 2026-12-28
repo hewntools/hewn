@@ -592,7 +592,9 @@ export class Grants extends Domain {
    * An agent's call to a destructive operation, and a hitl call (ABI 2.9) whose chain the owner didn't start, runs
    * only once the owner confirms exactly that call (same caller, operation and input, reached the same way: `via`). It
    * waits a while for the decision; if none comes, it fails with awaiting_confirmation and stays on the owner's list.
-   * A destructive call goes through when called again with the same input after the owner confirms. A hitl call keeps
+   * A destructive call goes through when called again with the same input after the owner confirms. `released`: a hitl
+   * call's wait ends when a hitl call beside it in the same agent's call is allowed, which covers it. `keepRoot` false:
+   * first asked inside a late allow's run, it keeps no call to start again, and isn't left waiting. A hitl call keeps
    * the agent's own call it was reached in (`root`): an allow after the agent stopped waiting runs that call, and its
    * result waits for the agent's next call with the same input. A rejection is reported once.
    * The wait ends CONFIRM_RESERVE_MS before the call chain's deadline, so the agent gets
@@ -639,15 +641,22 @@ export class Grants extends Domain {
       released?.then(() => ((covered = true), done()));
     });
     const c = this.registry.getConfirmation(id)!;
-    if (covered && c.status === "pending") {
+    // Answered by a yes for a hitl call beside it (coverConfirmations spent it already, or does now).
+    if (covered && (c.status === "pending" || c.status === "used")) {
       this.registry.setConfirmation(id, "used");
       return;
+    }
+    // First asked inside a late allow's run, and not answered in time: nothing can run it later (it keeps no call of
+    // the agent's to start again), so it isn't left waiting, and the run stops here.
+    if (!keepRoot && c.status === "pending") {
+      this.registry.setConfirmation(id, "used");
+      throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${via.length ? ` (reached through ${via.join(" → ")})` : ""} wasn't answered in time, so the call stopped there.`);
     }
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input within 30 minutes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
@@ -707,7 +716,7 @@ export class Grants extends Domain {
   /**
    * The owner's answer to a waiting call. A hitl call (ABI 2.9) whose caller stopped waiting is run by the allow itself,
    * once: the agent's own call it was reached in, with the input the owner saw, only on the code it was asked for (the
-   * owner's ruling, 2026-12-28), with any hitl call inside it on this one yes (#845). `ran` gives its result or why it
+   * owner's ruling, 2026-12-28), with any hitl call inside or after it on this one yes (#845). `ran` gives its result or why it
    * failed, and the result waits for the agent's next call with the same input. Any other allowed call runs when its
    * caller calls again with the same input.
    */
@@ -782,6 +791,9 @@ export class Grants extends Domain {
 export type LateRun = { result?: unknown; call?: { capabilityId: string; operation: string }; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
 
 const lateKey = (agentId: string, capabilityId: string, operation: string, inputHash: string) => JSON.stringify([agentId, capabilityId, operation, inputHash]);
+
+/** How long a late allow's result waits for the agent's call again, from the owner's yes (#845). */
+export const KEPT_RESULT_MS = 30 * 60_000;
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;
