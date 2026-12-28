@@ -298,7 +298,8 @@ async function modelSheet(t) {
         const model = chosen && chosen !== "default" ? chosen : undefined;
         try {
           await saveBuildModel(s, t.name, { model, effort: effort.value || undefined });
-          toast(`Builds apps: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
+          // As the Builds apps row says it, in one sentence.
+          toast(`${t.label} builds apps with ${modelWords({ model, effort: effort.value || undefined }, catalog, { inSentence: true })}.`);
           close(true);
         } catch (e) {
           fail(e);

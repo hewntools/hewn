@@ -273,7 +273,8 @@ async function aiSection() {
     h(
       "div",
       { class: "setting" },
-      h("div", { class: "grow" }, h("span", { class: "strong" }, "Agents may ask for"), h("span", { class: "sub" }, allowed.map((id) => catalogs.get(s.builder)?.models.find((x) => x.id === id)?.label ?? id).join(", "))),
+      h("div", { class: "grow" }, h("span", { class: "strong" }, "Agents may ask for"), // How many, not their names in a row: Change… lists each one.
+        h("span", { class: "sub" }, `${allowed.length} ${allowed.length === 1 ? "model" : "models"}`)),
       h("button", { class: "sm", onclick: () => agentModelsSheet(builder).then((saved) => saved && again()) }, "Change…"),
     );
   const prov = m?.provider && m.providers.find((p) => p.id === m.provider);
