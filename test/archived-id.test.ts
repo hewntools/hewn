@@ -109,6 +109,9 @@ test("a tool deleted for good leaves Home: installed again under its id, it star
     assert.equal(stored().length, 4);
     await t.platform.purge(USER, "running-log", "running-log");
     assert.deepEqual(stored(), [{ type: "folder", key: "f1", name: "Sport", ids: ["other"] }, { type: "icon", id: "other" }]);
+    // Each line keeps the name it had, for Recent and Activity to name it by once it's gone (#822).
+    const kept = t.platform.registry.lifecycleEvents().filter((e) => e.capabilityId === "running-log" && (e.action === "delete" || e.action === "purge"));
+    assert.deepEqual(kept.map((e) => [e.action, e.data?.name]).sort(), [["delete", "Running Log"], ["purge", "Running Log"]]);
     const again = await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" })).buildId);
     assert.equal(again.capabilityId, "running-log");
     assert.deepEqual(t.platform.homeLayout(USER).filter((e) => e.type === "widget"), []);

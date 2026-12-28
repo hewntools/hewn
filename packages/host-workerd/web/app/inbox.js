@@ -2,7 +2,7 @@
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
 import { api, appIcon, BRAND, cadenceWords, callerOf, capRef, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast, toastRegion } from "../kit.js";
-import { activityRow, groupItems } from "./activity.js";
+import { activityRow, groupItems, withKeptNames } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
 import { brandTile, go, goAfter, put, routeAgain } from "./frame.js";
@@ -277,7 +277,8 @@ async function renderInbox() {
       h("span", { class: "faint", "aria-hidden": "true" }, "›"),
     );
   };
-  const recentList = (n) => (recent ? h("ul", { class: "list inbox-recent" }, recent.slice(0, n).map((i) => recentRow(i, all))) : skeleton("70%", "50%"));
+  const named = recent && withKeptNames(recent, all);
+  const recentList = (n) => (recent ? h("ul", { class: "list inbox-recent" }, recent.slice(0, n).map((i) => recentRow(i, named))) : skeleton("70%", "50%"));
   put(
     inboxPanel,
     head,

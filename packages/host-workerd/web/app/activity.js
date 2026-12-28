@@ -7,7 +7,7 @@ import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
 import { PROVIDERS, usd } from "./models.js";
 
-export { activityPage, activityRow, byDay, groupItems };
+export { activityPage, activityRow, byDay, groupItems, withKeptNames };
 
 // ---------- C3 / H1: Activity (All · Builds · Calls · Access) ----------
 
@@ -30,8 +30,19 @@ function groupItems(items) {
   return out;
 }
 
+/**
+ * The apps the rows name, with those deleted since: an app gone from the list is named as it was when it was deleted
+ * (the line keeps its name), never by its id (#822).
+ */
+function withKeptNames(items, all) {
+  const more = new Map(all);
+  for (const i of items ?? []) if (i.kind === "lifecycle" && i.name && i.capabilityId && !more.has(i.capabilityId)) more.set(i.capabilityId, { id: i.capabilityId, name: i.name });
+  return more;
+}
+
 /** Items as Activity lists them: grouped, under each day's label. */
 function byDay(items, all, showCap) {
+  all = withKeptNames(items, all);
   const days = new Map();
   for (const g of groupItems(items)) {
     const d = dayLabel(g.at);

@@ -61,7 +61,9 @@ export class Data extends Domain {
         // Ended meanwhile.
       }
     }
-    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id);
+    // Its name as the owner knew it, kept with the line: Recent names a deleted app by it, not by its id (#822).
+    const was = this.registry.getCapability(capabilityId);
+    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id, was ? { name: was.displayName ?? was.name } : undefined);
     this.logger(`${capabilityId} deleted (archived, data kept) by ${owner.id}`);
   }
 
@@ -149,7 +151,8 @@ export class Data extends Domain {
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
     }
     this.registry.purgeCapability(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id);
+    // Gone for good from here on: the line keeps its name (#822).
+    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name });
     this.logger(`${capabilityId} permanently deleted by ${owner.id}`);
   }
 
