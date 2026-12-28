@@ -228,6 +228,31 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async () => {
+    const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
+    let sent: unknown[] = [];
+    const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const where = () => until(() => page.eval<string>(`(() => { const s = document.querySelector("#send"); return s && !s.disabled ? document.querySelector("#where").textContent : ""; })()`));
+      await page.goto(site.url, 800);
+      assert.equal(await where(), "Goes to your own chat on Telegram.");
+      // Outside the web client (no frame), Change can't open from here: no band, rather than a button that can't.
+      assert.equal(await page.eval<boolean>(`document.querySelector("#suggest-band").hidden`), true);
+      sent = [
+        { id: 2, at: "2026-12-27T09:40:00.000Z", text: "Your brief\n\n• b", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." },
+        { id: 1, at: "2026-12-27T08:12:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "you", to: "Ada", error: null },
+      ];
+      await page.goto(site.url, 800);
+      assert.match(await where(), /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Daily Brief: the apps with no lines yet are named together under one line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
     const tools = [
       { id: "habits", name: "Habits", answered: false },

@@ -167,6 +167,26 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.equal(await refused, "refused");
   });
 
+  test("hewn.change: words for this app's own Change box, at most 500 characters, done or refused from the web client; canChange only asks; refused outside it", async () => {
+    assert.equal(await frame("").win.hewn.change("Suggest lines."), "refused");
+    assert.equal(await frame("").win.hewn.canChange(), false);
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.change("Suggest lines.");
+    const { id } = f.posted.at(-1);
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "change", id, text: "Suggest lines." });
+    f.message({ hewn: 1, type: "answer", id, result: "done" });
+    assert.equal(await asked, "done");
+    // Empty or too long: refused here, never asked.
+    const before = f.posted.length;
+    assert.equal(await f.win.hewn.change("  "), "refused");
+    assert.equal(await f.win.hewn.change("x".repeat(501)), "refused");
+    assert.equal(f.posted.length, before);
+    const can = f.win.hewn.canChange();
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "change", id: f.posted.at(-1).id, probe: true });
+    f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "refused" });
+    assert.equal(await can, false);
+  });
+
   test("hewn.ask (Get started): done or not-now from the web client, anything else refused; refused outside it", async () => {
     assert.equal(await frame("").win.hewn.ask("builder"), "refused");
     const f = frame("", { embedded: true });

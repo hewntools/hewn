@@ -10,6 +10,9 @@
   // A time as the owner's Dates language writes one (Settings, else the browser's): "00:31" on a 24-hour clock, "12:31 AM" on a 12-hour one.
   const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(globalThis.hewn?.locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
   const fmtWhen = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", hour: H24 ? "2-digit" : "numeric", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
+  // "Mon 28 Dec" and "08:12", for when the last brief went.
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
+  const fmtTime = new Intl.DateTimeFormat(globalThis.hewn?.locale, { hour: H24 ? "2-digit" : "numeric", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
   const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long" });
 
   const state = { preview: null, sent: [], busy: false };
@@ -120,8 +123,9 @@
     $("last-failed").hidden = !(tried && tried.error);
     // The kept reason is one plain line that says what to do (#653).
     if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent${tried.because || "."}`);
+    // Beside Send now: when the last brief went, and to whom, so a send that's done shows it went.
     const last = state.sent.find((s) => !s.error);
-    $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
+    $("where").textContent = last ? `Last sent to ${last.to || "your own chat"} on Telegram on ${fmtDate.format(new Date(last.at))} at ${fmtTime.format(new Date(last.at))}.` : "Goes to your own chat on Telegram.";
     $("send").disabled = state.busy;
   }
 
@@ -285,6 +289,12 @@
     await load();
     $("send").disabled = false;
   });
+  // Lines from your other apps: Change on Daily Brief, with the ask in its box. Hewn only puts it there (hewn.change):
+  // the owner's own Send sends it.
+  const SUGGEST = "Suggest lines to include in the brief based on my other apps.";
+  // Only where Change can open with it (Daily Brief as shipped): a changed copy has no band, rather than a button that can't.
+  hewn.canChange?.().then((ok) => ($("suggest-band").hidden = !ok));
+  $("suggest").addEventListener("click", () => hewn.change(SUGGEST));
   $("retry").addEventListener("click", load);
   load();
 })();

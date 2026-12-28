@@ -22,9 +22,15 @@
       </div>
       <div class="send-row">
         <button type="button" class="primary" id="send" disabled>Send now</button>
-        <p class="where" id="where">To your own chat on Telegram</p>
+        <p class="where" id="where">Goes to your own chat on Telegram.</p>
       </div>
     </section>
+
+    <!-- What makes the brief your own: lines from your other apps, asked for in Change (prefilled, never sent). -->
+    <div class="suggest" id="suggest-band" hidden>
+      <p>The brief gets better with lines from your other apps.</p>
+      <button type="button" id="suggest">Suggest lines…</button>
+    </div>
 
     <div class="notice danger" id="last-failed" role="status" hidden>
       <p id="last-failed-text"></p>
@@ -38,7 +44,6 @@
     <section class="block" aria-labelledby="lines-h">
       <h2 id="lines-h">Lines</h2>
       <div id="groups"></div>
-      <p class="hint own">Open <b>Change…</b> to add your own apps to the brief.</p>
     </section>
 
     <section class="block" id="morning" aria-labelledby="morning-h">

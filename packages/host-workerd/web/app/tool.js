@@ -397,6 +397,25 @@ const installSheetOpen = async (open) => {
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
+/** The most an app's page may put in its Change box (hewn.change). */
+const CHANGE_TEXT_MAX = 500;
+
+/**
+ * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
+ * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
+ * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
+ * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
+ */
+async function answerChange(m, frame, asShipped, drawerApi) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
+  if (m.probe === true) return answer(drawerApi.open && (await asShipped()) ? "done" : "refused");
+  const text = typeof m.text === "string" ? m.text.trim() : "";
+  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (!(await asShipped())) return answer("refused");
+  drawerApi.open(text);
+  answer("done");
+}
+
 async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
@@ -491,7 +510,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -503,6 +522,14 @@ async function appPage(id, q) {
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);
     return now?.getStarted === true && now.version === was.version;
+  };
+  // An Official App as shipped, for its page's hewn.change: the same gate, for any Official App unchanged since.
+  const asShipped = async () => {
+    const was = await gate.now();
+    if (!was?.asShipped) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.asShipped === true && now.version === was.version;
   };
   const [all, way] = await Promise.all([caps(true), openUrl()]);
   const url = way.url;
@@ -631,6 +658,8 @@ async function appPage(id, q) {
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
+    // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
+    if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).

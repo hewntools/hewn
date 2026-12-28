@@ -387,10 +387,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
         const ticket = platform.createUiTicket(id);
-        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
+        // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
         const version = platform.registry.getCapability(id)?.activeVersion ?? null;
-        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
+        return {
+          url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
+          version,
+          getStarted: shippedGetStarted(platform, id),
+          asShipped: platform.madeByOfficialTools(id) !== null,
+          load: loadOfTicket(ticket),
+        };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -1370,6 +1377,8 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
+      // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
+      asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
       // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
       // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
