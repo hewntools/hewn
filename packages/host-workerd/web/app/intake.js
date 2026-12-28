@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, officialLines, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
+import { actorLabel, ago, api, appIcon, officialLines, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip, sessionStore, localStore } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -66,7 +66,7 @@ const inflight = new Map();
 const shownViews = new Map();
 const readKept = (key) => {
   try {
-    return JSON.parse(sessionStorage.getItem(key) ?? "null");
+    return JSON.parse(sessionStore.get(key) ?? "null");
   } catch {
     return null;
   }
@@ -145,7 +145,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     },
   };
   if (keepable) (shownViews.set(keepKey, me), onLeave(() => shownViews.get(keepKey) === me && shownViews.delete(keepKey)));
-  const finish = () => keeps && sessionStorage.removeItem(keepKey);
+  const finish = () => keeps && sessionStore.remove(keepKey);
   const stopKeeping = () => (finish(), (keeps = false));
   // Built from: the page goes to the build, the drawer shows it. A reply still on its way (Build was pressed
   // while one was) is dropped, not kept again.
@@ -200,7 +200,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const draft = input.value.trim() ? input.value : "";
     if (!messages.length && !draft) return finish();
     try {
-      sessionStorage.setItem(keepKey, JSON.stringify({ session, messages, ...(draft ? { draft } : {}), ...(focus ? { widget: focus.name } : {}), ...(failed ? { failed } : {}) }));
+      sessionStore.set(keepKey, JSON.stringify({ session, messages, ...(draft ? { draft } : {}), ...(focus ? { widget: focus.name } : {}), ...(failed ? { failed } : {}) }));
     } catch {
       // Full: it goes on unkept, rather than an older state of it coming back.
       finish();
@@ -438,7 +438,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     const k = readKept(keepKey);
     if (k?.session !== flight.session || result.stopped) return;
     try {
-      sessionStorage.setItem(keepKey, JSON.stringify({ ...k, ...(result.reply ? { messages: [...k.messages, turnOf(result.reply)] } : { failed: result.error.message || String(result.error) }) }));
+      sessionStore.set(keepKey, JSON.stringify({ ...k, ...(result.reply ? { messages: [...k.messages, turnOf(result.reply)] } : { failed: result.error.message || String(result.error) }) }));
     } catch {
       // Full: on return its message goes back in the box, to send again.
     }
@@ -538,8 +538,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
   let sending = false;
   const keepDraft = () => {
     try {
-      if (input.value.trim()) sessionStorage.setItem(draftKey, input.value);
-      else sessionStorage.removeItem(draftKey);
+      if (input.value.trim()) sessionStore.set(draftKey, input.value);
+      else sessionStore.remove(draftKey);
     } catch {
       // Full: what's typed stays in the box, unkept.
     }
@@ -755,7 +755,7 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     // What was typed and not sent comes back, unless the page that opened the drawer put text in.
     if (!handed) {
       try {
-        input.value = sessionStorage.getItem(draftKey) ?? "";
+        input.value = sessionStore.get(draftKey) ?? "";
       } catch {
         // Not readable: an empty box.
       }
@@ -1082,12 +1082,12 @@ async function askFeedbackOnOpen(c, drawerApi, slot) {
   if (built?.builder === "bundle") return;
   // Once per version in this browser: ignoring it is an answer too.
   const askedKey = `hewn.asked.${c.id}`;
-  if (localStorage.getItem(askedKey) === String(last.version)) return;
-  localStorage.setItem(askedKey, String(last.version));
+  if (localStore.get(askedKey) === String(last.version)) return;
+  localStore.set(askedKey, String(last.version));
   // An answer that didn't reach Hewn is asked for again next time.
   const send = (score) =>
     api(`/builds/${enc(last.buildId)}/feedback`, { method: "POST", body: { score } }).catch((e) => {
-      localStorage.removeItem(askedKey);
+      localStore.remove(askedKey);
       throw e;
     });
   const el = h("div", { class: "feedback-strip", role: "status" });
