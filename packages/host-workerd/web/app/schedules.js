@@ -13,6 +13,8 @@ export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, 
 // ---------- K: schedules ----------
 
 /** "daily 07:00" → "Daily at 7:00 AM" (as this browser writes a time), "weekly mon 07:00" → "Weekly on Monday at 7:00 AM"; cron stays as it is. */
+/** A cadence after a verb: "on weekdays at 7:00 AM", "daily at 6:00 PM", "every hour". */
+const runsWhen = (c) => whenWords(c).replace(/^(weekdays|weekends) /, "on $1 ");
 const cadenceText = (c = "") => { const w = cadenceWords(c); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
@@ -111,7 +113,7 @@ function newScheduleForm(c, runnable, onAdded) {
     try {
       add.disabled = true;
       await api("/schedules", { method: "POST", body: { capabilityId: c.id, operation: op.value, cadence: cadence() } });
-      toast(`Schedule set: ${opWords(op.value)}, ${cadenceText(cadence())}`);
+      toast(`${opWords(op.value)} runs ${runsWhen(cadence())}.`);
       onAdded();
     } catch (e) {
       fail(e);
@@ -172,12 +174,12 @@ async function proposalSheet(x) {
     title: `${who} wants to run ${opWords(opName)} ${when}`,
     sub: "It runs as you, with what it's already allowed to do",
     quote: x.note,
-    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), when.replace(/^(weekdays|weekends) /, "on $1 "), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
+    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), runsWhen(x.cadence), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
     decline: "Decline",
     accept: "Enable",
     onAccept: async (close) => {
       await api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } });
-      toast(`Schedule set: ${opWords(opName)}, ${cadenceText(x.cadence)}`);
+      toast(`${opWords(opName)} runs ${runsWhen(x.cadence)}.`);
       close(true);
     },
     onDecline: async (close) => {
