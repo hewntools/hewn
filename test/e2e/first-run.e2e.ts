@@ -3303,7 +3303,7 @@ try {
       // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
       // Hewn that asks.
       await over.waitFor({ timeout: 20_000 });
-      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter has code from an agent that you haven't approved\.$/).waitFor();
       if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
       await over.getByRole("button", { name: "Cancel", exact: true }).click();
       await over.waitFor({ state: "detached" });
@@ -3330,7 +3330,7 @@ try {
       if ((await count()) !== 2) throw new Error("the button didn't run the call");
       // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
       await page.goto(`${web}/#/c/hitl-counter`);
-      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
+      const why = page.locator(".info-notice", { hasText: "has code from an agent that you haven't approved." });
       await why.waitFor();
       await why.getByRole("button", { name: "OK this version…" }).click();
       await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
