@@ -76,6 +76,7 @@ function relay(): string {
         { name: "write_two", description: "Post twice, one after the other, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_two_at_once", description: "Post twice at once, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_stagger", description: "Post twice at once, the second after a read", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_stagger_slow", description: "Post twice at once, the second a moment later", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_post_now", description: "Post with the time in the title, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_reset", description: "Start poster's count again, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
@@ -94,6 +95,10 @@ export const operations = {
   },
   "write_stagger@1": async (i: { title: string }, ctx: Ctx) => {
     const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), (async () => (await ctx.call("poster", "get@1", {}), ctx.call("poster", "post@1", { title: i.title + " B" })))()]);
+    return { a, b };
+  },
+  "write_stagger_slow@1": async (i: { title: string }, ctx: Ctx) => {
+    const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), (async () => (await new Promise((r) => setTimeout(r, 100)), ctx.call("poster", "post@1", { title: i.title + " B" })))()]);
     return { a, b };
   },
   "write_post_now@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", { title: i.title + " " + Date.now() + Math.random() }),
@@ -435,6 +440,34 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(out?.error, undefined, JSON.stringify(out));
     assert.equal(await count(), at + 2, "A and B, once each");
     assert.deepEqual(waiting(), [], "B's ask from the first run is answered by the yes");
+  });
+
+  test("two calls of one agent's call allowed late at once start one run, and nothing runs twice (#845)", async () => {
+    const at = await count();
+    const input = { title: "both late" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two_at_once", input }), code("awaiting_confirmation"));
+    const [a, b] = waiting();
+    const ranA = t.platform.decideConfirmation(WEB_USER, a.id, true).ran;
+    const ranB = t.platform.decideConfirmation(WEB_USER, b.id, true).ran;
+    assert.equal(ranA, ranB, "the second allow joins the run going");
+    const out = await ranA;
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.equal(await count(), at + 2, "A and B, once each");
+    assert.deepEqual(waiting(), [], "nothing asked again");
+  });
+
+  test("a hitl call still waiting after the agent's call was answered stops waiting: an allow then runs the call once, late (#845)", async () => {
+    const at = await count();
+    const input = { title: "outlived" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_stagger_slow", input }), code("awaiting_confirmation"));
+    // B was asked a moment after A: the agent's call ended when A stopped waiting, so B's allow now is late.
+    const b = waiting().find((c) => (c.input as { title: string }).title === "outlived B")!;
+    assert.ok(b, JSON.stringify(waiting()));
+    const out = await t.platform.decideConfirmation(WEB_USER, b.id, true).ran;
+    assert.ok(out, "run late, not inside the call that ended");
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.equal(await count(), at + 2, "A and B, once each, on the one yes");
+    assert.deepEqual(waiting(), []);
   });
 
   test("a hitl call first asked inside a late allow's run isn't left waiting: the run stops there, and nothing can start it again (#845)", async () => {

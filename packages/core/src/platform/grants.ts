@@ -601,7 +601,7 @@ export class Grants extends Domain {
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string, { released, keepRoot = true }: { released?: Promise<void>; keepRoot?: boolean } = {}) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string, { released, ended, keepRoot = true }: { released?: Promise<void>; ended?: Promise<void>; keepRoot?: boolean } = {}) {
     const hash = sha256(JSON.stringify(input));
     const route = via.join(" → ");
     const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route, root);
@@ -639,12 +639,19 @@ export class Grants extends Domain {
       this.events.on(`confirm:${id}`, done);
       // A hitl call beside it in the same agent's call was allowed: that yes covers this one too (#845).
       released?.then(() => ((covered = true), done()));
+      // The agent's call it's part of was answered (another call in it stopped waiting first): this one stops waiting too,
+      // so an allow now is a late one, run once (decideConfirmation), never inside a call that's over.
+      ended?.then(() => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(false)));
     });
     const c = this.registry.getConfirmation(id)!;
     // Answered by a yes for a hitl call beside it (coverConfirmations spent it already, or does now).
     if (covered && (c.status === "pending" || c.status === "used")) {
       this.registry.setConfirmation(id, "used");
       return;
+    }
+    // Answered by the owner's yes for another call in the same agent's call, beside one that ended: nothing to run here.
+    if (c.status === "used" && !covered) {
+      throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation} was answered by the owner's yes for another call of this agent, so this one stopped. Call it again with the same input.`);
     }
     // First asked inside a late allow's run, and not answered in time: nothing can run it later (it keeps no call of
     // the agent's to start again), so it isn't left waiting, and the run stops here.
@@ -734,6 +741,12 @@ export class Grants extends Domain {
     if (late) {
       // While it runs, the agent's call again with the same input waits for it (lateRun), rather than asking again.
       const key = lateKey(c.agentId, c.root!.capabilityId, c.root!.operation, c.root!.inputHash);
+      // A run of that call is going already (another of its calls allowed late): it covers this one, so no second run.
+      const going = this.lateRuns.get(key);
+      if (going) {
+        this.registry.setConfirmation(id, "used");
+        return { ok: true, ran: going };
+      }
       const ran = this.runAllowed(owner, c).finally(() => this.lateRuns.delete(key));
       this.lateRuns.set(key, ran);
       return { ok: true, ran };

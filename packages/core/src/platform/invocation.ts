@@ -22,11 +22,13 @@ import type { ConfirmationRoot } from "../registry.ts";
  * late allow's run, whose waiting calls keep no call of the agent's to start again (a run from the start would repeat
  * what already ran).
  */
-export type Chain = { yes: boolean; late: boolean; given: Promise<void>; give: () => void };
+export type Chain = { yes: boolean; late: boolean; given: Promise<void>; give: () => void; over: boolean; ended: Promise<void>; end: () => void };
 const newChain = (late: boolean): Chain => {
   let give = () => {};
+  let end = () => {};
   const given = new Promise<void>((r) => (give = r));
-  const chain: Chain = { yes: false, late, given, give: () => ((chain.yes = true), give()) };
+  const ended = new Promise<void>((r) => (end = r));
+  const chain: Chain = { yes: false, late, given, give: () => ((chain.yes = true), give()), over: false, ended, end: () => ((chain.over = true), end()) };
   return chain;
 };
 
@@ -56,8 +58,24 @@ export class Invocation extends Domain {
    * waiting), so no later allow starts the call again.
    */
   private coverChain(chain: Chain, origin: Agent, root: ConfirmationRoot | undefined) {
+    // A call that ended (the agent got its answer) covers nothing: what it left waiting is answered by itself.
+    if (chain.over) return;
     if (origin.kind === "agent" && root) this.registry.coverConfirmations(origin.id, root);
     chain.give();
+  }
+
+  /**
+   * A call (see invokeIn), as its own agent's call: the calls it makes share its Chain, which ends once it's answered,
+   * so a hitl call it left waiting stops waiting then and is run by a late allow, never inside a call that's over.
+   */
+  async invoke(agent: Agent, req: InvokeRequest, trace: string[] = [agent.id], within: Deadline | number = Date.now() + CALL_DEADLINE_MS, opts: Parameters<Invocation["invokeIn"]>[4] = {}) {
+    if (opts?.chain) return this.invokeIn(agent, req, trace, within, opts);
+    const chain = newChain(!!opts?.confirmationId);
+    try {
+      return await this.invokeIn(agent, req, trace, within, { ...opts, chain });
+    } finally {
+      chain.end();
+    }
   }
 
   /**
@@ -71,7 +89,7 @@ export class Invocation extends Domain {
    * allowed: a hitl operation it calls runs on that start, without asking again (#845). `chain`: the agent's call it is
    * part of, passed on: a yes for a hitl call in it covers every hitl call after it (Chain).
    */
-  async invoke(
+  async invokeIn(
     agent: Agent,
     req: InvokeRequest,
     trace: string[] = [agent.id],
@@ -140,7 +158,7 @@ export class Invocation extends Domain {
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
       // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow; not one
       // first asked inside a late allow's run. A hitl call waiting beside one the owner allows runs on that yes.
-      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, hitl ? { released: chain.given, keepRoot: !chain.late } : undefined);
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, hitl ? { released: chain.given, ended: chain.ended, keepRoot: !chain.late } : undefined);
       yes = { op: key, code: version.code.hash };
       if (hitl) this.coverChain(chain, origin, root);
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
