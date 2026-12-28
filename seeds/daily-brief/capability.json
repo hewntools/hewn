@@ -338,6 +338,10 @@
                 "because": {
                   "type": "string",
                   "description": "The reason as it follows \"… wasn't sent\" in one sentence (\" because the bot is blocked, so …\"); empty when it was sent."
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "True when the sample data recorded it: never sent, and its chat is made up."
                 }
               }
             }

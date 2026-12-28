@@ -192,19 +192,18 @@ function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean,
     // list_issues doesn't say why an issue was closed: what get_issue said stays while the state does.
     const reason = i.state_reason !== undefined ? i.state_reason : known.state === state ? known.state_reason : null;
     db.prepare(
-      "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ?, sample = MIN(sample, ?), made_up = MIN(made_up, ?) WHERE repo = ? AND number = ?",
-    ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, sample ? 1 : 0, sample ? 1 : 0, repo, i.number);
+      "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ?, sample = MIN(sample, ?) WHERE repo = ? AND number = ?",
+    ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, sample ? 1 : 0, repo, i.number);
     if (i.pull_request !== undefined) db.prepare("UPDATE issues SET pull_request = ? WHERE repo = ? AND number = ?").run(i.pull_request ? 1 : 0, repo, i.number);
     return;
   }
   db.prepare(
     `INSERT INTO issues (repo, number, title, state, state_reason, author, labels, milestone, comments, created_at, updated_at, closed_at, url, fetched_at,
-       seen_state, seen_title, seen_labels, seen_comments, seen_at, sample, made_up)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       seen_state, seen_title, seen_labels, seen_comments, seen_at, sample)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     repo, i.number, i.title, state, i.state_reason ?? null, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at,
     ...(baseline ? [state, i.title, labels, comments, at] : [null, null, null, null, null]),
-    sample ? 1 : 0,
     sample ? 1 : 0,
   );
   if (i.pull_request) db.prepare("UPDATE issues SET pull_request = 1 WHERE repo = ? AND number = ?").run(repo, i.number);
@@ -349,10 +348,12 @@ function attention(db: DatabaseSync) {
 
 /**
  * What needs the owner (#681): open, and someone mentioned them or replied after them. Urgent, then high, then newest.
- * `ownOnly`: none the sample data made up, even one a note or a priority kept (`made_up` stays when `sample` goes).
+ * `ownOnly`: none of the sample data, nor one in a repository it made up, even an issue a note or a priority kept
+ * (its `sample` goes, its made-up follow stays).
  */
 function needsYou(db: DatabaseSync, ownOnly = false) {
-  return (db.prepare(`${SELECT} WHERE i.state = 'open' AND i.needs_why IS NOT NULL${ownOnly ? " AND i.made_up = 0" : ""}`).all() as Row[])
+  const own = ` AND i.sample = 0 AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.repo = i.repo AND f.sample = ${MADE_UP})`;
+  return (db.prepare(`${SELECT} WHERE i.state = 'open' AND i.needs_why IS NOT NULL${ownOnly ? own : ""}`).all() as Row[])
     .map(shape)
     .map((i) => ({ ...i, why: i.needs!.why }))
     .sort((a, b) => (RANK[a.priority ?? ""] ?? 9) - (RANK[b.priority ?? ""] ?? 9) || String(b.needs?.at ?? "").localeCompare(String(a.needs?.at ?? "")) || a.key - b.key);
@@ -431,8 +432,8 @@ export const operations = {
     const was = (db.prepare("SELECT priority, note FROM notes WHERE repo = ? AND number = ?").get(repo, input.number) as { priority: Priority | null; note: string } | undefined) ?? { priority: null, note: "" };
     const priority = input.priority === undefined ? was.priority : input.priority;
     const note = input.note === undefined ? was.note : input.note.trim();
-    // A sample issue with your priority or note on it is yours from then on: Remove sample data leaves it. It stays
-    // made up (made_up), so the daily brief still leaves it out.
+    // A sample issue with your priority or note on it is yours from then on: Remove sample data leaves it.
+    // In a made-up repository it stays out of the daily brief (needsYou), as that repository's follow keeps its mark.
     db.prepare("UPDATE issues SET sample = 0 WHERE repo = ? AND number = ?").run(repo, input.number);
     db.prepare("INSERT INTO notes (repo, number, priority, note, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo, number) DO UPDATE SET priority = excluded.priority, note = excluded.note, updated_at = excluded.updated_at").run(
       repo, input.number, priority, note, now(),

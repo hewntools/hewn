@@ -270,10 +270,12 @@ export const NOT_IN_A_COPY = "not started again: schedules are off in this Hewn 
 const updateWaitedFailed = (name: string, status: string) => `The update of ${name} ${status === "cancelled" ? "was stopped" : "failed"}.\nPress Update all to try both updates again.`;
 
 export class Builds extends Domain {
-  /** An app as the owner knows it, by its name (an id only when it's gone). */
+  /** An app as the owner knows it, by its name (an id only when it's gone); a connection as "the GitHub connection". */
   private appName(capabilityId: string): string {
     const c = this.registry.getCapability(capabilityId);
-    return c ? (c.displayName ?? c.name) : capabilityId;
+    if (!c) return capabilityId;
+    const name = c.displayName ?? c.name;
+    return c.activeVersion && isConnection(this.activeManifest(c.id)) ? `the ${name} connection` : name;
   }
 
   private buildModelFor: (builder: string) => { model?: string; effort?: string };
@@ -1255,7 +1257,7 @@ export class Builds extends Domain {
     // An update that waited for another (`submitChange`'s `after`): its files are in the workspace already, and no builder runs.
     // On the version it was made for: one the owner approved or rolled back to meanwhile isn't Official Apps' to replace.
     if (noBuilderRuns(b.builder ?? "")) {
-      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${cap.displayName ?? cap.name} changed while this update waited.\nPress Update again if it's still offered.`);
+      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${this.appName(cap.id).replace(/^the /, "The ")} changed while this update waited.\nPress Update again if it's still offered.`);
       this.setStep(buildId, cap.id, "spec");
       this.startBuilder(buildId, b.builder!);
       return;

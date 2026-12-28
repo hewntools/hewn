@@ -313,8 +313,9 @@ async function fetchTonight(input: NightInput & { noaa?: unknown; met?: unknown 
   };
   // A night for the place the sample data chose is sample data too, even fetched for real (the 18:00 schedule, the
   // fetch on open): it goes with the place. Only the owner's own set_place makes the place theirs.
-  writeNight(ctx.db, forecast, ctx.sample ? MADE_UP : placeIsSample(ctx.db) ? READ_FOR_SAMPLE_PLACE : 0);
-  return forecast;
+  const forSample = !!ctx.sample || placeIsSample(ctx.db);
+  writeNight(ctx.db, forecast, ctx.sample ? MADE_UP : forSample ? READ_FOR_SAMPLE_PLACE : 0);
+  return forSample ? { ...forecast, sample_place: true } : forecast;
 }
 
 function darkWindowOp(input: NightInput, ctx: Ctx) {

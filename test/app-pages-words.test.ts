@@ -76,7 +76,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   };
   /** Aurora Watch's tonight, fetched a few minutes ago so nothing is fetched on open, in a browser in `lang`. */
-  const aurora = async (lang: string, screen: Screen) => {
+  const aurora = async (lang: string, screen: Screen, samplePlace = false) => {
     await installFrom(t.platform, resolve(SEEDS, "aurora-watch"));
     t.platform.approveGrants(USER, "aurora-watch");
     await call("aurora-watch", "set_place", { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" });
@@ -86,7 +86,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const noaa = [["time_tag", "kp", "observed", "noaa_scale"], ...[2.3, 3.7, 4.7, 5.3, 4.3, 3.3, 2.7, 2.3, 2].map((k, i) => [iso(start + i * 3 * 3_600_000).replace("T", " ").slice(0, 19), k.toFixed(2), "predicted", null])];
     const met = { properties: { timeseries: Array.from({ length: 27 }, (_, h) => ({ time: iso(start + h * 3_600_000).replace(".000", ""), data: { instant: { details: { cloud_area_fraction: 15 } } } })) } };
     await call("aurora-watch", "fetch_tonight", { date, noaa, met });
-    const site = await serve("aurora-watch", (op, input) => (op === "get_tonight" ? call("aurora-watch", op, input).then((r) => ({ result: { ...r, fetched_at: iso(Date.now() - 5 * 60_000) } })) : undefined));
+    const site = await serve("aurora-watch", (op, input) => (samplePlace && op === "get_place" ? call("aurora-watch", op, input).then((r) => ({ result: { ...r, sample: true } })) : op === "get_tonight" ? call("aurora-watch", op, input).then((r) => ({ result: { ...r, fetched_at: iso(Date.now() - 5 * 60_000) } })) : undefined));
     const b = await launchIn(lang);
     try {
       const page = await b.page(screen);
@@ -103,7 +103,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
           return { dark, best: document.querySelector("#r-tonight .f-best .fact-value")?.textContent ?? "", ticks, overflow };
         })()`),
       );
-      return { ...seen, errors: page.errors };
+      return { ...seen, sampleLine: await page.eval<string>(`document.querySelector(".place-sample")?.textContent ?? ""`), errors: page.errors };
     } finally {
       await b.close();
       await site.close();
@@ -125,6 +125,13 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     assert.match(r.best, /^\d\d:\d\d–\d\d:\d\d$/);
     for (const tick of r.ticks) assert.match(tick, /^\d{1,2}$/);
     assert.deepEqual(r.overflow, []);
+    assert.equal(r.sampleLine, "", "your own place: no sample line");
+    assert.deepEqual(r.errors, []);
+  });
+
+  test("Aurora Watch on the sample place: a line under it says so until you choose yours (#844)", { skip, timeout: TEST_MS }, async () => {
+    const r = await aurora("en-GB", PHONE, true);
+    assert.equal(r.sampleLine, "Tromsø is the sample place until you choose yours.");
     assert.deepEqual(r.errors, []);
   });
 
@@ -278,6 +285,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       sent = [{ id: 3, at: "2026-12-28T12:00:00.000Z", text: "Your brief\n\n• c", lines: 1, by: "schedule", to: null, error: null }, ...sent];
       await page.goto(site.url, 800);
       assert.match(await where(), /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/);
+      // Only the sample data's briefs: never the last send, never a schedule that ran, and each one tagged Sample (#844).
+      sent = [{ id: 9, at: "2026-12-28T07:00:00.000Z", text: "Your brief\n\n• s", lines: 1, by: "schedule", to: "your chat", error: null, sample: true }];
+      await page.goto(site.url, 800);
+      assert.equal(await where(), "Goes to your own chat on Telegram.");
+      assert.equal(await page.eval<string>(`[document.querySelector("#morning").hidden, document.querySelector("#sent .sent-sample")?.textContent, document.querySelector("#sent .sent-to")?.textContent].join(" | ")`), "false | Sample | This sample brief was never sent to Telegram.");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
