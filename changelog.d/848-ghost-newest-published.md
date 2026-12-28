@@ -1,3 +1,3 @@
-### Fixes
+### Changes
 
-- **Ghost Deck shows the post published last.** After an older post was edited, Ghost Deck showed that one as the last post. The Ghost connection's `list_posts` takes an optional `order`, and Ghost Deck asks for the newest published first. See [Ghost](docs/connections.md#hewns-ghost-connection).
+- **The Ghost connection lists posts newest published first when asked.** `list_posts` takes an optional `order`, and Ghost Deck uses it, so its last post is the one published last, even after older posts were edited. See [Ghost](docs/connections.md#hewns-ghost-connection).
