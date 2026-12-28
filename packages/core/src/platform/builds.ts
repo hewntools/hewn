@@ -2892,7 +2892,7 @@ export function freeName(registry: Rows, name: string): string {
 const failedChecks = (log: string[]) => {
   const f = explainFailure(log);
   // Not the warnings (they come before the failure, and would push it out of the tail).
-  return `The previous build failed: ${f.title}. ${f.detail}\nIts validation log ended with:\n${log.filter((l) => !/(^|: )warning: /.test(l)).slice(-8).join("\n")}`;
+  return `The previous build failed: ${f.title}.${f.detail ? ` ${f.detail}` : ""}\nIts validation log ended with:\n${log.filter((l) => !/(^|: )warning: /.test(l)).slice(-8).join("\n")}`;
 };
 
 /** The files that differ between a version and its change (added, changed or removed), for the reader. */
