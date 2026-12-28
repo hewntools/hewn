@@ -493,6 +493,37 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Issue Tracker over sample follows: the sample line, no notice from a quiet read before GitHub is set up, and the notice by hand", { skip, timeout: TEST_MS }, async () => {
+    await installFrom(t.platform, resolve(SEEDS, "github"));
+    t.platform.approveGrants(USER, "github");
+    await installFrom(t.platform, resolve(SEEDS, "issue-tracker"));
+    t.platform.approveGrants(USER, "issue-tracker");
+    const notSetUp = "The GitHub connection isn't set up yet.";
+    let error: string | null = null;
+    let reads = 0;
+    const follows = () => ({ follows: [{ repo: "hewntools/hewn", number: null, added_at: "2026-12-28T08:00:00.000Z", refreshed_at: null, error, unread: false, issues: 0, sample: "followed" }] });
+    const site = await serve("issue-tracker", (op) =>
+      op === "list_follows" ? Promise.resolve({ result: follows() }) : op === "refresh" ? ((reads++, (error = notSetUp)), Promise.resolve({ result: { follows: [] } })) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const state = () => page.eval<string>(`[document.querySelector("#fetch-error").hidden, document.querySelector("#fetched").textContent].join(" | ")`);
+      await page.goto(site.url, 800);
+      // The quiet read on open found GitHub not set up: the sample line stays, and no notice.
+      await until(async () => reads === 1 || null);
+      await sleep(500);
+      assert.equal(await state(), "true | These are sample issues until GitHub is read.");
+      await page.eval(`document.querySelector("#refresh").click()`);
+      await until(async () => reads === 2 || null);
+      assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), notSetUp);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Ghost Deck's Refresh (#912): the loader while it reads, sample posts read quietly before Ghost is set up show no notice, Refresh by hand does, and saved posts say so", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.approveGrants(USER, "ghost");
