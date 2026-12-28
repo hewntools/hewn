@@ -223,6 +223,45 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await b.close();
     }
   });
+
+  test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one too until its box is left, and no example in an empty box; saved, the mark goes", async () => {
+    const dir2 = mkdtempSync(join(tmpdir(), "hewn-settings-"));
+    cpSync(join(FIXTURES, "site-connection"), dir2, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir2, "capability.json"), "utf8"));
+    const config = [...m.config, { name: "REGION", description: "The account's region, e.g. eu", suggested: "eu" }, { name: "TEAM", description: "The team to read, e.g. docs" }];
+    writeFileSync(join(dir2, "capability.json"), JSON.stringify({ ...m, id: "three-settings", name: "Three Settings", abi: "2.9", config }));
+    await installFrom(t.platform, dir2);
+    rmSync(dir2, { recursive: true, force: true });
+    t.platform.setConfig(USER, "three-settings", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "three-settings");
+    t.platform.setSecret(USER, "three-settings", "API_KEY", "good-key-1");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/three-settings`, 1000);
+      const boxes = () =>
+        page.eval<string[][]>(`[...document.querySelectorAll(".info-section .form-grid > label.field")].map((f) => [f.querySelector(".label").textContent, f.querySelector("input").value, f.querySelector("input").placeholder, f.querySelector(".setting-missing")?.textContent ?? "", !!f.querySelector(".label > .dot.warn")])`);
+      const head = await page.eval<any>(read);
+      assert.match(head.head, /^Needs setup$/m, "the head names nothing");
+      assert.deepEqual(await boxes(), [
+        ["The site's base URL", "https://example.com", "https://example.com", "", false],
+        ["The account's region", "eu", "", "Not set yet", true],
+        ["The team to read", "", "", "Not set yet", true],
+      ]);
+      // Saved, each line goes: the suggestion as the box is left, the other once it's filled in.
+      const box = (n: number) => `document.querySelectorAll(".info-section .form-grid > label.field input")[${n}]`;
+      await page.eval(`(() => { const i = ${box(1)}; i.focus(); i.blur(); })()`);
+      await page.eval(until(`!document.querySelectorAll(".info-section .form-grid > label.field")[1]?.querySelector(".setting-missing")`));
+      await page.eval(`(() => { const i = ${box(2)}; i.value = "docs"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid .setting-missing, .info-section .form-grid .dot").length === 0 && document.querySelectorAll(".info-section .form-grid > label.field").length === 3`));
+      assert.deepEqual(t.platform.registry.config("three-settings"), { SITE_URL: "https://example.com", REGION: "eu", TEAM: "docs" });
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
 });
 
 describe("Connections' word for a connection the service refused", () => {

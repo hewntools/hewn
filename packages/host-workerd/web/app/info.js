@@ -776,14 +776,25 @@ async function connectionPage(c, cap, all, agents, calls) {
   const config = cap.authorization?.config ?? [];
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
-    // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
-    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: settingExample(x.description), autocomplete: "off", spellcheck: false });
-    const field = h("label", { class: "field" }, h("span", { class: "label" }, settingLabel(x.description, x.name)), input);
+    // A setting still missing is marked as a missing secret's row is: a warn dot by its name and "Not set yet" under its
+    // box, a status (Needs setup in the head names nothing). A suggested value in the box isn't stored, so it's missing
+    // too, until the box is left: then it's saved, the page is drawn again, and the mark goes. A missing box has no
+    // placeholder: the example in its description read as a value. Named as the Allow sheet names it (its description
+    // without its example), never by the variable.
+    const missing = cap.status.missingConfig.includes(x.name);
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: missing ? "" : settingExample(x.description), autocomplete: "off", spellcheck: false });
+    const field = h(
+      "label",
+      { class: "field" },
+      h("span", { class: "label" }, missing && h("span", { class: "dot warn", "aria-hidden": "true" }), settingLabel(x.description, x.name)),
+      input,
+      missing && h("span", { class: "small warn-text setting-missing" }, "Not set yet"),
+    );
     let saved = x.value ?? "";
     // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
     let stored = x.value !== null;
     // One still missing, or one a site is read from: the head, its health and Allowed to are drawn again once it's saved.
-    const redraw = cap.status.missingConfig.includes(x.name) || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
+    const redraw = missing || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
     // Leaving a changed box fires both change and blur: the one save in flight answers both.
     let saving = null;
     const store = () => (saving ??= save().finally(() => (saving = null)));

@@ -992,3 +992,6 @@ body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dia
    an Official App page under the install sheet on a phone). */
 body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
 } /* @layer hewn */
+/* A connection's setting still missing (#653): the warn dot by its name, "Not set yet" under its box, as a field's error sits. */
+label.field > .label > .dot { margin-right: 6px; vertical-align: 1px; }
+label.field > .setting-missing { display: block; margin-top: 4px; }
