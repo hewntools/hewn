@@ -86,3 +86,20 @@ a.draft:hover .d-title { text-decoration: underline; text-underline-offset: 3px;
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
 }
+/* Ghost Admin for the site, by Refresh: a quiet link in ink, ↗ as it opens a new tab. */
+.foot .admin { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.foot .admin:hover { text-decoration: underline; }
+.foot .admin svg { width: 11px; height: 11px; }
+.foot .admin[hidden] { display: none; }
+/* A read that failed: the line, then Try again and the way to the connection, which goes under the line when it's tight. */
+#fetch-error { align-items: center; }
+#fetch-error > p { flex: 1 1 auto; min-width: 0; }
+#fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
+#fetch-error .open-ghost { display: inline-flex; align-items: center; gap: 4px; }
+#fetch-error .open-ghost[hidden] { display: none; }
+/* On a phone the two buttons stack under the line, full width, Try again first. */
+@media (max-width: 480px) {
+  #fetch-error { flex-wrap: wrap; }
+  #fetch-error > p { flex-basis: 100%; }
+  #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
+}

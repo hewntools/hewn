@@ -355,9 +355,11 @@ function named(ref, conn) {
  * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
  * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
  * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
- * update's band has it).
+ * update's band has it). `behind`: those of them the owner has at an older version (an update's): when that's all of
+ * them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by `behindAs`), or, when their
+ * updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
-function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, behind = [], behindAs = {}, updating = [] } = {}) {
   // Drawn once Official Apps answer, so a connection reads as one ("the ◎ GitHub connection") and never as its id first.
   const box = h("div", { class: cls, hidden: true });
   const said = (cards) => {
@@ -375,6 +377,9 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       return h("span", {}, ...words);
     };
     const one = ids.length === 1;
+    const ref = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
+    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
+    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
     if (!subject) {
       // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
       // installs it (goToNeeded), so the name isn't a link besides.

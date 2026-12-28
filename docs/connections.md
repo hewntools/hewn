@@ -220,7 +220,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
@@ -240,11 +240,12 @@ On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for 
 
 Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
-- **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed. A press on a draft opens it in the Ghost editor, in a new tab. Ghost Deck only reads: nothing is written to Ghost.
+- **Drafts:** newest change first, each with the excerpt, when it was last changed, how many words it has and the tags. A press on a draft opens it in the Ghost editor, in a new tab. **Ghost Admin**, by **Refresh**, opens the site's Ghost Admin. Ghost Deck only reads: nothing is written to Ghost.
 - **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
-- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app; when Ghost can't be read, the page and the widget say so and show it.
+- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app. When Ghost can't be read, the page and the widget say so and show it, the page with the reason the connection gave and **Go to Ghost connection**.
 - **Your agents:** `get_deck` gives agents you allow the drafts, the last post and the next scheduled one, and `refresh` reads Ghost again.
 - **Your day:** days and times are counted in your time zone and written in your language (Settings › General).
+- **Sample data:** installed with **Start with sample data**, it shows made-up posts until Ghost is read, and the first read takes their place. [Remove sample data](sharing.md#remove-sample-data) takes them away before that.
 
 ## Health
 
@@ -266,7 +267,7 @@ Click a connection on the **Connections** page. Its sections are in the order an
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

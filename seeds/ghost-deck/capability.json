@@ -1,11 +1,11 @@
 {
   "id": "ghost-deck",
   "name": "Ghost Deck",
-  "purpose": "See which Ghost drafts are waiting to go out.",
+  "purpose": "See which drafts in Ghost are waiting to go out.",
   "description": "Drafts, scheduled posts and the last published post come through the Ghost connection's list_posts; the last read is kept, and the widget draws from it. Nothing is written to Ghost: each draft opens in the Ghost editor, to be finished there.",
   "abi": "2.9",
   "license": "Apache-2.0",
-  "hue": 225,
+  "hue": 272,
   "tags": [
     "ghost",
     "blog",
@@ -13,6 +13,10 @@
   ],
   "ui": {
     "available": true
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "requires": {
     "capabilities": [
@@ -27,7 +31,7 @@
   "operations": [
     {
       "name": "refresh",
-      "description": "Read the drafts, the scheduled posts and the last published post from Ghost again, and keep them. When Ghost can't be read, what's kept stays, with why (error).",
+      "description": "Read the drafts, the scheduled posts and the last published post from Ghost again. What was read is kept, and when Ghost can't be read, what's kept stays, with why (error).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -65,6 +69,17 @@
           "saved": {
             "type": "boolean",
             "description": "The posts were saved here (save_posts), not read from Ghost."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "The posts saved here are the sample data, which Remove sample data takes away."
+          },
+          "admin_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the owner opens Ghost Admin for the site, once Ghost has been read."
           },
           "error": {
             "type": [
@@ -133,6 +148,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -347,6 +369,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -399,6 +428,17 @@
             "type": "boolean",
             "description": "The posts were saved here (save_posts), not read from Ghost."
           },
+          "sample": {
+            "type": "boolean",
+            "description": "The posts saved here are the sample data, which Remove sample data takes away."
+          },
+          "admin_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the owner opens Ghost Admin for the site, once Ghost has been read."
+          },
           "error": {
             "type": [
               "string",
@@ -466,6 +506,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -680,6 +727,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -693,7 +747,7 @@
     },
     {
       "name": "save_posts",
-      "description": "Use a list of posts from somewhere else in place of Ghost's, until Ghost is read.",
+      "description": "Use a list of posts from somewhere else in place of the posts from Ghost, until Ghost is read.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -754,6 +808,12 @@
                   "minimum": -23,
                   "maximum": 23,
                   "description": "Hours added to days."
+                },
+                "words": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000,
+                  "description": "How many words it has."
                 }
               }
             }
@@ -790,6 +850,17 @@
           "saved": {
             "type": "boolean",
             "description": "The posts were saved here (save_posts), not read from Ghost."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "The posts saved here are the sample data, which Remove sample data takes away."
+          },
+          "admin_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the owner opens Ghost Admin for the site, once Ghost has been read."
           },
           "error": {
             "type": [
@@ -858,6 +929,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -1072,6 +1150,13 @@
                     "null"
                   ],
                   "description": "When it went out, or goes out for a scheduled post."
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "How many words it has; null when the connection didn't say."
                 }
               }
             },
@@ -1079,6 +1164,54 @@
           },
           "scheduled_total": {
             "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many sample posts Remove sample data would take away. Sample posts stay until Ghost is read or other posts are saved.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample posts left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Take away the sample posts and keep what was read from Ghost or saved. The page reads Ghost again when it opens.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Posts taken away"
           }
         }
       }
