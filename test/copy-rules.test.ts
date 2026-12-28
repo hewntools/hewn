@@ -59,8 +59,8 @@ export const RULES: { name: string; re: RegExp }[] = [
   // Every line is one sentence (the owner, 2026-12-27): a description, a row's second line, a hint, a notice, a
   // confirm's text, a toast. A sentence ends at . ! or ? before a capital. An abbreviation (e.g., i.e., etc.), a list
   // number at the start ("1. Open") and an ellipsis don't end one. Text across elements in an HTML template string is
-  // read as one line (a line and its button), so such a pair takes copy-ok-sentences. A fold body and a tooltip are where details
-  // go, so they take copy-ok-sentences, which lifts this rule alone.
+  // read as one line (a line and its button). Such a pair, a fold body and a tooltip (where details go) take
+  // copy-ok-sentences, which lifts this rule alone.
   { name: "two sentences (one per line, details behind a fold or cut)", re: TWO_SENTENCES },
 ];
 

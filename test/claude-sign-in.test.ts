@@ -186,7 +186,7 @@ describe("doctor: Claude Code's sign-in only where it builds or talks requests t
     const by = Object.fromEntries((await base({ builder: "claude", intake: "claude" })).map((c) => [c.name, c]));
     keychain = "open";
     assert.equal(by["Claude Code keychain"].state, "fail");
-    assert.match(by["Claude Code keychain"].detail, /isn't intact \(its link or its password\)/);
+    assert.match(by["Claude Code keychain"].detail, /^The Claude Code keychain isn't intact \(the link or the password\), so builds and talks stop/);
     assert.match(by["Claude Code keychain"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "a test's Hewn isn't the one the CLI finds by itself: its home in front");
     const remote = await base({ builder: "remote", intake: "remote" });
     assert.ok(!remote.some((c) => c.name === "Claude Code keychain"));
