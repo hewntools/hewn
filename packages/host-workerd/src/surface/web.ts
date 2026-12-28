@@ -1952,7 +1952,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
     // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
-    // opens Connections, at its row; a sign-in, the sign-in.
+    // opens Connections, at its row; a sign-in still to do, or one that ran out (Expired), the sign-in.
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
     // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
@@ -1962,7 +1962,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
     const keys = setup && x.health.detail?.startsWith("needs ") ? x.health.detail.slice(6).split(", ") : [];
     const named = keys.length && keys.every((k) => x.secrets.some((s) => s.name === k)) ? `Needs ${andList(keys.map((k) => secretInWords(x.id, k)))}` : null;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && x.secrets.some((k) => k.signIn && !k.optional && !k.set) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && (x.secrets.some((k) => k.signIn && !k.optional && !k.set) || (x.health.status === "expired" && !refused)) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.

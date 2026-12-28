@@ -542,8 +542,10 @@ async function signInDialog(capId, secretName) {
   const c = all.get(capId) ?? { id: capId, name: cap.name };
   const op = cap.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0];
   if (!op) return false;
-  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words.
-  const secret = (cap.requires?.secrets ?? []).find((s) => s.signIn && (!secretName || s.name === secretName));
+  // One secret its sign-in fills, marked (ABI 2.9): its own dialog, in its own words. Unnamed (the Inbox row of a sign-in
+  // that ran out), a needed one before an optional one.
+  const signs = (cap.requires?.secrets ?? []).filter((s) => s.signIn && (!secretName || s.name === secretName));
+  const secret = signs.find((s) => !s.optional) ?? signs[0];
   if (secret) return secretSignIn(capId, c, op, secret);
   return modal(
     (close) => {
