@@ -101,7 +101,13 @@ function explainLog(log: string[]): BuildFailure {
   if (/^The Keychain didn't answer when the Claude Code keychain was opened\./.test(msg)) return say("The builder couldn't start", msg.trim());
   const signIn = /^not signed in: ([\s\S]*)$/.exec(msg);
   // Hewn's own words, ending with the command that signs it in: whole, never cut short of it.
-  if (signIn) return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta, notSignedIn: true };
+  if (signIn) {
+    // The fact once, as the title; then the step and the command (the steward's ruling on #900's follow-up).
+    const [fact, ...rest] = signIn[1].trim().split("\n");
+    if (rest.length && / is not signed in\.$/.test(fact)) return { title: "The builder isn't signed in", detail: rest.join("\n"), ...meta, notSignedIn: true };
+    if (rest.length && / sign-in stopped working\.$/.test(fact)) return { title: fact.replace(/\.$/, ""), detail: rest.join("\n"), ...meta, notSignedIn: true };
+    return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta, notSignedIn: true };
+  }
   const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
   if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
   const key = /^key refused: ([\s\S]*)$/.exec(msg);

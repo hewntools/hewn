@@ -284,9 +284,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       // Its keychain on this Hewn (macOS): there but not intact (its link, its password), or its folder holding what Hewn
       // didn't make, stops every run on the sign-in; the Keychain not answering, maybe this once.
       const keychain = await (d.claudeKeychain ?? (() => claudeKeychain(d.home.root)))();
-      if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "The Claude Code keychain isn't intact (the link or the password), so builds and talks stop until it's signed in again", fix: claudeSignInCommand(d.home.root) });
+      if (keychain === "broken") add({ name: "Claude Code keychain", state: "fail", detail: "The Claude Code keychain is damaged.", fix: claudeSignInCommand(d.home.root) });
       if (keychain === "foreign") add({ name: "Claude Code keychain", state: "fail", detail: keychainForeignFact(d.home.root), fix: `move away the files from elsewhere, then ${claudeSignInCommand(d.home.root)}` });
-      if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when the Claude Code keychain was opened", fix: "run hewn doctor again in a moment" });
+      if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "The Keychain didn't answer when the Claude Code keychain was opened.", fix: "run hewn doctor again in a moment" });
       // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
       const talks = agent !== "claude" ? await loggedIn("claude") : true;
       if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code is not signed in for talks with your builder.", fix: claudeSignInCommand(d.home.root) });
