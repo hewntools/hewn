@@ -453,6 +453,11 @@ button .loader svg, .btn .loader svg { filter: none; }
    cover it. */
 .tile-mark + .tip { top: calc(100% + 6px + var(--fs-xs) + 6px); left: var(--s1); }
 .tile-mark + .tip.end { left: auto; right: var(--s1); }
+/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, ending at its end, since the tag sits at the end of
+   its row (an operation's, a request's) and a tooltip from its start would run off a phone. */
+.tip-anchor { position: relative; display: inline-flex; }
+/* Inside a glass card its own blur does nothing (a blur in a blur), so it's solid. */
+.tip-anchor > .tip { background: var(--sheen), var(--surface-solid); top: calc(100% + 6px); right: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
 .home-grid > :has(> .tile-mark:hover, > .tile-mark:focus-visible, > .tip:hover) { z-index: 3; }
 /* Folders: a glass tile the size of an icon with its first four tools, and the glass panel it opens in. */
 .app-icon.folder-tile { --mini: calc(var(--size) * .32); display: inline-grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; place-items: center; gap: calc(var(--size) * .07); padding: calc(var(--size) * .13); box-sizing: border-box; background: var(--surface); }

@@ -81,9 +81,6 @@ body > .wallpaper { position: fixed; }
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
-/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, from its start. */
-.tip-anchor { position: relative; display: inline-flex; }
-.tip-anchor > .tip { top: calc(100% + 6px); left: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
 /* Settings › Time zone: the browser's zone in words is long, so the line wraps rather than scrolls the sheet sideways. */
 .zone-use { white-space: normal; text-align: left; line-height: 1.35; }
 .menu.context { position: fixed; z-index: 60; }

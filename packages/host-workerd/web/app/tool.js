@@ -787,7 +787,8 @@ const latestOps = (operations) => {
 /** Operations the owner can run from a form. A connection's sign-in step isn't one: it takes a password, so it has its own sheet (Sign in) and never goes into the form's saved inputs. */
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
-const sidePill = (sideEffect, hitl = false) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus: false })];
+// The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
+const sidePill = (sideEffect, hitl = false, { focus = true } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus })];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -816,7 +817,7 @@ async function runPage(id, q) {
     { class: "side-list", "aria-label": "Operations" },
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
-      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl));
+      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false }));
       rows.set(op.name, b);
       return b;
     }),
