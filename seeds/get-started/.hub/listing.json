@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -38,6 +38,11 @@
     {
       "version": 7,
       "line": "A refusal shows the app glyph beside the app name",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "An app installed from More in Official Apps lands on Open it, and the steps after are about that app",
       "date": "2026-12-28"
     }
   ],

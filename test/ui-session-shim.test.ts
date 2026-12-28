@@ -205,6 +205,22 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.deepEqual(plain(await again), { apps: { habits: "installed" } });
   });
 
+  test("hewn.setup: the Official Apps' names and glyphs as the shelf shows them, anything else left out (follow-up to #839)", async () => {
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.setup();
+    const names = {
+      habits: { name: "Habits", glyph: "..#../.###./#####/.###./..#..", hue: 130, s: 1, path: "/Users/me" },
+      "plant-log": { name: "Plant Log", glyph: "<svg>", hue: 400, s: 9 },
+      "reading-list": { name: "" },
+      "Bad Id": { name: "X" },
+      "idea-tracker": { name: "Idea\u0000Tracker" },
+      "garmin-trends": { name: "Garmin\u202eTrends" },
+      notes: { name: "   " },
+    };
+    f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: { names } });
+    assert.deepEqual(plain(await asked), { names: { habits: { name: "Habits", glyph: "..#../.###./#####/.###./..#..", hue: 130, s: 1 }, "plant-log": { name: "Plant Log" } } });
+  });
+
   test("hewn.ask (Get started): done or not-now from the web client, anything else refused; refused outside it", async () => {
     assert.equal(await frame("").win.hewn.ask("modelKey"), "refused");
     const f = frame("", { embedded: true });

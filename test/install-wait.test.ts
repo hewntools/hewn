@@ -99,8 +99,8 @@ test("Get started's wait stops once the owner leaves it: no more looks, and null
 
 test("an install from Get started takes it past its door only while the owner is still where they pressed Install (#922)", () => {
   const door = { path: null, screen: "install" };
-  const past = { path: "ready", screen: "agent", done: ["ready-habits"] };
-  // Still there: the agents step, with the app marked.
+  const past = { path: "ready", screen: "open", done: ["ready-habits"] };
+  // Still there: Open it, with the app marked (an app from More in Official Apps too, follow-up to #839).
   assert.deepEqual(pastDoorSave(door, { ...door }, "habits"), past);
   // On along the same path to a later step: that step stays, and the app is still marked.
   assert.deepEqual(pastDoorSave(door, { path: null, screen: "change" }, "habits"), { screen: "change", done: ["ready-habits"] });
@@ -109,4 +109,5 @@ test("an install from Get started takes it past its door only while the owner is
   // Either unread: the step past the door, as before #922.
   assert.deepEqual(pastDoorSave(undefined, door, "habits"), past);
   assert.deepEqual(pastDoorSave(door, undefined, "habits"), past);
+  assert.deepEqual(pastDoorSave(door, { ...door }, "idea-tracker"), { path: "ready", screen: "open", done: ["ready-idea-tracker"] });
 });
