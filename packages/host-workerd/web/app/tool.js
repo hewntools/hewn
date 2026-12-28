@@ -390,13 +390,6 @@ const installSheetOpen = async (open) => {
   }
 };
 
-/**
- * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
- * "open" (one of the Official Apps, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
- * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
- * is set in Hewn's sheet, by the owner.
- */
 /** The most an app's page may put in its Change box (hewn.change). */
 const CHANGE_TEXT_MAX = 500;
 
@@ -408,13 +401,21 @@ const CHANGE_TEXT_MAX = 500;
  */
 async function answerChange(m, frame, asShipped, drawerApi) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
-  if (m.probe === true) return answer(drawerApi.open && (await asShipped()) ? "done" : "refused");
+  if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
   const text = typeof m.text === "string" ? m.text.trim() : "";
   if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
   if (!(await asShipped())) return answer("refused");
   drawerApi.open(text);
   answer("done");
 }
+
+/**
+ * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
+ * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
+ * "open" (one of the Official Apps, installed in place or opened). Only Get started as shipped with Hewn may ask, only from the
+ * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
+ * is set in Hewn's sheet, by the owner.
+ */
 
 async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
@@ -524,8 +525,9 @@ async function appPage(id, q) {
     return now?.getStarted === true && now.version === was.version;
   };
   // An Official App as shipped, for its page's hewn.change: the same gate, for any Official App unchanged since.
-  const asShipped = async () => {
-    const was = await gate.now();
+  // `settled`: the page that asks once its load is counted (a probe right after a Reload in place), as Get started's setup.
+  const asShipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
     if (!was?.asShipped) return false;
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);

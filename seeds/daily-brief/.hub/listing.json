@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -30,6 +30,11 @@
       "version": 5,
       "line": "The brief comes with bold, quotes and links, and dates in your language",
       "date": "2026-12-27"
+    },
+    {
+      "version": 6,
+      "line": "Suggest lines from your other apps, and see when the last brief went",
+      "date": "2026-12-28"
     }
   ],
   "schedules": [

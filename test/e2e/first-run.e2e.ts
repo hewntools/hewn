@@ -1004,6 +1004,19 @@ try {
 
   await step("an Official App as shipped puts words in its own Change box from a click (hewn.change), and nothing is sent; a changed copy can't, and says so before a click (#840)", async () => {
     const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+    // Anything that would send the box: a request for a build (intake) or a word to the builder (thread).
+    const sends: string[] = [];
+    const onRequest = (q: any) => q.method() === "POST" && /\/api\/(intake|capabilities\/habits\/thread)\b/.test(q.url()) && sends.push(q.url());
+    page.on("request", onRequest);
+    const promoted = async (id: string, what: string) => {
+      for (let i = 0; i < 120; i++) {
+        const b = await page.evaluate((x: string) => fetch(`/api/builds/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), id);
+        if (b.status === "promoted") return;
+        if (b.status === "failed") throw new Error(`${what} failed: ${JSON.stringify(b.log?.slice(-3))}`);
+        await page.waitForTimeout(500);
+      }
+      throw new Error(`${what} didn't go live in a minute`);
+    };
     try {
       // Habits from Official Apps, as shipped.
       const buildId = await page.evaluate(async (h: Record<string, string>) => {
@@ -1011,13 +1024,9 @@ try {
         const b = await fetch(`/api/bundles/${p.token}/install`, { method: "POST", headers: h, body: JSON.stringify({ name: p.suggestedName, sample: false, schedules: [] }) }).then((r) => r.json());
         return b.buildId as string;
       }, headers);
-      for (let i = 0; i < 120; i++) {
-        const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((x) => x.json()), buildId);
-        if (b.status === "promoted") break;
-        if (b.status === "failed") throw new Error(`Habits didn't install: ${JSON.stringify(b.log?.slice(-3))}`);
-        await page.waitForTimeout(500);
-      }
-      const builds = () => page.evaluate(() => fetch("/api/builds?n=50&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x.length));
+      await promoted(buildId, "Habits' install");
+      // The newest build, to see that none started.
+      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
@@ -1032,6 +1041,10 @@ try {
       if ((await (await habits()).evaluate(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
+      // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+      if ((await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
       const answer = await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
@@ -1041,17 +1054,13 @@ try {
       if ((await box.inputValue()) !== "Add a weekly chart of my streaks.") throw new Error(`the Change box holds ${JSON.stringify(await box.inputValue())}`);
       await page.waitForTimeout(800);
       if ((await builds()) !== before) throw new Error("hewn.change started a build");
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
       // Words too long, refused in the page itself.
       if ((await (await habits()).evaluate(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
       // A changed copy (its sample data, a version Official Apps didn't make): canChange says no, and a click is refused.
       const r = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/habits/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "add_habit", input: { name: "Read" } }]) }) }).then((x) => x.json()), headers);
-      for (let i = 0; i < 120; i++) {
-        const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((x) => x.json()), r.buildId);
-        if (b.status === "promoted") break;
-        if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
-        await page.waitForTimeout(500);
-      }
+      await promoted(r.buildId, "Habits' sample data");
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
@@ -1059,7 +1068,9 @@ try {
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
       if ((await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
       if (await page.locator(".drawer textarea").count()) throw new Error("a changed copy opened its Change box");
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
     } finally {
+      page.off("request", onRequest);
       await page.evaluate(async (h: Record<string, string>) => {
         await fetch("/api/capabilities/habits", { method: "DELETE", headers: h, body: JSON.stringify({ confirm: "habits" }) });
         await fetch("/api/capabilities/habits/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "habits" }) });

@@ -294,7 +294,8 @@
   const SUGGEST = "Suggest lines to include in the brief based on my other apps.";
   // Only where Change can open with it (Daily Brief as shipped): a changed copy has no band, rather than a button that can't.
   hewn.canChange?.().then((ok) => ($("suggest-band").hidden = !ok));
-  $("suggest").addEventListener("click", () => hewn.change(SUGGEST));
+  // Refused (the app changed since, or the click didn't reach Hewn): the band goes, rather than a button that can't.
+  $("suggest").addEventListener("click", () => hewn.change(SUGGEST).then((r) => r === "refused" && ($("suggest-band").hidden = true)));
   $("retry").addEventListener("click", load);
   load();
 })();

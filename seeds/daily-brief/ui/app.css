@@ -57,7 +57,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .hint { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--fs-sm); }
 .hint b { color: var(--text); font-weight: 600; }
 /* Near the top: lines from your other apps, asked for in Change. */
-.suggest { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: var(--s4) 0 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.suggest { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: var(--s4) 0 0; padding: var(--s3) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .suggest p { flex: 1; min-width: 12em; margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
 
 .group { margin-top: var(--s4); }

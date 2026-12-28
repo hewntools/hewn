@@ -242,10 +242,15 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.equal(await page.eval<boolean>(`document.querySelector("#suggest-band").hidden`), true);
       sent = [
         { id: 2, at: "2026-12-27T09:40:00.000Z", text: "Your brief\n\n• b", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." },
-        { id: 1, at: "2026-12-27T08:12:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "you", to: "Ada", error: null },
+        { id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "you", to: "Ada", error: null },
       ];
       await page.goto(site.url, 800);
+      // Noon UTC: the same day wherever the test runs.
       assert.match(await where(), /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/);
+      // One sent without a name for the chat: your own chat.
+      sent = [{ id: 3, at: "2026-12-28T12:00:00.000Z", text: "Your brief\n\n• c", lines: 1, by: "schedule", to: null, error: null }, ...sent];
+      await page.goto(site.url, 800);
+      assert.match(await where(), /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
