@@ -426,7 +426,8 @@ const SCREENS = {
         el("p", { class: "lede" }, "An ", kw("agent", "concepts.md#agents"), " is an AI program that acts for you."),
         el("ul", { class: "list gslist", "aria-label": "Agents" }, rows.filter(([on]) => on).map(([, x]) => x), rows.filter(([on]) => !on).map(([, x]) => x)),
         el("h2", { class: "q" }, `Try it in ${leadName}`),
-        el("div", { class: "prompt" }, el("q", {}, a.try.prompt), copy),
+        // What the owner types to an agent, word for word: the app named as typed, no glyph.
+        el("div", { class: "prompt" }, el("q", { "data-bare-name": "" }, a.try.prompt), copy),
         el(
           "div",
           { class: "tm-term", "aria-hidden": "true" },
