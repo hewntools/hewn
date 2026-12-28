@@ -893,7 +893,8 @@ async function connectionPage(c, cap, all, agents, calls) {
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, `Checked ${ago(hl.checkedAt)}${hl.detail ? `, ${hl.detail}` : ""}`)), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
+        h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
       } else healthRow.hidden = true;
     })
