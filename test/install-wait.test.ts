@@ -7,7 +7,9 @@ import { test } from "node:test";
 type Build = { status: string; capabilityId?: string };
 type Clock = { now: () => number; sleep: (ms: number) => Promise<void>; every?: number; going?: () => boolean };
 type Listed = { buildId: string; kind: string; status: string; request?: { source?: { from: string; id: string } } };
-const { afterWait, installOnItsWay, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
+type Where = { path: string | null; screen: string | null } | undefined;
+const { afterWait, installOnItsWay, pastDoorSave, settled, OPEN_WAIT_MS } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/install-wait.js"))) as {
+  pastDoorSave: (at: Where, now: Where, id: string) => { path?: string; screen: string | null; done: string[] } | null;
   afterWait: (done: Build | null, at: { sheetOpen: boolean; stillHere: boolean }) => "tool" | "build" | null;
   installOnItsWay: (builds: Listed[], id: string) => Listed | null;
   settled: (look: () => Promise<Build | null>, ms: number, clock?: Clock) => Promise<Build | null>;
@@ -93,4 +95,18 @@ test("Get started's wait stops once the owner leaves it: no more looks, and null
   const going = () => r.at() < 2000;
   assert.equal(await settled(r.look, OPEN_WAIT_MS, { ...r.clock, going }), null);
   assert.equal(r.looks(), 5);
+});
+
+test("an install from Get started takes it past its door only while the owner is still where they pressed Install (#922)", () => {
+  const door = { path: null, screen: "install" };
+  const past = { path: "ready", screen: "agent", done: ["ready-habits"] };
+  // Still there: the agents step, with the app marked.
+  assert.deepEqual(pastDoorSave(door, { ...door }, "habits"), past);
+  // On along the same path to a later step: that step stays, and the app is still marked.
+  assert.deepEqual(pastDoorSave(door, { path: null, screen: "change" }, "habits"), { screen: "change", done: ["ready-habits"] });
+  // Another path picked since: nothing is saved.
+  assert.equal(pastDoorSave(door, { path: "build", screen: "install" }, "habits"), null);
+  // Either unread: the step past the door, as before #922.
+  assert.deepEqual(pastDoorSave(undefined, door, "habits"), past);
+  assert.deepEqual(pastDoorSave(door, undefined, "habits"), past);
 });

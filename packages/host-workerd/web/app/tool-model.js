@@ -58,13 +58,14 @@ function modelSpend(m, id) {
 const capsKey = (m) => (m.host ? "capabilityCapsHost" : "capabilityCapsUsd");
 const ownCap = (m, id) => m[capsKey(m)]?.[id];
 /** Set a tool's own cap (blank: none of its own) and say what it is now. */
-async function saveOwnCap(c, m, value) {
+async function saveOwnCap(c, m, value, { quiet = false } = {}) {
   const v = String(value).trim();
   const next = { ...m[capsKey(m)] };
   if (v === "") delete next[c.id];
   else next[c.id] = Number(v);
   await api("/models", { method: "PUT", body: { [capsKey(m)]: next } });
-  toast(v === "" ? "No cap for this app" : m.host ? `At most ${Number(v)} ${modelSpend(m, c.id).unit} a month` : `At most $${Number(v)} a month`);
+  // quiet: a box that saves as it's left says nothing when it saved (Info's cap row).
+  if (!quiet) toast(v === "" ? "No cap for this app" : m.host ? `At most ${Number(v)} ${modelSpend(m, c.id).unit} a month` : `At most $${Number(v)} a month`);
   pollInbox();
 }
 

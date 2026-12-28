@@ -84,17 +84,16 @@ async function setRows(rows, rec) {
 
 const rowLine = (r) => `${r.what}: ${r.to}`;
 
-/** The button in Get started that asks for these changes, as the owner sees it under the report. */
-const RETRY = "Set it up";
 
 /**
- * Why the confirm as a whole set nothing, in one sentence: the request was used, ran out or Get started was changed
- * since (all of them "not found"), no answer, or the API's own words. Ends with the retry.
+ * Why the confirm as a whole set nothing, as a fact: the request isn't open (used, run out, or Get started changed
+ * since: all of them "not found"), no answer, or the API's own words. The first two have Go to Get started under them
+ * (goBack): asking again is a pick there (#839).
  */
-function whyNone(e, c) {
-  if (e?.status === 404) return ["This request has expired, was already answered, or ", capRef(c, c.id, { size: 18 }), " was changed since, so press ", h("b", {}, RETRY), " again."];
-  if (e instanceof TypeError || e?.status === 0) return ["No answer came back, so check that Hewn is running, then press ", h("b", {}, RETRY), " again."];
-  return e?.message ?? String(e);
+function whyNone(e) {
+  if (e?.status === 404) return { line: "This request is no longer open.", goBack: true };
+  if (e instanceof TypeError || e?.status === 0) return { line: "No answer came back.", goBack: true };
+  return { line: e?.message ?? String(e), goBack: false };
 }
 
 /** Why a change wasn't set, in the owner's words: the agent gone since the confirm opened, no answer, or the API's own words. */
@@ -109,7 +108,7 @@ function whereToChange(rows, close, c) {
   const go = (label, href) => h("a", { href, onclick: () => close() }, label);
   // The later agents' choice has no place of its own outside Get started (the only tool Allow answers): only trying again there sets it.
   const places = [rows.some((r) => r.setting && !r.setting.agentApprovalMode) && go("Settings", "#/settings/ai"), rows.some((r) => r.agent) && go("Agents", "#/agents")].filter(Boolean);
-  if (!places.length) return ["Press Set it up in ", go(capRef(c, "get-started", { size: 18 }), "#/app/get-started"), " to try again."];
+  if (!places.length) return ["Pick it again in ", go(capRef(c, "get-started", { size: 18 }), "#/app/get-started"), "."];
   return [`Change ${rows.length > 1 ? "them" : "it"} in `, ...places.flatMap((p, i) => (i ? [" or ", p] : [p])), "."];
 }
 const changeList = (rows) =>
@@ -159,9 +158,9 @@ async function allowSheet(c, ask, rec) {
         h("h2", {}, set.length ? "Some changes weren't set" : "The changes weren't set"),
         set.length > 0 && h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Set"), changeList(set)),
         h("div", { class: "stack-xs" }, h("span", { class: "eyebrow" }, "Not set"), h("ul", { class: "allow-list" }, failed.map(([r, e]) => h("li", r.icon ? {} : { class: "no-icon" }, r.icon, h("span", { class: "what" }, rowLine(r)), !whole && h("span", { class: "chg" }, whyNot(r, e)))))),
-        whole && h("p", {}, ...[whyNone(whole, c)].flat()),
+        whole && h("p", {}, whyNone(whole).line),
         h("p", { class: "small muted" }, ...whereToChange(failed.map(([r]) => r), close, c)),
-        sheetActions(h("button", { class: "primary", onclick: () => close() }, "OK")),
+        sheetActions(whole && whyNone(whole).goBack && h("a", { class: "btn", href: `#/app/${enc(c.id)}`, onclick: () => close() }, "Go to ", capRef(c, c.id, { size: 18 })), h("button", { class: "primary", onclick: () => close() }, "OK")),
       ],
       { width: 460, cls: "allow-sheet" },
     );

@@ -590,12 +590,14 @@ const boxPx = (size) => {
  */
 function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
+  let locked = false;
   let problem = null;
   const picks = sizesOf(w.sizes).map((s) => {
     const [bw, bh] = boxPx(s);
     const preview = h("div", { class: "size-preview", inert: true });
     const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
     btn.addEventListener("click", () => {
+      if (locked) return;
       press(s);
       on(s);
     });
@@ -635,11 +637,30 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   load();
   // Named by its widget: the add sheet shows several strips at once.
   const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
+  // The pressed size in view while the strip shows and whenever it changes width (#846): on a phone the size picked
+  // from the start can sit past the right edge. Once the owner scrolls the strip, it stays where they left it.
+  let moved = false;
+  for (const kind of ["pointerdown", "wheel", "keydown"]) el.addEventListener(kind, () => (moved = true), { passive: true });
+  new ResizeObserver(() => {
+    const p = picks.find((x) => x.s === size)?.el;
+    if (moved || !p || !el.clientWidth) return;
+    const [er, pr] = [el.getBoundingClientRect(), p.getBoundingClientRect()];
+    if (pr.right > er.right) el.scrollLeft += pr.right - er.right + 16;
+    else if (pr.left < er.left) el.scrollLeft -= er.left - pr.left + 16;
+  }).observe(el);
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
   };
-  return { el, bar: scrollBar(el), load, press };
+  // Locked (a widget placed from the ready page): the sizes still scroll and are still heard, the pressed one included,
+  // but a press changes nothing.
+  const lock = () => {
+    locked = true;
+    for (const p of picks) p.btn.setAttribute("aria-disabled", "true");
+  };
+  const bar = scrollBar(el);
+  bar.addEventListener("pointerdown", () => (moved = true));
+  return { el, bar, load, press, lock };
 }
 
 /**
@@ -677,46 +698,58 @@ function scrollBar(row) {
 }
 
 /**
- * #676 A tool's widgets at the foot of the page shown when its install is ready: each once, with Add to Home…, which
- * opens the add sheet for it (its size is picked there) and turns into an On Home pill once it's added. While the tool
- * has data of its own, each shows live at its size on Home, else the size the add sheet starts at; until then a live
- * widget would only say it's empty, so the widget is named alone. It takes `slot`'s place; a tool without widgets
- * leaves nothing there.
+ * #676 A tool's widgets at the foot of the page shown when its install is ready, as the picker of Add to Home (#846,
+ * the steward's D4) without its tools, "Describe a new one" and Cancel: each widget once, live at every size it comes in
+ * (its empty state until the tool has data, as in the sheet), the size Home starts it at picked, its options under the
+ * sizes, and an Add to Home of its own. Once added, the button is an On Home pill and the ring stays on the size placed;
+ * one already on Home shows so from the start. It takes `slot`'s place; a tool without widgets leaves nothing there.
  */
 async function readyWidgets(c, slot) {
-  const [{ gallery, layout }, data] = await Promise.all([api("/home"), api(`/capabilities/${enc(c.id)}/data`).catch(() => null)]);
+  const { gallery, layout } = await api("/home");
   const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
   if (!offered.length) return void slot.remove();
-  const live = (data?.rows ?? 0) > 0;
   const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
-  const rows = offered.map((w) => {
+  const blocks = offered.map((w) => {
     const home = placed(w, layout);
-    const stage = h("div", {});
-    const show = (size) => live && put(stage, widgetPreview(c, c.id, w, { size }).el);
-    show(home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]));
-    const right = h("span", { class: "row tight" });
-    const onHome = (e) => {
-      put(right, h("span", { class: "pill ok" }, "On Home"));
-      show(e.size);
+    let size = home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]);
+    const required = new Set(w.inputSchema?.required ?? []);
+    const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
+    for (const [n, f] of fields) home?.input && f.write(home.input[n]);
+    const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
+    const strip = sizeStrip(c, c.id, w, { size, input: home?.input ?? {}, on: (s) => (size = s) });
+    for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
+    const options = fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null;
+    const foot = h("div", { class: "row ready-widget-foot" });
+    // On Home: the sizes and options stay as placed, for Home to change from now on.
+    const onHome = () => {
+      put(foot, h("span", { class: "pill ok" }, "On Home"));
+      strip.lock();
+      if (options) options.inert = true;
     };
-    const add = h("button", { class: "sm primary" }, "Add to Home…");
+    const add = h("button", { class: "primary" }, "Add to Home");
     add.addEventListener("click", async () => {
       add.disabled = true;
       try {
-        await addWidgetSheet({ capabilityId: c.id, widget: w.name, onAdded: () => {} });
-        const now = placed(w, (await api("/home")).layout);
-        if (now) onHome(now);
+        const input = readInput();
+        await api("/home/widgets", { method: "POST", body: { id: c.id, widget: w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
+        onHome();
       } catch (err) {
-        fail(err);
-      } finally {
         add.disabled = false;
+        fail(err);
       }
     });
-    if (home) onHome(home);
-    else put(right, add);
-    return h("div", { class: "stack-sm" }, h("div", { class: "row between" }, h("span", {}, w.title), right), live && stage);
+    if (home) onHome();
+    else put(foot, add);
+    return h(
+      "div",
+      { class: "widget-choice" },
+      h("div", { class: "col" }, h("span", { class: "strong" }, w.title), w.description ? h("span", { class: "small muted" }, w.description) : null),
+      h("div", { class: "card size-stage" }, strip.el, strip.bar),
+      options,
+      foot,
+    );
   });
-  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), rows));
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), h("div", { class: "widget-choices" }, blocks)));
 }
 
 /**

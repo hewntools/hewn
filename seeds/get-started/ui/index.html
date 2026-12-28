@@ -7,8 +7,8 @@
   <title>Get started</title>
   <link rel="stylesheet" href="/_platform/ui.css">
   <style>
-    /* Get started's own look on top of ui.css (#679, sketches 679-first2-a and 679-steps2): leaf, Hewn's own apps' colour,
-       with plum as its second, on a neutral page (look.json). Buttons are ui.css's. */
+    /* Get started's own look on top of ui.css (#839, sketches r5-a1 to r5-a6): leaf, Hewn's own apps' colour, with plum
+       as its second, on a neutral page (look.json). Buttons are ui.css's. */
     :root, [data-theme] {
       --leaf: light-dark(oklch(0.52 0.14 135), oklch(0.8 0.15 132));
       --leaf-soft: light-dark(oklch(0.52 0.14 135 / .12), oklch(0.8 0.15 132 / .14));
@@ -16,77 +16,115 @@
       --plum-soft: light-dark(oklch(0.5 0.14 330 / .1), oklch(0.78 0.12 330 / .14));
     }
     body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
-    main { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 40px 24px 56px; }
-    main.wide { max-width: 920px; }
+    /* The checklist on the left, the step on the right. */
+    main { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: 40px 24px 56px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; align-items: start; }
+    .main { min-width: 0; }
     .eyebrow { font: 550 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--leaf); }
-    h1 { font: 700 38px/1.1 var(--font); letter-spacing: -0.02em; margin: 22px 0 14px; }
-    main.wide h1 { text-align: center; margin-bottom: 22px; }
+    h1 { font: 700 38px/1.1 var(--font); letter-spacing: -0.02em; margin: 0 0 14px; }
     h2 { font-size: 24px; letter-spacing: -0.02em; margin: 6px 0 12px; }
+    .q { font-size: var(--fs-lg); margin: 22px 0 10px; }
     .lede { color: var(--text-2); font-size: 17px; margin: 0 0 20px; }
+    .why { border-left: 3px solid var(--plum); padding: 4px 0 4px 12px; margin: 0 0 16px; color: var(--text-2); font-size: 15px; }
     .muted { color: var(--text-2); }
-    .faint { color: var(--text-3); }
     .small { font-size: 13px; }
     .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .grow { flex: 1; min-width: 0; }
-    button.link { padding: 0; border: 0; background: none; color: var(--leaf); font: inherit; font-weight: 600; height: auto; }
-    button.link:hover { background: none; text-decoration: underline; }
-
-    /* The steps: one bar in segments joined end to end, each with its name under it. Done leaf, this one half filled,
-       the rest grey. Only the bar's two ends are round. */
-    .gsprog { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; max-width: 640px; margin: 0 auto; }
-    .gsprog .sg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; min-width: 0; height: auto; padding: 2px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-3); font: 400 var(--fs-xs) var(--font); text-align: center; cursor: pointer; white-space: normal; }
-    .gsprog .sg:hover { background: none; color: var(--text); }
-    .gsprog .sg i { display: block; height: 6px; border-radius: 0; background: var(--surface-3); }
-    .gsprog .sg:first-child i { border-radius: 3px 0 0 3px; }
-    .gsprog .sg:last-child i { border-radius: 0 3px 3px 0; }
-    .gsprog .sg span { padding: 0 3px; }
-    .gsprog .sg.done { color: var(--text-2); }
-    .gsprog .sg.done i { background: var(--leaf); }
-    .gsprog .sg.here { color: var(--text); font-weight: 650; cursor: default; }
-    .gsprog .sg.here i { background: linear-gradient(90deg, var(--leaf) 50%, var(--leaf-soft) 50%); }
-
-    /* The first view: you and your agents on either side of Hewn, wired to the same apps inside it. */
-    .dia { display: grid; align-items: center; margin: 0 auto 8px; }
-    .dia.a { grid-template-columns: 1fr 48px auto 48px 1fr; }
-    /* An agent and an app on one line: the agent's name hangs under its mark, so the mark, the wire and the app's
-       glyph share a middle. */
-    .dia.small { grid-template-columns: auto 48px auto; justify-content: center; margin-bottom: 40px; }
-    .dia.small .actor { position: relative; }
-    .dia.small .actor b { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; white-space: nowrap; }
-    .wire { height: 2px; background: repeating-linear-gradient(90deg, var(--leaf) 0 6px, transparent 6px 11px); }
-    .actor { display: grid; justify-items: center; gap: 6px; text-align: center; }
-    .actor b { font-size: var(--fs-md); }
-    .actor > span { font-size: var(--fs-xs); color: var(--text-2); }
-    .lgs, .pics { display: flex; gap: 6px; justify-content: center; }
-    .hewnbox { border: 2px solid var(--leaf); border-radius: 22px; padding: 12px 18px 16px; background: var(--surface-solid); box-shadow: var(--shadow); }
-    .dia.small .hewnbox { padding: 10px; border-radius: 16px; }
-    .hb-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: var(--fs-sm); }
-    .aps { display: flex; gap: 14px; }
-    .ap { display: grid; justify-items: center; gap: 5px; font-size: 11px; color: var(--text-2); min-width: 64px; white-space: nowrap; text-align: center; }
+    a.kw { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+    .title-row { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+    .title-row h1 { margin: 0; }
     .app-icon .icon-mask.logo { width: 54%; height: 54%; }
+    .cap-ref { vertical-align: middle; }
+    /* A picture in the page's theme: the dark one on a dark page. */
+    .pic-dk { display: none; }
+    [data-theme="dark"] .pic-lt { display: none; }
+    [data-theme="dark"] .pic-dk { display: block; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pic-lt { display: none; } :root:not([data-theme="light"]) .pic-dk { display: block; } }
 
-    /* The three ways in: a card each, the whole card its button. */
-    .q { text-align: center; font-size: var(--fs-lg); margin: 34px 0 14px; }
-    .cards3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .ch { position: relative; display: grid; gap: 8px; align-content: start; padding: 18px; border-radius: 18px; background: var(--surface-solid); border: 1px solid var(--border); color: var(--text); }
-    .ch:hover, .ch:focus-within { border-color: var(--leaf); }
-    .ch h3 { margin: 4px 0 0; font-size: var(--fs-md); }
-    .ch p { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-    .ch-go { all: unset; cursor: pointer; }
-    .ch-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-    .ch-go:focus-visible::after { outline: 2px solid var(--leaf); outline-offset: 2px; }
-    .ch-pic { display: flex; gap: 6px; }
+    /* The checklist: each step a button, the ones before this one ticked. On a phone, a row of dots and "N of 6". */
+    .side { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 10px; }
+    .side .ttl { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 17px; }
+    .side ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .side li { border-radius: 10px; color: var(--text-2); }
+    .stepbtn { all: unset; box-sizing: border-box; display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+    .stepbtn:hover { color: var(--text); }
+    .stepbtn:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+    .side li .ck { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; font-size: 11px; box-sizing: border-box; }
+    .side li.ok .ck { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+    .side li.here { background: var(--leaf-soft); color: var(--text); font-weight: 600; }
+    .side li.here .stepbtn { cursor: default; }
+    .side li.here .ck { border-color: var(--leaf); }
+    .side .now { display: none; }
+    .sdocs { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    .sdocs .eyebrow, .docs .eyebrow { margin: 0 0 2px; }
+    .sdocs a, .docs a { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .sdocs a:hover, .docs a:hover { text-decoration: underline; }
+    .docs { display: none; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
 
-    /* A step's own action, and Back, Later and Next at its foot. */
+    /* A step's own action, and Back and Next at its foot. */
     .act { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
-    .act:empty { display: none; }
     .gsfoot { display: flex; align-items: center; gap: 12px; margin-top: 28px; }
-    .gsfoot .later { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); text-decoration: none; }
-    .gsfoot .later:hover { color: var(--text); }
     .ghost { background: none; border: 0; box-shadow: none; color: var(--text); font: 600 14px var(--font); padding: 6px 4px; cursor: pointer; text-decoration: none; height: auto; }
     .ghost:hover { background: none; text-decoration: underline; }
+    .btn { border-radius: 12px; padding: 10px 16px; font: 600 15px var(--font); cursor: pointer; text-decoration: none; }
+    .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+    .bglyph { display: inline-flex; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+    .bglyph svg { width: 100%; height: 100%; fill: currentColor; }
+    button .cap-ref { margin-left: 4px; }
+    .said { margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
+    .said:empty { display: none; }
+    .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 14px; font-size: 13.5px; }
+    .pill.ok { background: var(--leaf-soft); color: var(--leaf); }
 
-    /* A lesson: how the parts work, as glyphs, nodes and arrows. */
+    /* 1. The apps, a card each as in Official Apps, with its picture on top. */
+    .ocards { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .ocard { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
+    .ocard[data-lead] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
+    .ocard .shot { height: 150px; background: linear-gradient(160deg, oklch(0.95 0.04 var(--h)), oklch(0.9 0.05 var(--h))); display: flex; justify-content: center; align-items: flex-end; overflow: hidden; }
+    .ocard .shot img { width: 86%; border-radius: 8px 8px 0 0; box-shadow: 0 4px 18px #0002; }
+    .ocard .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .ocard .nm { display: flex; gap: 8px; align-items: center; }
+    .ocard .nm b { flex: 1; min-width: 0; font-weight: 650; }
+    .ocard p { margin: 0; font-size: 13.5px; color: var(--text-2); flex: 1; }
+    .ocard .ft { display: flex; justify-content: space-between; align-items: center; min-height: 37px; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
+    .official { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--leaf); }
+    .busy { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); width: 120px; }
+    .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+    .pbar i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: var(--leaf); animation: pbar 1.4s ease-in-out infinite; }
+    @keyframes pbar { from { left: -40%; } to { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .pbar i { animation: none; left: 0; width: 60%; } }
+    .more { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .more:hover { text-decoration: underline; }
+    .center { text-align: center; }
+    p.plan { margin-top: 14px; }
+
+    /* 2. An app's three parts, each with a picture. */
+    .explain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 18px; }
+    .explain > div { border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); padding: 14px; display: grid; grid-template-rows: auto 150px auto; gap: 10px; }
+    .explain b { font-size: 14px; }
+    .explain > div > span { font-size: 13px; color: var(--text-2); }
+    .explain .media { border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--surface); }
+    .explain .media img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .explain .media.widget img { width: auto; max-width: 100%; height: 100%; object-fit: contain; }
+    .ops { list-style: none; margin: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; align-self: stretch; justify-content: center; flex: 1; }
+    .ops li { display: grid; grid-template-columns: 6ch 1fr; gap: 8px; align-items: center; justify-items: start; font-size: 12.5px; }
+    .ops code { font: 12px/1.3 var(--mono); }
+    .ops .pill { font: 10.5px/1 var(--mono); padding: 3px 6px; }
+
+    /* 3. The agents (ui.css .list), and one trying the app. */
+    .gslist { margin: 0; }
+    .gslist li { gap: 12px; }
+    .gslist .sub { font-size: 13px; color: var(--text-2); }
+    .prompt { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); font-size: 15px; margin: 8px 0; }
+    .prompt q { flex: 1; font-style: italic; }
+    .tm-term { border-radius: 14px; background: var(--log-bg); color: var(--log-text); font: 13.5px/1.7 var(--mono); border: 1px solid var(--border-strong); overflow: hidden; margin: 10px 0 14px; }
+    .tm-term .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid oklch(1 0 0 / 0.08); font: 13px var(--font); color: oklch(0.75 0.01 260); }
+    .tm-term pre { margin: 0; padding: 10px 14px; font: inherit; white-space: pre-wrap; }
+    .tm-term .pr { color: var(--leaf); }
+    .tm-term .dim { color: oklch(0.68 0.01 260); }
+    .tm-term .call { color: oklch(0.95 0 0); }
+    .tm-term .call::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 1ch; border-radius: 2px; background: var(--leaf); vertical-align: 1px; }
+
+    /* 4. How a change goes live, as glyphs, nodes and arrows; then a change to try, with the app after it. */
     .lesson { display: flex; align-items: stretch; margin: 0 0 22px; padding: 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); }
     .node { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; min-width: 0; padding: 4px 6px; }
     .node .col { align-items: center; gap: 2px; }
@@ -94,142 +132,96 @@
     .node .sub { font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
     .node.hl .lbl { color: var(--leaf); }
     .arrow { flex: none; align-self: center; color: var(--text-3); font: 600 16px var(--mono); padding: 0 2px; }
+    .prev { display: grid; grid-template-columns: minmax(0, 1fr) 24px 220px; gap: 12px; align-items: center; margin: 0 0 12px; }
+    .prev .prompt { margin: 0; flex-direction: column; align-items: stretch; gap: 10px; }
+    .prev .prompt button { align-self: flex-start; }
+    .prev .arr { text-align: center; color: var(--text-3); font-size: 20px; }
+    /* The app after the change, drawn in its own colour (--mh, its hue). */
+    .mock { --ink: oklch(0.58 0.14 var(--mh)); --pale: oklch(0.88 0.04 var(--mh)); border-radius: 12px; border: 1px solid var(--border); background: oklch(0.97 0.02 var(--mh)); padding: 10px 12px; font-size: 11.5px; color: oklch(0.35 0.08 var(--mh)); height: 116px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .mock > b { font-size: 12.5px; color: oklch(0.3 0.1 var(--mh)); }
+    .mock .bars { display: flex; align-items: flex-end; gap: 6px; height: 60px; }
+    .mock .bars i { flex: 1; background: var(--ink); border-radius: 3px 3px 0 0; }
+    .mock .days { display: flex; gap: 5px; }
+    .mock .days i { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); }
+    .mock .days i.skip { background: transparent; border: 2px dashed var(--ink); box-sizing: border-box; }
+    .mock .days i.off { background: var(--pale); }
+    .mock .year { display: grid; grid-template-columns: repeat(26, 1fr); gap: 2px; }
+    .mock .year i { aspect-ratio: 1; border-radius: 1px; background: var(--pale); }
+    .mock .year i.on { background: var(--ink); }
+    .mock .row { display: flex; gap: 6px; align-items: center; background: #fff8; border-radius: 6px; padding: 4px 6px; }
+    .mock .row .ck { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); flex: none; }
+    .mock .note { font-style: italic; opacity: .8; padding-left: 18px; }
+    .mock .rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .mock .rooms div { background: #fff8; border-radius: 6px; padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; }
+    .mock .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .mock .cal i { height: 22px; border-radius: 3px; background: #fff9; display: grid; place-items: center; font-style: normal; font-size: 9px; }
+    .mock .cal i.w { background: var(--ink); color: #fff; }
+    .mock .li { display: flex; justify-content: space-between; gap: 8px; background: #fff8; border-radius: 6px; padding: 3px 6px; }
+    .mock .pics { display: flex; gap: 5px; }
+    .mock .pics i { width: 34px; height: 34px; border-radius: 6px; background: linear-gradient(160deg, oklch(0.8 0.08 var(--mh)), oklch(0.55 0.12 var(--mh))); }
+    .mock .goal { display: flex; gap: 10px; align-items: center; }
+    .mock .ring { width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--ink) 0 50%, var(--pale) 0); display: grid; place-items: center; }
+    .mock .ring::after { content: ""; width: 38px; height: 38px; border-radius: 50%; background: oklch(0.97 0.02 var(--mh)); }
+    .mock .quote { font-style: italic; background: #fff8; border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--ink); }
 
-    .card { border: 1px solid var(--border); background: var(--surface); border-radius: 18px; padding: 18px; }
-    .card p { margin: 0 0 12px; }
-    .card .act { margin-top: 12px; }
-    .btn { border-radius: 12px; padding: 10px 16px; font: 600 15px var(--font); cursor: pointer; text-decoration: none; }
-    .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
-    .said { margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
-    .said:empty { display: none; }
+    /* 5. Each setting a row, its answers a segmented control. */
+    .opts { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+    .opts .o { display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .opts .o:last-child { border-bottom: 0; }
+    .opts .o .col { flex: 1; gap: 3px; }
+    .opts .o .sub { font-size: 13px; color: var(--text-2); }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 2px; background: var(--surface-2); flex: none; }
+    .seg button { all: unset; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; cursor: pointer; }
+    .seg button:focus-visible { outline: 2px solid var(--leaf); }
+    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #0002; cursor: default; }
+    .seg button:disabled { opacity: .6; }
+    .defs { margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+    .defs b { color: var(--text); }
 
-    /* Describe an app: what a good request says. */
-    .hints { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 4px; }
-    .hint { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); padding: 12px; border-radius: 14px; border: 1px solid var(--border); }
-    .hint em { font-style: normal; color: var(--text); }
-    .tag { align-self: flex-start; font: 600 11.5px/1 var(--mono); padding: 4px 8px; border-radius: 6px; background: var(--plum-soft); color: var(--plum); }
-    .tries { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
-    .try-chip { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 12px; font: 500 13px var(--font); cursor: pointer; box-shadow: none; height: auto; }
-    .try-chip[aria-pressed="true"] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
-    .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 14px; font-size: 13.5px; }
-    .band .grow { flex: 1; }
-
-    /* Start with something ready: a card an app, as in Official Apps, with Install, then Installing with a bar, then
-       Installed and Open. */
-    .gs-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .gs-card { margin: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
-    .gs-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .gs-card-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .gs-card > .small { flex: 1; }
-    .gs-card-foot { display: flex; align-items: center; gap: 6px; min-height: 37px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--border); }
-    .gs-card-foot > :last-child { margin-left: auto; }
-    .official { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); }
-    .gs-card .pill { font-family: var(--font); letter-spacing: normal; }
-    @media (max-width: 760px) { .gs-cards { grid-template-columns: 1fr; } }
-    .busy { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); width: 120px; }
-    .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
-    .pbar i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: var(--leaf); animation: pbar 1.4s ease-in-out infinite; }
-    @keyframes pbar { from { left: -40%; } to { left: 100%; } }
-    @media (prefers-reduced-motion: reduce) { .pbar i { animation: none; left: 0; width: 60%; } }
-    .more { display: block; text-align: center; margin: 14px 0 0; color: var(--leaf); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; }
-    .more:hover { text-decoration: underline; }
-
-    /* Agents: one row each (ui.css .list), with Connect. */
-    .gslist { margin: 0 auto; }
-    .gslist li { gap: 12px; }
-
-    /* Choices drawn as cards: the chosen one leaf. */
-    .pipes { display: flex; flex-direction: column; gap: 10px; }
-    .pipe { display: grid; grid-template-columns: 200px 1fr; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); text-align: left; color: var(--text); font: inherit; white-space: normal; height: auto; box-shadow: none; cursor: pointer; }
-    .pipe:hover { background: var(--surface); border-color: var(--border-strong); }
-    .pipe[aria-pressed="true"] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
-    .pipe h4 { margin: 0; font-size: 16px; }
-    .pipe p { margin: 0; font-size: 12.5px; color: var(--text-2); }
-
-    /* When an agent changes an app: each style as the stops a change passes, filling the card at equal widths. */
-    .fine q { color: var(--text); font-weight: 650; }
-    .stops { display: flex; align-items: center; gap: 4px; min-width: 0; }
-    .stop { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 11.5px; padding: 6px 4px; border-radius: 7px; background: var(--surface-2); color: var(--text); font-weight: 550; white-space: nowrap; }
-    .stop.you { background: var(--plum-soft); color: var(--plum); font-weight: 650; }
-    .stop.off { background: transparent; border: 1px dashed var(--border-strong); color: var(--text-3); font-weight: 400; text-decoration: line-through; }
-    .stop.live { background: var(--leaf-soft); color: var(--leaf); font-weight: 650; }
-    .stops .ar { flex: none; color: var(--text-3); font-size: 11px; }
-    .fine { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
-    .fine summary { cursor: pointer; font-size: 14px; color: var(--text-2); }
-    .fine p { margin: 8px 0 0; }
-    .fine + .fine { margin-top: 6px; padding-top: 0; border-top: 0; }
-    .questions { display: grid; gap: 12px; margin-top: 12px; }
-    .question { margin: 0; padding: 14px 18px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-solid, var(--surface)); }
-    .question legend, .question h3 { float: left; width: 100%; margin: 0 0 8px; padding: 0; font-size: 15px; font-weight: 650; }
-    .answer { clear: both; display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
-    .answer input { margin: 4px 0 0; accent-color: var(--leaf); }
-    .answer > span { display: flex; flex-direction: column; }
-    .answer b { font-size: 15px; font-weight: 550; }
-    .answer > span > span { font-size: 13px; color: var(--text-2); }
-    .fine ul, .fine ol { margin: 8px 0 0; padding-left: 18px; }
-    .fine li + li { margin-top: 6px; }
-    .said a, .fine a, .card a:not(.btn) { color: var(--leaf); font-weight: 600; }
-
-    /* Connect something you use: the services, and a service's own step. */
-    .svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 18px; }
-    .svc { display: flex; flex-direction: column; align-items: stretch; gap: 8px; text-align: left; padding: 14px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; white-space: normal; height: auto; box-shadow: none; cursor: pointer; }
-    .svc:hover { background: var(--surface); border-color: var(--border-strong); }
-    .svc[aria-pressed="true"] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
-    .svc-head { display: flex; gap: 10px; align-items: center; }
-    .svc p { margin: 0; font-size: 13px; color: var(--text-2); }
-    .svc .asks { display: flex; flex-direction: column; gap: 2px; font: 11.5px var(--mono); color: var(--text-3); margin-top: auto; min-width: 0; }
-    .svc .asks .host { display: inline-block; max-width: 100%; vertical-align: bottom; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .svc-grid + p { margin: 14px 0 0; }
-    .title-row { display: flex; gap: 14px; align-items: center; }
-    .title-row h1 { margin: 0; }
-    .title-row + .lede { margin-top: 10px; }
-    .num-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-    .num-steps li { display: flex; gap: 12px; align-items: flex-start; }
-    .num { font: 650 12px var(--mono); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; background: var(--plum-soft); color: var(--plum); flex: none; }
-    .steps-ol { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; }
-    .mono { font-family: var(--mono); }
-    .warn-ink { color: var(--warn); }
-    .ok-ink { color: var(--ok); }
-
-    /* Done for now: where things are, and what's left. */
-    .map { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 20px; }
-    .place { border-radius: 14px; border: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface-2); }
-    .place b { font-size: 14px; }
-    .place span { font-size: 12px; color: var(--text-2); }
-    .left { list-style: none; margin: 0; padding: 4px 18px; }
-    /* Nothing left: a plain line, not a box. */
-    .left:not(.card) { padding: 0; }
-    .left:not(.card) li.note { padding: 0; }
-    .left li { display: flex; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--border); }
-    .left li:first-child { border-top: 0; }
-    .left li.note { color: var(--text-2); }
-    .left li .col { flex: 1; min-width: 0; }
-    .left .dot { width: 10px; height: 10px; border-radius: 2px; flex: none; background: var(--surface-3); }
-    /* A step only a terminal does: its command to copy, under where it runs. */
-    .left li.terminal-step { align-items: flex-start; }
-    .left li.terminal-step .dot { margin-top: 5px; }
-    .terminal { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-    /* Dark in both themes, mono, with Copy beside the command. It wraps, so all of it shows. */
-    .command { display: flex; align-items: center; gap: 8px; font: 12.5px/1.5 var(--mono); background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 6px 10px; }
+    /* 6. Where things are, and what's left in Settings. */
+    .map { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 20px; }
+    .place { border-radius: 14px; border: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; background: var(--surface-2); }
+    .place .pname { font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none; }
+    .place .pname:hover { text-decoration: underline; }
+    .place span { font-size: 12px; color: var(--text-2); min-height: 2.8em; }
+    .place .pdocs { margin-top: auto; color: var(--leaf); font-weight: 600; font-size: 13px; text-decoration: none; }
+    .in-settings { margin: 18px 0 8px; }
+    .checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+    .checks li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .checks li:last-child { border-bottom: 0; }
+    .checks li.terminal-step { align-items: flex-start; }
+    .checks .fact { display: flex; gap: 12px; align-items: center; }
+    .checks .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; font-size: 12px; box-sizing: border-box; }
+    .checks li.ok .ck { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+    .checks .col span.small { color: var(--text-2); }
+    .checks .sends { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .checks li.skipped { color: var(--text-2); }
+    .checks li.note { color: var(--text-2); }
+    /* A command to copy: dark in both themes, mono, with Copy beside it. It wraps, so all of it shows. */
+    .command { align-self: stretch; display: flex; align-items: center; gap: 8px; margin-top: 4px; font: 12.5px/1.5 var(--mono); background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 6px 10px; }
     .command code { flex: 1; min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
     .command .copy { flex: none; align-self: flex-start; color: var(--log-text); }
 
-    @media (max-width: 600px) {
-      main { padding: 24px 14px 40px; }
-      h1, main.wide h1 { font-size: 30px; text-align: left; }
-      .gsprog .sg { font-size: 10.5px; letter-spacing: -0.01em; }
-      .dia.a { grid-template-columns: 1fr; justify-items: center; }
-      .dia.a .wire { width: 2px; height: 28px; background: repeating-linear-gradient(180deg, var(--leaf) 0 6px, transparent 6px 11px); }
-      .q { text-align: left; }
-      .cards3 { grid-template-columns: 1fr; }
+    @media (max-width: 760px) { .ocards, .explain { grid-template-columns: 1fr; } .ocard .shot { height: 120px; } .explain > div { grid-template-rows: auto 170px auto; } }
+    @media (max-width: 640px) {
+      main { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 14px 40px; }
+      h1 { font-size: 30px; }
+      .side { position: static; }
+      .side ol { flex-direction: row; gap: 4px; }
+      .side li, .stepbtn { padding: 0; width: auto; }
+      .side li.here { background: none; }
+      .side li .lbl, .sdocs { display: none; }
+      .side .now { display: block; font-size: 13px; color: var(--text-2); }
+      .docs-phone { display: flex; }
       .lesson { flex-direction: column; align-items: stretch; gap: 2px; padding: 12px; }
       .node { flex-direction: row; text-align: left; align-items: center; gap: 10px; }
       .node .col { align-items: flex-start; }
       .arrow { transform: rotate(90deg); align-self: flex-start; margin-left: 12px; }
-      .hints { grid-template-columns: 1fr; }
-      .stops { flex-wrap: wrap; }
-      .stop { flex: 0 0 auto; min-width: auto; overflow: visible; padding: 5px 8px; }
-      .pipe { grid-template-columns: 1fr; gap: 8px; }
+      .prev { grid-template-columns: minmax(0, 1fr); }
+      .prev .arr { transform: rotate(90deg); }
+      .opts .o { flex-direction: column; align-items: stretch; }
+      .seg { align-self: stretch; display: flex; flex-wrap: wrap; }
+      .seg button { flex: 1; text-align: center; }
       .map { grid-template-columns: 1fr 1fr; }
     }
   </style>

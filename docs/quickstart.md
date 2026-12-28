@@ -72,54 +72,41 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-On a new Hewn, **Get started** opens first, an app from [Official Apps](using-hewn.md#official-tools). Its first view shows you and your agents on either side of Hewn, using the same apps, then three ways in:
-- **Start with something ready**:
+On a new Hewn, **Get started** opens first, an app from [Official Apps](using-hewn.md#official-tools). It walks through Hewn with one app, in six steps. A checklist on its left (on top on a phone) shows them, ticked once you go on from one, and the docs for the step you're on. Pick a step there to go to it, or use **Back** and **Next** at its foot:
+- **Install an app**: pick your first app.
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
   - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
-  - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
   - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. When the app you installed asks for an optional app, **Not now** opens the app you installed, with that way back too.
   - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
-- **Build an app**:
-  - Choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
-  - Then describe your first app in the box beside it.
-- **Connect something you use**:
-  - Pick a service. [GitHub](connections.md#hewns-github-connection), with its Issue Tracker, connects from here. Todoist, Garmin, Notion and Telegram open Connections.
-  - In a few sheets, you install the connection (with what it asks for shown first), paste its secret, which is checked with the service, then install the app made for it.
-  - A secret the service refuses comes with the reason, and you paste another in the same place.
-  - Stop at any sheet, and what's done stays done. Once it's all done, the steps below come next.
-
-![Get started: Apps for you and your agents. You and your agents on either side of Hewn, wired to the same apps, then three ways in: Start with something ready, Build an app, and Connect something you use](images/get-started.png)
-
-A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done (five on a Hewn run for you, which has no Backups). Pick a part to go back to it. After the first view, each step has **Back** at its foot, with **Later** (to Home) and **Next** until the last. After the way you picked, the same steps come for everyone, one at a time:
-- **Let an agent use your apps**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through the address in the next step.
-- **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
-- **When an agent changes an app**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval.
-  - Pick a style, then **Set it up**: a confirm shows what would change, and **Allow** applies it.
+- **Open it**: an app's three parts: its page, its widget on Home, and its operations, which your agents run. **Open** opens it, and the app's back button goes to Get started.
+- **Let an agent use it**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through an address of your own ([Remote access](remote-access.md)). Under them, an agent's call of one of the app's operations.
+- **Change it**: how a change goes live, then four changes to try on the app. **Ask for this change…** opens the app with the change's words in its own Change box. Nothing is sent until you send it there, and [who builds your apps](concepts.md#hewns-two-jobs) is asked first if you haven't chosen yet.
+- **Choose what waits for you**: the stops a change passes before it's live: your approval of new apps and changes from agents, a read of its code, and a second look for a new app.
+  - Each pick opens Hewn's confirm, which shows what would change, and **Allow** applies it. **Not now** leaves it as it was. A pick shows once Allow has set it here.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
   - An agent that connects later starts from your answer on the sheet where you approve it.
-- **Keep a copy of your data**: the nightly backup, and where it goes.
-- **Send anonymous usage counts?**: the question on usage counts, until it's been asked.
-- **Done for now**: where things are in Hewn, and what's left for later.
+- **Finish setup**: where things are in Hewn (Home, Agents, Connections, Settings), and what's left in Settings.
 
-**Left for later** lists only the steps still open:
-- Hewn runs in the background
-- Who builds your apps
+![Get started: Pick your first app. Three Official Apps to install with one tap, and the six steps in a checklist on the left](images/get-started.png)
+
+**In Settings** lists what's left, with a button for each:
+- Hewn runs in the background, a command for a terminal
+- Claude Code's sign-in, a command for a terminal
 - A model secret, for apps that think
-- An agent connected
-- Reach Hewn from anywhere
-- A passkey
-- A backup folder
+- Backups, and where they go
+- Remote access, the public address
+- A passkey, once there's a public address
 - Anonymous usage counts
 
-**Set it up** on a step opens the same sheet as in Settings, over Get started. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there. Your answer on usage counts links to Settings. A step done elsewhere, in Settings, leaves the list when you come back.
+Each button opens the same sheet as in Settings, over Get started, or Settings itself. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there, or **Skip** it. A step done elsewhere, in Settings, leaves the list when you come back. Remote access and the passkey stay, ticked.
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 
-Get started opens by itself while it's your only app. **Later** goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
+Get started opens by itself while it's your only app. **Go to Home**, at its end, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
 
-A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **Left for later** list.
+A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **In Settings** list.
 
 To connect the agents on this machine that will use your apps (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 

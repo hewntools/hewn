@@ -201,10 +201,11 @@ export const operations = {
       if (!c) return { status: "broken", detail: owner(ctx) ? sendCode(bot, code!) : notYet(bot) };
       // Kept: one cheap request that the token still works, and is still the bot the chat was set with. A token for
       // another bot can't write to the chat (Telegram refuses every send): it needs the right token, or a new pairing.
+      // The detail holds the fact alone: Set up, under it on Info, is where the owner acts.
       const me = await api<{ username?: string }>(ctx, "getMe");
       const now = me.username ? `@${me.username}` : null;
       if (c.bot && now && now !== c.bot)
-        return { status: "expired", detail: `The secret is for ${now}, but your chat is with ${c.bot}. Paste the secret of ${c.bot}, or forget the chat in Info and pair it with ${now}.` };
+        return { status: "expired", detail: `The secret is for ${now}, not for ${c.bot} of your chat.` };
       return { status: "connected", detail: `Sends to ${c.name}, as ${bot}.` };
     } catch (e) {
       if (e instanceof TelegramError && e.status === 401) return { status: "expired", detail: e.message };

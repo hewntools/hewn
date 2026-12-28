@@ -23,6 +23,22 @@ import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from ".
 
 export { infoPage };
 
+/**
+ * Why an app's model can't run, as Info says it, from the model settings (`GET /api/models`): no model for its tier, or
+ * no secret for the provider it uses. Null for any other reason.
+ */
+function modelMissingLine(m, req) {
+  if (!m || m.host || !req) return null;
+  // The provider the app uses: the one its pinned model names, else the one Settings picked for the tiers. One pinned to a
+  // provider Hewn doesn't know keeps the longer text.
+  const id = req.model ? req.model.split("/")[0] : m.provider;
+  const prov = m.providers?.find((p) => p.id === id);
+  if (!prov) return req.model ? null : "No model provider is set up yet.";
+  if (!req.model && req.tier && !prov.tiers?.[req.tier]) return `No ${prov.label} model is set for the ${req.tier} tier.`;
+  if (!prov.keySet) return `No ${prov.label} secret is set yet.`;
+  return null;
+}
+
 /** The calls the Info page shows; the rest are in Activity. */
 const CALLS_SHOWN = 10;
 
@@ -297,7 +313,19 @@ async function infoPage(id, { at = null } = {}) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version has code from an agent that you haven't approved."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
-  else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
+  else if (cap.status.missingModel && !pending.some((i) => !i.optional)) {
+    // Info says it in its own words, from the model settings: a fact, then the place that fixes it. Agents keep the
+    // longer text (status.missingModel). One the settings don't explain keeps that text, on a line of its own.
+    const settled = modelMissingLine(m, req);
+    notices.push(
+      h(
+        "div",
+        { class: "notice warn info-notice" },
+        settled ? h("span", { class: "grow" }, settled) : h("span", { class: "grow col" }, h("span", {}, "The model can't run yet."), h("span", { class: "faint" }, cap.status.missingModel)),
+        settled ? h("a", { class: "btn sm primary", href: "#/settings/ai/models" }, "Go to Settings › AI") : h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model"),
+      ),
+    );
+  }
   // Another app it needs that isn't installed: restored, or installed from Official Apps, not changed (#653). Else an
   // installed app no longer has what it calls, and a change fixes it.
   if (cap.status.missingDependencies?.length > 0) {
@@ -455,25 +483,41 @@ async function infoPage(id, { at = null } = {}) {
   const capRow = () => {
     const own = ownCap(m, id);
     const unit = modelSpend(m, id).unit;
-    const input = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
-    const save = h("button", { class: "sm", disabled: true }, "Save");
-    input.addEventListener("input", () => (save.disabled = input.value.trim() === String(own ?? "")));
-    save.addEventListener("click", async () => {
-      try {
-        save.disabled = true;
-        await saveOwnCap(c, m, input.value);
-        refresh();
-      } catch (e) {
-        save.disabled = false;
-        fail(e);
-      }
-    });
-    return h(
-      "li",
-      { class: "model-cap-row" },
-      h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps")),
-      h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
-    );
+    const input = h("input", { type: "number", min: 0, step: 0.01, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
+    const text = h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps"));
+    const row = h("li", { class: "model-cap-row field" }, text, h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit)));
+    // Saved on leaving the box or Enter, as a form that saves as you edit does (DESIGN-SYSTEM.md): no Save button, and
+    // nothing shows while it saves. A value the box can't hold as a cap (below 0, part of a cent, "3e") isn't saved, and
+    // the box shows the cap there is again. One that couldn't save keeps what was typed, with a red border and "Couldn't
+    // save" with Try again under it. The spin arrows save nothing until the box is left.
+    // One typed while a save is on its way is saved after it.
+    let saving = null;
+    let later = false;
+    let kept = String(own ?? "");
+    const store = () => {
+      if (saving) return void (later = true);
+      if (!input.validity.valid) return void (input.value = kept);
+      const v = input.value.trim();
+      if (v === kept) return;
+      row.classList.remove("failed");
+      text.querySelector(".field-error")?.remove();
+      saving = saveOwnCap(c, m, v, { quiet: true })
+        .then(
+          () => {
+            saving = null;
+            kept = v;
+            const again = later;
+            later = false;
+            // The one typed meanwhile is saved next: that save draws the page again.
+            if (again && input.validity.valid && input.value.trim() !== kept) return store();
+            refresh();
+          },
+          (e) => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+        );
+    };
+    input.addEventListener("blur", store);
+    input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
+    return row;
   };
   // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
   const blocked = cap.blockedSites ?? [];
@@ -743,8 +787,6 @@ async function connectionPage(c, cap, all, agents, calls) {
   const signIn = fills.size > 0 && !(cap.requires?.secrets ?? []).some((s) => s.signIn);
   const refresh = () => (invalidateCaps(), again());
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
-  // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
-  const healthRow = h("li", { hidden: true });
   const items = cap.authorization?.items ?? [];
   const missingSecrets = new Set(cap.status.missingSecrets ?? []);
   const declined = new Set(cap.status.declinedGrants ?? []);
@@ -905,8 +947,8 @@ async function connectionPage(c, cap, all, agents, calls) {
             h(
               "ul",
               { class: "list" },
+              // The health check is the line under its name, said once there (#673), so it isn't listed here too.
               ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
-              healthRow,
             ),
             { order: 1 },
           ),
@@ -931,10 +973,11 @@ async function connectionPage(c, cap, all, agents, calls) {
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
-      // Refused: a red Refused under the name. With one secret, it's that one the service refused: its row says who
-      // refused it, and Replace… is its main button (#674). With more, the health line under Operations says which.
+      // Refused: a red Refused under the name, then what the check said (it can say what to do: "Paste the secret of
+      // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
+      // who refused it, and Replace… is its main button (#674).
       if (refused) {
-        put(healthLine, h("span", { class: "pill danger with-dot" }, "Refused"));
+        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";
@@ -948,20 +991,15 @@ async function connectionPage(c, cap, all, agents, calls) {
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
         put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
       } else
-        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
-        // word and what it reaches.
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line), said only here.
+        // What it says shows whole, as it can carry something to act on (Telegram's pairing link). Connected: the word and
+        // what it reaches.
         put(
           healthLine,
           ok
             ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
-            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
         );
-      // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
-      if (!ok && hl.status !== "needs_setup") {
-        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
-        healthRow.hidden = false;
-      } else healthRow.hidden = true;
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }
