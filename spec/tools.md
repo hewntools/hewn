@@ -725,7 +725,7 @@ It resolves to `"done"` once all of them are set, or when none needed to change,
 
 `hewn.canChange()` tells whether `hewn.change` would open here: `true` or `false`, opening nothing. A page uses it to leave out a button that couldn't work.
 
-The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one. A UI's own `hitl` calls (since 2.9) aren't held either, on a version that went live with the owner's OK (an install or update, a version they approved, a change of theirs on one with the OK, or one they pressed **OK this version** for): the owner's tap on the page starts them. Ask first, in words on the page, before a call that posts, messages or deletes. On a version an agent's change put live without the owner's OK (Auto Mode), the call waits. A sheet in Hewn shows over the page, with the `confirm` words. The call answers once the owner does: `forbidden` for a no, `awaiting_confirmation` if the owner hasn't answered in time. Call again with the same input.
+The UI acts for the owner, with authority limited to its own tool (`caller` is `{ kind: "ui", id: "ui:<id>" }`). The host doesn't hold a UI's destructive calls for confirmation, since the owner is the one acting: ask before you call one. A UI's own `hitl` calls (since 2.9) aren't held either: the owner's tap on the page starts them, with the calls they make. Ask first, in words on the page, before a call that posts, messages or deletes.
 
 ## Example: a running log
 

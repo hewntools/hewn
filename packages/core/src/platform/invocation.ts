@@ -13,6 +13,8 @@ import { resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
+import { sha256 } from "../sha256.ts";
+import type { ConfirmationRoot } from "../registry.ts";
 
 export interface InvokeRequest {
   capabilityId: string;
@@ -48,7 +50,7 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId }: { expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn }: { expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -72,6 +74,15 @@ export class Invocation extends Domain {
     const op = resolveOperation(manifest, req.operation, req.operationVersion);
     const key = opKey(op.name, op.version);
     if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
+    // The agent's own call that a hitl call in it waits in, for a late allow to run (grants.ts runAllowed), passed on.
+    const inputHash = trace.length === 1 ? sha256(JSON.stringify(req.input ?? {})) : "";
+    const root: ConfirmationRoot = trace.length === 1 || !rootIn ? { capabilityId: cap.id, operation: key, input: req.input ?? {}, inputHash, code: version.code.hash } : rootIn;
+    // A late allow ran this call after the agent stopped waiting: the agent's call again with the same input gets its
+    // result, once, and it doesn't run again (#845).
+    if (origin.kind === "agent" && agent === origin && trace.length === 1 && !confirmationId) {
+      const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash);
+      if (ran) return { capabilityId: cap.id, operation: key, result: ran.result };
+    }
     // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
     // operation in the same code.
     const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
@@ -92,9 +103,8 @@ export class Invocation extends Domain {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
-      // The code it was asked for, kept for a late allow: an agent's hitl call it made itself, none reached through another
-      // app. A page's call isn't: the sheet over the page is its ask, and the page goes on from that sheet's answer.
-      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && trace.length === 1 && origin.kind === "agent" ? version.code.hash : undefined);
+      // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow.
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined);
       yes = { op: key, code: version.code.hash };
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
@@ -111,7 +121,7 @@ export class Invocation extends Domain {
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId });
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn });
     }
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
@@ -155,7 +165,7 @@ export class Invocation extends Domain {
       const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;

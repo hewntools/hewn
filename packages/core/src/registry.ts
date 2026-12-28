@@ -358,7 +358,10 @@ CREATE TABLE IF NOT EXISTS confirmations (
   status        TEXT NOT NULL,
   created_at    TEXT NOT NULL,
   decided_at    TEXT,
-  code_hash     TEXT
+  code_hash     TEXT,
+  route         TEXT,
+  root          TEXT,
+  result        TEXT
 );
 CREATE TABLE IF NOT EXISTS capability_logs (
   capability_id TEXT NOT NULL,
@@ -531,12 +534,20 @@ export interface Confirmation {
   operation: string;
   inputHash: string;
   input: unknown;
-  status: "pending" | "approved" | "rejected" | "used" | "reported";
+  /** "ran": a late allow ran it, and its result waits for the agent's next call (`result`). */
+  status: "pending" | "approved" | "rejected" | "used" | "reported" | "ran";
   createdAt: string;
   decidedAt: string | null;
-  /** The code of the tool when the call was asked for (since 0.5.0; null before). */
+  /** The code of the tool the agent called when the call was asked for (since 0.5.0; null before). */
   codeHash: string | null;
+  /** The apps the call was reached through, " → " between them; "" for one the agent made itself (#845). */
+  route: string;
+  /** The agent's own call it was reached in, for a late allow to run (a hitl call, since 0.5.0; null for any other). */
+  root: ConfirmationRoot | null;
 }
+
+/** The agent's call a waiting call was reached in: what a late allow runs, on the code it was asked for. */
+export type ConfirmationRoot = { capabilityId: string; operation: string; input: unknown; inputHash: string; code: string };
 
 const confirmationRow = (x: Row): Confirmation => ({
   id: x.id as string,
@@ -549,6 +560,8 @@ const confirmationRow = (x: Row): Confirmation => ({
   createdAt: x.created_at as string,
   decidedAt: (x.decided_at as string | null) ?? null,
   codeHash: (x.code_hash as string | null) ?? null,
+  route: (x.route as string | null) ?? "",
+  root: x.root ? (JSON.parse(x.root as string) as ConfirmationRoot) : null,
 });
 
 const toCapability = (r: Row): CapabilityRow => ({
@@ -635,6 +648,9 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["lifecycle_events", "data", "TEXT"],
   // The code a waiting call was asked for, so an allow given after the call stopped waiting runs it only on that code.
   ["confirmations", "code_hash", "TEXT"],
+  ["confirmations", "route", "TEXT"],
+  ["confirmations", "root", "TEXT"],
+  ["confirmations", "result", "TEXT"],
   ["capability_versions", "owner_ok", "INTEGER"],
 ];
 
@@ -1609,18 +1625,39 @@ export class Registry {
 
   // ---------- confirmations (destructive calls by agents) ----------
 
-  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; codeHash?: string }) {
+  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; route?: string; root?: ConfirmationRoot }) {
     this.db
-      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, code_hash) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)")
-      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.codeHash ?? null);
+      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, code_hash, route, root) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)")
+      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.root?.code ?? null, c.route ?? "", c.root ? JSON.stringify(c.root) : null);
   }
 
-  /** The newest confirmation for exactly this call (agent, capability, operation, input). */
-  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string): Confirmation | undefined {
+  /**
+   * The newest confirmation for exactly this call (agent, capability, operation, input), reached the same way (`route`):
+   * a call reached through another app never takes the record of one the agent made itself, nor the other way round.
+   */
+  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string, route = ""): Confirmation | undefined {
     const r = this.db
-      .prepare("SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1")
-      .get(agentId, capabilityId, operation, inputHash);
+      .prepare("SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1")
+      .get(agentId, capabilityId, operation, inputHash, route);
     return r && confirmationRow(r as Row);
+  }
+
+  /** A late allow's run went through: its result, kept for the agent's next call with the same input (takeRanResult). */
+  keepRanResult(id: string, result: unknown) {
+    this.db.prepare("UPDATE confirmations SET status = 'ran', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
+  }
+
+  /**
+   * The result a late allow's run kept for this agent's call (the agent's own call, by capability, operation and
+   * input), once: given, it's spent.
+   */
+  takeRanResult(agentId: string, capabilityId: string, operation: string, inputHash: string): { result: unknown } | undefined {
+    const r = this.db
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND status = 'ran' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at DESC LIMIT 1")
+      .get(agentId, capabilityId, operation, inputHash) as Row | undefined;
+    if (!r) return undefined;
+    this.db.prepare("UPDATE confirmations SET status = 'used' WHERE id = ?").run(r.id);
+    return { result: JSON.parse((r.result as string | null) ?? "null") };
   }
 
   getConfirmation(id: string): Confirmation | undefined {

@@ -275,24 +275,21 @@ For destructive or critical operations, platform policy should require stronger 
 ## Acting in the owner's name (hitl)
 
 An operation that acts in the owner's name (posting, messaging people, deleting what the owner keeps) is declared `hitl` (ABI 2.9). The platform enforces the rest of this list, whatever the tool's code or page does:
-- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI, or the tool's own page), or a hitl call inside one they started or allowed, through hitl calls alone.
-- The tool's own page is trusted as the owner's start (the owner's ruling, 2026-12-28), as for its destructive calls, with authority over its own tool only, and only on a version that went live with the owner's OK (#869). Asking first is the page's job, and the platform doesn't check it, so only the code of a version the owner OKed gets that trust. The pages of Official Apps ask first.
-  - Each version keeps whether it went live with the owner's OK (`capability_versions.owner_ok`), set as it goes live, in the same transaction.
-  - With it: the owner's install from Official Apps, a file or a link, and an update from Official Apps (all new code); the first version of a tool the owner asked for; a version the owner approved on review; the owner's change on a version with it.
-  - Without it: an agent's change that went live in Auto Mode, an agent's change the owner carried on with a retry, and any change built on a version without it, the owner's own among them (Change…, a quick change, widgets). A change built on code the owner didn't OK doesn't OK that code.
-  - **OK this version** in Info gives the live version the OK, owner only, with a confirm that says what it allows.
-  - A rollback goes back to a version with its own fact.
-  - Versions from before the fact was kept get it once, by the same rule (`registry.ts` `ownerOkFromBuilds`). One with an operation that acts in the owner's name gets it only if the owner approved it on review: builders of an earlier 0.5.0 candidate were told not to ask before a page's hitl call.
-  - The page counts as the owner only if nothing went live or was gone back to since its frame was opened. The tool counts each (`capabilities.live_count`), and the UI session holds the count from its ticket, through each renewal. A frame left open across a version change can hold code of another version, so its hitl calls wait on the sheet until the page is opened again.
-  - On a version without it, a call from the page to a hitl operation waits for the owner as an agent's does. A sheet in Hewn shows over the page, drawn from the platform's record of the call with the `confirm` words, and says the version has code from an agent that the owner hasn't approved. Its button allows that one call. The button stays off for a moment as the sheet shows, and takes only a press that went down on it after that, since the page picks when the sheet opens.
-- Every other start waits for the owner, each call by itself: an agent's call, another tool's page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
+- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI, or the tool's own page), and every call inside it. A hitl call inside a hitl call the owner allowed runs on that yes too: one yes covers the whole call (`invocation.ts` `hitlStart`).
+- The tool's own page is trusted as the owner's start (the owner's ruling, 2026-12-28), as for its destructive calls, with authority over its own tool only. Asking first is the page's job, and the platform doesn't check it.
+  - So the code of a page that can reach a hitl operation is code the owner stands behind: from Official Apps, the owner's own (an install, a file, a link, Change…, a quick change, a restore), or reviewed by the owner.
+  - An agent's change to an app with a hitl operation, or allowed to use one, waits for the owner's review, Auto Mode included (`validation.ts` `decide`).
+  - `capability_versions.owner_ok` is still written as a version goes live, and nothing reads it.
+- Every other start waits for the owner, each call by itself: an agent's call, at the first hitl call in its chain, and another tool's page. A schedule can't run one. Allow all never covers it.
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
-- The owner answers in the Inbox, or on the sheet over the page, from the platform's record of the call, never from a page's words.
+- The owner answers in the Inbox, from the platform's record of the call, never from a page's words.
 - An allow that comes after an agent's hitl call stopped waiting runs that call, once (`grants.ts` `runAllowed`). It grants no more than an allow in time:
-  - Only an agent's own call, made directly, is kept for it (`confirmations.code_hash`). A call reached through another tool, a page's call and a schedule's aren't.
-  - It runs as the agent's call: the agent as caller and origin, with the yes for that one operation on that code. What it calls is asked for as the agent's calls are, a destructive call included.
+  - An agent's hitl call keeps the agent's own call it was reached in (`confirmations.root`, with its code). The late allow runs that call. A waiting call reached through another tool takes its yes when the run reaches it.
+  - A record is found only by the route it was reached on (`confirmations.route`): a call reached through a tool never takes the yes of one the agent made itself, nor the other way round.
+  - It runs as the agent's call: the agent as caller and origin, with the yes for the waiting call on that code and for the hitl calls after it. A destructive call that isn't hitl is asked for as the agent's calls are.
   - It runs only on the code the call was asked for: checked before it runs, and again if a version goes live while it loads (`expectCode`, carried through the restart). Code that changed is refused, with nothing run.
   - It isn't run when the agent or the tool is gone. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
+  - Its result is kept (`confirmations.result`, status `ran`) for the agent's next call with the same input, once, which gets it without running again.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 
