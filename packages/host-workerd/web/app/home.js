@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, capRef, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
+import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -1279,7 +1279,7 @@ function sizeControls(grid, w) {
     const css = getComputedStyle(grid);
     const step = parseFloat(css.getPropertyValue("--step")) || 90;
     // The row's columns: the window's (--cap) or those that fit (--fit), whichever is fewer; not the tiles' count.
-    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 16);
+    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 18);
     const k = Math.min(/^(small|strip)$/.test(size) ? 2 : 4, cols);
     // Never under its own box: a tool's 36 px buttons stay 36 (a phone's medium is wider than its 3 icons).
     const s = Math.max(1, ((k - 1) * step + 68) / w);
@@ -1535,6 +1535,7 @@ function openFolder(f, tiles, { density = "between", editing = () => false, out,
   }
   document.body.append(dlg);
   dlg.showModal();
+  raiseToasts();
   atHomesSpacing(inner, tiles.length);
   // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
   // only: after a tap or a click there is none (kit.js, quietFocus).

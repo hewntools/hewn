@@ -4,7 +4,7 @@
     "Connection",
     "Code"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "Reads pull requests too, and a sign-in for posting issues as you",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "The sign-in for posting says that you post as yourself",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

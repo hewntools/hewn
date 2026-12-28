@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 3,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,16 @@
       "version": 3,
       "line": "A person's sheet saves as you edit, a row is deleted with its ✕ and Undo, a web link alone shows as a link, and an occasion of your own and the sample data can be deleted too",
       "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A shared occasion, like an anniversary, opens on a tap, so the name and the date can be changed",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A shared occasion, like an anniversary, can be deleted from the sheet that opens on a tap",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

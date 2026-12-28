@@ -142,7 +142,7 @@ async function allowSheet(c, ask, rec) {
         : "done";
     const allowed = await modal(
       (close) => [
-        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, "From ", capRef(c, c.id, { size: 18 }), `, about ${AREAS[ask.area]}`)),
+        sheetHead(brandTile(44), "Allow these changes?", h("span", { class: "allow-from" }, capRef(c, c.id, { size: 18 }), ` wants to change ${AREAS[ask.area]}.`)),
         changeList(rows),
         h("div", { class: "allow-proof" }, h("span", {}, "Suggested by ", capRef(c, c.id, { size: 18 }))),
         sheetActions(h("button", { onclick: () => close(false) }, "Not now"), h("button", { class: "primary", onclick: () => close(true) }, "Allow")),

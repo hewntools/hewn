@@ -4,7 +4,7 @@
     "Code",
     "Work"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,6 +20,11 @@
       "version": 3,
       "line": "Follows pull requests too, and shows what needs you on one page",
       "date": "2026-12-27"
+    },
+    {
+      "version": 4,
+      "line": "The update from v2 no longer fails",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
