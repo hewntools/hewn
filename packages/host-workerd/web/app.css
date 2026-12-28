@@ -611,7 +611,7 @@ dialog .sheet-steps { flex-wrap: wrap; }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
-.inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
 /* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),

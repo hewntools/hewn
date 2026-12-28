@@ -3,6 +3,7 @@
 // the top bars every screen uses.
 import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCells, tintOf, zoneWords } from "../kit.js";
 import { closeInbox, inboxBtn, inboxPanel, toggleInbox } from "./inbox.js";
+import { docsBtn } from "./docs-button.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
 import { backTo, tabTrail } from "./trail.js";
@@ -344,8 +345,8 @@ const backLink = (label, href, attrs = {}, { named = false } = {}) => {
 const glassBack = (label, href, opts) => h("div", { class: "glass-bar" }, backLink(label, href, {}, opts));
 
 /**
- * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu
- * while the Inbox stays visible. `back` ([label, href]): a page one step in (New, Official Tools) has
+ * Main pages: brand left; the tabs, the Docs button and the Inbox right. On a phone the tabs fold into a ☰ menu
+ * while the Docs button and the Inbox stay visible. `back` ([label, href]): a page one step in (New, Official Tools) has
  * its back button where the brand is.
  */
 const topBar = (active, { back } = {}) => {
@@ -357,6 +358,7 @@ const topBar = (active, { back } = {}) => {
       h("button", { class: "palette-btn", "aria-label": "Search and commands", title: "Search and commands (⌘K)", onclick: () => commandPalette() }, h("span", {}, "Search"), h("kbd", {}, /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl K")),
       h("nav", { class: "glass-bar main-nav", "aria-label": "Main" }, NAV.map(([label, href, key]) => h("a", { href, "aria-current": key === active ? "page" : undefined }, label))),
       h("div", { class: "glass-bar nav-menu" }, menuBtn),
+      docsBtn,
       inboxBtn,
     ],
   });

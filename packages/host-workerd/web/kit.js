@@ -6,7 +6,7 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_BASE, DOCS_URL } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
 export { opWords, scheduleDetail } from "./app/schedule-words.js";
@@ -1018,6 +1018,10 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // The docs, as the palette's book.
+  docs: ["##.##", "#.#.#", "#.#.#", "#.#.#", "#####"],
+  // No picture, in a glyph's room: a line under one with a glyph starts its words where that line's start.
+  blank: [".....", ".....", ".....", ".....", "....."],
   // New… (Home's own menu, #677): a plus, as the palette's.
   new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
