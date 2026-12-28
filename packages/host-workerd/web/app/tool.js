@@ -166,7 +166,7 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   if (!create && c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
   // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), says: (v) => said.has(v) };
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), addText: (t) => intake?.addText(t), says: (v) => said.has(v) };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */
@@ -275,7 +275,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   };
   if (q.get("change") === "1") open();
   /** Open the drawer (if it isn't), with `text` in the composer when given; without, what's typed stays. */
-  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.setText(text));
+  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.addText(text));
   // The box for a new tool, in a drawer of its own (Get started's Build path): "done" once a build starts from it,
   // "not-now" when it's closed before one did. The tool's own Change drawer steps aside meanwhile; asked again, the one
   // open goes (as closed).
@@ -448,7 +448,6 @@ async function answerChange(m, frame, asShipped, drawerApi) {
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
  */
-
 async function answerAsk(m, frame, shipped, drawerApi, here) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");

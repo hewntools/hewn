@@ -130,6 +130,8 @@
   }
 
   // ---------- What goes in ----------
+  // Daily Brief's own id, as installed (its Info is where the apps it reads are allowed).
+  const SELF = /^\/tools\/([a-z0-9][a-z0-9-]*)\//.exec(location.pathname)?.[1] ?? "daily-brief";
   // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
   const BEFORE_05 = new Set(["habits"]);
   /**
@@ -142,11 +144,14 @@
     const head = el("h3", "group-name");
     head.append(nameOf(tool));
     const p = el("p", "group-none");
-    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it in
-    // this app's Info (••• › Info). The heading above names the app, so "this app" is right under it.
+    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow Daily
+    // Brief to read it (Allowed to, in Daily Brief's Info). The heading above names the app, so "this app" is right under it.
+    // Each link carries its place: that app's page in Official Apps, and Allowed to on Daily Brief's own Info.
     const shelf = el("a", "", "Official Apps");
-    shelf.href = "/#/new/tools";
-    p.append(`${BEFORE_05.has(tool.id) ? "Install or update" : "Install"} this app from `, shelf, ", then allow it in ", el("b", "", "Info › Allowed to"), ".");
+    shelf.href = `/#/new/tools/${encodeURIComponent(tool.id)}`;
+    const allow = el("a", "", "allow Daily Brief to read it");
+    allow.href = `/#/c/${encodeURIComponent(SELF)}?at=allowed`;
+    p.append(`${BEFORE_05.has(tool.id) ? "Install or update" : "Install"} this app from `, shelf, ", then ", allow, ".");
     box.append(head, p);
     return box;
   }
@@ -287,10 +292,15 @@
   // Lines from your other apps: Change on Daily Brief, with the ask in its box. Hewn only puts it there (hewn.change):
   // the owner's own Send sends it.
   const SUGGEST = "Suggest lines to include in the brief based on my other apps.";
-  // Only where Change can open with it (Daily Brief as shipped): a changed copy has no band, rather than a button that can't.
-  hewn.canChange?.().then((ok) => ($("suggest-band").hidden = !ok));
-  // Refused (the app changed since, or the click didn't reach Hewn): the band goes, rather than a button that can't.
-  $("suggest").addEventListener("click", () => hewn.change(SUGGEST).then((r) => r === "refused" && ($("suggest-band").hidden = true)));
+  // Only where Change can open with it (Daily Brief as shipped). Elsewhere (a changed copy, or a click Hewn refused) the
+  // band stays as one line that says how, with the app bar's own Change…, rather than a button that can't.
+  const plain = () => {
+    $("suggest").hidden = true;
+    $("suggest-line").replaceChildren("Add lines from your other apps with ", el("b", "", "Change…"), ".");
+    $("suggest-band").hidden = false;
+  };
+  (hewn.canChange?.() ?? Promise.resolve(false)).then((ok) => (ok ? ($("suggest-band").hidden = false) : plain()));
+  $("suggest").addEventListener("click", () => hewn.change(SUGGEST).then((r) => r === "refused" && plain()));
   $("retry").addEventListener("click", load);
   load();
 })();

@@ -154,7 +154,8 @@ function agentsSection(c, agents, order) {
 }
 
 
-async function infoPage(id) {
+/** `at: "allowed"`: the page opens at Allowed to (a link from an app's page that asks to be allowed something). */
+async function infoPage(id, { at = null } = {}) {
   const here = stillHere();
   const again = routeAgain();
   view(backBar("Home", "#/"), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("50%", "30%", "90%", "70%")));
@@ -629,6 +630,7 @@ async function infoPage(id) {
       columns,
     ),
   );
+  if (at === "allowed") requestAnimationFrame(() => allowed.scrollIntoView({ block: "start" }));
 }
 
 /**

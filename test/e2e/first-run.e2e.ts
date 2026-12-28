@@ -1086,6 +1086,15 @@ try {
       await page.waitForTimeout(800);
       if ((await builds()) !== before) throw new Error("hewn.change started a build");
       if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
+      // A draft in the box stays: the words go under it, once.
+      await box.fill("My own draft.");
+      for (let i = 0; i < 2; i++) {
+        await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
+        if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "done") throw new Error("hewn.change over a draft wasn't done");
+      }
+      if ((await box.inputValue()) !== "My own draft.\n\nAdd a weekly chart of my streaks.") throw new Error(`a draft in the Change box became ${JSON.stringify(await box.inputValue())}`);
+      if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
+      await box.fill("");
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
       // Words too long, refused in the page itself.
       if ((await inHabits(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
