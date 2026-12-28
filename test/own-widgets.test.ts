@@ -213,6 +213,12 @@ describe("a tool's own widget: filling the layout", () => {
       assert.deepEqual(r.errors, [], tpl);
       assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"]).small!.html.includes(cover), tpl);
     }
+    // A picture inside a <time> is gone once the date is written out: it isn't taken off the markup.
+    const timed = parseLayout(`<template data-size="small"><div><time datetime="2026-12-28" data-format="date"><img src="{{image}}" alt="">{{pad}}</time><time datetime="2026-12-28T09:30:00Z" data-format="date-time"></time><b>{{title}}</b></div></template>`, ["small"]);
+    assert.deepEqual(timed.errors, []);
+    // Markup that fills to exactly 24 KB, then grows by the dates written out: over, though a picture was filled.
+    const room = OWN_MAX - fillLayout(timed.layout!.templates.small!, { title: "", pad: "" }).length;
+    assert.throws(() => ownViews(timed.layout!, { title: "x".repeat(room), pad: "", image: cover }, ["small"]), /markup is over 24 KB/);
     const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
     assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"]), /images are over 96 KB/);
   });

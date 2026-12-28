@@ -207,6 +207,14 @@ export const OWN_TEXT_MAX = 2000;
 export const OWN_IMAGES_MAX = 96_000;
 /** An image the widget frame shows (packages/ui/src/widget-own.js IMAGE): a picture in a data URL, base64 or not. */
 const DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/i;
+/** The characters of the filled images still in the markup: a `<time>` written out after the fill takes what was inside it. */
+const imagesIn = (html: string, images: string[]) => {
+  const times = new Map<string, number>();
+  for (const image of images) times.set(image, (times.get(image) ?? 0) + 1);
+  let n = 0;
+  for (const [image, filled] of times) n += image.length * Math.min(filled, html.split(image).length - 1);
+  return n;
+};
 
 /** A layout file, read: its CSS and a template for each size it has. */
 export interface Layout {
@@ -709,7 +717,7 @@ const asNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? 
  * The work is bounded whatever the data: it stops with an error once the result passes `max` characters or the fill
  * has taken FILL_STEPS steps, and sections nest SECTIONS_DEEP deep at most. This runs in Hewn's own process.
  */
-export function fillLayout(template: string, data: unknown, max = OWN_MAX, counted?: { images: number }): string {
+export function fillLayout(template: string, data: unknown, max = OWN_MAX, counted?: { images: string[] }): string {
   const tokens = template.split(/(\{\{[#^/\uE000\uE001\uE002]?\s*[\w.]+\s*\}\})/);
   let i = 0;
   let size = 0;
@@ -758,7 +766,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX, count
         if (kind === AS_IMAGE && typeof v === "string" && DATA_IMAGE.test(v)) {
           const image = escapeHtml(v);
           if ((images += image.length) > OWN_IMAGES_MAX) throw new Error(`its images are over ${OWN_IMAGES_MAX / 1000} KB`);
-          if (counted) counted.images = images;
+          counted?.images.push(image);
           out += image;
           continue;
         }
@@ -800,7 +808,7 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     const template = layout.templates[s];
     if (template === undefined) continue;
     let filled: ReturnType<typeof tapsOf>;
-    const counted = { images: 0 };
+    const counted = { images: [] as string[] };
     try {
       filled = tapsOf(fillLayout(template, data, OWN_MAX, counted).trim());
       // What a tap does is the layout's own: an operation its file names, the screen only if its file opens it.
@@ -819,7 +827,7 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
     // The images in it count apart (OWN_IMAGES_MAX, checked as it's filled).
-    if (html.length - counted.images > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    if (html.length - imagesIn(html, counted.images) > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
     const dated = /<time\b/i.test(html);
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }
