@@ -392,10 +392,12 @@
     state.busy = true;
     $("refresh").disabled = true;
     $("refresh").textContent = "Reading…";
+    $("refresh").setAttribute("aria-busy", "true");
     const r = await call("refresh", {});
     state.busy = false;
     $("refresh").disabled = false;
     $("refresh").textContent = "Refresh";
+    $("refresh").removeAttribute("aria-busy");
     // GitHub not read: whether Post can post from here is still asked on its own.
     // A failure is the notice above the issues, never a toast; what was read last stays under it.
     if (r.error) return void (renderGithub({ status: "failed", error: r.error }), lookForPosting());

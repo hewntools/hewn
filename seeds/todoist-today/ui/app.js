@@ -168,9 +168,11 @@
     const button = $("refresh");
     button.disabled = true;
     button.textContent = "Reading…";
+    button.setAttribute("aria-busy", "true");
     const r = await call("refresh", {});
     button.disabled = false;
     button.textContent = "Refresh";
+    button.removeAttribute("aria-busy");
     if (r.error) return failed(r.error);
     data = r.result;
     draw();
@@ -243,6 +245,7 @@
     data = r.result;
     draw();
     // An old list (or none): read Todoist again, quietly. What's kept stays if Todoist can't be read.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
+    // Sample data: no read before Todoist is set up, so the sample line shows and no notice.
+    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh();
   })();
 })();

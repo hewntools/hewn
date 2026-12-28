@@ -786,7 +786,7 @@
     const at = S.tonight ? Date.parse(S.tonight.fetched_at) : NaN;
     const line = Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${esc(fetchedText(S.tonight.fetched_at))}.` : "";
     const reading = S.fetch === "fetching";
-    el.innerHTML = `<footer class="foot"><p class="fetched">${line}</p><button type="button" class="sm" data-act="refresh"${reading ? " disabled" : ""}>${reading ? "Reading…" : "Refresh"}</button></footer>`;
+    el.innerHTML = `<footer class="foot"><p class="fetched">${line}</p><button type="button" class="sm" data-act="refresh"${reading ? ' disabled aria-busy="true"' : ""}>${reading ? "Reading…" : "Refresh"}</button></footer>`;
   }
   /** Read tonight's forecast: Refresh reads Reading… meanwhile, and a failure is the notice, never a toast. */
   async function readTonight(quiet) {

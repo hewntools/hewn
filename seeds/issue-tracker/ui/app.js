@@ -382,10 +382,12 @@
     const b = $("refresh");
     b.textContent = "Reading…";
     b.disabled = true;
+    b.setAttribute("aria-busy", "true");
     const r = await call("refresh", {});
     fetching = false;
     b.textContent = "Refresh";
     b.disabled = false;
+    b.removeAttribute("aria-busy");
     readFailed = !!r.error;
     if (r.error) return fetchFailed(r.error);
     await load();

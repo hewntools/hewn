@@ -224,9 +224,11 @@
     const button = $("refresh");
     button.disabled = true;
     button.textContent = "Reading…";
+    button.setAttribute("aria-busy", "true");
     const r = await call("refresh", {});
     button.disabled = false;
     button.textContent = "Refresh";
+    button.removeAttribute("aria-busy");
     if (r.error) return failed(r.error);
     data = r.result;
     draw();
@@ -241,6 +243,7 @@
     data = r.result;
     draw();
     // Old days (or none): read Garmin again, quietly; what's kept stays if it can't be.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
+    // Sample data: no read before Garmin is set up, so the sample line shows and no notice.
+    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh();
   })();
 })();

@@ -205,9 +205,11 @@
     const button = $("refresh");
     button.disabled = true;
     button.textContent = "Reading…";
+    button.setAttribute("aria-busy", "true");
     const r = await call("refresh", {});
     button.disabled = false;
     button.textContent = "Refresh";
+    button.removeAttribute("aria-busy");
     if (r.error) {
       $("fetch-share").hidden = true;
       return failed(r.error);
