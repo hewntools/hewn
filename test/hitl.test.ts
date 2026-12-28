@@ -73,6 +73,8 @@ function relay(): string {
         { name: "write_post", description: "Post, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_post_too", description: "Post, through another write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "maybe_post", description: "Post while poster's count is even", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_two", description: "Post twice, one after the other, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_two_at_once", description: "Post twice at once, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_reset", description: "Start poster's count again, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
       ],
@@ -83,6 +85,11 @@ function relay(): string {
 export const operations = {
   "write_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
   "write_post_too@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+  "write_two@1": async (i: { title: string }, ctx: Ctx) => ({ a: await ctx.call("poster", "post@1", { title: i.title + " A" }), b: await ctx.call("poster", "post@1", { title: i.title + " B" }) }),
+  "write_two_at_once@1": async (i: { title: string }, ctx: Ctx) => {
+    const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), ctx.call("poster", "post@1", { title: i.title + " B" })]);
+    return { a, b };
+  },
   "maybe_post@1": async (i: { title: string }, ctx: Ctx) => ((await ctx.call("poster", "get@1", {})).count % 2 ? { skipped: true } : ctx.call("poster", "post@1", i)),
   "hitl_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
   "hitl_reset@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "reset@1", i),
@@ -245,7 +252,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("an allow after the call stopped waiting runs it, once, with the input the owner saw; the agent's call again gets its result, and the one after asks again (#845)", async () => {
     const at = await count();
     const input = { title: "late" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input to get its result, or see how it went with capabilities_logs \(capabilityId "relay", confirmationId "[\w-]+"\)\.$/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input within 30 minutes to get its result, once, on the same code\. After that, a call is a new ask\. To see how it went, use capabilities_logs \(capabilityId "relay", confirmationId "[\w-]+"\)\.$/));
     const [c] = waiting();
     const { ran } = t.platform.decideConfirmation(WEB_USER, c.id, true);
     assert.ok(ran, "the allow runs it");
@@ -288,7 +295,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("a hitl call reached through another app: a late allow runs the agent's whole call, once, and the agent's call again gets its result (#845)", async () => {
     const at = await count();
     const input = { title: "through a write" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation", /\(reached through relay\).*Call it again with the same input to get its result/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation", /\(reached through relay\).*Call it again with the same input within 30 minutes to get its result/));
     const [c] = waiting();
     const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
     assert.equal(out?.error, undefined, String(out?.error?.message));
@@ -375,6 +382,47 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.deepEqual([out?.result, out?.call], [{ skipped: true }, { capabilityId: "relay", operation: "maybe_post@1" }]);
     assert.equal(await count(), at, "Post didn't run");
     assert.notEqual(t.platform.registry.getConfirmation(c.id)?.status, "approved");
+  });
+
+  test("two hitl calls under one write: the yes for the first, in time, runs the second too, asking once (#845)", async () => {
+    const at = await count();
+    const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input: { title: "in time" } });
+    let c = waiting()[0];
+    for (let i = 0; !c && i < 50; i++) await new Promise((r) => setTimeout(r, 10)), (c = waiting()[0]);
+    assert.deepEqual([c?.capabilityId, c?.input], ["poster", { title: "in time A" }]);
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    await call;
+    assert.equal(await count(), at + 2);
+    assert.deepEqual(waiting(), [], "asked once");
+  });
+
+  test("two hitl calls under one write: a late allow of the first runs both, once each, and asks nothing more (#845)", async () => {
+    const at = await count();
+    const input = { title: "late two" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    assert.deepEqual(c.input, { title: "late two A" });
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.equal(await count(), at + 2, "A and B, once each");
+    assert.deepEqual(waiting(), [], "asked once");
+    assert.deepEqual((await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input })).result, out?.result);
+    assert.equal(await count(), at + 2, "nothing ran again");
+  });
+
+  test("two hitl calls at once under one write: one yes runs both, and the other's ask is answered by it (#845)", async () => {
+    const at = await count();
+    const input = { title: "at once" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two_at_once", input }), code("awaiting_confirmation"));
+    const asked = waiting();
+    assert.equal(asked.length, 2);
+    const out = await t.platform.decideConfirmation(WEB_USER, asked[0].id, true).ran;
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.equal(await count(), at + 2, "A and B, once each");
+    assert.deepEqual(waiting(), [], "the other ask was answered by the one yes");
+    // The other's record can't start the call again: it's spent.
+    assert.throws(() => t.platform.decideConfirmation(WEB_USER, asked[1].id, true), code("not_found"));
+    assert.equal(await count(), at + 2);
   });
 
   test("a late allow grants no more than one in time: it runs as the agent's call, so a destructive call it makes is asked for as the agent's", async () => {

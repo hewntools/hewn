@@ -16,6 +16,20 @@ import { localOf } from "../local.ts";
 import { sha256 } from "../sha256.ts";
 import type { ConfirmationRoot } from "../registry.ts";
 
+/**
+ * One agent's call and every call it makes (#845): `yes` once the owner allowed a hitl call in it, so the hitl calls
+ * after it run on that yes (one yes per chain), and `given` settles then, for one already waiting beside it. `late`: a
+ * late allow's run, whose waiting calls keep no call of the agent's to start again (a run from the start would repeat
+ * what already ran).
+ */
+export type Chain = { yes: boolean; late: boolean; given: Promise<void>; give: () => void };
+const newChain = (late: boolean): Chain => {
+  let give = () => {};
+  const given = new Promise<void>((r) => (give = r));
+  const chain: Chain = { yes: false, late, given, give: () => ((chain.yes = true), give()) };
+  return chain;
+};
+
 /** How long a late allow's result waits for the agent's call again (#845). */
 export const KEPT_RESULT_MS = 30 * 60_000;
 
@@ -53,7 +67,7 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn }: { expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn, chain = newChain(!!confirmationId) }: { chain?: Chain; expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -89,7 +103,7 @@ export class Invocation extends Domain {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const done = await Promise.race([running.then(() => true), new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, deadline.remaining() - CONFIRM_RESERVE_MS))))]);
         if (timer !== undefined) clearTimeout(timer);
-        if (!done) throw new PlatformError("awaiting_confirmation", `${cap.id}/${key} is running now, on the owner's yes: call it again with the same input in a moment to get its result.`);
+        if (!done) throw new PlatformError("awaiting_confirmation", `${cap.id}/${key} is running now, on the owner's yes. Call it again with the same input in a moment to get its result.`);
       }
       const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString());
       if (ran) return { capabilityId: cap.id, operation: key, result: ran.result };
@@ -106,7 +120,8 @@ export class Invocation extends Domain {
     // The page always counts as the owner: an agent's change to an app with a hitl operation waits for the owner's review
     // (Validation.decide, #823), so its code is Official, the owner's own, or reviewed by the owner.
     const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}`;
-    const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
+    // chain.yes: the owner allowed a hitl call earlier in this agent's call, which covers the rest of it (#845).
+    const ownerStarted = hitlStart || chain.yes || ((origin.kind === "user" || ownPage) && trace.length === 1);
     // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
     const hitl = actsInOwnersName(manifest, op);
     const waits = hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
@@ -114,9 +129,11 @@ export class Invocation extends Domain {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
-      // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow.
-      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash);
+      // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow; not one
+      // first asked inside a late allow's run. A hitl call waiting beside one the owner allows runs on that yes.
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, hitl ? { released: chain.given, keepRoot: !chain.late } : undefined);
       yes = { op: key, code: version.code.hash };
+      if (hitl) chain.give();
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
       // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
@@ -126,13 +143,14 @@ export class Invocation extends Domain {
     // What this call passes on to the calls it makes: the owner started the chain, or allowed this hitl call (it runs here
     // only then), so the hitl calls under it run on that.
     const startsHitl = ownerStarted || hitl;
+    if (hitl && saidYes) chain.give();
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn });
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, chain });
     }
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
@@ -176,7 +194,7 @@ export class Invocation extends Domain {
       const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root, chain });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;

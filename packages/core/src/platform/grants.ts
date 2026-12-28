@@ -599,7 +599,7 @@ export class Grants extends Domain {
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string, { released, keepRoot = true }: { released?: Promise<void>; keepRoot?: boolean } = {}) {
     const hash = sha256(JSON.stringify(input));
     const route = via.join(" → ");
     const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route, root);
@@ -623,9 +623,11 @@ export class Grants extends Domain {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
       // root: a late allow runs the agent's own call it was reached in (a hitl call's).
-      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, route, ...(root ? { root } : {}), ...(code ? { code } : {}) });
+      // keepRoot false: asked inside a late allow's run, it gets no late run of its own (invocation.ts Chain).
+      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, route, ...(root && keepRoot ? { root } : {}), ...(code ? { code } : {}) });
       this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
+    let covered = false;
     const decided = await new Promise<boolean>((resolve) => {
       const wait = Math.max(0, Math.min(this.platform.confirmWaitMs, (deadline?.remaining() ?? Infinity) - CONFIRM_RESERVE_MS));
       // on/off with the same function (once wraps it, which off can't find): a call that stopped waiting leaves nothing
@@ -633,13 +635,19 @@ export class Grants extends Domain {
       const timer = setTimeout(() => (this.events.off(`confirm:${id}`, done), resolve(false)), wait);
       const done = () => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(true));
       this.events.on(`confirm:${id}`, done);
+      // A hitl call beside it in the same agent's call was allowed: that yes covers this one too (#845).
+      released?.then(() => ((covered = true), done()));
     });
     const c = this.registry.getConfirmation(id)!;
+    if (covered && c.status === "pending") {
+      this.registry.setConfirmation(id, "used");
+      return;
+    }
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input to get its result, or see how it went with capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within 30 minutes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
