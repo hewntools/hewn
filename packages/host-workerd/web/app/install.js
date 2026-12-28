@@ -339,7 +339,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     if (!subject) {
       // "Install the ◎ GitHub connection first.", each one a link to its page, and the button that installs the first.
       const linked = (id) => (on(id) ? link(id, toolRef(id, { shelf: cards })) : h("span", { class: "mono" }, id));
-      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), on(ids[0]) && installFirstButton(ids[0], cards, { guide, close }));
+      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), on(ids[0]) && h("div", { class: "row-buttons" }, installFirstButton(ids[0], cards, { guide, close })));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
