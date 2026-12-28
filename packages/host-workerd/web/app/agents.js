@@ -378,7 +378,8 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
+        // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all)].filter(Boolean).map((l) => h("div", {}, l)), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );

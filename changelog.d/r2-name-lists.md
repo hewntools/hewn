@@ -1,0 +1,6 @@
+### Fixes
+
+- **An Official Apps card names one app it uses or works with, and counts more**: "Works with ◎ Garmin." or "Works with 5 apps.", each kind on its own line.
+- **An agent on Agents and in Activity names the one app it sees, and counts more**: "Sees and uses only 3 apps.", with the apps named under the Activity row.
+- **An agent row on Agents says when it was last used on a line of its own.**
+- **The Change drawer names each app it found in Official Apps on a line of its own**: "◎ Habits is in Official Apps."

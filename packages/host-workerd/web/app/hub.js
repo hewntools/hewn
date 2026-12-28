@@ -41,18 +41,20 @@ addEventListener("hewn:theme", themedImages);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImages);
 
 /**
- * What a tool needs, in words, for its card, as sentences: nothing shown when it needs nothing; "Uses a model" and the
- * tools it uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see
- * toolRef); in amber with "You set up the model after install." when no model is set up (plain on hosted). The hosts
+ * What a tool needs, in words, for its card, a sentence a line: nothing shown when it needs nothing; "Uses a model" and the
+ * tools it uses, then those it works with but doesn't need (optional), one by name with its glyph (`names`: see
+ * toolRef), more as how many; in amber with "You set up the model after install." when no model is set up (plain on hosted). The hosts
  * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, modelReady, names) {
-  const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
+  const uses = (c.needs.tools ?? []).map((id) => toolRef(id, names));
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  // One line for what it uses and one for what it works with, the names side by side with their glyphs (no commas), and
-  // the model's setup on its own line, in amber.
-  const line = (lead, refs) => refs.length > 0 && h("div", { class: "small hub-needs" }, lead, refs.flatMap((r, i) => [i ? " " : null, r]).filter(Boolean), ".");
-  return [line("Uses ", uses), line("Works with ", works), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
+  // One line for what it uses and one for what it works with: one app by name with its glyph, more as how many (the names
+  // are on the install sheet and the app page, a row each), and the model's setup on its own line, in amber.
+  const apps = (refs) => (refs.length > 1 ? `${refs.length} apps` : refs[0]);
+  const line = (...parts) => h("div", { class: "small hub-needs" }, ...parts, ".");
+  const usesLine = c.needs.model ? line("Uses a model", uses.length ? [" and ", apps(uses)] : null) : uses.length > 0 && line("Uses ", apps(uses));
+  return [usesLine, works.length > 0 && line("Works with ", apps(works)), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */
