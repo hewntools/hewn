@@ -544,7 +544,7 @@ export class Grants extends Domain {
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, codeHash?: string) {
     const hash = sha256(JSON.stringify(input));
     const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash);
     const take = (c: Confirmation) => {
@@ -557,19 +557,25 @@ export class Grants extends Domain {
     if (!id) {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
-      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input });
+      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, codeHash });
       this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
     const decided = await new Promise<boolean>((resolve) => {
       const wait = Math.max(0, Math.min(this.platform.confirmWaitMs, (deadline?.remaining() ?? Infinity) - CONFIRM_RESERVE_MS));
+      // on/off with the same function (once wraps it, which off can't find): a call that stopped waiting leaves nothing
+      // listening, which is how a late allow knows to run the call itself.
       const timer = setTimeout(() => (this.events.off(`confirm:${id}`, done), resolve(false)), wait);
-      const done = () => (clearTimeout(timer), resolve(true));
-      this.events.once(`confirm:${id}`, done);
+      const done = () => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(true));
+      this.events.on(`confirm:${id}`, done);
     });
     const c = this.registry.getConfirmation(id)!;
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
-    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. Tell them; once they confirm, call it again with the same input.`, { confirmationId: id });
+    // A hitl call the owner allows after this is run by that allow, once: calling it again asks again.
+    const then = this.waitingOperation(capabilityId, operation)?.hitl
+      ? "Tell them; once they allow it, it runs then, so don't call it again (a call again waits for them again)."
+      : "Tell them; once they confirm, call it again with the same input.";
+    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
   /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
@@ -613,15 +619,38 @@ export class Grants extends Domain {
     return { ok: true, approved: calls.length };
   }
 
-  decideConfirmation(owner: Agent, id: string, approve: boolean) {
+  /**
+   * The owner's answer to a waiting call. A hitl call (ABI 2.9) whose caller stopped waiting is run by the allow itself,
+   * once, with the input the owner saw, and only on the code it was asked for (the owner's ruling, 2026-12-28): `ran`
+   * gives its result or why it failed, and the record is spent, so the caller calling again asks again. Any other
+   * allowed call runs when its caller calls again with the same input.
+   */
+  decideConfirmation(owner: Agent, id: string, approve: boolean): { ok: true; ran?: Promise<{ result?: unknown; error?: { code: string; message: string } }> } {
     requireOwner(owner);
     const c = this.registry.getConfirmation(id);
     if (!c || c.status !== "pending") throw new PlatformError("not_found", "no such call waiting for confirmation");
-    this.registry.setConfirmation(id, approve ? "approved" : "rejected");
+    const late = approve && !this.events.has(`confirm:${id}`) && !!this.waitingOperation(c.capabilityId, c.operation)?.hitl;
+    this.registry.setConfirmation(id, approve ? (late ? "used" : "approved") : "rejected");
     this.registry.addAuthorityEvent({ actor: owner.id, action: approve ? "destructive_confirmed" : "destructive_rejected", subject: c.agentId, capabilityId: c.capabilityId, detail: c.operation });
-    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})`);
+    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})${late ? ", run now" : ""}`);
+    if (late) return { ok: true, ran: this.runAllowed(owner, c) };
     this.events.emit(`confirm:${id}`);
     return { ok: true };
+  }
+
+  /** A late allow's run (see decideConfirmation): the owner's own call, on the code the call was asked for. Never throws. */
+  private async runAllowed(owner: Agent, c: Confirmation): Promise<{ result?: unknown; error?: { code: string; message: string } }> {
+    try {
+      const cap = this.registry.getCapability(c.capabilityId);
+      if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${c.capabilityId} isn't installed now, so the call wasn't run`);
+      const code = (await this.loadVersion(c.capabilityId, cap.activeVersion)).code.hash;
+      if (code !== c.codeHash) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
+      const [name, v] = c.operation.split("@");
+      const out = await this.d.invocation.invoke(owner, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input });
+      return { result: out.result };
+    } catch (e) {
+      return { error: { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) } };
+    }
   }
 }
 

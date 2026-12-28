@@ -588,8 +588,12 @@ async function confirmationSheet(c) {
   tick();
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
-    await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
-    toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
+    const r = await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
+    // A hitl call whose caller stopped waiting ran on this allow: how it went, as Activity has it.
+    if (r?.ran) {
+      if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: 15000 });
+      else toast([opWords(op), " ran on ", capRef(cap, c.capabilityId)]);
+    } else toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
     close(approve);
   };

@@ -1117,7 +1117,7 @@ describe("seeds", () => {
         }
       });
 
-      test("an agent's post waits for the owner each time; once allowed, it posts through create_issue without asking again", async () => {
+      test("an agent's post waits for the owner each time; allowed after it stopped waiting, the allow posts it through create_issue without asking again", async () => {
         const fake = await posting();
         t.platform.confirmWaitMs = 200;
         try {
@@ -1127,10 +1127,11 @@ describe("seeds", () => {
           assert.equal(fake.seen.filter((x) => x.method === "POST").length, 0, "nothing posted");
           const [c] = t.platform.confirmations(USER);
           assert.deepEqual([c.operation, c.confirm], ["post_issue@1", { title: "Post issue on hewntools/hewn?", summary: "“Pin a tool”", action: "Post" }]);
-          t.platform.decideConfirmation(USER, c.id, true);
-          const r = (await agent({ id: d.id, title: "Pin a tool", body: "" })).result as { issue: { number: number } };
-          assert.equal(r.issue.number, 812);
+          const ran = await t.platform.decideConfirmation(USER, c.id, true).ran;
+          assert.equal(ran?.error, undefined, String(ran?.error?.message));
+          assert.equal((ran!.result as { issue: { number: number } }).issue.number, 812);
           assert.equal(t.platform.confirmations(USER).length, 0, "one ask");
+          assert.equal(fake.seen.filter((x) => x.method === "POST").length, 1, "posted once");
           await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "github", operation: "create_issue", input: { repo: "hewntools/hewn", title: "Direct" } }), (e: any) => e.code === "awaiting_confirmation");
         } finally {
           fake.restore();

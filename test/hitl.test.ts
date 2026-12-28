@@ -179,14 +179,50 @@ describe("hitl: only the owner's own start runs it at once", () => {
   });
 
   test("a hitl call the owner said yes to runs on a fresh deadline, and so do the calls it makes: a late yes leaves the old one too short", async () => {
+    t.platform.confirmWaitMs = 5000;
     const at = await count();
-    const input = { title: "take a while" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    // Called with 6 s left of its chain: the wait ends 5 s before that, and post@1, reached through it, takes 1.5 s.
+    const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "take a while" } }, undefined, Date.now() + 6000);
+    await new Promise((r) => setTimeout(r, 300));
     t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
-    // Called again with 1 s left of its chain: post@1, reached through it, takes 1.5 s, on the deadline the yes gave.
-    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }, undefined, Date.now() + 1000);
+    await call;
     assert.equal(await count(), at + 1);
     assert.equal(waiting().length, 0);
+    t.platform.confirmWaitMs = 200;
+  });
+
+  test("an allow after the call stopped waiting runs it, once, with the input the owner saw; a call again asks again (the owner's ruling, 2026-12-28)", async () => {
+    const at = await count();
+    const input = { title: "late" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then, so don't call it again/));
+    const { ran } = t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+    assert.ok(ran, "the allow runs it");
+    const out = await ran;
+    assert.equal(out.error, undefined, String(out.error?.message));
+    assert.equal(await count(), at + 1);
+    assert.equal(waiting().length, 0);
+    // The record is spent: the agent calling again is a new call, which waits.
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 1);
+    clear();
+  });
+
+  test("a late allow runs only the code the call was asked for: changed since, it isn't run, and says so", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "old code", who: "me" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    // As if a new version went live meanwhile: the record names other code.
+    t.platform.registry.db.prepare("UPDATE confirmations SET code_hash = 'other' WHERE id = ?").run(c.id);
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.equal(out?.error?.code, "conflict");
+    assert.match(out!.error!.message, /changed after the call was asked for, so it wasn't run$/);
+    assert.equal(await count(), at);
+    assert.equal(waiting().length, 0);
+  });
+
+  test("a no after the call stopped waiting runs nothing", async () => {
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "no", who: "me" } }), code("awaiting_confirmation"));
+    assert.equal(t.platform.decideConfirmation(WEB_USER, waiting()[0].id, false).ran, undefined);
   });
 
   test("a destructive hitl waits once, by the hitl rule: its own page's call too, and an agent's call runs on one yes", async () => {
@@ -198,8 +234,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
     assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true], ["ui:poster", "destructive", true]]);
-    t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true);
-    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } });
+    // Allowed after it stopped waiting: the allow runs it.
+    await t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true).ran;
     assert.equal(await count(), at + 2);
     assert.deepEqual(waiting().map((c) => c.agentId), ["ui:poster"], "the agent's call ran on its one yes");
     clear();
@@ -272,10 +308,13 @@ describe("the owner's route decides, the page can't", () => {
       assert.ok(tried.status >= 400, `${path}: ${tried.status}`);
     }
     assert.equal(t.platform.confirmations(USER)[0].status, "pending");
+    // The page's call stopped waiting: the allow runs it, and says how it went.
     const yes = await http(`/api/confirmations/${c.id}`, { method: "POST", body: { approve: true }, headers: { "x-hewn-ui": "1" } });
     assert.equal(yes.status, 200, yes.body);
+    assert.ok(yes.json.ran?.result, yes.body);
+    // Called again, it asks again.
     const again = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
-    assert.equal(again.status, 200, again.body);
+    assert.equal(again.json?.error, "awaiting_confirmation", again.body);
   });
 });
 
