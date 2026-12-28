@@ -1,6 +1,6 @@
 # Building apps
 
-You don't write apps by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's builder, from a conversation in the web client. Either way the app is checked before it goes live, and an app an agent makes waits for your approval, unless you've put that agent in [auto mode](#your-approval).
+You don't write apps by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's builder, from a conversation in the web client. Either way the app is checked before it goes live, and an app an agent makes waits for your approval, unless you've put that agent in [Auto Mode](#your-approval).
 
 ![An agent writes an app itself: 1, you ask Claude Code for a reading list in Hewn. 2, it takes the pack, a bundle of your rules and descriptions of your other apps. 3, it writes the app in its own folder. 4, it asks Hewn to check its work until it passes: the tests, and screenshots at 1280 and 390 px, light and dark. 5, it submits. 6, Hewn checks it again (24 of 24 tests pass, migrations validated) and you approve it. 7, Reading List v1 is live.](images/diagrams/agent-build.png)
 
@@ -65,7 +65,7 @@ Once an app an agent wrote itself passes its checks, the agent that builds your 
 
 ### Your approval
 
-A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **auto mode**, only what asks for new access or a new setting waits (below). Its card shows:
+A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only what asks for new access or a new setting waits (below). Its card shows:
 
 - any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a secret, say) fails the build, so nothing waiting for you has one
 - for an app the agent wrote itself, [What the code does](#what-the-code-does)
@@ -97,7 +97,7 @@ With warnings, **Ask builder to fix** opens the app's Change drawer (for a new a
 Each agent has one of two modes, on its sheet on Agents (**New apps and changes**):
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
-- **Auto mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
+- **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
@@ -169,12 +169,12 @@ Who made an app decides what it gets and when it goes live:
 | Made by | Checks | Its code read for you | Second look | Goes live |
 | --- | --- | --- | --- | --- |
 | You, asking Hewn's builder | yes | no | a new app with a page | right after the checks |
-| An agent, asking Hewn's builder | yes | no | a new app with a page | once [you approve it](#your-approval), or right after the checks in auto mode |
-| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval), or right after the checks in auto mode |
+| An agent, asking Hewn's builder | yes | no | a new app with a page | once [you approve it](#your-approval), or right after the checks in Auto Mode |
+| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval), or right after the checks in Auto Mode |
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | [Official Apps](sharing.md#official-tools) | yes, with no builder | already | no | when you install it |
 
-Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In auto mode, a new app or change that asks for it waits too.
+Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too.
 
 A build takes a few minutes, and the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the app's life.
 

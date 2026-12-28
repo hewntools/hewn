@@ -93,7 +93,7 @@ export interface AgentDetails extends AgentInfo {
   address: string | null;
   createdAt: string;
   lastUsedAt: string | null;
-  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the automated checks pass (Auto mode). */
+  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the automated checks pass (Auto Mode). */
   approvalMode: ApprovalMode;
 }
 
@@ -273,7 +273,7 @@ export class AgentStore {
   update(id: string, change: { scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode } | "revoke"): void {
     const r = this.sql.prepare("SELECT * FROM agents WHERE id = ?").get(id);
     if (!r) throw new PlatformError("not_found", `no agent '${id}'`);
-    if (change !== "revoke" && change.approvalMode !== undefined && !APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto mode)');
+    if (change !== "revoke" && change.approvalMode !== undefined && !APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto Mode)');
     if (change === "revoke") {
       this.sql.prepare("DELETE FROM oauth_tokens WHERE agent_id = ?").run(id);
       this.sql.prepare("DELETE FROM agent_except WHERE agent_id = ?").run(id);
@@ -456,7 +456,7 @@ export class AgentStore {
       this.sql.prepare("UPDATE oauth_requests SET status = 'denied', decided_at = ? WHERE id = ?").run(iso(now()), id);
       return {};
     }
-    if (d.approvalMode !== undefined && !APPROVAL_MODES.includes(d.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto mode)');
+    if (d.approvalMode !== undefined && !APPROVAL_MODES.includes(d.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto Mode)');
     const requested = json<Scope[]>(r.scopes);
     const name = d.name?.trim() || this.suggestName(r).name;
     const agentId = slug(name);

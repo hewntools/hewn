@@ -466,7 +466,7 @@ describe("a tool's own widget: the check's sheet", () => {
     await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
-  test("a changed layout file alone is a changed widget: the sheet is drawn again; in auto mode it goes live without waiting, on Checking required it waits", async () => {
+  test("a changed layout file alone is a changed widget: the sheet is drawn again; in Auto Mode it goes live without waiting, on Checking required it waits", async () => {
     let sheets = 0;
     t = setup({ attempts: 1, visualCheck: async (req) => (req.widgets && sheets++, { errors: [], screenshot: png, screenshotDark: png }) });
     await installFrom(t.platform, join(FIXTURES, "own-widget"));
