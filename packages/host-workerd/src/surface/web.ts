@@ -761,7 +761,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === "string")) throw new PlatformError("invalid_request", "ids: the calls to allow, a list of their ids");
       return platform.approveConfirmations(owner, ids);
     }
-    if (id && method === "POST") return platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
+    if (id && method === "POST") {
+      // A hitl call allowed after it stopped waiting runs now: its result, or why it failed, comes back (`ran`).
+      const r = platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
+      return r.ran ? { ok: true, ran: await r.ran } : r;
+    }
     return confirmationsOf(platform, owner);
   }
 

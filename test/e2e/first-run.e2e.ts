@@ -3247,7 +3247,7 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
@@ -3285,11 +3285,34 @@ try {
       const r: any = await call;
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
+      // Allowed after the agent stopped waiting (about 25 seconds, #823): the allow runs it, once, as the owner saw it, and a
+      // toast says it ran. The agent's call again waits again.
+      const agent = new Client({ name: "e2e", version: "0" });
+      await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      if (!gaveUp.isError || !/don't call it again/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
+      if ((await count()) !== 1) throw new Error("the call ran before the allow");
+      await page.reload();
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
+      await page.locator(".toast", { hasText: /^Increment ran on\s*(HC)?\s*Hitl Counter$/ }).waitFor();
+      if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
+      await banner.waitFor({ state: "hidden", timeout: 20_000 });
+      const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      await again;
+      await agent.close();
+      if ((await count()) !== 2) throw new Error("the call again ran without a yes");
+
       // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
       // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
       // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
-      const agent = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
-      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "live" }));
+      const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
       try {
         const parse = (x: any) => JSON.parse(x.content[0].text);
         const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
@@ -3301,10 +3324,12 @@ try {
         if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
       } finally {
         await client.close();
-        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "wait" }));
+        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
       }
+      // The page is there already, from the late allow: opened again, on the agent's version.
       await page.goto(`${web}/#/app/hitl-counter`);
-      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      await page.reload();
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
       await fr.getByRole("button", { name: "+1" }).click();
       const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
       const yes = over.getByRole("button", { name: "Add one", exact: true });
@@ -3315,7 +3340,7 @@ try {
       if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
       await over.getByRole("button", { name: "Cancel", exact: true }).click();
       await over.waitFor({ state: "detached" });
-      if ((await count()) !== 1) throw new Error("Cancel ran the call");
+      if ((await count()) !== 2) throw new Error("Cancel ran the call");
       // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
       // runner slow enough that the button is on before the press, that part is left out.)
       await fr.getByRole("button", { name: "+1" }).click();
@@ -3328,14 +3353,14 @@ try {
         await on.waitFor();
         await page.mouse.up();
         await page.waitForTimeout(400);
-        if (!(await over.isVisible()) || (await count()) !== 1) throw new Error("a press that went down while the button was off ran the call");
+        if (!(await over.isVisible()) || (await count()) !== 2) throw new Error("a press that went down while the button was off ran the call");
       } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
       // Once on, the button runs the one call, and the page has its answer.
       await on.waitFor();
       await yes.click();
       await over.waitFor({ state: "detached" });
-      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
-      if ((await count()) !== 2) throw new Error("the button didn't run the call");
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      if ((await count()) !== 3) throw new Error("the button didn't run the call");
       // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
       await page.goto(`${web}/#/c/hitl-counter`);
       const why = page.locator(".info-notice", { hasText: "has code from an agent that you haven't approved." });
@@ -3344,10 +3369,10 @@ try {
       await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
       await why.waitFor({ state: "detached" });
       await page.goto(`${web}/#/app/hitl-counter`);
-      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
       await fr.locator("#n", { hasText: /^3$/ }).waitFor();
-      if ((await count()) !== 3) throw new Error("the page's press didn't run the call after OK this version");
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^4$/ }).waitFor();
+      if ((await count()) !== 4) throw new Error("the page's press didn't run the call after OK this version");
       if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});

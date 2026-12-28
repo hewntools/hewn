@@ -49,6 +49,10 @@ export class Events {
   emit(name: string, arg?: unknown) {
     for (const fn of [...(this.handlers.get(name) ?? [])]) fn(arg);
   }
+  /** Whether anything listens for `name` now. */
+  has(name: string) {
+    return !!this.handlers.get(name)?.size;
+  }
 }
 
 export interface LoadedVersion {
