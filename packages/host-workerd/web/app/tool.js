@@ -355,7 +355,7 @@ async function setupState() {
   if (Array.isArray(hub?.tools)) {
     const going = Array.isArray(builds) ? builds : [];
     state.apps = Object.fromEntries(
-      hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installedAs ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])),
+      hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installed ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])),
     );
   }
   // Which kinds of agent are connected (F4): Get started marks their rows Connected.
