@@ -3611,10 +3611,23 @@ export const operations = {
 
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    // A sheet from the Inbox is open when the call starts to wait: the banner stays away until it closes, so its Review
+    // never sits over a sheet it can't replace (a model sheet may hold a typed secret).
+    await client.callTool({ name: "schedules_propose", arguments: { capabilityId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
+    await page.goto(`${web}/#/`);
+    await page.locator(".inbox-btn").click();
+    await page.locator(".inbox-row", { hasText: "UI Counter" }).filter({ hasText: "wants to run" }).click({ timeout: 20_000 });
+    const proposal = page.locator("dialog[open]", { hasText: "Decline" });
+    await proposal.waitFor();
     const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
+    for (let i = 0; i < 40 && !(await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length; i++) await new Promise((r) => setTimeout(r, 250));
+    await page.waitForFunction(() => document.title.startsWith("(1)"), undefined, { timeout: 20_000 });
+    const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+    if (await banner.count()) throw new Error("the banner showed over the Inbox's sheet");
+    await proposal.getByRole("button", { name: "Decline" }).click();
+    await proposal.waitFor({ state: "detached" });
     // It blocks the agent: a banner on whatever page the owner is on, then a Request sheet.
     await page.goto(`${web}/#/accounts`);
-    const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
     await banner.waitFor({ timeout: 20_000 });
     await banner.getByRole("button", { name: "Review" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });

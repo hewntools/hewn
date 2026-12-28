@@ -867,7 +867,7 @@ async function main() {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
         const failed = r.sample?.failed;
         console.log(`✔ ${id} started over${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
-        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}. The calls before that one are in the app's data.\n    ${failed.error}`);
+        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}, so the app's data was emptied again.\n    ${failed.error}`);
       });
       return;
     }

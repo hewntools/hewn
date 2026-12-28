@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Agents: the ones that use your tools, and the ones that work for Hewn (who builds tools, on
 // which model).
-import {
+import { scopeLines,
   ago,
-  andList,
   api,
   appIcon,
   callerOf,
@@ -84,21 +83,8 @@ const scopeSentence = (scopes) => {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
 };
 /**
- * What an agent may do, as a sentence: "Sees, uses and changes apps, and makes new ones.", "Sees and uses only Running
- * Log." Making new apps isn't held to the apps it sees, so it's said apart.
- */
-const scopeWords = (a, all) => {
-  const s = new Set(a.scopes);
-  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
-  const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
-  const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
-  if (!parts.length) return "No access.";
-  const said = andList(parts);
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
-};
-/**
- * Its apps in words: "only Running Log", "only 3 apps", "every app except Gift Ideas", "every app except 2 apps", or "" for
- * every tool. One app by name, more as how many: the names are in the sheet's Only some apps list. Deleted tools aren't counted.
+ * Its apps in words, for the agent sheet and a reconnect: "only Running Log", "only 3 apps", "every app except Gift Ideas",
+ * "every app except 2 apps", or "" for every tool. Deleted tools aren't counted. The Agents row says it in scopeLines.
  */
 const toolWords = (a, all) => {
   const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
@@ -379,7 +365,7 @@ async function agentsPage() {
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
         // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
-        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all)].filter(Boolean).map((l) => h("div", {}, l)), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", ...scopeLines(a, all)].filter(Boolean).map((l) => h("div", {}, ...[l].flat())), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );
