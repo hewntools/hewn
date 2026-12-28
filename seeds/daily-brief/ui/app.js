@@ -121,8 +121,15 @@
     b.append(list);
     const tried = state.sent[0];
     $("last-failed").hidden = !(tried && tried.error);
-    // The kept reason is one plain line that says what to do (#653).
-    if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent${tried.because || "."}`);
+    // What happened, then the kept reason, each a line of its own, and Go to Telegram connection to act (#653).
+    if (tried && tried.error) {
+      $("last-failed-text").textContent = `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent.`;
+      sayNamed($("last-failed-why"), tried.error);
+      // A blocked bot is undone in Telegram, which no button here can do: the step, on a line of its own.
+      $("last-failed-step").hidden = tried.error !== "The bot is blocked.";
+      const go = $("last-failed-go");
+      if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Telegram", TELEGRAM), " connection");
+    }
     // Beside Send now: when the last brief went, and to whom, so a send that's done shows it went.
     const last = state.sent.find((s) => !s.error);
     $("where").textContent = last ? `Last sent to ${last.to || "your own chat"} on Telegram on ${fmtDate.format(new Date(last.at))} at ${fmtTime.format(new Date(last.at))}.` : "Goes to your own chat on Telegram.";

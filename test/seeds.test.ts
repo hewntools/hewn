@@ -1584,36 +1584,37 @@ describe("seeds", () => {
           assert.equal(run.ok, false);
           const kept = (await call("daily-brief", "list_sent")).sent;
           assert.deepEqual(kept.map((x: { by: string; error: string | null }) => [x.by, x.error === null]), [["schedule", false], ["schedule", true]]);
-          assert.equal(kept[0].error, "The bot is blocked, so open it in Telegram and press Start.", "one plain line with what to do, not the connection's words");
-          assert.deepEqual([kept[0].because, kept[1].because], [" because the bot is blocked, so open it in Telegram and press Start.", ""], "the page joins it to \"… wasn't sent\"");
+          assert.equal(kept[0].error, "The bot is blocked.", "one plain line of what happened, not the connection's words");
+          assert.deepEqual([kept[0].because, kept[1].because], [" because the bot is blocked.", ""], "the page joins it to \"… wasn't sent\"");
           const w = await call("daily-brief", "widget_brief");
           assert.equal(w.failed, true);
-          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked, so open it in Telegram and press Start.", "Today"]);
-          assert.equal(w.notSent, "Today's brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.", "the widget's line is one sentence");
-          assert.match(w.text, /^The last brief \(today\) wasn't sent because the bot is blocked, so open it in Telegram and press Start\. Brief sent today to /);
+          assert.deepEqual([w.why, w.failedWhen], ["The bot is blocked.", "Today"]);
+          assert.equal(w.notSent, "Today's brief wasn't sent because the bot is blocked.", "the widget's line is one sentence");
+          assert.match(w.text, /^The last brief \(today\) wasn't sent because the bot is blocked\. Brief sent today to /);
           assert.equal(w.sent.to, "Ada Lovelace (@ada)", "the last brief that went is still shown");
         } finally {
           fake.restore();
         }
       });
 
-      test("a send that failed says what to do: a bot with no token yet is set up, a refused one replaced", () => {
+      test("a send that failed says what happened: a bot with no token yet isn't set up, a refused one is refused", () => {
         const log = mock.method(console, "log", () => {});
         try {
-          assert.equal(whyNotSent(new Error("No Telegram secret yet.")), "Set up Telegram in Connections.");
-          assert.equal(whyNotSent(new Error("Telegram refused the secret, so replace it in Connections.")), "Telegram refused the secret, so replace it in Connections.");
-          assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "Set up Telegram in Connections.");
+          assert.equal(whyNotSent(new Error("No Telegram secret yet.")), "The Telegram connection isn't set up yet.");
+          assert.equal(whyNotSent(new Error("Telegram refused the secret.")), "Telegram refused the secret.");
+          assert.equal(whyNotSent(new Error("Telegram won't deliver to your chat.")), "The bot is blocked.");
+          assert.equal(whyNotSent(Object.assign(new Error("telegram is not ready"), { code: "not_ready" })), "The Telegram connection isn't set up yet.");
         } finally {
           log.mock.restore();
         }
       });
 
-      test("a reason joins \"… wasn't sent\" as one sentence: what to do after \"so\", why after \"because\" (#653)", () => {
+      test("a reason joins \"… wasn't sent\" as one sentence, after \"because\" (#653)", () => {
         const line = (why: string | null) => `The brief wasn't sent${becauseOf(why) || "."}`;
-        assert.equal(line("Set up Telegram in Connections."), "The brief wasn't sent, so set up Telegram in Connections.");
-        assert.equal(line("Telegram refused the secret, so replace it in Connections."), "The brief wasn't sent because Telegram refused the secret, so replace it in Connections.");
-        assert.equal(line("The bot is blocked, so open it in Telegram and press Start."), "The brief wasn't sent because the bot is blocked, so open it in Telegram and press Start.");
-        assert.equal(line("Your chat isn't paired yet, so pair it in Connections."), "The brief wasn't sent because your chat isn't paired yet, so pair it in Connections.");
+        assert.equal(line("The Telegram connection isn't set up yet."), "The brief wasn't sent because the Telegram connection isn't set up yet.");
+        assert.equal(line("Telegram refused the secret."), "The brief wasn't sent because Telegram refused the secret.");
+        assert.equal(line("The bot is blocked."), "The brief wasn't sent because the bot is blocked.");
+        assert.equal(line("Your chat isn't paired yet."), "The brief wasn't sent because your chat isn't paired yet.");
         assert.equal(line("Telegram didn't take the brief."), "The brief wasn't sent because Telegram didn't take the brief.");
         assert.equal(line(null), "The brief wasn't sent.");
       });

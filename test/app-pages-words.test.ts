@@ -230,7 +230,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
 
   test("Daily Brief: a failed send reads first, with the line about Change… under it; Suggest lines… answered refused turns into that line (#840 follow-up)", { skip, timeout: TEST_MS }, async () => {
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Habits</b>\n• a", tools: [], lines: [] };
-    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." }];
+    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "Telegram didn't take the brief." }];
     const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
     const b = await launchIn("en-GB");
     try {
@@ -239,6 +239,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         await page.goto(site.url, 800);
         const shown = (id: string) => `!document.querySelector("#${id}").hidden`;
         await until(() => page.eval<boolean>(`${shown("last-failed")} || null`));
+        // What happened and why, a line each, then Go to Telegram connection (the Refresh notice's way, #895).
+        assert.match(
+          await page.eval<string>(`[document.querySelector("#last-failed-text").textContent, document.querySelector("#last-failed-why").textContent, document.querySelector("#last-failed-step").hidden, document.querySelector("#last-failed-go").getAttribute("href")].join(" | ")`),
+          /^The brief of .+ wasn't sent\. \| Telegram didn't take the brief\. \| true \| \/#\/c\/telegram$/,
+        );
         // What needs you comes first: the failed send, then the line about lines.
         assert.equal(await page.eval<boolean>(`${shown("suggest-band")} && !!(document.querySelector("#last-failed").compareDocumentPosition(document.querySelector("#suggest-band")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector("#last-failed").getBoundingClientRect().bottom <= document.querySelector("#suggest-band").getBoundingClientRect().top`), true);
         // The button path: Suggest lines… whose ask Hewn refuses (a changed copy, or here a page outside the web client) is

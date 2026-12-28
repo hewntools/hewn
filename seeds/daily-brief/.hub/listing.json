@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 8,
+  "version": 9,
   "versions": [
     {
       "version": 1,
@@ -44,6 +44,11 @@
     {
       "version": 8,
       "line": "Suggest lines from your other apps, and see when the last brief went",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "A brief not sent says what happened and why, a line each, with Go to Telegram connection",
       "date": "2026-12-28"
     }
   ],
