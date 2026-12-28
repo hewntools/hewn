@@ -1,5 +1,5 @@
 {
-  "line": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
+  "line": "See which GitHub issues need you.",
   "tags": [
     "Code",
     "Work"
@@ -28,7 +28,7 @@
     }
   ],
   "summary": {
-    "message": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
+    "message": "See which GitHub issues need you.",
     "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the app.",
     "reaches": "",
     "findings": [

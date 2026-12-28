@@ -57,7 +57,7 @@ export const claudeSignInCommand = (platformHome: string) => {
 const shArg = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : shWord(p));
 
 /** What a build or a talk says when Claude Code isn't signed in on this Hewn: where to go, and the command to run there. */
-export const notSignedInWords = (platformHome: string) => `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`;
+export const notSignedInWords = (platformHome: string) => `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`;
 
 /** A build or a talk stops with this when Claude Code isn't signed in on this Hewn: retrying won't help. */
 export const notSignedIn = (platformHome: string) => Object.assign(new Error(notSignedInWords(platformHome)), { unavailable: true, notSignedIn: true });
