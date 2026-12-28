@@ -65,15 +65,18 @@ describe("seeds", () => {
   });
 
   test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
+    // Each call with what it does and its description, from Official Apps' GitHub before you have it, from yours after.
+    const desc = (name: string, v: number) => (JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).operations as { name: string; version: number; description: string }[]).find((o) => o.name === name && o.version === v)!.description;
+    const GITHUB_READS = [{ kind: "read", description: desc("get_account", 1) }, { kind: "read", description: desc("list_issues", 1) }, { kind: "read", description: desc("get_issue", 2) }];
     const shelf = readShelf(SEEDS).tools;
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null, ops: GITHUB_READS }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read", ops: GITHUB_READS });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {

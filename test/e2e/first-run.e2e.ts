@@ -2515,6 +2515,12 @@ try {
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
       await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
+      // Its reason under it behind a Why fold, a sentence of its own, closed until it's opened.
+      const why = row.locator("details", { has: p.getByText("Why", { exact: true }) });
+      if (await why.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the schedule's Why starts open");
+      await why.locator("summary").click();
+      await why.getByText("Tonight is ready when you look.", { exact: true }).waitFor();
+      await why.locator("summary").click();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -3165,6 +3171,18 @@ try {
     await sheetFold.locator("summary").focus();
     await page.keyboard.press("Space");
     await sheet.getByText(keeps, { exact: true }).waitFor();
+    // The count of GitHub's calls, and each one a line in the fold under it with its kind, from Official Apps' GitHub.
+    const gh = sheet.locator("li", { hasText: "Works with" });
+    await gh.getByText("Optional: 5 operations", { exact: true }).waitFor();
+    const ops = gh.locator("details", { has: page.getByText("Operations", { exact: true }) });
+    await ops.locator("summary").click();
+    // Each one by the first sentence of its description, as Info shows it, whole.
+    await ops.locator("li", { hasText: "List the issues in a repository, newest first." }).getByText("Read", { exact: true }).waitFor();
+    await ops.locator("li", { hasText: "Post an issue on hewntools/hewn as the GitHub account signed in for posting." }).getByText("Write", { exact: true }).waitFor();
+    // The words start at the same place on every line, whatever the tag.
+    const xs = await ops.locator("li .grow").evaluateAll((els: Element[]) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    if (new Set(xs).size !== 1) throw new Error(`the fold's lines start at ${xs.join(", ")}`);
+    if ((await ops.locator("li").count()) !== 5) throw new Error(`the fold lists ${await ops.locator("li").count()} operations`);
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -11035,6 +11053,29 @@ export const operations = {
     for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) if (!["waiting", "open", "building", "validating"].includes((await sv.admin("call", { method: "getBuild", args: [id] })).result.status)) return;
     throw new Error(`build ${id} still running`);
   };
+  await step("the Inbox's Claude Code sign-in row: the fact and where to run the command a line each, the command to copy under them, read whole by a screen reader", async () => {
+    const INBOX = /\/api\/inbox(\?.*)?$/;
+    await page.route(INBOX, async (route: any) => {
+      try {
+        const r = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...r, needs: [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", command: "hewn builder sign-in claude" }, ...r.needs.filter((n: any) => n.kind !== "builder-sign-in")] } });
+      } catch {}
+    });
+    try {
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      const row = page.locator(".inbox-row", { hasText: "Run this once" });
+      const lines = await row.locator(".stack-sm > span").allTextContents();
+      if (lines.join("|") !== "Claude Code is not signed in.|Run this once in a terminal on the machine that runs Hewn:") throw new Error(`the row's lines read ${lines.join(" | ")}`);
+      if ((await row.locator(".command-block > span").textContent()) !== "hewn builder sign-in claude") throw new Error("the row's command block");
+      const label = await row.getAttribute("aria-label");
+      if (label !== "Claude Code: Claude Code is not signed in. Run this once in a terminal on the machine that runs Hewn. Open") throw new Error(`the row reads aloud as ${label}`);
+      await page.keyboard.press("Escape");
+    } finally {
+      await page.unroute(INBOX);
+    }
+  });
+
   await step("a change goes with the model on its box's chip, even if another tab changed the setting; looked at again, the chip shows the setting (#111)", async () => {
     const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
     await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
@@ -11050,6 +11091,8 @@ export const operations = {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await newChip.getByText(/Opus/).waitFor({ timeout: 5000 });
       if (await newChip.getByText(/high/).count()) throw new Error("the chip kept the old effort");
+      // No effort set: the model alone, in the same sentence.
+      if ((await newChip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Opus") throw new Error(`the chip reads ${await newChip.innerText()}`);
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
       await page.goto(`${web}/#/run/reading-list?change=1`);
       const chip = page.locator(".drawer .model-chip");

@@ -22,6 +22,11 @@ import { fakeKeychain } from "./fake-keychain.ts";
 import { startServer } from "@hewntools/test-host/server.ts";
 import { nodeSurfaceHost } from "@hewntools/test-host/surface.ts";
 import { setup } from "./helpers.ts";
+import { Validator } from "@cfworker/json-schema";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { AGENT_TOOLS } from "@hewntools/spec/agents.ts";
+import { serverUrl } from "@hewntools/test-host/server.ts";
 import { withSystemPath } from "./system-path.ts";
 
 const getFrom = (server: Server, path: string, cookie = "") =>
@@ -97,6 +102,23 @@ describe("the Inbox says Claude Code isn't signed in, once, before a build fails
     assert.equal(n.severity, "danger");
     assert.equal(n.detail, "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:");
     assert.equal(n.command, "HEWN_HOME=/a/hewn hewn builder sign-in claude");
+  });
+
+  test("an agent reading the Inbox (inbox_list) gets the same row with its command, as its output schema declares", async () => {
+    writeConfig(t.home, { builder: "claude", intake: "claude" });
+    const store = t.platform.agentStore;
+    const token = store.issue(store.approveDirect("reader", ["inbox"])).access_token;
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    try {
+      const r = (await client.callTool({ name: "inbox_list", arguments: {} })) as unknown as { structuredContent: { items: { kind: string; command?: string }[] } };
+      const row = r.structuredContent.items.find((x) => x.kind === "builder-sign-in");
+      assert.equal(row?.command, "HEWN_HOME=/a/hewn hewn builder sign-in claude");
+      const schema = AGENT_TOOLS.find((x) => x.name === "inbox_list")!.outputSchema;
+      assert.ok(new Validator(schema as any, "2020-12", false).validate(r.structuredContent).valid, "command is in the schema");
+    } finally {
+      await client.close();
+    }
   });
   test("it only talks requests through on Claude Code: the item too", async () => {
     writeConfig(t.home, { builder: "codex", intake: "claude" });
