@@ -98,10 +98,11 @@ async function openNeed(n) {
   banner.hidden = true;
   // Home again once the need is dealt with, if that's where it started and still is; a page it opens after a request,
   // only from there too (hewn #346).
-  const again = routeAgain({ once: true });
-  const goOn = goAfter();
-  closeInbox();
+  let again = () => {};
   try {
+    again = routeAgain({ once: true });
+    const goOn = goAfter();
+    closeInbox();
     if (n.kind === "grant") await grantsSheet(n.capabilityId);
     else if (n.kind === "connection" && n.action === "Sign in") await signInDialog(n.capabilityId);
     // What a connection's health check says (its key refused, its service not answering): Connections, at its row.
@@ -153,8 +154,9 @@ async function openNeed(n) {
     }
   } catch (e) {
     fail(e);
+  } finally {
+    needOpen = null;
   }
-  needOpen = null;
   pollInbox();
   if (location.hash === "" || location.hash === "#/") again();
 }

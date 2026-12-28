@@ -604,7 +604,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",

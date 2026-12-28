@@ -81,6 +81,13 @@ body > .wallpaper { position: fixed; }
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
+/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, ending at its end, since the tag sits at the end of
+   its row (an operation's, a request's) and a tooltip from its start would run off a phone. */
+.tip-anchor { position: relative; display: inline-flex; }
+/* Inside a glass card its own blur does nothing (a blur in a blur), so it's solid. */
+.tip-anchor > .tip { background: var(--sheen), var(--surface-solid); top: calc(100% + 6px); right: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
+/* One at the start of its row (a request's pill column, hitlTag({ start: true })) runs from its start instead. */
+.tip-anchor.start > .tip { right: auto; left: 0; }
 /* Settings › Time zone: the browser's zone in words is long, so the line wraps rather than scrolls the sheet sideways. */
 .zone-use { white-space: normal; text-align: left; line-height: 1.35; }
 .menu.context { position: fixed; z-index: 60; }

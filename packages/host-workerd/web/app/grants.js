@@ -181,7 +181,7 @@ const kindPill = (i) =>
   i.kind === "capability"
     ? [
         kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
-        i.hitl && hitlTag(),
+        i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
