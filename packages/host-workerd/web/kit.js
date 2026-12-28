@@ -717,7 +717,8 @@ export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
 export function updateFailTitle(title, all, own) {
   if (!title) return title;
   const changed = / changed while this update waited$/.exec(title);
-  if (changed && own) return [capRef(own), changed[0]];
+  // A connection as one: "The ◎ GitHub connection changed while this update waited".
+  if (changed && own) return own.kind === "connection" ? ["The ", capRef(own), " connection", changed[0]] : [capRef(own), changed[0]];
   const of = /^The update of (?:the (.+) connection|(.+)) (failed|was stopped)$/.exec(title);
   if (!of) return title;
   const name = of[1] ?? of[2];
