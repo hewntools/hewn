@@ -2094,6 +2094,16 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
   for (const e of platform.registry.authorityEvents(1000)) {
     items.push({ kind: "authority", at: e.at, capabilityId: e.capabilityId ?? "", actor: e.actor, outcome: e.action, subject: e.subject, detail: e.detail });
   }
+  // An app deleted since is named as it was then (its delete or purge line keeps the name), never by its id, on every
+  // row about it (#822). A delete or purge line names the app it was about, even once another app has the same id.
+  const kept = new Map<string, string>();
+  for (const i of [...items].sort((a, b) => a.at.localeCompare(b.at))) if (i.kind === "lifecycle" && typeof i.name === "string" && i.capabilityId) kept.set(i.capabilityId, i.name);
+  for (const i of items) {
+    if (!i.capabilityId || typeof i.name === "string") continue;
+    const live = platform.registry.getCapability(i.capabilityId);
+    const name = kept.get(i.capabilityId);
+    if (name && (!live || live.archivedAt)) i.name = name;
+  }
   const filtered = items
     .filter((i) => (!q.kinds?.length || q.kinds.includes(i.kind)) && (!q.capability || i.capabilityId === q.capability) && (!q.agent || actorIs(i.actor, q.agent) || (i.kind === "authority" && i.subject === q.agent)) && (!q.before || i.at < q.before))
     .sort((a, b) => b.at.localeCompare(a.at));

@@ -7,7 +7,7 @@ import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
 import { PROVIDERS, usd } from "./models.js";
 
-export { activityPage, activityRow, byDay, groupItems, withKeptNames };
+export { activityPage, activityRow, byDay, groupItems };
 
 // ---------- C3 / H1: Activity (All · Builds · Calls · Access) ----------
 
@@ -22,27 +22,16 @@ function groupItems(items) {
       continue;
     }
     if (i.kind === "call" && prev?.kind === "calls" && prev.actor === i.actor && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else if (i.kind === "model" && prev?.kind === "models" && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else out.push(i);
   }
   return out;
 }
 
-/**
- * The apps the rows name, with those deleted since: an app gone from the list is named as it was when it was deleted
- * (the line keeps its name), never by its id (#822).
- */
-function withKeptNames(items, all) {
-  const more = new Map(all);
-  for (const i of items ?? []) if (i.kind === "lifecycle" && i.name && i.capabilityId && !more.has(i.capabilityId)) more.set(i.capabilityId, { id: i.capabilityId, name: i.name });
-  return more;
-}
-
 /** Items as Activity lists them: grouped, under each day's label. */
 function byDay(items, all, showCap) {
-  all = withKeptNames(items, all);
   const days = new Map();
   for (const g of groupItems(items)) {
     const d = dayLabel(g.at);
@@ -100,7 +89,8 @@ function callDetail(c, rowAt, alone) {
 
 function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
-  const ref = showCap && g.capabilityId ? capRef(all.get(g.capabilityId), g.capabilityId) : null;
+  // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
   // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
   // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
