@@ -128,7 +128,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
     }
   });
 
-  test("the agents step shows the agents already connected: Connected in place of Connect…, and a row of its own for one outside the rows (F4)", { skip }, async () => {
+  test("the agents step shows the agents already connected first: Connected in place of Connect…, and a row of its own for one outside the rows (F4, #837)", { skip }, async () => {
     const rowsOf = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
     const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, { path: "connect", screen: "agents", done: [] });
     try {
@@ -141,9 +141,16 @@ describe("Get started on a hosted Hewn (#491)", () => {
     // Both in the cloud: their own row says so, and neither has a row of its own.
     const both = await open({ ...SELF, mac: true, agents: true, connected: ["chatgpt", "claude", "other"] }, { path: "connect", screen: "agents", done: [] });
     try {
-      assert.deepEqual(await rowsOf(both), ["Another agent Connected", "Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT Connected"]);
+      assert.deepEqual(await rowsOf(both), ["Another agent Connected", "claude.ai, ChatGPT Connected", "Claude Code On this Mac Connect…", "Codex On this Mac Connect…"]);
     } finally {
       await both.close();
+    }
+    // Codex alone: on top, over Claude Code's Connect….
+    const codex = await open({ ...SELF, mac: true, agents: true, connected: ["codex"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      assert.deepEqual(await rowsOf(codex), ["Codex On this Mac Connected", "Claude Code On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own."]);
+    } finally {
+      await codex.close();
     }
   });
 

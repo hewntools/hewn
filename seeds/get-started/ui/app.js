@@ -96,10 +96,12 @@ const appState = (id) => {
 };
 /**
  * While an app installs that this screen isn't waiting on (started before a reload), Hewn is asked again every 3 s
- * (only `apps`, as the page's own look), while the screen shows and for up to 10 minutes.
+ * (only `apps`, as the page's own look), while the screen shows and for as long as Hewn waits on it (30 minutes).
  */
 let lookAgain = 0;
 let lookUntil = 0;
+/** As long as Hewn waits on an install Get started asked for (connect-service.js INSTALL_WAIT_MS). */
+const LOOK_MS = 30 * 60_000;
 /** An app this screen isn't waiting on that Hewn says is installing. */
 const installingElsewhere = () => READY.some((a) => !installing.has(a.id) && appState(a.id) === "installing");
 /** Look again in 3 s: drawn again only when something changed, so a button isn't swapped under a click. */
@@ -491,7 +493,8 @@ const SCREENS = {
       draw();
     };
     if (installingElsewhere()) {
-      lookUntil ||= Date.now() + 10 * 60_000;
+      // A look that ran out before (the owner was away) starts over on coming back to this step.
+      if (!lookUntil || Date.now() > lookUntil) lookUntil = Date.now() + LOOK_MS;
       poll();
     } else lookUntil = 0;
     return [
@@ -676,12 +679,20 @@ const SCREENS = {
     const connect = (primary) => el("button", { class: primary ? "primary sm" : "sm", onclick: askHewn("agent") }, "Connect…");
     const connected = () => el("span", { class: "pill ok" }, "Connected");
     const row = (pic, name, line, button) => el("li", {}, pic, el("div", { class: "grow" }, el("div", {}, name), line && el("div", { class: "sub" }, line)), button);
-    // The rows below are Claude Code, Codex, and claude.ai with ChatGPT: any other kind connected is drawn first.
+    // The rows are Claude Code, Codex, and claude.ai with ChatGPT, and one for any other kind connected: the connected
+    // ones come first (#837), each group in this order.
     const shown = hosted ? [] : ["claude-code", "codex"];
     // claude.ai and ChatGPT share a row: once both are connected it says so, and one alone gets a row of its own.
     const cloudBoth = CLOUD.every((k) => kinds.has(k));
     const extra = [...kinds].filter((k) => !shown.includes(k) && !(cloudBoth && CLOUD.includes(k))).map((k) => row(agentPic(k), AGENT_NAMES[k] ?? AGENT_NAMES.other, null, connected()));
     const first = !kinds.size;
+    const cloud = el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32));
+    const rows = [
+      ...extra.map((x) => [true, x]),
+      [kinds.has("claude-code"), !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, kinds.has("claude-code") ? connected() : connect(first && setup.agents !== true))],
+      [kinds.has("codex"), !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, kinds.has("codex") ? connected() : connect(false))],
+      [cloudBoth, cloudBoth ? row(cloud, "claude.ai, ChatGPT", null, connected()) : row(cloud, "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(first && setup.agents !== true))],
+    ].filter(([, x]) => x);
     return [
       progressBar(),
       el("h1", {}, "Let an agent use your apps"),
@@ -689,12 +700,8 @@ const SCREENS = {
       el(
         "ul",
         { class: "list gslist", "aria-label": "Agents" },
-        extra,
-        !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, kinds.has("claude-code") ? connected() : connect(first && setup.agents !== true)),
-        !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, kinds.has("codex") ? connected() : connect(false)),
-        cloudBoth
-          ? row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", null, connected())
-          : row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(first && setup.agents !== true)),
+        rows.filter(([on]) => on).map(([, x]) => x),
+        rows.filter(([on]) => !on).map(([, x]) => x),
       ),
       foot(wayIn(true), nextAfter("agents")),
     ];
@@ -1012,7 +1019,7 @@ const again = async () => {
   await readSetup();
   if (stepOf(progress.screen) !== "ready") return;
   if (JSON.stringify(setup.apps) !== was) draw();
-  else if (installingElsewhere()) ((lookUntil = Date.now() + 10 * 60_000), poll());
+  else if (installingElsewhere()) ((lookUntil = Date.now() + LOOK_MS), poll());
 };
 addEventListener("pageshow", (e) => e.persisted && again());
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());

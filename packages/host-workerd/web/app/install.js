@@ -422,8 +422,8 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
   ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps });
-      if (read === "anyway") return installSheet(p, { from, open, stay, steps });
+      if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps, guide });
+      if (read === "anyway") return installSheet(p, { from, open, stay, steps, guide });
     } else if (installed) return live ?? null;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
