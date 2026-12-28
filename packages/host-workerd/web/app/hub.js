@@ -3,10 +3,10 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, caps, enc, fail, h, hitlTag, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
-import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
@@ -43,15 +43,14 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
 /**
  * What a tool needs, in words, for its card, as sentences: nothing shown when it needs nothing; "Uses a model" and the
  * tools it uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see
- * toolRef); in amber with "You set up the model after install." when no model is set up (plain on hosted). The hosts
- * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
+ * toolRef). The model is set up on its install sheet, not named on the card (the owner, #872). The hosts it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
-function needsLine(c, modelReady, names) {
+function needsLine(c, names) {
   const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
+  // One sentence for what it uses and works with.
   const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
-  return [line && h("div", { class: "small hub-needs" }, line), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
+  return line && h("div", { class: "small hub-needs" }, line);
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */
@@ -104,7 +103,7 @@ function firstLine(c, names = {}) {
   const shelf = names.shelf ?? [];
   const link = (id) => {
     const x = shelf.find((t) => t.id === id);
-    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
+    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}${names.guide ? `?${GUIDE}` : ""}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
   };
   // As andList joins them: "A, B and C", each comma kept with the name before it.
   const ns = c.missing.map(link);
@@ -131,7 +130,7 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
  * started. The card opens the tool's page; its Install, at the bottom right, opens the install sheet at once. An
  * installed tool's card has none. One that needs another tool first has it off, saying why.
  */
-function hubCard(c, { modelReady = true, names, guide = false } = {}) {
+function hubCard(c, { names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
@@ -142,7 +141,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
     // One sheet for a double tap: the second waits for the first to open.
-    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, { open: guide }).catch(fail)));
+    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
     install = { why, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
@@ -155,7 +154,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
       { class: "hub-card-body" },
       h("div", { class: "row tight" }, bundleTile(c, 28), h("a", { class: "strong grow clip-1 hub-card-link", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` }, c.name), c.installed && h("span", { class: "pill ok hub-installed" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
-      needsLine(c, modelReady, names),
+      needsLine(c, names),
       h("div", { class: "grow" }),
       install?.why,
       h("div", { class: "hub-card-foot" }, official(), install?.button),
@@ -163,18 +162,16 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   );
 }
 
-/** Whether tools that use a model are ready to: a provider with a key, or hosted (its models are included). */
-async function modelIsReady() {
-  if (settings?.hosted) return true;
-  const m = await api("/models").catch(() => null);
-  return !!m && (!!m.host || !!m.providers?.find((p) => p.id === m.provider)?.keySet);
-}
-
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
-async function installFromHub(id, { open = false } = {}) {
+async function installFromHub(id, { open = false, guide = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "Official App", open });
+  return installSheet(preview, { from: "Official App", open, guide });
 }
+/**
+ * How Install goes from Get started: an app opens once it's live (and takes Get started on past its door); a connection,
+ * which waits for its secret, only keeps the way back to Get started.
+ */
+const guidedInstall = (t, guide) => (!guide ? {} : t.kind === "connection" ? { guide: true } : { open: true });
 
 /** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
 const GET_STARTED = "get-started";
@@ -189,23 +186,27 @@ const TO_NEW = { back: ["New", "#/new"] };
 async function hubPage(q) {
   const here = stillHere();
   page(TO_NEW, 960, skeleton("30%", "90%", "90%"));
-  const [{ tools }, modelReady, all] = await Promise.all([api("/hub"), modelIsReady(), caps().catch(() => new Map())]);
-  const names = { all, shelf: tools };
+  const [{ tools }, all] = await Promise.all([api("/hub"), caps().catch(() => new Map())]);
   if (!here()) return;
   const guide = guided(q, all);
-  // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
-  // above it), not a connection (it holds a service's sign-in, and opens from Connections), and not one that needs a
-  // tool you don't have yet (Issue Tracker without GitHub's connection): its Install would wait.
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection" && !t.missing.length) : tools;
+  // `guide`: the links on a card keep the way back to Get started.
+  const names = { all, shelf: tools, guide: !!guide };
+  // Under Get started's card, every Official App but Get started itself (it's the card above it): the apps, then the
+  // connections in a group of their own (round 2). One that needs another first says so on its card, as anywhere.
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
   const grid = h("div", { class: "hub-grid" });
+  // From Get started: the connections' own group, under the apps, with no paging (all of them show).
+  const connGrid = h("div", { class: "hub-grid" });
+  const connGroup = h("section", { class: "hub-group", "aria-labelledby": "hub-conn-h", hidden: true }, h("h2", { id: "hub-conn-h" }, "Connections"), connGrid);
   const paging = h("div", { class: "row between hub-paging" });
   const chips = h("div", { class: "row tight wrap grow" });
   // Popular tags: the ones on the most tools.
   const counts = new Map();
-  for (const t of listed) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  // From Get started, the apps' tags: the connections' would push them out of the six.
+  for (const t of listed) if (!guide || t.kind !== "connection") for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const popular = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([t]) => t);
   const search = h("input", { type: "search", class: "grow", placeholder: `Search ${listed.length} apps`, "aria-label": "Search Official Apps" });
   search.addEventListener("input", () => ((text = search.value.trim().toLowerCase()), (at = 0), draw()));
@@ -213,7 +214,18 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Apps matches that."));
+    const card = (c) => hubCard(c, { names, guide: !!guide });
+    const none = h("div", { class: "muted hub-none" }, "None of the Official Apps matches that.");
+    if (guide) {
+      const apps = shown.filter((t) => t.kind !== "connection");
+      const conns = shown.filter((t) => t.kind === "connection");
+      put(grid, apps.length ? apps.map(card) : conns.length ? null : none);
+      grid.hidden = !apps.length && !!conns.length;
+      put(connGrid, conns.map(card));
+      connGroup.hidden = !conns.length;
+      return put(paging);
+    }
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map(card) : none);
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -229,6 +241,7 @@ async function hubPage(q) {
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
+    guide && connGroup,
     paging,
   );
 }
@@ -257,7 +270,7 @@ async function hubToolPage(id, q) {
   const mine = t.installedAs && all.find((c) => c.id === t.installedAs);
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
-  const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
+  const install = oneAtATime(() => installFromHub(t.id, guidedInstall(t, guide)).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -289,7 +302,7 @@ async function hubToolPage(id, q) {
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
-      !mine && t.missing.length > 0 && firstNotice(t.missing),
+      !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide }),
       h(
         "div",
         { class: "hub-cols" },
@@ -297,7 +310,7 @@ async function hubToolPage(id, q) {
           "div",
           { class: "stack-md" },
           h("div", { class: "card info-section hub-what" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Summary")), h("div", { class: "pretty" }, t.summary.message), keptAndSent(t.summary), h("button", { class: "link self-start install-source", onclick: source }, btnGlyph("code"), h("span", {}, "Source code ›"))),
-          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Operations ", h("span", { class: "faint" }, String(t.operations.length)))), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect), o.hitl && h("span", { class: "pill warn" }, "HITL"))))),
+          h("div", { class: "card info-section" }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Operations ", h("span", { class: "faint" }, String(t.operations.length)))), h("ul", { class: "list" }, t.operations.map((o) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, o.name), opDescription(o.description, o.name, { "data-bare-name": "" })), h("span", { class: `pill ${o.sideEffect === "read" ? "" : o.sideEffect === "destructive" ? "danger" : "accent"}` }, o.sideEffect), o.hitl && hitlTag())))),
         ),
         h(
           "div",

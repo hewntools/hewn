@@ -1,9 +1,9 @@
 {
-  "line": "Books you're reading, and how far in",
+  "line": "Keep track of the books you're reading.",
   "tags": [
     "Reading"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -22,12 +22,17 @@
     },
     {
       "version": 4,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
       "line": "A book you're reading shows the page as the big number, which saves as you leave it, and a finished book can get a new ISBN",
       "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Keep the books you want to read, are reading and have finished.",
+    "message": "Keep track of the books you're reading.",
     "keeps": "Your books, with title, author, pages, ISBN, your page, status, rating and finish date, and their covers, are kept in the app.",
     "reaches": "The ISBN of a book goes to Open Library (covers.openlibrary.org) for the cover, which comes from archive.org, where Open Library keeps covers.",
     "findings": [

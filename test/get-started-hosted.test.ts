@@ -77,7 +77,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
       assert.match(await text(p), /Done for now/);
       await settle();
       assert.deepEqual(await leftRows(p), ["An agent connected", "A passkey"]);
-      assert.match(await text(p), /Your passkeys and your data\./);
+      assert.match(await text(p), /Manage your passkeys and data\./);
       assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
       // Its Back goes to how changes go live, past the steps it doesn't have.
       await click(p, "button", "‹ Back");
@@ -125,6 +125,54 @@ describe("Get started on a hosted Hewn (#491)", () => {
       assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own."]);
     } finally {
       await own.close();
+    }
+  });
+
+  test("the agents step shows the agents already connected: Connected in place of Connect…, and a row of its own for one outside the rows (F4)", { skip }, async () => {
+    const rowsOf = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+    const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      assert.deepEqual(await rowsOf(p), ["OpenCode Connected", "Claude Connected", "Claude Code On this Mac Connected", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own."]);
+      // Codex's Connect isn't the primary one: an agent is connected.
+      assert.equal(await p.eval<number>(`document.querySelectorAll(".gslist button.primary").length`), 0);
+    } finally {
+      await p.close();
+    }
+    // Both in the cloud: their own row says so, and neither has a row of its own.
+    const both = await open({ ...SELF, mac: true, agents: true, connected: ["chatgpt", "claude", "other"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      assert.deepEqual(await rowsOf(both), ["Another agent Connected", "Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT Connected"]);
+    } finally {
+      await both.close();
+    }
+  });
+
+  test("Start with something ready shows each app as Hewn says it is, not as the screen last saw it: Installed with Open, Installing, or Install, each on a card with Official at its foot", { skip }, async () => {
+    const cards = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gs-cards li")].map((e) => e.dataset.app + ": " + e.innerText.replace(/\\s+/g, " ").trim())`);
+    // Kept as done before, but Hewn says Plant Log is still on its way and Reading List isn't there.
+    const p = await open({ ...SELF, apps: { habits: "installed", "plant-log": "installing" } }, { path: "ready", screen: "ready", done: ["ready-habits", "ready-reading-list"] });
+    try {
+      await settle();
+      assert.deepEqual(await cards(p), [
+        "habits: Habits Installed Keep a streak going on a few daily habits. Official Open",
+        "plant-log: Plant Log See which houseplants need water today. Official Installing",
+        "reading-list: Reading List Keep track of the books you're reading. Official Install",
+      ]);
+    } finally {
+      await p.close();
+    }
+  });
+
+  test("Done for now with nothing left: a plain line, not a box, and no Later; it says how to delete an app", { skip }, async () => {
+    const all = { ...SELF, builder: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true };
+    const p = await open(all, { path: "connect", screen: "done", done: [] });
+    try {
+      await settle();
+      assert.equal(await p.eval<string>(`[document.querySelector(".left").className, document.querySelector(".left").innerText.trim()].join(" | ")`), "left | Nothing left to set up.");
+      assert.equal(await p.eval<number>(`document.querySelectorAll(".gsfoot .later").length`), 0);
+      assert.match(await text(p), /To delete an app, open it and choose ••• › Delete…/);
+    } finally {
+      await p.close();
     }
   });
 

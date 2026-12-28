@@ -3389,7 +3389,7 @@ describe("seeds", () => {
     assert.ok((await copies()).includes(removed.backup!));
     assert.ok((await copies()).length <= 3);
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows, a backup kept"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));
   });
 
   test("Remove sample data: an app that isn't ready yet (no model, hosts not allowed) still counts and removes its sample data (#776)", async () => {

@@ -1,7 +1,7 @@
 {
   "id": "gift-ideas",
   "name": "Gift Ideas",
-  "purpose": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+  "purpose": "Keep gift ideas ready for the birthdays coming up.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 340,
@@ -244,6 +244,23 @@
           "name": { "type": "string", "minLength": 1, "maxLength": 100 },
           "date": { "type": "string", "pattern": "^(\\d{4}-)?\\d{2}-\\d{2}$" },
           "person_id": { "type": "integer" }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": { "type": "object", "required": ["id", "person_id", "name", "date"], "properties": { "id": { "type": "integer" }, "person_id": { "type": ["integer", "null"] }, "name": { "type": "string" }, "date": { "type": "string" } } }
+    },
+    {
+      "name": "update_occasion",
+      "version": 1,
+      "description": "Rename an occasion you added, or move the date. Date MM-DD repeats every year, and YYYY-MM-DD happens once.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "date": { "type": "string", "pattern": "^(\\d{4}-)?\\d{2}-\\d{2}$" }
         },
         "additionalProperties": false
       },

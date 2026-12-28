@@ -1,9 +1,9 @@
 {
-  "line": "Set up Hewn and start using your first app",
+  "line": "Set up Hewn one step at a time.",
   "tags": [
     "Setup"
   ],
-  "version": 2,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -14,10 +14,20 @@
       "version": 2,
       "line": "Install an Official App from this page, and open it while it installs",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "Full auto is now called Auto Mode",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Start with something ready shows the Official Apps as cards, with an install in progress after a reload",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Set up Hewn and start using your first app.",
+    "message": "Set up Hewn one step at a time.",
     "keeps": "",
     "reaches": "",
     "findings": [
