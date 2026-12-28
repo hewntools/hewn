@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, goneWords, kindTag, modal, notReadyLine, opDescription, optionalGone, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -241,8 +241,11 @@ async function infoPage(id, { at = null } = {}) {
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, suspendedText(cap.status.suspended.reason)), h("button", { class: "sm", onclick: fix }, "Ask builder to fix"), h("button", { class: "sm primary", onclick: resume }, "Resume")));
   }
   if (update) notices.push(updateBand(update));
-  // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
-  const gone = new Set((cap.status.notInstalled ?? []).flatMap((t) => [t.id, t.answeredBy].filter(Boolean)));
+  // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653). One it
+  // works with but doesn't need, deleted, is said and restored the same way (#822), though nothing waits on it.
+  const optGone = optionalGone(cap, all);
+  const notThere = [...(cap.status.notInstalled ?? []), ...optGone];
+  const gone = new Set(notThere.flatMap((t) => [t.id, t.answeredBy].filter(Boolean)));
   const toGone = (i) => i.kind === "capability" && gone.has(i.target);
   const shownPending = pending.filter((i) => !denied(i) && !toGone(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
@@ -306,6 +309,9 @@ async function infoPage(id, { at = null } = {}) {
     // It waits on the owner: the amber dot leads, as on the widget and Home (one dot per waiting reason), glyph or not.
     else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.gone ?? line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
   }
+  // One it works with but doesn't need, deleted: the same line and Restore, quiet, as it runs without it.
+  for (const t of optGone.filter((x) => x.name))
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, goneWords(t)), dependencyButton({ act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) }, "sm", () => routeAgain({ once: true }))));
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
     notices.push(h("div", { class: "notice danger info-notice" }, h("div", { class: "grow" }, failFold(`The schedule for ${opWords(x.operation)} paused after ${x.failures} failures in a row.`, x.lastOutcome && runFailure(x.lastOutcome, x.operation))), h("button", { class: "sm primary", onclick: () => api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } }).then(() => (toast("Resumed"), again()), fail) }, "Resume")));
@@ -343,10 +349,11 @@ async function infoPage(id, { at = null } = {}) {
     // What happened to it, and what brings it back: Restore (deleted) or Install it (#865).
     // Allowed already, it keeps Revoke beside Restore: what was allowed counts once the app is back.
     if (toGone(i)) {
-      const t = (cap.status.notInstalled ?? []).find((n) => n.id === i.target || n.answeredBy === i.target);
+      const t = notThere.find((n) => n.id === i.target || n.answeredBy === i.target);
       const what = t?.connection ? "connection" : "app";
-      const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : { act: "install", id: t?.id ?? i.target };
-      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), dependencyButton(line, "sm", () => routeAgain({ once: true }))));
+      // One that's in neither the deleted apps nor Official Apps has nowhere to come from: the fact alone, no button.
+      const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : t?.official === false ? null : { act: "install", id: t?.id ?? i.target };
+      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     let actions;
     // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a

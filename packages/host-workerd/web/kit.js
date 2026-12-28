@@ -527,6 +527,16 @@ const rememberDeleted = (list) => {
 };
 /** A deleted app, to name and draw one another app needs (#653): its name and glyph, and its own id to restore it. */
 export const deletedApp = (id) => deleted.get(id);
+/**
+ * The apps an app works with but doesn't need (optional) that were deleted, each as a not-installed dependency reads
+ * (`notInstalled`'s shape): readiness names only the ones it needs. `all`: the live apps.
+ */
+export const optionalGone = (cap, all) =>
+  [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].flatMap((x) => {
+    const d = deleted.get(x);
+    if (!d || all.has(x)) return [];
+    return [{ id: x, name: d.name, deleted: true, ...(d.connection ? { connection: true } : {}), ...(d.id !== x ? { answeredBy: d.id } : {}) }];
+  });
 
 export function hueOf(cap) {
   if (Number.isInteger(cap?.hue)) return cap.hue;
@@ -660,6 +670,11 @@ export const dependencyRef = (t, size = 16, after = "") => {
   return after ? keepWith(ref, after) : ref;
 };
 /**
+ * What happened to another app it needs or works with, deleted: "The ◎ Telegram connection was deleted.", "◎ Habits was
+ * deleted." The name runs on with the words after it, wrapping like them: only the full stop is kept with the word before it.
+ */
+export const goneWords = (t) => [t.connection ? "The " : "", dependencyRef(t, 16), " was ", keepWith("deleted", ".")];
+/**
  * Why an app that isn't ready can't run, as one line (#653): `words` (a string, or parts with an app's icon and name),
  * `waits` when it waits on the owner (the amber dot, as a Needs you row), and what helps: `setup` (Info), `restore`
  * (another app it needs, `id`, deleted: restored with its data, `ref()` drawing it), `install` (another app, from
@@ -684,8 +699,7 @@ export const notReadyLine = (status = {}, cap = {}) => {
     // "the" only before a connection ("the ◎ Telegram connection"): an app is named as itself ("Needs ◎ Habits."), as
     // hub.js needsWords says it.
     const the = t.connection ? "the " : "";
-    // The name runs on with the words after it, wrapping like them: only the full stop is kept with the word before it.
-    const gone = t.deleted && t.name ? [t.connection ? "The " : "", dependencyRef(t, 16), " was ", keepWith("deleted", ".")] : null;
+    const gone = t.deleted && t.name ? goneWords(t) : null;
     return { words: t.name ? [`Needs ${the}`, dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
   if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };

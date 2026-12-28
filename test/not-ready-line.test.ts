@@ -53,3 +53,28 @@ test("notReadyLine: each reason its own line, the dot only when it waits on the 
   assert.equal(tone({ ...base, unsupportedAbi: "needs ABI 3.0" }), "notice danger");
   assert.equal(tone({ ...base, pendingGrants: ["host:x.example"], declinedGrants: ["host:x.example"], onlySaidNo: true }), "notice quiet");
 });
+
+test("optionalGone: an app it works with but doesn't need, deleted, reads as a needed one does (#822); one live or never had isn't", async () => {
+  Object.assign(globalThis, { document: { addEventListener() {}, hidden: false }, window: { addEventListener() {} } });
+  const realFetch = globalThis.fetch;
+  const live = [{ id: "daily-brief", name: "Daily Brief" }, { id: "todoist-today", name: "Todoist Today" }];
+  // Garmin Trend deleted; Habits deleted after it was installed again under another id (it stands for "habits").
+  const deleted = [{ id: "garmin-trend", name: "Garmin Trend", connection: true }, { id: "habits-2", name: "Habits", standsFor: "habits" }];
+  globalThis.fetch = ((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes("archived=1") ? deleted : live), { status: 200, headers: { "content-type": "application/json" } }))) as typeof fetch;
+  try {
+    const kit = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as {
+      caps: (refresh?: boolean) => Promise<Map<string, unknown>>;
+      invalidateDeleted: () => void;
+      optionalGone: (cap: object, all: Map<string, unknown>) => unknown[];
+    };
+    kit.invalidateDeleted();
+    const all = await kit.caps(true);
+    const brief = { requires: { capabilities: [{ id: "telegram", operations: ["send_message@2"] }, ...["habits", "todoist-today", "garmin-trend", "notion-backlog"].map((id) => ({ id, operations: ["brief_lines@1"], optional: true }))] } };
+    assert.deepEqual(kit.optionalGone(brief, all), [
+      { id: "habits", name: "Habits", deleted: true, answeredBy: "habits-2" },
+      { id: "garmin-trend", name: "Garmin Trend", deleted: true, connection: true },
+    ]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

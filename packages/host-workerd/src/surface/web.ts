@@ -7,7 +7,7 @@ import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@he
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
-import { ABI, actsInOwnersName, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
+import { ABI, actsInOwnersName, isConnection, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
@@ -1380,6 +1380,8 @@ async function deletedList(platform: Platform, owner: Agent) {
         hue: platform.hueOf(a.id),
         saturation: platform.saturationOf(a.id),
         ...(from?.from === "hub" && from.id && from.id !== a.id ? { standsFor: from.id } : {}),
+        // A connection, named as one where it's said to be deleted ("The ◎ Garmin Trend connection was deleted.").
+        ...((() => { try { return isConnection(platform.activeManifest(a.id)); } catch { return false; } })() ? { connection: true } : {}),
       };
     }),
   );
