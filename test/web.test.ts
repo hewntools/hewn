@@ -1422,13 +1422,20 @@ describe("web client (owner surface)", () => {
     });
 
     test("a sign-in that ran out: its row says Expired and signs in again, not Open Connections", async () => {
-      await installFrom(platform, resolve(FIX, "login-connection"));
-      platform.approveGrants(USER, "login-connection");
-      platform.setSecret(USER, "login-connection", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
-      await platform.connectionHealth(USER, "login-connection");
-      const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "login-connection");
-      assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.severity, n.action]), [["connection", "Expired", "warn", "Sign in"]]);
-      await api("/capabilities/login-connection", { method: "DELETE", body: { confirm: "login-connection" } });
+      const dir = mkdtempSync(join(tmpdir(), "hewn-ran-out-"));
+      try {
+        cpSync(resolve(FIX, "login-connection"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
+        await installFrom(platform, dir);
+        platform.approveGrants(USER, "ran-out-login");
+        platform.setSecret(USER, "ran-out-login", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
+        await platform.connectionHealth(USER, "ran-out-login");
+        const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "ran-out-login");
+        assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.severity, n.action]), [["connection", "Expired", "warn", "Sign in"]]);
+      } finally {
+        await api("/capabilities/ran-out-login", { method: "DELETE", body: { confirm: "ran-out-login" } });
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("a connection set up whose health check fails: its row opens Connections at it, not its Grant sheet", async () => {
