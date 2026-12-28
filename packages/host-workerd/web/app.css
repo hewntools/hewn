@@ -84,9 +84,13 @@ body > .wallpaper { position: fixed; }
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
-/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, from its start. */
+/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, ending at its end, since the tag sits at the end of
+   its row (an operation's, a request's) and a tooltip from its start would run off a phone. */
 .tip-anchor { position: relative; display: inline-flex; }
-.tip-anchor > .tip { top: calc(100% + 6px); left: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
+/* Inside a glass card its own blur does nothing (a blur in a blur), so it's solid. */
+.tip-anchor > .tip { background: var(--sheen), var(--surface-solid); top: calc(100% + 6px); right: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
+/* One at the start of its row (a request's pill column, hitlTag({ start: true })) runs from its start instead. */
+.tip-anchor.start > .tip { right: auto; left: 0; }
 /* Settings › Time zone: the browser's zone in words is long, so the line wraps rather than scrolls the sheet sideways. */
 .zone-use { white-space: normal; text-align: left; line-height: 1.35; }
 .menu.context { position: fixed; z-index: 60; }
@@ -121,29 +125,32 @@ code.token { overflow-wrap: anywhere; }
 .home { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
    A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
-   then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
+   then 8, 12 from 1280 px, 18 from 1720 (one more on each side than 16, smoke round 2), so Home keeps its wide margins (a home screen, not a wall of icons). The
    grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. --cap is the
    window's columns and --fit those its spacing's gap leaves room for: Home has the fewer. */
-.home-grid { --cap: 8; --fit: 16; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
+.home-grid { --cap: 8; --fit: 18; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
 @media (min-width: 1280px) { .home-grid { --cap: 12; } }
-@media (min-width: 1720px) { .home-grid { --cap: 16; } }
+@media (min-width: 1720px) { .home-grid { --cap: 18; } }
 /* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): as many as fit, never fewer
    than 4 (n columns take 90n − 22 px). */
 @container home (max-width: 697px) { .home-grid { --fit: 7; } }
 @container home (max-width: 607px) { .home-grid { --fit: 6; } }
 @container home (max-width: 517px) { .home-grid { --fit: 5; } }
 @container home (max-width: 427px) { .home-grid { --fit: 4; } }
-/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 16 columns from 1720 px, 12 from 1280,
-   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 10 columns 140 px apart from
-   1720 px, 8 at 132 from 1280, 6 at 124 under it, 3 at 112 on a phone. Between is halfway: 13 at 115, 10 at 111,
+/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 18 columns from 1720 px, 12 from 1280,
+   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 12 columns 140 px apart from
+   1780 px (one more on each side, the owner on round 2), 11 from 1720, 8 at 132 from 1280, 6 at 124 under it,
+   3 at 112 on a phone. Between is halfway: 14 at 115, 10 at 111,
    7 at 107, and on a phone Spacious' 3 at 112. --step is a column and its 22 px gap; a tool keeps its 68 px tile in
    the middle of its cell. The rows are a column's step and a little more apart (Compact: 98 to 90), so a widget,
    scaled to the icons' edges (below), ends in its last row's names. */
 .home-grid { --step: 90; --cell-w: calc(var(--step) * 1px - 22px); }
-.home-grid.d-between { --step: 107; --cap: 7; --fit: 16; --gap-y: 52px; }
-.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 16; --gap-y: 68px; }
+.home-grid.d-between { --step: 107; --cap: 7; --fit: 18; --gap-y: 52px; }
+.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 18; --gap-y: 68px; }
 @media (min-width: 1280px) { .home-grid.d-between { --step: 111; --cap: 10; --gap-y: 56px; } .home-grid.d-spacious { --step: 132; --cap: 8; --gap-y: 80px; } }
-@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 13; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 10; --gap-y: 88px; } }
+@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 14; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 11; --gap-y: 88px; } }
+/* Spacious' 12 columns take 1658 px: from 1780 px, so its margins stay wider than the top bar's inset (11 under it). */
+@media (min-width: 1780px) { .home-grid.d-spacious { --cap: 12; } }
 /* A window too narrow for them: as many as fit (n columns take n × step − 22 px), never fewer than 3. */
 @container home (max-width: 726px) { .home-grid.d-between { --fit: 6; } }
 @container home (max-width: 619px) { .home-grid.d-between { --fit: 5; } }
@@ -340,7 +347,7 @@ body.app-mode #app { height: 100vh; }
 .toast:has(.fail-fold) > .dot { margin-top: calc((1lh - 8px) / 2); }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
-/* A row's two buttons (Deny and Authorize), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
+/* A row's Deny and Allow (after a no: "not allowed" and Allow), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
    phone on their own line under it, at the right, so the text keeps the width. */
 .list > li > .row-buttons, .info-notice > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) {
@@ -539,7 +546,6 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
-.hub-needs.warn-text { color: var(--warn); }
 /* A connection's secret: its card on the page (Secret). */
 .secret-card > * + * { margin-top: var(--s3); }
 .secret-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
@@ -583,6 +589,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .sheet-steps .pill { font-family: var(--font); letter-spacing: normal; }
 .sheet-steps .pill > span:first-child { font-variant-numeric: tabular-nums; opacity: 0.7; }
 .hub-none { padding: var(--s5) 0; }
+/* From Get started: the connections in a group of their own, under the apps. */
+.hub-group { margin-top: var(--s6); }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .start-options { grid-template-columns: 1fr; } }
@@ -836,7 +844,6 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 /* Design pass 2, round 2 */
 .dialog:focus { outline: none; }
 /* Hewn's Allow (#497): a tool's ask for some of Hewn's settings, each change from → to, in Hewn's words. */
-.allow-from { font-size: var(--fs-sm); }
 .allow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .allow-list li:first-child { border-top: 0; }
@@ -969,4 +976,7 @@ body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left
    glass over Hewn's own ground: such a panel isn't that ground, and the sheet's quiet text is held to it (DESIGN-SYSTEM,
    Glass). One inside the sheet stays as it is. Under reduced motion ui.css's own rule takes the fade's time away. */
 body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A primary button on the page fades the same way: its bright fill blurs into a band through the glass (the Install of
+   an Official App page under the install sheet on a phone). */
+body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
 } /* @layer hewn */

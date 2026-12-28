@@ -161,7 +161,7 @@
     const closed = state.issues.filter((i) => i.state === "closed");
     let html = "";
     if (state.follows.length === 0) {
-      html = '<div class="first-run"><strong>Nothing followed yet</strong>Follow a repository (owner/name), an issue or a pull request, and what needs you shows here: a mention, or a reply after your last comment.</div>';
+      html = '<div class="first-run"><strong>Nothing followed yet</strong>Follow a repository, an issue or a pull request to see what needs you.</div>';
     } else if (unfetched()) {
       html = '<div class="first-run"><strong>Not fetched yet</strong>Refresh to fetch what you follow from GitHub.</div>';
     } else {
@@ -170,7 +170,7 @@
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
           ? `<ul class="list"><li><p class="empty-line needs-why">${esc(state.follows.find((x) => x.unread).error)}</p></li></ul>`
-          : '<ul class="list"><li><p class="empty-line">Nothing needs you, and a mention or a reply after your last comment shows here.</p></li></ul>';
+          : '<ul class="list"><li><p class="empty-line">Nothing needs you.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
     }

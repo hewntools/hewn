@@ -1,10 +1,10 @@
 {
-  "line": "See today's and overdue Todoist tasks, tick them off and add new ones.",
+  "line": "Work through the Todoist tasks due today.",
   "tags": [
     "Tasks",
     "Daily"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "A ticked task stays in Today, and a tap puts it back",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "See today's and overdue Todoist tasks, tick them off and add new ones.",
+    "message": "Work through the Todoist tasks due today.",
     "keeps": "The last list read from Todoist, when it was read, the tasks ticked off today and your time zone are kept in the app.",
     "reaches": "",
     "findings": [
