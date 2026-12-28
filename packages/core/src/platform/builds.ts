@@ -3468,7 +3468,8 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
     ? "the owner asked for this fix and allows it before it goes live"
     : r.whole
       ? [
-          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call an operation that acts"} in the owner's name (hitl), and an agent's version of it went live without the owner's review: the owner reviews all of it`,
+          // Never that an agent's version went live unreviewed: that would name another agent's approval mode.
+          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call its first operation that acts"} in the owner's name (hitl): the owner reviews all of it`,
           r.moved && "the tool was rolled back, changed or deleted while this was built and checked",
         ]
           .filter(Boolean)

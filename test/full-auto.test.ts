@@ -340,7 +340,8 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", "has"]);
     const ops = t.platform.activeManifest("ui-counter").operations.length;
     assert.equal(added.review!.newOperations.length, ops + 1, "every operation, as a new app's");
-    assert.ok(added.log.some((l) => l.includes("the owner reviews all of it")), added.log.join("\n"));
+    assert.ok(added.log.some((l) => l.includes("gives the tool its first operation that acts in the owner's name (hitl): the owner reviews all of it")), added.log.join("\n"));
+    assert.ok(!added.log.some((l) => l.includes("without the owner's review")), "no word of an approval mode");
     await t.platform.rejectBuild(USER, added.buildId);
     // The owner's own Change… that adds it waits the same way.
     const own = await modify(WEB_USER, addHitl, "ui-counter");
