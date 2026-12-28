@@ -187,9 +187,37 @@ export const operations = {
       new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
     try {
       assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request: Internal error: upstream boom.");
+      // No Ghost site at the address (a 404): the connection says to check it.
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+        new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? new Response("", { status: 404 }) : before(input, init)) as typeof fetch;
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "No Ghost site answers at this address.");
     } finally {
       globalThis.fetch = before;
     }
+  });
+
+  test("Ghost Deck's sample posts give way to the first read, and Remove sample data takes them while they show", async () => {
+    // Installed by the test before.
+    const replay = () => (t.platform as any).d.sharing.replaySample("ghost-deck", "user");
+    // Shown, then taken: every sample post goes, and where Ghost Admin is stays.
+    await invoke("ghost-deck", "refresh");
+    const admin = (await invoke("ghost-deck", "get_deck")).admin_url;
+    assert.ok(admin);
+    await replay();
+    const n = (await invoke("ghost-deck", "sample_rows")).rows;
+    assert.ok(n > 0);
+    assert.equal((await invoke("ghost-deck", "get_deck")).sample, true);
+    assert.equal((await invoke("ghost-deck", "remove_sample_data")).removed, n);
+    const gone = await invoke("ghost-deck", "get_deck");
+    assert.deepEqual([gone.sample, gone.drafts.length, gone.admin_url], [false, 0, admin]);
+    assert.equal((await invoke("ghost-deck", "remove_sample_data")).removed, 0);
+    // Shown, then read: Ghost's posts take their place, and nothing is left to remove.
+    await replay();
+    assert.equal((await invoke("ghost-deck", "sample_rows")).rows, n);
+    const read = await invoke("ghost-deck", "refresh");
+    assert.equal(read.sample, false);
+    assert.equal((await invoke("ghost-deck", "sample_rows")).rows, 0);
+    assert.equal((await invoke("ghost-deck", "remove_sample_data")).removed, 0);
   });
 
   test("a site's address and a key are checked before anything is sent", async () => {

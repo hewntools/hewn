@@ -93,4 +93,8 @@ a.draft:hover .d-title { text-decoration: underline; text-underline-offset: 3px;
 .foot .admin[hidden] { display: none; }
 /* A read that failed: the line, then Try again and the way to the connection, which goes under the line when it's tight. */
 #fetch-error { flex-wrap: wrap; }
-#fetch-error .open-ghost { white-space: nowrap; align-self: center; }
+#fetch-error > p { flex: 1 1 14em; }
+/* The way to the connection, with its glyph: no underline under the glyph, the words underlined on hover. */
+#fetch-error .open-ghost { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; white-space: nowrap; font-weight: 600; color: var(--ink); text-decoration: none; }
+#fetch-error .open-ghost:hover { text-decoration: underline; }
+#fetch-error .open-ghost[hidden] { display: none; }

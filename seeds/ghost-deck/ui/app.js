@@ -144,6 +144,8 @@
     sayNamed($("fetch-error-text"), data.error ?? "");
     // A line that doesn't name Connections gets its way there: the Ghost connection's page, where its state and secret are.
     $("open-ghost").hidden = !data.error || data.error.includes("Connections");
+    // "Open Ghost connection", with the connection's glyph by its name.
+    if (window.hewnCapRef && !$("open-ghost").querySelector(".cap-ref")) $("open-ghost").replaceChildren("Open ", window.hewnCapRef("Ghost", GHOST), " connection");
     // Ghost Admin for the site, once Ghost has said where it is.
     const admin = data.admin_url && /^https?:\/\//.test(data.admin_url) ? data.admin_url : null;
     $("admin").hidden = !admin;
@@ -169,6 +171,14 @@
     draw();
     // An old read (or none): read Ghost again, quietly; what's kept stays if Ghost can't be read. Posts saved by hand
     // stay until Refresh; the sample data's give way as soon as Ghost can be read.
-    if ((!data.saved || data.sample) && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
+    if ((!data.saved || data.sample) && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) {
+      // The sample data stays as it was when this read fails: Refresh says why, and the page says why on the next open.
+      const was = data;
+      await refresh(true);
+      if (was.sample && data.sample && data.error && !was.error) {
+        data = was;
+        draw();
+      }
+    }
   })();
 })();

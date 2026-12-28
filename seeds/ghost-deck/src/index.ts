@@ -33,10 +33,11 @@ function message(e: unknown): string {
   console.log(`Ghost couldn't be read: ${m}`);
   return ownReason(m) ?? "Ghost couldn't be read.";
 }
-/** The connection's reason, its first sentence: one that starts "Ghost …" or "The request wasn't sent: …". */
+/** The connection's reason, its first sentence: one that starts "Ghost …", "No Ghost site …", "That isn't the Ghost
+ * secret …" or "The request wasn't sent: …". */
 function ownReason(m: string): string | null {
   // A call's error can come with what it went through in front ("ghost: …"): the reason starts at its own first word.
-  const at = m.search(/(^|: )(Ghost |The request wasn't sent)/);
+  const at = m.search(/(^|: )(Ghost |No Ghost site |That isn't the Ghost secret|The request wasn't sent)/);
   if (at < 0) return null;
   const from = m.slice(at).replace(/^: /, "");
   const first = from.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? from;
