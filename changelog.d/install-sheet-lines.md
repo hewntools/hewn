@@ -1,4 +1,4 @@
 ### Changes
 
 - **The install sheet counts the operations an app uses from another app**, such as "Optional: 5 operations", and a suggested schedule says only when it runs, such as "Hourly". The Allow sheet names each operation after install.
-- **Settings › AI counts the models agents may ask for**, such as "5 models", and saving the model for builds says "Claude Code builds apps with Fable at high effort."
+- **Settings › AI counts the models agents may ask for**, such as "5 models", and saving the model for builds says "Claude Code builds apps with Fable at high effort." The model chip under the Change box reads the same way: "Claude Code with Fable at high effort".
