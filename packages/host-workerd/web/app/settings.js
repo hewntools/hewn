@@ -2,13 +2,13 @@
 // Settings: General · AI · Remote access · Data · About.
 import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
-import { docsButtonShown, showDocsButton } from "./docs-button.js";
+import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserLocale, browserZone, zoneWords, hewnMachine, hues, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view } from "./frame.js";
+import { brandTile, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet } from "./tool-actions.js";
@@ -572,6 +572,9 @@ async function aboutSection() {
   docsButton.addEventListener("change", () => showDocsButton(docsButton.checked));
   usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
+  // Hidden from its own menu (whose note sends the owner here), or in another tab: the switch follows, until the
+  // owner leaves the page.
+  onLeave(onDocsButton((shown) => (docsButton.checked = shown)));
   settingsFrame(
     "about",
     h("h1", { class: "flush" }, "About"),
