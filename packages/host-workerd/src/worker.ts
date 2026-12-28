@@ -278,7 +278,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
     carryOver: async (from, to, overlay) => (await sv.json<{ carried: boolean }>("/workbench/carry-over", { from, to, overlay: encodeFiles(overlay) })).carried,
     writeFolder: async (buildId, folder, files) => void (await sv.json("/workbench/write-folder", { buildId, folder, files: encodeFiles(files) })),
     build: async (job: BuildJob, hooks) => {
-      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean; notSignedIn?: boolean; signInUnused?: boolean; keyRefused?: boolean } | undefined;
+      let failure: { error: string; retryAfterMs?: number; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean; notSignedIn?: boolean; signInUnused?: boolean; keyRefused?: boolean } | undefined;
       // The builder's checks, run here (the core) and answered to the supervisor, where the builder waits.
       const answer = (id: string) =>
         hooks.onCheck!(id)
@@ -299,7 +299,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
         if (!hooks.signal.aborted && !(e as { unavailable?: boolean }).unavailable && !/supervisor .*HTTP/.test((e as Error).message)) throw Object.assign(e as Error, { interrupted: true });
         throw e;
       }
-      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn, notSignedIn: failure.notSignedIn, signInUnused: failure.signInUnused, keyRefused: failure.keyRefused });
+      if (failure) throw Object.assign(new Error(failure.error), { retryAfterMs: typeof failure.retryAfterMs === "number" ? failure.retryAfterMs : undefined, unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn, notSignedIn: failure.notSignedIn, signInUnused: failure.signInUnused, keyRefused: failure.keyRefused });
     },
     bundle: (buildId) => sv.json("/workbench/bundle", { buildId }),
     note: async (buildId, line) => void (await sv.json("/workbench/note", { buildId, line })),

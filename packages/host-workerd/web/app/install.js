@@ -238,25 +238,13 @@ const asSentence = (why) => {
 };
 
 /**
- * The calls another app's would make, under their count behind a quiet fold: one a line, each with its kind (read, write,
- * destructive) from that app, yours if you have it, else Official Apps' copy. One it doesn't name counts as write.
+ * The calls to another app, under their count behind a quiet fold: one a line, each with what it does (read, write,
+ * destructive), as Hewn read it from that app (yours, or Official Apps' copy). Use where neither says, as the row's tag.
  */
 function opsFold(x) {
-  const list = h("ul", { class: "list ops-fold" });
-  const draw = (known) =>
-    put(
-      list,
-      x.operations.map((op) => {
-        const [name, v] = op.split("@");
-        const kind = known.find((o) => o.name === name && (!v || o.version === undefined || o.version === Number(v)))?.sideEffect ?? "write";
-        return h("li", {}, kindTag(kind[0].toUpperCase() + kind.slice(1), kind === "destructive" ? "danger" : ""), h("span", {}, opWords(name)));
-      }),
-    );
-  draw([]);
-  api(`/capabilities/${enc(x.id)}`)
-    .then((c) => c.operations ?? [], () => api(`/hub/${enc(x.id)}`).then((t) => t.operations ?? []))
-    .then(draw, () => {});
-  return h("details", { class: "small op-more" }, h("summary", {}, "Operations"), list);
+  const word = (k) => (k ?? "use")[0].toUpperCase() + (k ?? "use").slice(1);
+  const ops = x.operations.map((op, i) => h("li", {}, kindTag(word(x.kinds?.[i]), x.kinds?.[i] === "destructive" ? "danger" : ""), h("div", { class: "grow" }, h("span", {}, opWords(op.split("@")[0])))));
+  return h("details", { class: "small op-more" }, h("summary", {}, "Operations"), h("ul", { class: "list ops-fold" }, ops));
 }
 
 /** What it will ask for, as the grants sheet will show it after install. */

@@ -2002,10 +2002,16 @@ export class Builds extends Domain {
       const after = (e as { retryAfterMs?: number }).retryAfterMs;
       if (typeof after === "number" && after > 0 && o.n < o.max) {
         const ms = Math.min(after, this.platform.maxRetryWaitMs);
-        this.buildEvent(buildId, `${o.label}: trying again in ${Math.round(ms / 1000)}s`, tag);
+        const line = `${o.label}: trying again in ${Math.round(ms / 1000)}s`;
+        run.history.push(line);
+        this.buildEvent(buildId, line, tag);
+        // What the build is doing meanwhile, for its live progress and heartbeat: waiting, not working.
+        live.lastActivity = line;
+        live.lastActivityAt = Date.now();
         await new Promise<void>((ok) => {
-          const timer = setTimeout(ok, ms);
-          signal.addEventListener("abort", () => (clearTimeout(timer), ok()), { once: true });
+          const stop = () => (clearTimeout(timer), ok());
+          const timer = setTimeout(() => (signal.removeEventListener("abort", stop), ok()), ms);
+          signal.addEventListener("abort", stop, { once: true });
         });
         if (signal.aborted) return "cancelled";
       }

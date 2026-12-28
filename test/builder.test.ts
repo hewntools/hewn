@@ -350,9 +350,33 @@ describe("platform-assigned builder", () => {
       assert.equal(done.status, "failed");
       assert.equal(builder.jobs.length, 3, "a passing fault: every attempt runs");
       assert.ok(at[1] - at[0] >= 25 && at[2] - at[1] >= 25, `the tries came ${at[1] - at[0]}ms and ${at[2] - at[1]}ms apart`);
+      assert.equal(done.log.filter((l) => /trying again in/.test(l)).length, 2, "a wait before each next try, none after the last");
       assert.equal(done.log.at(-1), "FAILED: no valid candidate after 3 attempts");
       assert.deepEqual(explainFailure(done.log), { title: "The builder stopped", detail: e.message, attempt: 3, maxAttempts: 3 }, "both lines, what to do too");
     }
+    platform.maxRetryWaitMs = 120_000;
+  });
+
+  test("a build waiting before its next try ends at once when it's cancelled", async () => {
+    let tries = 0;
+    let tried!: () => void;
+    const first = new Promise<void>((ok) => (tried = ok));
+    useBuilder(fakeBuilder("fake", () => {
+      tries++;
+      tried();
+      throw renewalHeld();
+    }));
+    const { buildId } = await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" });
+    await first;
+    // The wait (90s asked for) has begun: the cancel ends it, and no next try runs.
+    await new Promise((ok) => setTimeout(ok, 50));
+    const at = Date.now();
+    platform.cancelBuild(t.claude, buildId);
+    const done = await settled(platform, buildId);
+    assert.equal(done.status, "cancelled");
+    assert.ok(Date.now() - at < 5000, `ended ${Date.now() - at}ms after the cancel`);
+    await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(tries, 1, "no next try after the cancel");
   });
 
   test("retry re-runs a failed build with the same request; create keeps the reserved id", async () => {
