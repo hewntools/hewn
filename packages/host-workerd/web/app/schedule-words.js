@@ -24,5 +24,5 @@ export const scheduleDetail = (n, locale) => {
   if (n.kind !== "schedule" || !n.operation) return n.detail;
   const when = whenWords(n.cadence, locale);
   if (n.stopped) return `${opWords(n.operation)} stopped running ${when}${n.failures > 1 ? ` after ${n.failures} failures in a row` : n.failures === 1 ? " after a failure" : ""}`;
-  return `${n.by ?? "An agent"} wants to run ${opWords(n.operation)} ${when}`;
+  return `${n.by ?? "An agent"} wants to run ${opWords(n.operation)} ${runsWhen(n.cadence, locale)}`;
 };

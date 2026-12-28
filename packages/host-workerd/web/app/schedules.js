@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, runsWhen, whenWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, runsWhen, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -166,10 +166,9 @@ async function proposalSheet(x) {
   const op = cap?.operations.find((o) => o.name === opName);
   // The agent by the name its Inbox row has (the name it connected with), so row and sheet agree.
   const who = x.by ?? actorLabel(x.createdBy, all);
-  const when = whenWords(x.cadence);
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
-    title: `${who} wants to run ${opWords(opName)} ${when}`,
+    title: `${who} wants to run ${opWords(opName)} ${runsWhen(x.cadence)}`,
     sub: h("span", {}, "The schedule runs as you, with what ", capRef(c, x.capabilityId), " may already do."),
     quote: x.note,
     rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), runsWhen(x.cadence), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
