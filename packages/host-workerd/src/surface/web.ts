@@ -1908,7 +1908,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"

@@ -1,5 +1,5 @@
 {
-  "line": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+  "line": "Keep gift ideas ready for the birthdays coming up.",
   "tags": [
     "Family"
   ],
@@ -32,7 +32,7 @@
     }
   ],
   "summary": {
-    "message": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+    "message": "Keep gift ideas ready for the birthdays coming up.",
     "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the app.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [

@@ -388,7 +388,7 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 
 The owner reads every word on the page. Fewer is better.
 
-- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("Follow issues and pull requests in your repositories"), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
+- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("See which GitHub issues need you."), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
 - **No helper text** under plain fields and buttons ("Up to 500 characters", "Optional", "Ctrl+Enter adds it"). A limit shows when it is hit. What a delete removes goes in its confirm.
 - **No reassurance:** no "only", "nothing else", "nothing is changed", "stays here".
 - **No narrating:** no line that says what happens next or where things show up. An empty state is one short line, or nothing.
