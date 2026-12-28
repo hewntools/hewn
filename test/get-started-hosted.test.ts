@@ -362,35 +362,47 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     }
   });
 
-  test("an app installed from More in Official Apps: Open it, and the steps after about it in general words (follow-up to #839)", { skip }, async () => {
+  test("an app installed from More in Official Apps: Open it, and the steps after about it, by the name Hewn gives (follow-up to #839)", { skip }, async () => {
     const apps = { habits: "installed", "idea-tracker": "installed" };
-    const p = await open({ ...SELF, apps }, at("open", ["ready-habits", "ready-idea-tracker"]));
+    const names = { "idea-tracker": { name: "Idea Tracker", glyph: "..#../.###./#####/.###./..#..", hue: 40, s: 1 } };
+    // Hewn gives no name for it: the same steps in general words.
+    const unnamed = await open({ ...SELF, apps }, at("open", ["ready-habits", "ready-idea-tracker"]));
     try {
-      assert.equal(await h1(p), "Your new app is ready");
+      assert.equal(await h1(unnamed), "Your new app is ready");
+      assert.ok(await unnamed.eval<boolean>(`!!document.querySelector('.act button') && document.querySelector('.act button').innerText === "Open the app"`));
+    } finally {
+      await unnamed.close();
+    }
+    const p = await open({ ...SELF, apps, names }, at("open", ["ready-habits", "ready-idea-tracker"]));
+    try {
+      assert.equal(await h1(p), "Idea Tracker is ready");
       // Its first step counts as done: an app is installed.
       assert.ok(await p.eval<boolean>(`!!document.querySelector('.side li.ok [aria-label="Install an app"]')`));
       // No pictures of another app, and Open is for this one.
       assert.equal(await p.eval<number>("document.querySelectorAll('.explain img').length"), 0);
-      await click(p, ".act button", "Open the app");
+      // The parts, with no pictures, as tall as their words.
+      assert.ok(await p.eval<boolean>("[...document.querySelectorAll('.explain > div')].every((d) => d.getBoundingClientRect().height < 140)"));
+      await click(p, ".act button", "Open Idea Tracker");
       await settle();
       assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["open", { app: "idea-tracker" }]]);
     } finally {
       await p.close();
     }
-    const agent = await open({ ...SELF, apps }, at("agent", ["ready-idea-tracker"]));
+    const agent = await open({ ...SELF, apps, names }, at("agent", ["ready-idea-tracker"]));
     try {
-      assert.match(await text(agent), /what your new app can do\./);
+      assert.match(await text(agent), /what Idea Tracker can do\./);
       assert.equal(await agent.eval<number>("document.querySelectorAll('.tm-term, .prompt').length"), 0);
     } finally {
       await agent.close();
     }
-    const change = await open({ ...SELF, apps }, at("change", ["ready-idea-tracker"]));
+    const change = await open({ ...SELF, apps, names }, at("change", ["ready-idea-tracker"]));
     try {
-      assert.match(await text(change), /Try a change to your new app/);
+      assert.match(await text(change), /Try a change to Idea Tracker/);
       assert.equal(await change.eval<number>("document.querySelectorAll('.prev').length"), 0);
-      await click(change, ".act button", "Open the app");
+      // Its Change box, opened empty: nothing typed, nothing sent.
+      await click(change, ".act button", "Ask for a change…");
       await settle();
-      assert.deepEqual(await change.eval<unknown[]>("window.__askedWith"), [["open", { app: "idea-tracker" }]]);
+      assert.deepEqual(await change.eval<unknown[]>("window.__askedWith"), [["change", { app: "idea-tracker", text: "" }]]);
     } finally {
       await change.close();
     }

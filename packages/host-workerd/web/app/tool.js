@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -297,7 +297,9 @@ function openFromTool(m, frame) {
  * not, never a value (no key, address or name). `connected`: the kinds of agent connected (the catalog's ids, a
  * desktop app as the agent it shares: "claude-code", "claude"…, "other" for one the catalog doesn't know), never a name.
  * `apps`: each Official App installed ("installed") or on its way ("installing"), by its id on the shelf, read from
- * Hewn each time, so a reload or a page kept by the browser shows how things are, not what the screen last saw. Only Get started as shipped with Hewn may ask; anything else is refused.
+ * Hewn each time, so a reload or a page kept by the browser shows how things are, not what the screen last saw.
+ * `names`: those apps' names and glyphs as Official Apps shows them (public, the same on every Hewn), so Get started
+ * names an app it has no words of its own for. Only Get started as shipped with Hewn may ask; anything else is refused.
  * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
  */
 async function answerSetup(m, frame, shipped) {
@@ -309,6 +311,19 @@ async function answerSetup(m, frame, shipped) {
   answer(await setupState().catch(() => "refused"));
 }
 
+/**
+ * The shelf's name and glyph of each app in `apps` (appsOf), for Get started: `glyph` as its rows ("#.#../…", none when
+ * the card has none), `hue` and `s` (saturation, 1 the usual) as Home colours a tile.
+ */
+function namesOf(hub, apps) {
+  if (!apps || !Array.isArray(hub?.tools)) return null;
+  const rows = (cells) => (Array.isArray(cells) && cells.length ? [0, 1, 2, 3, 4].map((y) => [0, 1, 2, 3, 4].map((x) => (cells.some(([cx, cy]) => cx === x && cy === y) ? "#" : ".")).join("")).join("/") : undefined);
+  return Object.fromEntries(
+    hub.tools
+      .filter((t) => apps[t.id] && typeof t.name === "string")
+      .map((t) => [t.id, { name: t.name, glyph: rows(t.icon?.glyph), hue: hueOf({ id: t.id, hue: t.icon?.hue }), s: Number.isInteger(t.icon?.saturation) ? t.icon.saturation / 100 : 1 }]),
+  );
+}
 /** The Official Apps installed ("installed") or on their way ("installing"), by shelf id; null when the shelf can't be read. */
 function appsOf(hub, builds) {
   if (!Array.isArray(hub?.tools)) return null;
@@ -339,7 +354,7 @@ async function setupState() {
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
   // The Official Apps installed or on their way: Get started's first step shows each as it is.
   const apps = appsOf(hub, builds);
-  if (apps) state.apps = apps;
+  if (apps) Object.assign(state, { apps, names: namesOf(hub, apps) });
   // Which kinds of agent are connected (F4): Get started marks their rows Connected.
   if (Array.isArray(agents)) state.connected = [...new Set(agents.map((a) => (a && typeof a.id === "string" ? catalogOf(a) : null)).map((c) => (c ? c.shares ?? c.id : "other")))];
   // Hosted: models, the address and backups are the host's.
@@ -426,19 +441,19 @@ async function answerAsk(m, frame, shipped, drawerApi, here) {
     return answer(await openReady(m.app).catch((e) => (fail(e), "not-now")));
   }
   // One of the Official Apps opened with words in its Change box (#839): `app` names it on the shelf, `text` is what goes in
-  // the box, as hewn.change's. Nothing is sent: only the owner's own Send sends it. An app that isn't installed is
+  // the box, as hewn.change's, or none: the box opens empty (an app Get started has no changes written for). Nothing is sent: only the owner's own Send sends it. An app that isn't installed is
   // refused at once. With no builder chosen yet, who builds comes first (the owner's pick in Hewn's own sheet), and the
   // box opens once one is picked. Chosen but not signed in: the box opens, and Finish setup has the sign-in.
   if (m.sheet === "change" && typeof m.app === "string") {
     const text = typeof m.text === "string" ? m.text.trim() : "";
-    if (sheetOpen || !text || text.length > CHANGE_TEXT_MAX) return answer("refused");
+    if (sheetOpen || text.length > CHANGE_TEXT_MAX) return answer("refused");
     sheetOpen = "change";
     try {
       const chosen = async () => {
         const s = await loadSettings();
         return s.hosted || ["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true;
       };
-      return answer(await changeReady(m.app, text, async () => (await chosen()) || !!(await jobPicker())));
+      return answer(await changeReady(m.app, text || undefined, async () => (await chosen()) || !!(await jobPicker())));
     } catch (e) {
       fail(e);
       return answer("not-now");

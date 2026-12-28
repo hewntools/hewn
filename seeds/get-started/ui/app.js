@@ -100,7 +100,9 @@ function glyph(rows) {
 const tile = (rows, hue, size, s = 1, cls = "") => el("span", { class: `app-icon ${cls}`.trim(), "aria-hidden": "true", style: `--size:${size}px;--hue:${hue};--s:${s}` }, glyph(rows));
 const grey = (rows, size) => tile(rows, 0, size, 0);
 /** An app named in a sentence, with its glyph, as Hewn's own pages name one (ui.css .cap-ref). */
-const appRef = (a, size = 20) => el("span", { class: "cap-ref" }, tile(a.glyph, a.hue, size), el("span", {}, a.name));
+/** A square: an app with no glyph to show. */
+const BLANK = "#####/#...#/#.#.#/#...#/#####";
+const appRef = (a, size = 20) => el("span", { class: "cap-ref" }, tile(a.glyph, a.hue, size, a.s ?? 1), el("span", {}, a.name));
 /** Get started's own glyph (icon.svg's rows, a sprout) and hue (leaf, #678). */
 const OWN = { glyph: "##.../.#.##/..##./..#../#####", hue: 130 };
 /** "You": a face (#678). */
@@ -204,7 +206,14 @@ const installed = (a) => appState(a.id) === "installed";
  * Another Official App, installed from More in Official Apps: the steps after are about it in general words, since Get
  * started knows only the three above by name (`other`).
  */
-const otherApp = (id) => ({ id, other: true, name: "Your new app", glyph: "#####/#...#/#.#.#/#...#/#####", hue: 0 });
+const otherApp = (id) => {
+  // Named as Official Apps shows it (hewn.setup `names`), else in general words.
+  const n = setup.names?.[id];
+  const known = n && typeof n.name === "string" && n.name;
+  return known
+    ? { id, other: true, named: true, name: n.name, glyph: typeof n.glyph === "string" ? n.glyph : BLANK, hue: Number.isInteger(n.hue) ? n.hue : 0, s: typeof n.s === "number" ? n.s : 1 }
+    : { id, other: true, name: "Your new app", glyph: BLANK, hue: 0, s: 0 };
+};
 /**
  * The app the later steps are about: the one installed here last that still is (another Official App too), else any
  * of the three installed, else Habits (the first step skipped).
@@ -271,7 +280,7 @@ const open = async (a) => {
   if ((await window.hewn.ask("open", { app: a.id })) !== "refused") return;
   gone.add(a.id);
   // The app named with its glyph, as everywhere a tool is named.
-  said = a.other ? "Your new app isn't installed now." : [appRef(a, 16), " isn't installed now."];
+  said = a.other && !a.named ? "Your new app isn't installed now." : [appRef(a, 16), " isn't installed now."];
   draw();
 };
 /** An Install button with Install's glyph. */
@@ -282,16 +291,16 @@ const installButton = (a, primary, words = "Install") =>
  * with no pictures, and Open for the app itself.
  */
 const openOther = (a) => [
-  el("div", { class: "title-row" }, grey(a.glyph, 44), el("h1", {}, "Your new app is ready")),
+  el("div", { class: "title-row" }, tile(a.glyph, a.hue, 44, a.s), el("h1", {}, a.named ? `${a.name} is ready` : "Your new app is ready")),
   el("p", { class: "lede" }, "Every app has three parts."),
   el(
     "div",
-    { class: "explain" },
+    { class: "explain bare" },
     el("div", {}, el("b", {}, "A page"), el("span", {}, "Open the app to see what it holds and does.")),
     el("div", {}, el("b", {}, "A widget on Home"), el("span", {}, kw("Home", "using-hewn.md#home"), " is the first page of Hewn, where your apps live.")),
     el("div", {}, el("b", {}, "Operations"), el("span", {}, "Your agents can run every one of them.")),
   ),
-  el("div", { class: "act" }, el("button", { class: "primary", onclick: () => open(a) }, "Open the app")),
+  el("div", { class: "act" }, el("button", { class: "primary", onclick: () => open(a) }, ...(a.named ? ["Open ", appRef(a, 18)] : ["Open the app"]))),
   el("p", { class: "said", role: "status" }, said),
   foot("install", "agent"),
 ];
@@ -461,7 +470,7 @@ const SCREENS = {
       const a = chosen();
       // Another Official App: what to ask in general words, without a call to show.
       const tryIt = a.other
-        ? [el("p", {}, `Ask ${leadName} what your new app can do.`), el("p", { class: "small muted" }, "The agent runs the operations of the app for you.")]
+        ? [el("p", {}, `Ask ${leadName} what `, a.named ? appRef(a, 16) : "your new app", " can do."), el("p", { class: "small muted" }, "The agent runs the operations of the app for you.")]
         : null;
       const copy = el("button", { class: "sm", type: "button" }, "Copy");
       copy.addEventListener("click", async () => {
@@ -532,11 +541,11 @@ const SCREENS = {
           arrow(),
           node(logo("claude", 32), "Scan", "Your builder reads the code"),
           arrow(),
-          node(a.other ? grey(a.glyph, 32) : tile(a.glyph, a.hue, 32), "Live", "You promote it"),
+          node(tile(a.glyph, a.hue, 32, a.s ?? 1), "Live", "You promote it"),
         ),
-        // Another Official App: no changes written for it, so the app opens, where Change… takes the owner's own words.
+        // Another Official App: no changes written for it, so its Change box opens empty, for the owner's own words.
         a.other
-          ? [el("h2", { class: "q" }, "Try a change to your new app"), el("p", {}, "Open the app and press Change… to say what you want."), el("div", { class: "act" }, el("button", { class: "primary", onclick: () => open(a) }, "Open the app"))]
+          ? [el("h2", { class: "q" }, "Try a change to ", a.named ? appRef(a) : "your new app"), el("div", { class: "act" }, el("button", { class: "primary", onclick: (e) => ask(e, "") }, "Ask for a change…"))]
           : [el("h2", { class: "q" }, "Try a change to ", appRef(a)), CHANGES[a.id].map(row)],
         status,
         foot("agent", "waits"),
