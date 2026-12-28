@@ -1,3 +1,3 @@
 ### Changes
 
-- **Spacious takes 12 columns from 1780 px**, not 1720, so Home keeps a margin as wide as the top bar.
+- **Spacious takes 11 columns from 1720 px and 12 from 1780 px**, so Home keeps a margin wider than the top bar's inset.
