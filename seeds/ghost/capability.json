@@ -69,7 +69,7 @@
     },
     {
       "name": "list_posts",
-      "description": "List posts on your site, newest change first. Each comes with status, link on the site, link in the Ghost editor, excerpt and tags, but not the body: get_post has that. It lists drafts, published or scheduled posts, or all of them, and can look for words in the title or a tag. It gives a page at a time: 15 posts unless you ask for more, at most 50.",
+      "description": "List posts on your site, newest change first, or newest published first when you ask. Each comes with status, link on the site, link in the Ghost editor, excerpt and tags, but not the body: get_post has that. It lists drafts, published or scheduled posts, or all of them, and can look for words in the title or a tag. It gives a page at a time: 15 posts unless you ask for more, at most 50.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -102,6 +102,14 @@
           "page": {
             "type": "integer",
             "minimum": 1
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "published"
+            ],
+            "description": "changed by default: the newest change first. published: the newest published first"
           }
         }
       },
@@ -179,6 +187,14 @@
                     "string",
                     "null"
                   ]
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "How many words the post has; null when Ghost didn't say"
                 }
               }
             }
@@ -191,6 +207,10 @@
           },
           "total": {
             "type": "integer"
+          },
+          "admin_url": {
+            "type": "string",
+            "description": "Where the owner opens Ghost Admin for the site"
           }
         }
       }

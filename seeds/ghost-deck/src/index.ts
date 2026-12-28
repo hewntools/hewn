@@ -5,14 +5,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
 /** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
+type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string; sample?: boolean };
 
 /** A post as the Ghost connection's list_posts gives it. */
-type GhostPost = { id: string; title: string; status: string; url: string | null; edit_url: string; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
-type Listed = { posts: GhostPost[]; page: number; pages: number; total: number };
+type GhostPost = { id: string; title: string; status: string; url: string | null; edit_url: string; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null; words?: number | null };
+type Listed = { posts: GhostPost[]; page: number; pages: number; total: number; admin_url?: string };
 /** A post as this app keeps it. */
-type Post = { id: string; title: string; url: string | null; edit_url: string | null; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null };
-type Row = { drafts: string; drafts_total: number; scheduled: string; scheduled_total: number; last_post: string | null; refreshed_at: string | null; error: string | null; saved: number };
+type Post = { id: string; title: string; url: string | null; edit_url: string | null; excerpt: string | null; tags: string[]; updated_at: string | null; published_at: string | null; words: number | null };
+type Row = { drafts: string; drafts_total: number; scheduled: string; scheduled_total: number; last_post: string | null; refreshed_at: string | null; error: string | null; saved: number; sample: number; admin_url: string | null };
 
 const GHOST = "ghost";
 /** At most this many pages of 50 drafts are read: a site with more shows its 100 most recently changed. */
@@ -23,20 +23,26 @@ const DAY = 86_400_000;
 
 const now = () => new Date().toISOString();
 /**
- * Why Ghost couldn't be read, as the one plain line kept and shown on the page, maybe hours later. The connection's
- * own words go to the log.
+ * Why Ghost couldn't be read, as the one line kept and shown on the page, maybe hours later. The Ghost connection's own
+ * reason, written for the owner ("Ghost asks to slow down for a minute."), is kept as its first sentence. Anything else
+ * (a call that ran out of time) is "Ghost couldn't be read.", and goes to the log whole.
  */
 function message(e: unknown): string {
   if ((e as { code?: unknown })?.code === "not_ready") return "Set up Ghost in Connections.";
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Ghost couldn't be read: ${m}`);
-  // The Ghost connection's words for a key it won't take (401 or 403): "Ghost refused the secret…".
-  if (/refused the secret/i.test(m)) return "Ghost refused the secret, so replace it in Connections.";
-  return "Ghost couldn't be read.";
+  return ownReason(m) ?? "Ghost couldn't be read.";
 }
-/** The plain lines `message` keeps. Any other line kept shows as the last. */
-const PLAIN = ["Set up Ghost in Connections.", "Ghost refused the secret, so replace it in Connections.", "Ghost couldn't be read."];
-const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : PLAIN[2]);
+/** The connection's reason, its first sentence: one that starts "Ghost …", "No Ghost site …", "That isn't the Ghost
+ * secret …" or "The request wasn't sent: …". */
+function ownReason(m: string): string | null {
+  // A call's error can come with what it went through in front ("ghost: …"): the reason starts at its own first word.
+  const at = m.search(/(^|: )(Ghost |No Ghost site |That isn't the Ghost secret|The request wasn't sent)/);
+  if (at < 0) return null;
+  const from = m.slice(at).replace(/^: /, "");
+  const first = from.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? from;
+  return first.length > 240 ? `${first.slice(0, 239).trimEnd()}…` : first;
+}
 
 /** A time zone this runtime knows (an IANA name, or an offset such as +01:00), else undefined. */
 function knownZone(zone: unknown): string | undefined {
@@ -71,6 +77,7 @@ const keepPost = (p: GhostPost): Post => ({
   tags: p.tags ?? [],
   updated_at: p.updated_at ?? null,
   published_at: p.published_at ?? null,
+  words: Number.isInteger(p.words) && (p.words as number) >= 0 ? (p.words as number) : null,
 });
 const time = (s: string | null) => (s ? Date.parse(s) : NaN);
 
@@ -90,7 +97,9 @@ function view(db: DatabaseSync, zone: string | undefined) {
     today,
     refreshed_at: r.refreshed_at,
     saved: !!r.saved,
-    error: plainLine(r.error),
+    sample: !!r.sample,
+    admin_url: web(r.admin_url),
+    error: r.error,
     drafts: JSON.parse(r.drafts) as Post[],
     drafts_total: r.drafts_total,
     last_post: last,
@@ -101,11 +110,14 @@ function view(db: DatabaseSync, zone: string | undefined) {
   };
 }
 
-/** Keep what was read (or saved), in place of what was kept. */
-function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; scheduled: Post[]; scheduledTotal: number; last: Post | null }, saved = false) {
+/**
+ * Keep what was read (or saved), in place of what was kept. `sample`: saved by the sample data, which Remove sample
+ * data takes away; anything read or saved after takes its place, and is the owner's.
+ */
+function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; scheduled: Post[]; scheduledTotal: number; last: Post | null; adminUrl?: string | null }, saved = false, sample = false) {
   const drafts = [...k.drafts].sort((a, b) => (time(b.updated_at) || 0) - (time(a.updated_at) || 0));
   const scheduled = [...k.scheduled].sort((a, b) => (time(a.published_at) || Infinity) - (time(b.published_at) || Infinity)).slice(0, SCHEDULED);
-  db.prepare("UPDATE deck SET drafts = ?, drafts_total = ?, scheduled = ?, scheduled_total = ?, last_post = ?, refreshed_at = ?, error = NULL, saved = ? WHERE one = 1").run(
+  db.prepare("UPDATE deck SET drafts = ?, drafts_total = ?, scheduled = ?, scheduled_total = ?, last_post = ?, refreshed_at = ?, error = NULL, saved = ?, sample = ?, admin_url = COALESCE(?, admin_url) WHERE one = 1").run(
     JSON.stringify(drafts),
     Math.max(k.draftsTotal, drafts.length),
     JSON.stringify(scheduled),
@@ -113,6 +125,8 @@ function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; schedu
     k.last ? JSON.stringify(k.last) : null,
     saved ? null : now(),
     saved ? 1 : 0,
+    sample ? 1 : 0,
+    k.adminUrl ?? null,
   );
 }
 
@@ -123,7 +137,7 @@ function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; schedu
 async function refresh(ctx: Ctx) {
   try {
     // Each list keeps only posts of the status asked for, whatever else comes back.
-    const list = async (input: { status: string; limit: number; page?: number }) => {
+    const list = async (input: { status: string; limit: number; page?: number; order?: "changed" | "published" }) => {
       const r = (await ctx.call(GHOST, "list_posts@1", input)) as Listed;
       const posts = (r.posts ?? []).filter((p) => p.status === input.status);
       // Others came back: Ghost's total counts them too, so the posts here are all there is.
@@ -131,18 +145,19 @@ async function refresh(ctx: Ctx) {
     };
     const drafts: Post[] = [];
     let draftsTotal = 0;
+    let adminUrl: string | null = null;
     for (let page = 1; page <= DRAFT_PAGES; page++) {
       const r = await list({ status: "draft", limit: 50, page });
       drafts.push(...r.posts.filter((p) => !drafts.some((d) => d.id === p.id)).map(keepPost));
       draftsTotal = r.total;
+      adminUrl ??= web(r.admin_url);
       if (page >= r.pages) break;
     }
     const scheduled = await list({ status: "scheduled", limit: 50 });
-    // list_posts gives the newest change first: the last post out is the latest published_at among those changed
-    // most recently (a post goes out as its newest change).
-    const published = await list({ status: "published", limit: 50 });
+    // The newest published first (#848): by the newest change, an older post edited since would hide the last one out.
+    const published = await list({ status: "published", limit: 5, order: "published" });
     const last = published.posts.map(keepPost).sort((a, b) => (time(b.published_at) || 0) - (time(a.published_at) || 0))[0] ?? null;
-    keep(ctx.db, { drafts, draftsTotal, scheduled: scheduled.posts.map(keepPost), scheduledTotal: scheduled.total, last });
+    keep(ctx.db, { drafts, draftsTotal, scheduled: scheduled.posts.map(keepPost), scheduledTotal: scheduled.total, last, adminUrl });
   } catch (e) {
     ctx.db.prepare("UPDATE deck SET error = ? WHERE one = 1").run(message(e));
   }
@@ -151,7 +166,7 @@ async function refresh(ctx: Ctx) {
 /** The owner's time zone (ctx.timeZone, ABI 2.9), when this runtime knows it: "today" is counted in it. */
 const zoneOf = (ctx: Ctx) => knownZone(ctx.timeZone);
 
-type Saved = { id: string; title: string; status: "draft" | "scheduled" | "published"; excerpt?: string; tags?: string[]; days?: number; hours?: number };
+type Saved = { id: string; title: string; status: "draft" | "scheduled" | "published"; excerpt?: string; tags?: string[]; days?: number; hours?: number; words?: number };
 /** A saved post's time: `days` (and `hours`) from now, negative for the past. */
 const at = (p: Saved) => new Date(Date.now() + ((p.days ?? 0) * 24 + (p.hours ?? 0)) * 3_600_000).toISOString();
 
@@ -191,12 +206,26 @@ export const operations = {
   },
   "get_deck@1": async (_input: Record<string, never>, ctx: Ctx) => view(ctx.db, zoneOf(ctx)),
   "save_posts@1": async (input: { posts: Saved[] }, ctx: Ctx) => {
-    const kept = (p: Saved): Post => ({ id: p.id, title: p.title.trim() || "Untitled", url: null, edit_url: null, excerpt: p.excerpt?.trim() || null, tags: p.tags ?? [], updated_at: p.status === "draft" ? at(p) : null, published_at: p.status === "draft" ? null : at(p) });
+    const kept = (p: Saved): Post => ({ id: p.id, title: p.title.trim() || "Untitled", url: null, edit_url: null, excerpt: p.excerpt?.trim() || null, tags: p.tags ?? [], updated_at: p.status === "draft" ? at(p) : null, published_at: p.status === "draft" ? null : at(p), words: p.words ?? null });
     const drafts = input.posts.filter((p) => p.status === "draft").map(kept);
     const scheduled = input.posts.filter((p) => p.status === "scheduled").map(kept);
     const last = input.posts.filter((p) => p.status === "published").map(kept).sort((a, b) => time(b.published_at) - time(a.published_at))[0] ?? null;
-    keep(ctx.db, { drafts, draftsTotal: drafts.length, scheduled, scheduledTotal: scheduled.length, last }, true);
+    keep(ctx.db, { drafts, draftsTotal: drafts.length, scheduled, scheduledTotal: scheduled.length, last }, true, !!ctx.sample);
     return view(ctx.db, zoneOf(ctx));
+  },
+  // The sample data is one save_posts: its posts count as the rows, until Ghost is read or other posts are saved.
+  "sample_rows@1": async (_input: Record<string, never>, { db }: Ctx) => {
+    const r = row(db);
+    if (!r.sample) return { rows: 0 };
+    return { rows: (JSON.parse(r.drafts) as Post[]).length + (JSON.parse(r.scheduled) as Post[]).length + (r.last_post ? 1 : 0) };
+  },
+  "remove_sample_data@1": async (_input: Record<string, never>, { db }: Ctx) => {
+    const r = row(db);
+    if (!r.sample) return { removed: 0 };
+    const removed = (JSON.parse(r.drafts) as Post[]).length + (JSON.parse(r.scheduled) as Post[]).length + (r.last_post ? 1 : 0);
+    // Back to before anything was read: the page reads Ghost when it opens.
+    db.prepare("UPDATE deck SET drafts = '[]', drafts_total = 0, scheduled = '[]', scheduled_total = 0, last_post = NULL, refreshed_at = NULL, error = NULL, saved = 0, sample = 0 WHERE one = 1").run();
+    return { removed };
   },
   "widget_deck@1": async (_input: Record<string, never>, ctx: Ctx) => {
     const zone = zoneOf(ctx);

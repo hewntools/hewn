@@ -158,7 +158,7 @@
   function drawBox() {
     const parts = typed();
     const link = postLink(parts);
-    // With the GitHub connection's secret for posting, Post makes the issue from here; else GitHub's page opens.
+    // With the GitHub secret (Post), Post makes the issue from here; else GitHub's page opens.
     const direct = state.data?.post?.direct === true;
     $("too-long").hidden = direct || link.fits || !parts.title;
     $("post").hidden = direct;
@@ -280,7 +280,7 @@
   }
 
   /**
-   * Post from here (post_issue), with the GitHub connection's secret for posting. post_issue is hitl (ABI 2.9): a call
+   * Post from here (post_issue), with the GitHub secret (Post). post_issue is hitl (ABI 2.9): a call
    * from this page is the owner's own and runs at once (#845), so the page asks first, on its own dialog, and Post there
    * posts. Posted: the box clears, and the issue heads the list.
    */

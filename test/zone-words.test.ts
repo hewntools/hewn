@@ -42,5 +42,32 @@ test("a schedule's cadence in words, in a US and a European browser", () => {
   assert.equal(us(cadenceWords("weekly mon 07:00", "en-US")), "weekly on Monday at 7:00 AM");
   assert.equal(cadenceWords("weekly mon 07:00", "en-GB"), "weekly on Monday at 07:00");
   assert.equal(cadenceWords("hourly", "en-GB"), "hourly");
-  assert.equal(cadenceWords("0 7 * * 1-5", "en-US"), "0 7 * * 1-5", "a cron one as it is written");
+});
+
+test("a cron cadence an agent asks for, in words when it reads as one of the usual kinds (B10)", () => {
+  const cases: [string, string][] = [
+    ["0 7 * * 1-5", "weekdays at 7:00 AM"],
+    ["30 18 * * *", "daily at 6:30 PM"],
+    ["0 9,17 * * *", "daily at 9:00 AM and 5:00 PM"],
+    ["0 9 * * 0,6", "weekends at 9:00 AM"],
+    ["0 9 * * 1,3,5", "on Monday, Wednesday and Friday at 9:00 AM"],
+    ["0 9 * * mon", "weekly on Monday at 9:00 AM"],
+    ["0 9 * * 7", "weekly on Sunday at 9:00 AM"],
+    ["0 9 * * 0-6", "daily at 9:00 AM"],
+    ["0 9 1 * *", "monthly on the 1st at 9:00 AM"],
+    ["0 9 22 * *", "monthly on the 22nd at 9:00 AM"],
+    ["*/15 * * * *", "every 15 minutes"],
+    ["0 * * * *", "hourly"],
+    ["5 * * * *", "every hour at 5 past"],
+    ["0 */2 * * *", "every 2 hours"],
+    ["*/1 * * * *", "every minute"],
+    ["0 */1 * * *", "hourly"],
+    ["0 9 * * 7-7", "weekly on Sunday at 9:00 AM"],
+    ["0 9 * * 5-7", "on Friday, Saturday and Sunday at 9:00 AM"],
+  ];
+  for (const [cron, words] of cases) assert.equal(us(cadenceWords(cron, "en-US")), words, cron);
+  assert.equal(cadenceWords("0 7 * * 1-5", "en-GB"), "weekdays at 07:00");
+  // Anything else as it is written: a month, a day of the month and of the week together, a range of hours, and a step
+  // that doesn't divide the hour or the day (*/45 runs at :00 and :45), or hours stepped at a minute past.
+  for (const cron of ["0 9 1 1 *", "0 9 1 * 1", "0 9-17 * * *", "not a cadence", "*/45 * * * *", "*/7 * * * *", "*/0 * * * *", "0 */5 * * *", "30 */2 * * *"]) assert.equal(cadenceWords(cron, "en-US"), cron);
 });

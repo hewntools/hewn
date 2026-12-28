@@ -228,6 +228,32 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  test("Daily Brief: a failed send reads first, with the line about Change… under it; Suggest lines… answered refused turns into that line (#840 follow-up)", { skip, timeout: TEST_MS }, async () => {
+    const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Habits</b>\n• a", tools: [], lines: [] };
+    const sent = [{ id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." }];
+    const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      for (const screen of [DESK, PHONE]) {
+        const page = await b.page(screen);
+        await page.goto(site.url, 800);
+        const shown = (id: string) => `!document.querySelector("#${id}").hidden`;
+        await until(() => page.eval<boolean>(`${shown("last-failed")} || null`));
+        // What needs you comes first: the failed send, then the line about lines.
+        assert.equal(await page.eval<boolean>(`${shown("suggest-band")} && !!(document.querySelector("#last-failed").compareDocumentPosition(document.querySelector("#suggest-band")) & Node.DOCUMENT_POSITION_FOLLOWING) && document.querySelector("#last-failed").getBoundingClientRect().bottom <= document.querySelector("#suggest-band").getBoundingClientRect().top`), true);
+        // The button path: Suggest lines… whose ask Hewn refuses (a changed copy, or here a page outside the web client) is
+        // the plain line at once, with no button left that can't.
+        await page.eval(`(document.querySelector("#suggest").hidden = false, document.querySelector("#suggest-line").textContent = "The brief gets better with lines from your other apps.", document.querySelector("#suggest").click())`);
+        await until(() => page.eval<boolean>(`document.querySelector("#suggest").hidden || null`));
+        assert.equal(await page.eval<string>(`document.querySelector("#suggest-line").textContent`), "Add lines from your other apps with Change…");
+        assert.deepEqual(page.errors, []);
+      }
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async () => {
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
     let sent: unknown[] = [];
@@ -408,7 +434,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Ghost Deck: a stored read error shows as a plain line with Ghost drawn with its glyph, never the connection's words, and a refused secret links Connections", { skip, timeout: TEST_MS }, async () => {
+  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Go to Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);
@@ -416,19 +442,21 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     await installFrom(t.platform, resolve(SEEDS, "ghost-deck"));
     t.platform.approveGrants(USER, "ghost-deck");
     const base = await call("ghost-deck", "get_deck", {});
-    let error = "call chain deadline exceeded: ghost-deck → ghost";
+    let error = "Ghost asks to slow down for a minute.";
     const site = await serve("ghost-deck", (op) => (op === "get_deck" || op === "refresh" ? Promise.resolve({ result: { ...base, refreshed_at: new Date().toISOString(), saved: false, error } }) : undefined));
     const b = await launchIn("en-GB");
     try {
       const page = await b.page(DESK);
       const shown = () => until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e && !e.hidden ? document.querySelector("#fetch-error-text").textContent : ""; })()`));
       await page.goto(site.url, 800);
-      assert.equal(await shown(), "Ghost couldn't be read.", "a line kept in other words shows as the plain one");
+      assert.equal(await shown(), "Ghost asks to slow down for a minute.", "the connection's reason shows as it was kept");
+      assert.equal(await page.eval<string>(`(() => { const a = document.querySelector("#open-ghost"); return a.hidden ? "" : a.getAttribute("href"); })()`), "/#/c/ghost", "with a way to the connection");
       error = "Ghost refused the secret, so replace it in Connections.";
       await page.goto(site.url, 800);
       assert.equal(await shown(), "Ghost refused the secret, so replace it in Connections.");
       const drawn = await page.eval<string>(`(() => { const n = document.querySelector("#fetch-error"); return [n.classList.contains("named"), !!n.querySelector(".cap-ref .app-icon svg"), n.querySelector("a")?.getAttribute("href")].join(" "); })()`);
       assert.equal(drawn, "true true /#/c/ghost", "the notice names Ghost with its glyph, without the square, and links Connections");
+      assert.equal(await page.eval<boolean>(`document.querySelector("#open-ghost").hidden`), true, "a line that links Connections needs no second way there");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

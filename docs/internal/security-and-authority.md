@@ -288,7 +288,7 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
 - The owner answers in the Inbox, or on the sheet over the page, from the platform's record of the call, never from a page's words.
 - It can't be scheduled, and a widget's button can't run it.
-- A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. GitHub's secret for posting goes only to `create_issue` (hitl) and `post_access`.
+- A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 
 ## Policy precedence
 

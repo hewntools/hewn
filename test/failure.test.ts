@@ -52,6 +52,12 @@ describe("plain-language build failures", () => {
     assert.deepEqual(f, { title: "The builder stopped", detail: "exit 1", attempt: 2, maxAttempts: 2 });
   });
 
+  test("a builder that stopped in words on two lines keeps both (#900)", () => {
+    const words = "A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.";
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, "FAILED: no valid candidate after 1 attempts"]), { title: "The builder stopped", detail: words, attempt: 1, maxAttempts: 1 });
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, `FAILED: ${words}`]), { title: "The builder's sign-in needs renewing", detail: words, attempt: 1 });
+  });
+
   test("passing validation counts", () => assert.deepEqual(testCounts(["6 test cases passed"]), { passed: 6, total: 6 }));
 });
 

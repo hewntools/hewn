@@ -3,11 +3,11 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, hitlTag, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, hitlTag, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -47,7 +47,8 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
  * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, names) {
-  const uses = (c.needs.tools ?? []).map((id) => toolRef(id, names));
+  // What it needs and doesn't have yet is said once, by needsFirst, with its Go to.
+  const uses = (c.needs.tools ?? []).filter((id) => !c.missing.includes(id)).map((id) => toolRef(id, names));
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
   // One line for what it uses and one for what it works with: one app by name with its glyph, more as how many (the names
   // are on the install sheet and the app page, a row each).
@@ -81,37 +82,10 @@ function secretCard(k) {
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
 /**
- * Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Depends on
- * GitHub connection, install it first." Without the card's own name: the card shows it two rows up (the owner, #642).
+ * What a card's app needs first, as one sentence, each with its glyph: "Needs the ◎ GitHub connection." (round 2, #838).
+ * Its button goes to the first of them, so the problem comes with what to do about it.
  */
-function firstWords(c, shelf = []) {
-  const ns = c.missing.map((id) => firstName(id, shelf));
-  return `Depends on ${andList(ns)}, ${installFirst(ns)}`;
-}
-
-/** The words after the tools: "install it first." for one, "install them first." for more. */
-const installFirst = (ns) => `install ${ns.length === 1 ? "it" : "them"} first.`;
-
-/** A tool a card's tool needs, as the card names it: "GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
-function firstName(id, shelf = []) {
-  const x = shelf.find((t) => t.id === id);
-  return !x ? id : x.kind === "connection" ? `${x.name} connection` : x.name;
-}
-
-/**
- * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
- * each tool it needs as a link to its page in Official Tools ("Depends on ◎ GitHub connection, install it first.").
- */
-function firstLine(c, names = {}) {
-  const shelf = names.shelf ?? [];
-  const link = (id) => {
-    const x = shelf.find((t) => t.id === id);
-    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}${names.guide ? `?${GUIDE}` : ""}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
-  };
-  // As andList joins them: "A, B and C", each comma kept with the name before it.
-  const ns = c.missing.map(link);
-  return ["Depends on ", ...refList(ns, ","), ` ${installFirst(ns)}`];
-}
+const needsFirst = (c, names = {}) => h("p", { class: "small warn-text hub-card-needs", id: `hub-needs-${c.id}` }, "Needs ", ...refList(needsWords(c.missing, names.shelf ?? [], (id) => toolRef(id, names)), "."));
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
 function oneAtATime(run) {
@@ -131,21 +105,24 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
 /**
  * One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). `guide`: opened from Get
  * started. The card opens the tool's page; its Install, at the bottom right, opens the install sheet at once. An
- * installed tool's card has none. One that needs another tool first has it off, saying why.
+ * installed tool's card has none. One that needs another first says so, and its button goes to that one's page.
  */
 function hubCard(c, { names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
-    const waits = c.missing.length > 0;
-    // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
-    // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
-    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
-    // One sheet for a double tap: the second waits for the first to open.
-    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
-    install = { why, button };
+    // One that needs another first says so, and its button goes to that one's page (the first named, when it needs
+    // more): never an Install that's off. One whose need isn't on the shelf has the line and no button.
+    const first = c.missing.length > 0 ? firstNeeded(c.missing, names?.shelf ?? []) : null;
+    let button = null;
+    if (first) button = goToNeeded(first, names.shelf, { guide: !!guide, cls: "sm hub-card-install", describedBy: `hub-needs-${c.id}` });
+    else if (c.missing.length === 0) {
+      button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}` });
+      // One sheet for a double tap: the second waits for the first to open.
+      button.addEventListener("click", oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
+    }
+    install = { why: c.missing.length > 0 ? needsFirst(c, names) : null, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
   return h(
@@ -274,6 +251,8 @@ async function hubToolPage(id, q) {
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
   const install = oneAtATime(() => installFromHub(t.id, guidedInstall(t, guide)).catch(fail));
+  // One it needs that isn't installed: the primary goes to that one's page (#838), and this page reads again on return.
+  const needFirst = t.missing.length > 0 ? firstNeeded(t.missing, shelf) : null;
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -302,7 +281,7 @@ async function hubToolPage(id, q) {
         { class: "info-head" },
         bundleTile(t, 64),
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok hub-installed" }, "Installed"))),
-        mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
+        mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : (needFirst ? goToNeeded(needFirst, shelf, { guide: !!guide, cls: "primary lg" }) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 })),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
       !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide }),
@@ -340,12 +319,16 @@ async function hubToolPage(id, q) {
 
 // ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------
 
+
 /** "A and B", "A, B and C". */
 const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/** Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. Resolves with the build. */
-async function startUpdate(u) {
-  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST" });
+/**
+ * Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. `after`: the build
+ * of the update it waits for (it starts once that one is live). Resolves with the build.
+ */
+async function startUpdate(u, after) {
+  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST", ...(after ? { body: { after } } : {}) });
   invalidateCaps();
   return b;
 }
@@ -356,6 +339,7 @@ async function updateTool(u, button) {
   const goOn = goAfter();
   try {
     const b = await startUpdate(u);
+    pollInbox();
     waited?.(false);
     goOn(`#/b/${enc(b.buildId)}`);
     return true;
@@ -379,11 +363,13 @@ async function updatesSheet(only) {
     (close) => {
       const list = h("ul", { class: "list upd-list" });
       const every = h("button", { class: "primary" });
+      // In Update all: one that needs nothing first, or one that needs a single tool whose update is in the list.
+      const inAll = (u) => !u.missing?.length || (u.missing.length === 1 && u.behind?.includes(u.missing[0]) && updates.some((x) => x.id === u.missing[0] && !x.missing?.length));
       const draw = () => {
         if (!updates.length) return close(true);
         put(list, updates.map(row));
-        // Those that need a tool first wait out of "all": each says what it needs.
-        const ready = updates.filter((u) => !u.missing?.length).length;
+        // Those that need a tool first wait out of "all", unless that tool's update is in the list: it goes first.
+        const ready = updates.filter(inAll).length;
         every.textContent = ready === 2 ? "Update both" : `Update all ${ready}`;
         every.hidden = ready < 2;
       };
@@ -417,7 +403,7 @@ async function updatesSheet(only) {
             h("span", {}, `${u.name} `, verChip(u.official.from), " → ", verChip(u.official.to)),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
-            needs && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs" }),
+            u.missing?.length > 0 && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }),
             !only && off,
           ),
           update,
@@ -426,17 +412,25 @@ async function updatesSheet(only) {
       every.addEventListener("click", async () => {
         const waited = buttonWaits(every, "Updating…");
         const started = [];
-        for (const u of updates.filter((x) => !x.missing?.length)) {
+        // Those that need nothing first, then those that wait for one of them: GitHub's, then the app that calls it.
+        const builds = new Map();
+        for (const u of [...updates.filter((x) => !x.missing?.length), ...updates.filter((x) => x.missing?.length && inAll(x))]) {
+          const after = u.missing?.length ? builds.get(u.missing[0]) : undefined;
+          // Its needed tool's update didn't start: it's left as it is, and that one's error says why.
+          if (u.missing?.length && !after) continue;
           try {
-            await startUpdate(u);
-            started.push(u.name);
+            builds.set(u.id, (await startUpdate(u, after)).buildId);
+            started.push(capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 16 }));
           } catch (e) {
             fail(e);
           }
         }
         waited(false);
         close(true);
-        if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
+        // Started: out of the Inbox's Updates row at once.
+        pollInbox();
+        // One is named, glyph and name, and more are counted.
+        if (started.length) toast(started.length === 1 ? [started[0], " is updating."] : started.length === 2 ? "Both apps are updating." : `${started.length} apps are updating.`);
       });
       draw();
       return [

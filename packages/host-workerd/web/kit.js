@@ -6,10 +6,10 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_BASE, DOCS_URL } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
-export { opWords, scheduleDetail } from "./app/schedule-words.js";
+export { opWords, runsWhen, scheduleDetail, whenWords } from "./app/schedule-words.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
@@ -202,14 +202,22 @@ function fill(el, props, children) {
 let signInCommand;
 const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
 /**
- * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
- * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
- * log): anything else shows as the words it is.
+ * Words that end with the command Hewn made to sign Claude Code in (after ": ", or on a line of its own under a line that
+ * ends with ":"): the words, then that command to copy. Only Hewn's own command, matched whole, gets the block: a command
+ * is never taken out of the words themselves (they may come from a build's log). Words on several lines show a line each.
  */
 export const withCommand = (text) => {
-  const el = h("span", {}, text);
+  // Hewn's own words put the fact and what to do on lines of their own ("The Claude Code keychain is damaged.\nRun this…:\n<command>"): a line each.
+  const lines = String(text).split("\n");
+  const el = lines.length > 1 ? h("span", { class: "stack-sm grow" }, ...lines.map((l) => h("span", {}, l))) : h("span", {}, text);
   madeCommand().then((command) => {
-    if (!command || !text.endsWith(`: ${command}`)) return;
+    if (!command) return;
+    if (lines.length > 1 && lines.at(-1) === command && lines.at(-2)?.endsWith(":")) {
+      // The block holds the command: the line above it keeps where to run it (from a phone, it isn't here).
+      el.replaceChildren(...lines.slice(0, -1).map((l) => h("span", {}, l)), commandBlock(command));
+      return;
+    }
+    if (!text.endsWith(`: ${command}`)) return;
     el.className = "stack-sm grow";
     el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
   });
@@ -436,7 +444,7 @@ export function callerOf(c, caps, { size = 14, name: agentName, words = String }
 }
 /**
  * Whether a connection signs in for every secret it has (Accounts' rows): then "expired" is a sign-in that ran out,
- * Expired. One that signs in for some only (GitHub's secret for posting, ABI 2.9 `signIn`) has a pasted secret, and
+ * Expired. One that signs in for some only (the GitHub secret (Post), ABI 2.9 `signIn`) has a pasted secret, and
  * the service refusing that is Refused. `secrets`: Accounts' list, each with `signIn` when its sign-in fills it.
  */
 export const signsIn = (secrets = []) => secrets.length > 0 && secrets.every((s) => s.signIn);
@@ -654,6 +662,22 @@ export const refList = (refs, end = "") =>
     const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
     return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
   }).filter((x) => x !== null);
+/**
+ * What an agent may do, a sentence a line (the owner's rule): "Sees and uses every app except ◎ Gift Ideas.", "Makes new
+ * apps.", "Reads your inbox." One app by name (`named` draws it), more as how many: "Sees and uses only 3 apps." The names
+ * are in the agent sheet's Only some apps list. Deleted apps aren't counted. Making new apps isn't held to the apps it
+ * sees, so it's its own line.
+ */
+export const scopeLines = (a, all, named = (c) => capRef(c, c.id)) => {
+  const s = new Set(a.scopes);
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
+  const apps = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version);
+  const said = apps.length > 1 ? [`${apps.length} apps`] : apps.length ? [named(apps[0])] : [];
+  const which = a.capabilities === "*" ? (said.length ? ["every app except ", ...said] : ["apps"]) : said.length ? ["only ", ...said] : ["no apps"];
+  const verbed = andList(verbs);
+  const lines = [verbs.length && [`${verbed.charAt(0).toUpperCase()}${verbed.slice(1)} `, ...which, "."], s.has("create") && "Makes new apps.", s.has("inbox") && "Reads your inbox."].filter(Boolean);
+  return lines.length ? lines : ["No access."];
+};
 /** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
 export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
@@ -1018,6 +1042,10 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // The docs, as the palette's book.
+  docs: ["##.##", "#.#.#", "#.#.#", "#.#.#", "#####"],
+  // No picture, in a glyph's room: a line under one with a glyph starts its words where that line's start.
+  blank: [".....", ".....", ".....", ".....", "....."],
   // New… (Home's own menu, #677): a plus, as the palette's.
   new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
@@ -1048,7 +1076,7 @@ let menuIds = 0;
  * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
  *   shows it in its place, with the way back on top.
  * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
- * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * - `{ note }`: a line of words among the choices (above them, or under them, as the Docs button has it), not one of them. A Node: a part of its own (a row of choices).
  * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
  * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
  */

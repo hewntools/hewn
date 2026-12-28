@@ -87,6 +87,7 @@ type GhostPost = {
   excerpt?: string | null;
   custom_excerpt?: string | null;
   html?: string | null;
+  plaintext?: string | null;
   feature_image?: string | null;
   tags?: { name: string }[];
   created_at?: string;
@@ -95,8 +96,11 @@ type GhostPost = {
 };
 type Posts = { posts: GhostPost[]; meta?: { pagination?: { page: number; pages: number; total: number } } };
 
-/** A post as plain JSON, its tags as names; the editor's link for the owner. */
-function post(p: GhostPost, base: string, full = false) {
+/** How many words a post's text has (Ghost's plain text format); null when Ghost didn't send it. */
+const wordsIn = (text: string | null | undefined) => (typeof text === "string" ? text.split(/\s+/).filter(Boolean).length : null);
+
+/** A post as plain JSON, its tags as names; the editor's link for the owner. `counted`: with its words (list_posts). */
+function post(p: GhostPost, base: string, full = false, counted = false) {
   return {
     id: p.id,
     title: p.title ?? "",
@@ -108,6 +112,7 @@ function post(p: GhostPost, base: string, full = false) {
     tags: (p.tags ?? []).map((t) => t.name),
     updated_at: p.updated_at ?? null,
     published_at: p.published_at ?? null,
+    ...(counted ? { words: wordsIn(p.plaintext) } : {}),
     ...(full ? { html: p.html ?? "", feature_image: p.feature_image ?? null } : {}),
   };
 }
@@ -133,7 +138,7 @@ export const operations = {
     }
   },
 
-  async "list_posts@1"(input: { status?: string; search?: string; tag?: string; limit?: number; page?: number }, ctx: Ctx) {
+  async "list_posts@1"(input: { status?: string; search?: string; tag?: string; limit?: number; page?: number; order?: string }, ctx: Ctx) {
     input = input ?? {};
     const base = siteUrl(ctx.config.GHOST_API_URL);
     const filters: string[] = [];
@@ -145,11 +150,15 @@ export const operations = {
     if (input.tag?.trim()) filters.push(`tag:${quoted(input.tag.trim())}`);
     const limit = Math.min(50, Math.max(1, Math.round(input.limit ?? 15)));
     const page = Math.max(1, Math.round(input.page ?? 1));
-    const q = new URLSearchParams({ limit: String(limit), page: String(page), order: "updated_at desc", include: "tags" });
+    // The plain text is read only to count the words: it isn't passed on.
+    // The newest change first, or the newest published first (#848): Ghost lists by the last edit otherwise.
+    if (input.order !== undefined && input.order !== "changed" && input.order !== "published") throw new GhostError(0, `Order is changed or published, not "${input.order}".`);
+    const order = input.order === "published" ? "published_at desc" : "updated_at desc";
+    const q = new URLSearchParams({ limit: String(limit), page: String(page), order, include: "tags", formats: "plaintext" });
     if (filters.length) q.set("filter", filters.join("+"));
     const r = await request<Posts>(ctx, "GET", `/posts/?${q}`, NO_SITE);
     const pg = r.meta?.pagination;
-    return { posts: r.posts.map((p) => post(p, base)), page: pg?.page ?? page, pages: pg?.pages ?? 1, total: pg?.total ?? r.posts.length };
+    return { posts: r.posts.map((p) => post(p, base, false, true)), page: pg?.page ?? page, pages: pg?.pages ?? 1, total: pg?.total ?? r.posts.length, admin_url: `${base}/ghost/` };
   },
 
   async "get_post@1"(input: { id: string }, ctx: Ctx) {
