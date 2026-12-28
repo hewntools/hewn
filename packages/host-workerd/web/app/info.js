@@ -293,7 +293,7 @@ async function infoPage(id, { at = null } = {}) {
     const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
     if (line.act === "fix") notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
     // It waits on the owner: the amber dot leads, as on the widget and Home (one dot per waiting reason), glyph or not.
-    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
+    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.gone ?? line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
   }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
@@ -328,7 +328,13 @@ async function infoPage(id, { at = null } = {}) {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
-    if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
+    // What happened to it, and what brings it back: Restore (deleted) or Install it (#865).
+    if (isPending && toGone(i)) {
+      const t = (cap.status.notInstalled ?? []).find((n) => n.id === i.target || n.answeredBy === i.target);
+      const what = t?.connection ? "connection" : "app";
+      const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : { act: "install", id: t?.id ?? i.target };
+      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), dependencyButton(line, "sm", () => routeAgain({ once: true })));
+    }
     let actions;
     // Deny and Allow in one group (after a no: "not allowed" and Allow): on a phone they go on a line of their own under the
     // text, which keeps the row's width.

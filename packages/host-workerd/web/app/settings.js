@@ -442,7 +442,7 @@ async function dataSection() {
         typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.id));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
-          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed for good, and only a backup brings them back."),
+          h("div", { class: "muted dialog-body" }, "Only a backup brings back the code, versions, data, logs and secrets."),
           h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.id), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];

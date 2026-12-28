@@ -67,7 +67,7 @@ describe("an app it needs, deleted", () => {
   });
 
 
-  test("the first Telegram removed for good, the second deleted: Restore it brings back the second, by its own name and id", async () => {
+  test("the first Telegram removed for good, the second deleted: Restore brings back the second, by its own name and id", async () => {
     await t.platform.purge(USER, "telegram", "telegram");
     t.platform.archive(USER, "telegram-2");
     const st = t.platform.readiness("daily-brief");

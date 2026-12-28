@@ -415,9 +415,12 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
           const wontRun = !needed.length ? [] : [", so ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}`];
-          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
-          // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
-          const rest = !stillUnset.length || (saidNo && needed.length) ? "" : saidNo || left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
+          // A no to one app or site says what the owner just made happen: "◎ Maybe Counter may not write to ◎ Reading List".
+          const one = left.length === 1 ? pending.find((i) => i.grant === left[0]) : null;
+          const noTo = one && (one.kind === "capability" || one.kind === "host") ? [capRef(c, c.id), " may not ", grantText(one, all, { inSentence: true })] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
+          const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
+          // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
+          const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
           if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, saidNo || left.length || rest ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
@@ -620,7 +623,7 @@ function dependencyNotice(cap, c, close) {
   const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
   return line.act === "fix"
     ? h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))
-    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
+    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.gone ?? line.words), dependencyButton(line, "sm", () => () => close(false)));
 }
 
 /**

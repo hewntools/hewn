@@ -594,7 +594,7 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
 /** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
 export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
 /**
- * What brings another app it needs back (#653, notReadyLine's `restore` and `install`): Restore it, in one call, for a
+ * What brings another app it needs back (#653, notReadyLine's `restore` and `install`): Restore, in one call, for a
  * deleted one (its data comes back with it); Install it, from Official Apps, for the rest. `again()`, taken as it's
  * pressed, gives what draws the page again once it's restored.
  */
@@ -613,7 +613,7 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
             .then(() => (invalidateCaps(), toast(["Restored ", line.ref()]), after()), fail)
             .finally(settle);
         },
-      }, "Restore it")
+      }, "Restore")
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {
@@ -643,7 +643,9 @@ export const notReadyLine = (status = {}, cap = {}) => {
     const t = missing.find((x) => x.deleted) ?? missing[0];
     const ref = () => (t.name ? dependencyRef(t) : "the app");
     // A deleted one is restored by its own id: an Official tool installed again under another one has it (`answeredBy`).
-    return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
+    // `gone`: the fact to act on where the line has room for a button of its own (Info), "The ◎ Telegram connection was deleted."
+    const gone = t.deleted && t.name ? ["The ", dependencyRef(t, 16, " was deleted.")] : null;
+    return { words: t.name ? ["Needs the ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
   if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
