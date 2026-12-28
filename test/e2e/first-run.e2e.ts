@@ -1020,13 +1020,21 @@ try {
       const builds = () => page.evaluate(() => fetch("/api/builds?n=50&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x.length));
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
-      const habits = () => page.frames().find((f: any) => /\/tools\/habits\//.test(f.url()))!;
-      if ((await habits().evaluate(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
+      // Its page, once loaded (the frame's first load is its sign-in).
+      const habits = async () => {
+        for (let i = 0; i < 75; i++) {
+          const f = page.frames().find((x: any) => /\/tools\/habits\//.test(x.url()));
+          if (f && (await f.evaluate(() => typeof (window as any).hewn?.canChange === "function").catch(() => false))) return f;
+          await page.waitForTimeout(200);
+        }
+        throw new Error("Habits' page didn't open");
+      };
+      if ((await (await habits()).evaluate(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
-      const answer = await habits().evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
+      const answer = await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
       if (answer !== "done") throw new Error(`hewn.change answered ${answer}`);
       const box = page.locator(".drawer textarea").first();
       await box.waitFor();
@@ -1035,7 +1043,7 @@ try {
       if ((await builds()) !== before) throw new Error("hewn.change started a build");
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
       // Words too long, refused in the page itself.
-      if ((await habits().evaluate(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
+      if ((await (await habits()).evaluate(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
       // A changed copy (its sample data, a version Official Apps didn't make): canChange says no, and a click is refused.
       const r = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/habits/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "add_habit", input: { name: "Read" } }]) }) }).then((x) => x.json()), headers);
       for (let i = 0; i < 120; i++) {
@@ -1047,9 +1055,9 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
-      if ((await habits().evaluate(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
+      if ((await (await habits()).evaluate(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
-      if ((await habits().evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
+      if ((await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
       if (await page.locator(".drawer textarea").count()) throw new Error("a changed copy opened its Change box");
     } finally {
       await page.evaluate(async (h: Record<string, string>) => {
