@@ -6,6 +6,7 @@
 // too, so the same file rules and the same validation. Sample data: replayed after an
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
+import { localOf } from "../local.ts";
 import { type Agent, requireOwner } from "../auth.ts";
 import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
@@ -1034,7 +1035,10 @@ export class Sharing extends Domain {
     const v = await this.loadVersion(capabilityId, cap.activeVersion);
     const calls = readSample(v.files);
     if (!calls) throw new PlatformError("not_found", `${capabilityId} has no sample data`);
-    const target = { capabilityId, code: v.code, state: { capabilityId }, secrets: {}, config: {}, caller: { kind: "user", id: actor } };
+    // In the owner's zone and language, as the owner's own calls are (ctx.timeZone): a sample dated "yesterday" is the
+    // day before the owner's today, also near midnight.
+    const local = localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() });
+    const target = { capabilityId, code: v.code, state: { capabilityId }, secrets: {}, config: {}, caller: { kind: "user", id: actor }, local };
     const breathe = breather();
     try {
       for (const [i, c] of calls.entries()) {
