@@ -740,6 +740,7 @@ describe("seeds", () => {
         const { follows } = await call("issue-tracker", "list_follows");
         assert.equal(follows.length, 3, JSON.stringify(follows));
         assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
+        assert.deepEqual(follows.map((f: { sample?: string }) => f.sample), ["followed", "followed", "followed"], "the page says they're sample issues until GitHub is read");
         const w = await call("issue-tracker", "widget_attention");
         assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
         assert.equal(w.shown, "–", "no number before anything is fetched");
@@ -765,6 +766,7 @@ describe("seeds", () => {
         assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 10 }, "8 issues in 2 repositories");
         assert.equal((await call("issue-tracker", "needs_attention", {})).count, 4);
         assert.deepEqual((await call("issue-tracker", "brief_lines")).lines, [], "no made-up line for Daily Brief");
+        assert.ok((await call("issue-tracker", "list_follows")).follows.every((f: { sample?: string }) => f.sample === "made_up"), "the page says they're sample issues");
         // A follow of the owner's: the refresh fetches it alone, and asks GitHub whose mentions count.
         await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 1, title: "Mine", state: "open" }] });
         const fake = fakeGitHub((url) =>
@@ -780,6 +782,7 @@ describe("seeds", () => {
         }
         const fl = (await call("issue-tracker", "list_follows")).follows;
         assert.ok(fl.every((f: { error: string | null }) => f.error === null), JSON.stringify(fl));
+        assert.ok(fl.some((f: { sample?: string; refreshed_at: string | null }) => !f.sample && f.refreshed_at), "a real read, so the page stops saying they're sample issues");
         await call("issue-tracker", "set_note", { repo: "acme/garden-app", number: 15, priority: "high" });
         assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 8 }, "not #15, nor the repository it is in");
         assert.deepEqual(await call("issue-tracker", "remove_sample_data"), { removed: 8, follows: 1, issues: 7 });
@@ -3596,10 +3599,14 @@ describe("seeds", () => {
     t.platform.approveGrants(USER, "aurora-watch");
     await t.platform.startOver(USER, "aurora-watch", { confirm: "aurora-watch", sample: true });
     assert.deepEqual(await call("aurora-watch", "sample_rows"), { rows: 7 }, "6 nights and the place");
+    const nights = (await call("aurora-watch", "list_nights", { limit: 60 })).nights;
+    assert.ok(nights.length === 6 && nights.every((n: { sample?: boolean }) => n.sample === true), "each made-up night says it's a sample, so the page doesn't say when it was read");
     // A fetch as the schedule or the page makes it, on the sample place (the payloads stand in for NOAA and MET Norway).
     const fetched = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "sample", "calls.json"), "utf8")).find((c: { input: { date?: string } }) => c.input.date === "2026-02-14").input;
     await call("aurora-watch", "fetch_tonight", fetched);
     assert.deepEqual(await call("aurora-watch", "sample_rows"), { rows: 7 }, "the night fetched again is still sample data");
+    const read = (await call("aurora-watch", "list_nights", { limit: 60 })).nights.find((n: { night_date: string }) => n.night_date === "2026-02-14");
+    assert.equal(read.sample, undefined, "a night read for real says when it was read, though Remove sample data still takes it");
     assert.deepEqual(await call("aurora-watch", "remove_sample_data"), { removed: 7, nights: 6, places: 1 });
     assert.equal(await call("aurora-watch", "get_place"), null, "Tromsø doesn't stay as your place");
     // Chosen again by the owner, the place is theirs, and so is a night fetched after.

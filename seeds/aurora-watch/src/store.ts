@@ -14,6 +14,8 @@ export type Db = {
 
 export type Forecast = {
   night_date: string;
+  /** Made up by the sample data (nothing read): only then. */
+  sample?: true;
   fetched_at: string;
   dark_start: string | null;
   dark_end: string | null;
@@ -35,9 +37,11 @@ export type Forecast = {
 
 /** A stored row as the operations return it (writeNight is the only writer). */
 export function toForecast(row: any): Forecast {
-  const { sample: _sample, ...rest } = row;
+  const { sample, ...rest } = row;
   return {
     ...rest,
+    // Made up by the sample data, not read from NOAA and MET Norway: the page says so in place of when it was read.
+    ...(sample === MADE_UP ? { sample: true } : {}),
     kp_slots: JSON.parse(row.kp_slots),
     cloud_slots: JSON.parse(row.cloud_slots),
     best_hour: row.best_hour ? JSON.parse(row.best_hour) : null,
@@ -80,8 +84,12 @@ export function readNight(db: Db, date: string): Forecast | null {
   return row ? toForecast(row) : null;
 }
 
-/** `sample`: written by a sample replay (ctx.sample), or fetched for the sample place. Else a night is the owner's. */
-export function writeNight(db: Db, f: Forecast, sample = false): void {
+/** A night's `sample`: 0 the owner's, 1 made up by a sample replay (ctx.sample), 2 read for real for the sample place. */
+export const MADE_UP = 1;
+export const READ_FOR_SAMPLE_PLACE = 2;
+
+/** `sample`: as above. Both kinds go with Remove sample data. */
+export function writeNight(db: Db, f: Forecast, sample: 0 | 1 | 2 = 0): void {
   db.prepare(
     `INSERT INTO forecasts (night_date, fetched_at, dark_start, dark_end, kp_max, kp_slots, cloud_avg_pct, cloud_slots, rating, reason, best_hour, moon_brightness, moon_label, verdict, sample)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -106,7 +114,7 @@ export function writeNight(db: Db, f: Forecast, sample = false): void {
     f.moon_brightness,
     f.moon_label,
     f.verdict,
-    sample ? 1 : 0,
+    sample,
   );
 }
 
@@ -115,7 +123,7 @@ export function writeNight(db: Db, f: Forecast, sample = false): void {
  * place, unless a night of the owner's is stored.
  */
 function sampleWhat(db: Db): { nights: number; place: number } {
-  const nights = db.prepare("SELECT COUNT(*) AS n FROM forecasts WHERE sample = 1").get().n as number;
+  const nights = db.prepare("SELECT COUNT(*) AS n FROM forecasts WHERE sample > 0").get().n as number;
   const place = db.prepare("SELECT COUNT(*) AS n FROM place WHERE sample = 1 AND NOT EXISTS (SELECT 1 FROM forecasts WHERE sample = 0)").get().n as number;
   return { nights, place };
 }
@@ -128,7 +136,7 @@ export function countSample(db: Db): number {
 /** Deletes what the sample data wrote, and only that. A sample place with a night of the owner's stays, unmarked. */
 export function removeSample(db: Db): { removed: number; nights: number; places: number } {
   return db.transaction(() => {
-    const nights = db.prepare("DELETE FROM forecasts WHERE sample = 1").run().changes;
+    const nights = db.prepare("DELETE FROM forecasts WHERE sample > 0").run().changes;
     db.prepare("UPDATE place SET sample = 0 WHERE sample = 1 AND EXISTS (SELECT 1 FROM forecasts)").run();
     const places = db.prepare("DELETE FROM place WHERE sample = 1").run().changes;
     // The sample place's cached cloud forecasts go with it.

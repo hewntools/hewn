@@ -459,6 +459,10 @@
               "null"
             ],
             "description": "Short sentence derived from the rating and moon"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
           }
         }
       }
@@ -630,6 +634,10 @@
               "string",
               "null"
             ]
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
           }
         }
       }
@@ -802,6 +810,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
                 }
               }
             }

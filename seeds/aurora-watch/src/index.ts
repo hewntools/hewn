@@ -24,7 +24,7 @@ import {
   type Place,
 } from "./aurora.ts";
 import { widgetData } from "./widget.ts";
-import { countSample, forgetPlace, placeIsSample, listNights, readNight, readPlace, removeSample, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
+import { countSample, forgetPlace, MADE_UP, placeIsSample, listNights, readNight, readPlace, READ_FOR_SAMPLE_PLACE, removeSample, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
 
 /** `sample` is true on a sample replay's calls (ABI 2.9): the place and nights they write are marked, for Remove sample data. */
 type Ctx = { db: Db; sample?: boolean };
@@ -312,7 +312,7 @@ async function fetchTonight(input: NightInput & { noaa?: unknown; met?: unknown 
   };
   // A night for the place the sample data chose is sample data too, even fetched for real (the 18:00 schedule, the
   // fetch on open): it goes with the place. Only the owner's own set_place makes the place theirs.
-  writeNight(ctx.db, forecast, ctx.sample || placeIsSample(ctx.db));
+  writeNight(ctx.db, forecast, ctx.sample ? MADE_UP : placeIsSample(ctx.db) ? READ_FOR_SAMPLE_PLACE : 0);
   return forecast;
 }
 

@@ -464,10 +464,12 @@ export const operations = {
   },
 
   "list_follows@1"(_input: unknown, { db }: Ctx) {
-    const follows = db.prepare("SELECT repo, number, added_at, refreshed_at, error FROM follows ORDER BY repo, number").all() as { repo: string; number: number; added_at: string; refreshed_at: string | null; error: string | null }[];
+    const follows = db.prepare("SELECT repo, number, added_at, refreshed_at, error, sample FROM follows ORDER BY repo, number").all() as { repo: string; number: number; added_at: string; refreshed_at: string | null; error: string | null; sample: number }[];
     return {
-      follows: follows.map((f) => ({
+      follows: follows.map(({ sample, ...f }) => ({
         ...f,
+        // From the sample data: a repository it made up, or a real one it followed (read from GitHub once refreshed).
+        ...(sample === MADE_UP ? { sample: "made_up" } : sample === FOLLOWED ? { sample: "followed" } : {}),
         number: f.number || null,
         unread: f.error === LOGIN_UNKNOWN,
         issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),

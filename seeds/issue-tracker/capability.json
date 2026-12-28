@@ -892,6 +892,14 @@
                 "unread": {
                   "type": "boolean",
                   "description": "True when its mentions and replies weren't checked, because the GitHub account couldn't be read. Its error says what to do."
+                },
+                "sample": {
+                  "type": "string",
+                  "enum": [
+                    "made_up",
+                    "followed"
+                  ],
+                  "description": "From the sample data: made_up for a repository it made up (never read from GitHub), followed for a real one it followed. Absent for the owner's."
                 }
               }
             }

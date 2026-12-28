@@ -102,9 +102,10 @@
     $("hero").classList.toggle("calm", n === 0 && !unread);
     const failed = state.follows.filter((x) => x.error && !x.unread).length;
     $("refresh").hidden = state.follows.length === 0;
-    // Unchecked mentions are said once, in Needs you, below.
-    $("fetched").hidden = !failed;
-    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
+    // Unchecked mentions are said once, in Needs you, below. The sample data's issues say so until GitHub is read.
+    const sampleOnly = state.follows.some((x) => x.sample) && !state.follows.some((x) => x.sample !== "made_up" && x.refreshed_at);
+    $("fetched").hidden = !failed && !sampleOnly;
+    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : sampleOnly ? "These are sample issues until GitHub is read." : "";
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
