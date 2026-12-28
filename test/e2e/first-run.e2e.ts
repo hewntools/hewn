@@ -4644,11 +4644,17 @@ export const operations = {
           await widgets.nth(2).waitFor();
           const seen = await p.evaluate(() => ({
             columns: getComputedStyle(document.querySelector(".home-grid")!).gridTemplateColumns.split(" "),
+            cap: parseFloat(getComputedStyle(document.querySelector(".home-grid")!).getPropertyValue("--cap")),
+            filled: Number((document.querySelector(".home-grid") as HTMLElement).style.getPropertyValue("--n")),
             boxes: [...document.querySelectorAll('.tile-widget[aria-label="Count, Size Counter widget"]')].map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]),
             icon: Math.round(document.querySelector(".home-grid .tile .app-icon")!.getBoundingClientRect().width),
             sideways: document.documentElement.scrollWidth > innerWidth,
           }));
-          if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${cols} of 68px`);
+          // The window's columns, or as many as Home's tiles and widgets fill when that's fewer (the grid is as wide as
+          // they are): at 1728 px this Home may fill fewer than 18.
+          if (width >= 1280 && seen.cap !== cols) throw new Error(`at ${width} px Home has room for ${seen.cap} columns, not ${cols}`);
+          const want = Math.min(cols, seen.filled || cols);
+          if (seen.columns.length !== want || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${want} of 68px`);
           for (const [size, w, h] of seen.boxes as [string, number, number][]) if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`at ${width} px a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
           if (seen.boxes.length !== 3) throw new Error(`at ${width} px: ${seen.boxes.length} widgets`);
           if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
