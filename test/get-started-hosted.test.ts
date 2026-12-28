@@ -337,7 +337,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await settle();
       const rows = await settings(p);
       assert.deepEqual(rows.slice(0, 3), [
-        "Hewn stops when the terminal it runs in closes. Press Ctrl-C in that terminal, then run: hewn service install Copy Skip",
+        "Hewn stops when the terminal it runs in closes. Skip Press Ctrl-C in that terminal, then run: hewn service install Copy",
         "Claude Code on this Mac is not signed in. hewn builder sign-in claude Copy",
         "Apps that think need a model secret. Set up…",
       ]);
