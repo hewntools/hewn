@@ -219,24 +219,30 @@ async function runsOnSheet(current, keySet) {
 async function aiSection() {
   const here = stillHere();
   const again = routeAgain();
-  const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
+  const [{ tools, settings: s, ready }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
   // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
   const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
   const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`}, ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
-  const who = (t) => `${t.label}${t.remote ? "" : ` on ${machine.word}`}`;
+  // Hewn's Docker image, as far as the web can tell: one not there, downloading, failed, or waiting for its sign-in.
+  const inDocker = (t) => !!(t.fetchable || t.fetching || t.fetchFailed || t.signInWaits);
+  const who = (t) => `${t.label}${t.remote ? "" : inDocker(t) ? " in Docker" : ` on ${machine.word}`}`;
   /**
-   * Builds apps, in one sentence: who builds on which model, or that it isn't signed in, as the command block under the
-   * row says what to run (Hewn's Docker image: its own words).
+   * Builds apps, in one sentence: who builds on which model, or the state that keeps it from building, as the command
+   * block under the row says what to run. The model comes back once it's ready.
    */
   const buildsWords = (t) =>
-    t.loggedIn === false && fixCommand(t)
-      ? t.signInWaits && t.fix ? t.fix : `${who(t)} is not signed in.`
-      : ready(t)
-        ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
-        : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
+    t.loggedIn === false
+      ? `${who(t)} is not signed in.`
+      : t.fetching
+        ? `${who(t)} is downloading…`
+        : !t.found && !t.fetchFailed
+          ? `${who(t)} is not installed.`
+          : ready(t)
+            ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
+            : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -331,7 +337,8 @@ async function aiSection() {
         { class: "setting-with-extra" },
         builds,
         // Only a terminal can sign Claude Code in: the command, to copy, the row's width.
-        buildsChosen(s) && builder && fixCommand(builder) && h("div", { class: "setting-command" }, commandBlock(fixCommand(builder))),
+        // What readies it (its install or its sign-in), under the row's one sentence.
+        buildsChosen(s) && builder && !ready(builder) && builder.command && h("div", { class: "setting-command" }, commandBlock(builder.command)),
         h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts),
       ),
       runsOn,

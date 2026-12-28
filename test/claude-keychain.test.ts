@@ -49,7 +49,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
   test("none yet: not signed in, and a run stops before Claude Code starts", async () => {
     fresh();
     assert.equal(await claudeKeychain(root), "missing");
-    await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /^Claude Code isn't signed in\.\nRun this once in a terminal on the machine that runs Hewn:\n/.test(e.message));
+    await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /^Claude Code is not signed in\.\nRun this once in a terminal on the machine that runs Hewn:\n/.test(e.message));
   });
 
   test("made: claude.keychain-db with a random password kept in your login keychain, never locking, and login.keychain-db a link to it", async () => {
