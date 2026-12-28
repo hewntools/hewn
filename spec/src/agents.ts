@@ -91,7 +91,7 @@ const buildModel = {
 };
 /** What happens to a build that passes, by the approval mode the owner chose for the agent. */
 const GATE =
-  "Once it passes validation it goes live, or waits for the owner's approval (status review): on Checking required (the default) always; in Auto Mode only if it asks for new access (a host, a key, another capability's operations, a model) or a new setting.";
+  "Once it passes validation it goes live, or waits for the owner's approval (status review): on Checking required (the default) always; in Auto Mode only if it asks for new access (a host, a key, another capability's operations, a model) or a new setting, or the capability has a hitl operation or may call another capability's (a change that first gives it one may wait for the owner's review of all of it).";
 
 // What the tools return. Only what every result has is required, and a result may carry more than is listed
 // (no additionalProperties: false), so an app that checks results against these keeps working as Hewn adds to them.

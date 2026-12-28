@@ -350,10 +350,20 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.ok(t.platform.registry.buildContext(own.buildId)?.reading, "read as a submission is: the code under it is mostly the agent's");
     assert.equal(own.review!.newOperations.length, ops + 1);
     assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
+    // Live, its reading stays with it, and the owner can have it read again.
+    assert.equal(t.platform.getBuild(USER, own.buildId).read, true);
+    const read = await t.platform.readBuildCode(USER, own.buildId);
+    assert.ok("summary" in read || "unread" in read, JSON.stringify(read));
+    assert.equal((t.platform.getBuild(t.claude, own.buildId) as { read?: boolean }).read, undefined, "the agent isn't told");
     // Its first: once live, a change waits by rule 2 alone, on a normal review.
     const after = await modify(t.claude, reword, "ui-counter");
     assert.deepEqual([after.status, after.review!.hitl, after.review!.whole], ["review", "has", undefined]);
-    assert.equal(active("ui-counter"), 3);
+    assert.equal(t.platform.getBuild(USER, after.buildId).read, undefined, "held, a normal review isn't read");
+    // A normal review isn't read: live, it has no reading to show, and none to read again.
+    assert.equal((await t.platform.approveBuild(WEB_USER, after.buildId)).status, "promoted");
+    assert.equal(t.platform.getBuild(USER, after.buildId).read, undefined);
+    await assert.rejects(t.platform.readBuildCode(USER, after.buildId), code("not_found"));
+    assert.equal(active("ui-counter"), 4);
   });
 
   test("the first allowed use of a HITL operation, on an app an agent changed without review, waits for a review of all of it (#845, the owner's pick B)", async () => {
@@ -408,6 +418,18 @@ describe("approval mode: Checking required and Auto Mode", () => {
     // An update ("bundle"): all of its code is new and none of it an agent's, so it goes live.
     const update = await t.platform.settle((await t.platform.submit(USER, { files: withHitl(), capabilityId: "ui-counter", baseVersion: base(), builder: "bundle", request: "Updated" })).buildId);
     assert.equal(update.status, "promoted", update.log.join("\n"));
+  });
+
+  test("the read mark takes the reader's whole line, never one that ends with its words (#845)", async () => {
+    const { t } = h;
+    const row = (id: string, log: string[]) => {
+      t.platform.registry.insertBuild({ id, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "x" }, requestedBy: "web", baseVersion: 1, builder: "claude" } as never);
+      t.platform.registry.updateBuild(id, { status: "promoted", log });
+    };
+    row("b-read-1", ["attempt 1: reading the code (usually under a minute)", "attempt 1: code read by the owner's reader"]);
+    row("b-read-2", ["attempt 1: schema fuzz: get crashed on {}: code read by the owner's reader"]);
+    assert.equal(t.platform.getBuild(USER, "b-read-1").read, true);
+    assert.equal(t.platform.getBuild(USER, "b-read-2").read, undefined, "an error's words at the end of a line");
   });
 
   test("with no agent version live unreviewed, a change that gives an app HITL is reviewed as a change (#845, the owner's pick B)", async () => {
