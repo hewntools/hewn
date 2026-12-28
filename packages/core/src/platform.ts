@@ -306,7 +306,7 @@ export class Platform {
   shareCheck(owner: Agent, capabilityId: string, version?: number): Promise<ShareCheck> { return this.d.sharing.shareCheck(owner, capabilityId, version); }
   shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> { return this.d.sharing.shareBundle(owner, capabilityId, version); }
   createShareLink(owner: Agent, capabilityId: string, req: { version?: number; expires?: string }): Promise<{ token: string; link: ShareLink }> { return this.d.sharing.createShareLink(owner, capabilityId, req); }
-  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null }): ShareLicense { return this.d.sharing.setShareLicense(owner, capabilityId, req); }
+  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null; version?: number }): Promise<ShareLicense> { return this.d.sharing.setShareLicense(owner, capabilityId, req); }
   shareLinks(owner: Agent, capabilityId: string): ShareLink[] { return this.d.sharing.shareLinks(owner, capabilityId); }
   revokeShareLink(owner: Agent, capabilityId: string, id: string) { return this.d.sharing.revokeShareLink(owner, capabilityId, id); }
   shareLinkWorks(token: string): boolean { return this.d.sharing.shareLinkWorks(token); }

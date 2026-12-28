@@ -388,7 +388,7 @@ Every model reaches for these, so they look generated. Lead with the subject; ju
 
 The owner reads every word on the page. Fewer is better.
 
-- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("Follow issues and pull requests in your repositories"), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
+- **Descriptions:** the manifest's `purpose` says what the owner can do with it ("See which GitHub issues need you."), not what it does. The first sentence of each operation's `description` is written for people: the owner sees it, and the rest (defaults, units, paging) is for agents.
 - **No helper text** under plain fields and buttons ("Up to 500 characters", "Optional", "Ctrl+Enter adds it"). A limit shows when it is hit. What a delete removes goes in its confirm.
 - **No reassurance:** no "only", "nothing else", "nothing is changed", "stays here".
 - **No narrating:** no line that says what happens next or where things show up. An empty state is one short line, or nothing.
@@ -421,7 +421,7 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - Existing migration files are immutable; add new ones (`002_add_x.sql`, ...).
 - No `DROP TABLE`, `DROP COLUMN`, `DELETE FROM`, `TRUNCATE` or `BEGIN`/`COMMIT` in migrations (each file already runs atomically).
 - A migration ends with its last statement's `;`: a comment or a second `;` after it fails ("SQL code did not contain a statement").
-- Before promotion, migrations dry-run on a copy of live state, and live state is backed up before they apply.
+- Before promotion, migrations dry-run on a copy of live state; going live, a failure after they apply restores a prior copy.
 - No row goes missing: around your migrations Hewn checks every table keeps each row's primary key (its `rowid` without one) and that no rows go in all, and that each `read` with no required input still returns every record (`id`) it did. Rebuild a table by copying every row with its key; a dedupe or a purge is a `destructive` operation, never a migration.
 - Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError`), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
 

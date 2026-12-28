@@ -1,7 +1,7 @@
 {
   "id": "kid-quotes",
   "name": "Kid Quotes",
-  "purpose": "Write down the funny and wise things your kids say, and see one again on Home.",
+  "purpose": "Keep the funny things your kids say.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 318,

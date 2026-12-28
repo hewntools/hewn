@@ -113,7 +113,7 @@ test("hewn config: a suggested value is shown, and Enter at the prompt takes it;
   }
 });
 
-test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [not allowed yet]; a no, [you said no]", async () => {
+test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [not allowed yet]; a no, [not allowed]", async () => {
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-grants-"));
   const results: Record<string, unknown> = {
     list: [{ id: "habits" }],
@@ -146,7 +146,7 @@ test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [n
     );
     assert.match(out, /· read Reading List: list_books@1 {2}\[optional\]\n/);
     assert.match(out, /· read Running Log: list_runs@1 {2}\[not allowed yet\]\n/);
-    assert.match(out, /· read Gift Ideas: list@1 {2}\[you said no\]\n/, "a no says so, optional or not");
+    assert.match(out, /· read Gift Ideas: list@1 {2}\[not allowed\]\n/, "a no says so, optional or not");
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

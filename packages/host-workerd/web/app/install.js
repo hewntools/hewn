@@ -278,11 +278,12 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
  * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
  * or a line inside another, as an update's band has it).
  */
-function firstNotice(ids, close, { subject = null, cls = "notice warn install-first" } = {}) {
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
   const box = h("div", { class: cls });
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
-    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}` : null);
+    // From Get started (`guide`), the page it links to keeps the way back there.
+    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
     const link = (id, words) => (href(id) ? h("a", { href: href(id), onclick: () => close?.() }, words) : words);
     // The tool named inline as everywhere else (glyph + name), from its card: "the [GitHub] connection".
     const named = (id, linked) => {
@@ -332,7 +333,8 @@ const guideStrip = (gs) =>
  * `guide`: opened from Get started (`stay`'s callers there): a build's page it goes to leads back to Get started, as
  * `open`'s does.
  */
-async function installSheet(p, { from, open = false, stay = false, steps = null, guide = false }) {
+async function installSheet(p, opts = {}) {
+  const { from, open = false, stay = false, steps = null, guide = false } = opts;
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -365,7 +367,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
           if (!open && !stay) {
             waited(false);
             close(null);
-            return goOn(`#/b/${enc(b.buildId)}`);
+            return goOn(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
           }
           // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
           // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
@@ -421,8 +423,9 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
   ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps });
-      if (read === "anyway") return installSheet(p, { from, open, stay, steps });
+      // The same options again, so the sheet after a scan keeps all of them (Get started's way back too).
+      if (read && read !== "anyway") return installSheet(read, opts);
+      if (read === "anyway") return installSheet(p, opts);
     } else if (installed) return live ?? null;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});

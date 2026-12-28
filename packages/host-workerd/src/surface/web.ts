@@ -387,10 +387,17 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
         const ticket = platform.createUiTicket(id);
-        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
+        // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
         const version = platform.registry.getCapability(id)?.activeVersion ?? null;
-        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
+        return {
+          url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
+          version,
+          getStarted: shippedGetStarted(platform, id),
+          asShipped: platform.madeByOfficialTools(id) !== null,
+          load: loadOfTicket(ticket),
+        };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -465,7 +472,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "PUT share": {
         if (arg !== "license") throw new PlatformError("not_found", `no route PUT /api/capabilities/${id}/share/${arg ?? ""}`);
         const b = await readJson(req);
-        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}) });
+        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}), ...(b.version !== undefined ? { version: Number(b.version) } : {}) });
       }
       // Share… › Link: one version, for anyone with the link, until it expires or is revoked. Needs a public address.
       case "POST links": {
@@ -478,7 +485,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "DELETE links":
         platform.revokeShareLink(owner, id, String(arg ?? ""));
         return { ok: true };
-      // Info › Data › Start over: empty the data, keep the tool (a backup is kept).
+      // Info › Data › Start over: empty the data, keep the tool (a copy is kept inside, not shown).
       case "POST start-over": {
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
@@ -1391,6 +1398,8 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
+      // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
+      asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
       // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
       // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
@@ -1920,7 +1929,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -2046,7 +2055,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in on this Hewn, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in on this Hewn, so builds stop until you sign it in.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in, so builds stop until you sign it in on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {

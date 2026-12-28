@@ -645,7 +645,7 @@ export const notReadyLine = (status = {}, cap = {}) => {
     // A deleted one is restored by its own id: an Official tool installed again under another one has it (`answeredBy`).
     return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
-  if (st.onlySaidNo) return { words: "You said no to what it asks for, so it can't run.", act: "setup" };
+  if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
   if (st.missingSecrets?.length) return { words: signIn ? "Not signed in." : "Needs a secret.", waits: true, act: "setup" };
   if (st.missingConfig?.length) return { words: st.missingConfig.length > 1 ? "Needs settings." : "Needs a setting.", waits: true, act: "setup" };
@@ -674,6 +674,8 @@ export const refList = (refs, end = "") =>
     const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
     return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
   }).filter((x) => x !== null);
+/** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
+export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
 export const chip = (cap, label, props = {}) => h(props.href ? "a" : "button", { class: "chip", ...props }, appIcon(cap, { size: 24 }), label ?? cap.name);
 
@@ -822,11 +824,12 @@ export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` },
 let hitlTips = 0;
 /**
  * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
- * `focus: false` for one inside a button, where it can't take the focus itself.
+ * `focus: false` for one inside a button, where it can't take the focus itself; `start: true` for one at the start of
+ * its row (a request's pill column), whose tooltip then runs from the tag's start rather than ending at its end.
  */
-export const hitlTag = ({ focus = true } = {}) => {
+export const hitlTag = ({ focus = true, start = false } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
-  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+  return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
 /** Bottom-right actions: secondary first, then the primary. */

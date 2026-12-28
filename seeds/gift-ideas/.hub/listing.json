@@ -1,9 +1,9 @@
 {
-  "line": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+  "line": "Keep gift ideas ready for the birthdays coming up.",
   "tags": [
     "Family"
   ],
-  "version": 4,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -24,10 +24,20 @@
       "version": 4,
       "line": "A shared occasion, like an anniversary, opens on a tap, so the name and the date can be changed",
       "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A shared occasion, like an anniversary, can be deleted from the sheet that opens on a tap",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "An occasion for several people reads as the occasion, with how many people under it, and a renamed occasion is deleted under the new name",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+    "message": "Keep gift ideas ready for the birthdays coming up.",
     "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the app.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [
