@@ -16,7 +16,8 @@
 //
 // CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
 // Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
-// the first build: what the others build on), then its own steps in order. Steps that lean on an earlier one's state
+// the first build: what the others build on; a few of them run in one part only, and say so), then its own steps in
+// order. Steps that lean on an earlier one's state
 // stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
@@ -976,6 +977,9 @@ try {
     });
 
   await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+    // Before part(1), so on Get started's screens, yet nothing after it builds on what it leaves: once, in part 4 (the
+    // parts have a time limit each).
+    if (onlyPart && onlyPart !== 4) return;
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -1137,6 +1141,8 @@ try {
   });
 
   await step("an Official App as shipped puts words in its own Change box from a click (hewn.change), and nothing is sent; a changed copy can't, and says so before a click (#840)", async () => {
+    // Before part(1), yet it installs and deletes its own Habits: once, in part 1 (the parts have a time limit each).
+    if (onlyPart && onlyPart !== 1) return;
     const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
     // Anything that would send the box: a request for a build (intake) or a word to the builder (thread).
     const sends: string[] = [];
