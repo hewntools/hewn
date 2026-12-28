@@ -328,7 +328,7 @@ function named(ref, conn) {
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, cards: known = null } = {}) {
   // Drawn at once with the Official Apps known (`cards`, else the last list this page read), so it takes its place in the
   // first paint. With none known yet, its place is kept but nothing shows until they answer, so a connection reads as one
-  // ("the ◎ GitHub connection") and never as its id.
+  // ("the ◎ GitHub connection"), not as its id; only when they don't answer at all does it show with the ids.
   const box = h("div", { class: cls });
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
