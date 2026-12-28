@@ -1914,6 +1914,18 @@ try {
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheetFor.getByRole("button", { name: "Cancel" }).click();
     await sheetFor.waitFor({ state: "detached" });
+    // Its own page says it the same way, and its button does what the card's does.
+    await page.goto(`${web}/#/new/tools/issue-tracker`);
+    const first = page.locator(".install-first");
+    await first.getByRole("button", { name: "Install GitHub connection" }).waitFor();
+    if ((await first.locator(".grow").textContent())?.replace(/\s+/g, " ").trim() !== "Install the GitHub connection first.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
+    if (await first.locator(".install-first-btn svg.btn-glyph").count()) throw new Error("Install GitHub has the install mark besides the glyph");
+    await first.getByRole("button", { name: "Install GitHub connection" }).click();
+    await sheetFor.waitFor();
+    await sheetFor.getByRole("button", { name: "Cancel" }).click();
+    await sheetFor.waitFor({ state: "detached" });
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.

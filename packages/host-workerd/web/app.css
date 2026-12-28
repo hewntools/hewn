@@ -542,7 +542,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* What an app needs first, above the foot, whose button installs it (the glyph in the button's own size). */
 .hub-card-needs { margin: 0; }
 .hub-card-needs .cap-ref { display: inline; }
-.hub-card-install .cap-ref { display: inline-flex; gap: 4px; }
+/* "Install ◎ GitHub": the glyph and name are the button's own items, on its one line (no install mark). */
+.install-first-btn .cap-ref { display: contents; }
+.install-first { align-items: center; }
+.install-first .install-first-btn { flex: none; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four

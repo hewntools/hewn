@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -268,15 +268,57 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 }
 
 /**
- * The tools a tool calls that you don't have yet: "Depends on ◎ GitHub connection, install it first.", each linked to
- * its page in Official Tools when it's one of them. Install waits until they're there (validation would refuse it).
- * `close`: closes the sheet the link is in.
+ * What an app needs first, named as connections are: "the ◎ GitHub connection", "the ◎ GitHub and ◎ Todoist
+ * connections", an app by its name. `ref`: how one is drawn (a glyph and name, or a link around them).
  */
+function needsWords(ids, cards, ref) {
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  const conns = ids.filter(conn);
+  const parts = ids.filter((id) => !conn(id)).map((id) => h("span", {}, ref(id)));
+  if (conns.length === 1) parts.push(h("span", {}, "the ", ref(conns[0]), " connection"));
+  if (conns.length > 1) parts.push(h("span", {}, "the ", ...refList(conns.map(ref), ""), " connections"));
+  return parts;
+}
+
+/**
+ * "Install ◎ GitHub": installs the first of what an app needs, on a card, its page and its install sheet alike. From
+ * Get started (`guide`), a connection keeps the way back and an app opens once live. `close`: the sheet it's in, closed
+ * first.
+ */
+function installFirstButton(id, cards, { guide = false, close = null, cls = "sm" } = {}) {
+  const card = cards.find((t) => t.id === id);
+  const label = `Install ${card?.name ?? id}${card?.kind === "connection" ? " connection" : ""}`;
+  let going = false;
+  return h(
+    "button",
+    {
+      class: `${cls} install-first-btn`,
+      "aria-label": label,
+      onclick: async () => {
+        if (going) return;
+        going = true;
+        try {
+          close?.();
+          const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
+          await installSheet(preview, { from: "Official App", ...(!guide ? {} : card?.kind === "connection" ? { guide: true } : { open: true }) });
+        } catch (e) {
+          fail(e);
+        } finally {
+          going = false;
+        }
+      },
+    },
+    "Install ",
+    toolRef(id, { shelf: cards }, { size: 16 }),
+  );
+}
+
 /**
  * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
- * first. `subject`: what needs them when it isn't named above (an update's "v2"); without one the line starts at
- * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
- * or a line inside another, as an update's band has it).
+ * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
+ * page that already names the app (the owner, #642): "Install the ◎ GitHub connection first.", with a button that
+ * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
+ * update's band has it).
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
   const box = h("div", { class: cls });
@@ -295,9 +337,9 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     };
     const one = ids.length === 1;
     if (!subject) {
-      // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
-      const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
-      return put(box, h("span", { class: "grow" }, "Depends on ", refList(linked, ","), ` install ${one ? "it" : "them"} first.`));
+      // "Install the ◎ GitHub connection first.", each one a link to its page, and the button that installs the first.
+      const linked = (id) => (on(id) ? link(id, toolRef(id, { shelf: cards })) : h("span", { class: "mono" }, id));
+      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), on(ids[0]) && installFirstButton(ids[0], cards, { guide, close }));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
@@ -402,7 +444,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
         p.summaryBy === "yours" && unreadNote(p.unread),
         sourceLink(p),
         h("div", {}, h("div", { class: "eyebrow share-eyebrow" }, "Access"), h("ul", { class: "list" }, asksRows(p.asks, names))),
-        missing.length > 0 && firstNotice(missing, close),
+        missing.length > 0 && firstNotice(missing, close, { guide }),
         suggested.length > 0 &&
           h(
             "div",

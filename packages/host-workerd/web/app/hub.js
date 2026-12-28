@@ -7,7 +7,7 @@ import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag,
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
-import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
+import { bundleTile, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -83,14 +83,7 @@ const official = () => h("span", { class: "row tight hub-official" }, brandTile(
  * What a card's app needs first, as one sentence, each with its glyph: "Needs the ◎ GitHub connection." (round 2, #838).
  * Its button installs the first of them, so the problem comes with what to do about it.
  */
-function needsFirst(c, names = {}) {
-  const shelf = names.shelf ?? [];
-  const named = (id) => (shelf.find((t) => t.id === id)?.kind === "connection" ? ["the ", toolRef(id, names), " connection"] : [toolRef(id, names)]);
-  const conns = c.missing.filter((id) => shelf.find((t) => t.id === id)?.kind === "connection");
-  // Two connections or more: "the ◎ GitHub and ◎ Todoist connections".
-  const ns = conns.length > 1 ? [...c.missing.filter((id) => !conns.includes(id)).map((id) => [toolRef(id, names)]), ["the ", ...refList(conns.map((id) => toolRef(id, names)), ""), " connections"]] : c.missing.map(named);
-  return h("p", { class: "small warn-text hub-card-needs" }, "Needs ", ...refList(ns.map((x) => h("span", {}, ...x)), "."));
-}
+const needsFirst = (c, names = {}) => h("p", { class: "small warn-text hub-card-needs" }, "Needs ", ...refList(needsWords(c.missing, names.shelf ?? [], (id) => toolRef(id, names)), "."));
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
 function oneAtATime(run) {
@@ -120,11 +113,13 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     // One that needs another first says so, and its button installs that one (the first, when it needs more): never an
     // Install that's off.
     const first = c.missing.length > 0 ? names?.shelf?.find((t) => t.id === c.missing[0]) : null;
-    const button = first
-      ? installButton({ class: "sm hub-card-install", "aria-label": `Install ${first.name}${first.kind === "connection" ? " connection" : ""}` }, ["Install ", toolRef(first.id, names, { size: 16 })])
-      : installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}` });
-    // One sheet for a double tap: the second waits for the first to open.
-    button.addEventListener("click", oneAtATime(() => installFromHub(first ? first.id : c.id, guidedInstall(first ?? c, guide)).catch(fail)));
+    let button;
+    if (first) button = installFirstButton(first.id, names.shelf, { guide: !!guide, cls: "sm hub-card-install" });
+    else {
+      button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}` });
+      // One sheet for a double tap: the second waits for the first to open.
+      button.addEventListener("click", oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
+    }
     install = { why: c.missing.length > 0 ? needsFirst(c, names) : null, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
