@@ -929,13 +929,13 @@ try {
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
       // Builds before this install (Habits was installed once already, by the first Ask for this change… step).
-      const seen = new Set<string>((await page.evaluate(() => fetch("/api/builds?n=20&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).map((b: any) => b.id));
+      const seen = new Set<string>((await page.evaluate(() => fetch("/api/builds?n=20&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).map((b: any) => b.buildId));
       await habits.getByRole("button", { name: "Install" }).click();
       // A reload while it installs (#847): once Hewn has its build, the card is as Hewn says it is, Installing or already
       // Installed, never Install again, and it goes on to Installed by itself.
       for (let i = 0; i < 100; i++) {
         const b: any[] = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
-        if (b.some((x) => !seen.has(x.id) && JSON.stringify(x).includes('"habits"'))) break;
+        if (b.some((x) => !seen.has(x.buildId) && x.capabilityId === "habits")) break;
         if (i === 99) throw new Error("Habits' install didn't start");
         await page.waitForTimeout(100);
       }
@@ -960,7 +960,7 @@ try {
       await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
       // Ask for this change…: Habits opens with the words in its own Change box, its way back to Get started, nothing sent.
       toIntake = 0;
-      const newest = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
+      const newest = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
       const buildsBefore = await newest();
       await getStarted().getByRole("button", { name: "Ask for this change…" }).nth(1).click();
       await page.waitForURL(/#\/app\/habits\?change=1&guide=get-started$/);
