@@ -1753,6 +1753,8 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
           detail: n.detail,
           severity: n.severity,
           ...(n.at ? { at: n.at } : {}),
+          // A line that ends "Run this…:" comes with the command it points at (Claude Code's sign-in).
+          ...(n.command ? { command: n.command } : {}),
           link: `${origin ?? ""}${inboxLink(n)}`,
           cut: false,
         },

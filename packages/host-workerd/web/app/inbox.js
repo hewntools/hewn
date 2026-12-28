@@ -248,7 +248,7 @@ async function renderInbox() {
         ? getStartedRow(n)
         : h(
       "div",
-      { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${n.detail}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
+      { class: "inbox-row link", role: "button", tabindex: 0, "aria-label": `${n.title}: ${String(n.detail ?? "").replace(/\n/g, " ").replace(/[.:]$/, "")}. ${n.action}`, onclick: () => openNeed(n), onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openNeed(n)) },
       h("span", { class: `dot ${n.severity}` }),
       needIcon(n, all),
       h(

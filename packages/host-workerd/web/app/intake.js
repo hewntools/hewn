@@ -942,7 +942,7 @@ function modelChip() {
     other?.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), other.value.trim() && pick(other.value.trim())));
     // A model that failed lately says so (the list can't tell on its own).
     // A sentence a line, each with its capital and period.
-    const sub = (m) => [m.description && (/[.!?]$/.test(m.description) ? m.description : `${m.description}.`), m.failed && `Didn't run ${ago(m.failed.at)}.`].filter(Boolean);
+    const sub = (m) => [m.description && `${m.description[0].toUpperCase()}${m.description.slice(1)}${/[.!?]$/.test(m.description) ? "" : "."}`, m.failed && `Didn't run ${ago(m.failed.at)}.`].filter(Boolean);
     return [
       row(curModel.label, sub(curModel), { checked: true }),
       efforts.length > 0 && h("label", { class: "mm-effort" }, h("span", { class: "row between" }, h("span", {}, "Effort"), value), slider),
