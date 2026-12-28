@@ -392,7 +392,7 @@ export class Sharing extends Domain {
       const id = fork.id;
       const choices = LICENSE_CHOICES.some((c) => c.id === id) ? LICENSE_CHOICES : [...LICENSE_CHOICES, { id, label: id, line: "The license its manifest names." }];
       const copyright = noticeLine(id, { year, toolName: m.name, ...(holder ? { holder } : {}) });
-      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by), kept: fork.original !== undefined } };
+      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by), kept: fork.original !== undefined && !fork.unread } };
     }
     const chosen = this.registry.getKv<string>(licenseKey(capabilityId));
     const own = m.license;
@@ -447,7 +447,8 @@ export class Sharing extends Domain {
 
   /**
    * A version as a bundle, with the sidecar saying which tool and version it is (the number the owner sees, #784), under its license: the manifest's
-   * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither.
+   * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither, but for a
+   * fork, whose LICENSE names both authors.
    */
   private async packShare(capabilityId: string, version: number): Promise<{ name: string; bundle: Uint8Array }> {
     const files = await this.shareFiles(capabilityId, version);
@@ -459,15 +460,16 @@ export class Sharing extends Domain {
     files["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
-    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy.
+    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy. With none from the original,
+    // the fork's own copy gives way to the fork's lines, at every license, as Hewn writes that file.
     const original = fork && !fork.unread ? fork.original : fileText(files.LICENSE);
     const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
-    // A fork under a license Hewn has no text for (its original has it): the two lines alone, above the original.
-    const file = license.id === NO_LICENSE ? undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (license.fork && original ? `${license.fork.line}\n${noticeLine(license.id, notice)}` : undefined));
+    // A fork under a license Hewn has no text for (its original has it), or locked at all rights reserved: the two lines
+    // alone, above the original.
+    const lines = license.fork && `${license.fork.line}\n${noticeLine(license.id, notice)}${license.id === NO_LICENSE ? "\nAll rights reserved." : ""}`;
+    const file = license.id === NO_LICENSE ? lines || undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (original ? lines || undefined : undefined));
     // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
     if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
-    // A fork locked at all rights reserved: the original's LICENSE alone, as it came.
-    if (!file && license.fork && original) files.LICENSE = bytes(original);
     const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
