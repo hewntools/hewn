@@ -3092,8 +3092,10 @@ try {
     const saidNo = page.locator(".info-notice", { hasText: "Reaching api.example.com isn't allowed, so this app can't run." });
     await saidNo.waitFor();
     await page.locator(".pill.with-dot", { hasText: "not allowed" }).waitFor();
-    // Under Allowed to, the row says what it does, and "not allowed" is its state by Allow, with no dot.
-    await page.locator("li", { hasText: "Reach api.example.com" }).locator(".pill:not(.with-dot)", { hasText: "not allowed" }).waitFor();
+    // Under Allowed to, the row's line says "Not allowed" in plain words, by Allow, with no pill and no dot (#889).
+    const said = page.locator("li", { hasText: "Reach api.example.com" });
+    await said.locator(".sub", { hasText: /^Not allowed$/ }).waitFor();
+    if (await said.locator(".pill", { hasText: "not allowed" }).count()) throw new Error("a pill on the row after a no");
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
