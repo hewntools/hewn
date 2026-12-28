@@ -8,7 +8,7 @@ import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
 import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
-import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
+import { offerUpdatesAgain, updatesSheet, updateTool, waitsOnUpdates } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
@@ -638,7 +638,8 @@ function updateBand(u) {
     return line;
   }
   // It needs a tool the owner doesn't have: which, linked, in place of Update (its checks would fail until it's there).
-  const needs = u.missing?.length > 0;
+  // Its needed tool's update on its way: Update is there, and this one starts after it.
+  const needs = u.missing?.length > 0 && !waitsOnUpdates(u);
   const update = !needs && h("button", { class: "sm primary" }, "Update");
   if (update) update.addEventListener("click", () => updateTool(u, update));
   return h(
@@ -649,7 +650,7 @@ function updateBand(u) {
       { class: "grow" },
       h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available")),
       u.line && h("span", { class: "upd-sub" }, u.line),
-      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs" }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
     // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),

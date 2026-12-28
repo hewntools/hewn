@@ -2121,30 +2121,31 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], notNow: false, offered: true };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], behind: [] as string[], behindAs: {} as Record<string, string>, updating: [] as string[], notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
+    const bodies: string[] = [];
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
     // Turning updates off or on again fails here: the button is itself again, for another try.
     const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
-    let offered = offer;
+    let offered: typeof offer | (typeof offer)[] = offer;
     await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
     const itselfAgain = async (button: any, name: string) => {
       await button.click();
       await page.getByText("Hewn couldn't save that").first().waitFor();
       await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
     };
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered].flat() }));
     // Sent: answered with a build of the tool's, whose page follows.
-    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
+    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), bodies.push(route.request().postData() ?? ""), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
       // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
       // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
         const r = await (await sendOn(route)).json();
-        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: [offered].flat().length === 2 ? "2 updates" : "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
       } catch {}
     });
     try {
@@ -2173,6 +2174,32 @@ try {
       await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
+      // One that needs the update of a tool the owner has (#821): "Update ◎ Kid Quotes first.", counted in Update all,
+      // and started after that one, waiting for its build.
+      const blocked = { ...offer, capabilityId: "plant-log", name: "Plant Log", id: "plant-log", line: "Calls Kid Quotes", changes: [{ line: "Calls Kid Quotes", date: "2026-12-22" }], missing: ["kid-quotes"], behind: ["kid-quotes"], behindAs: { "kid-quotes": "kid-quotes" } };
+      offered = [offer, blocked];
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "2 updates" }).click();
+      const both = page.locator("dialog.upd-sheet");
+      const blockedRow = both.locator("li", { hasText: "Plant Log" });
+      await blockedRow.locator(".upd-needs", { hasText: /^Update Kid Quotes first\.$/ }).locator('a[href="#/c/kid-quotes"] .cap-ref .app-icon').waitFor();
+      if (await blockedRow.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update on the row of one that waits for another's update");
+      await both.getByRole("button", { name: "Update both" }).click();
+      await both.waitFor({ state: "detached" });
+      if (posts.join() !== "POST /api/hub-updates/kid-quotes,POST /api/hub-updates/plant-log") throw new Error(`sent: ${posts.join(", ")}`);
+      if (bodies[0] || JSON.parse(bodies[1]).after !== install.buildId) throw new Error(`what each waits for: ${bodies.join(" | ")}`);
+      posts.length = bodies.length = 0;
+      // Kid Quotes' update on its way: Plant Log's has Update, and starts after it.
+      offered = { ...blocked, updating: ["kid-quotes"] };
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "1 update" }).click();
+      const after = page.locator("dialog.upd-sheet");
+      await after.locator(".upd-needs", { hasText: /^Starts once the update of Kid Quotes is live\.$/ }).waitFor();
+      await after.getByRole("button", { name: "Update", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await after.waitFor({ state: "detached" });
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();

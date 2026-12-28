@@ -568,7 +568,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "hub-updates") {
     const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
     if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
-    if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
+    // `after`: the build of the update it waits for (Update all: GitHub's, then the app that calls it).
+    if (id && !sub && method === "POST") {
+      const b = await readJson(req);
+      if (b.after !== undefined && typeof b.after !== "string") throw new PlatformError("invalid_request", "after must be a build id");
+      return platform.hubUpdate(owner, shelf, id, b.after);
+    }
     // Not now: out of the Inbox until Official Tools have a newer version of it.
     if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
     // Updates on or off for this tool (Info has the way back on).

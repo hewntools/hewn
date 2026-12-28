@@ -162,6 +162,11 @@ export interface SubmitEntry {
   schedules?: ApprovedSchedule[];
   /** The version the files were written on: a change while the tool is at another one is refused. */
   baseVersion?: number;
+  /**
+   * An update from Official Apps only (a change, builder "bundle"): a build to wait for first, the update of a tool it
+   * calls. It starts once that one goes live, and fails if that one fails (as a change's `after`).
+   */
+  after?: string;
 }
 
 /** The longest request text a submission keeps. */
@@ -255,6 +260,9 @@ export const archivedConflict = (c: { id: string; name: string; displayName?: st
 
 /** Why an interrupted build wasn't started again (its log line; failure.ts explains it). */
 export const NOT_IN_A_COPY = "not started again: schedules are off in this Hewn (HEWN_SCHEDULES=off), so it starts no build by itself";
+
+/** An update that waited for another (Update all), which failed or was stopped: an update can't be retried, both are offered again. */
+const updateWaitedFailed = (dependsOn: string, status: string) => `build ${dependsOn}, which it waited for, ${status}; both updates are offered again, so press Update all again`;
 
 export class Builds extends Domain {
   private buildModelFor: (builder: string) => { model?: string; effort?: string };
@@ -872,7 +880,7 @@ export class Builds extends Domain {
       // Paused: the change queued behind it keeps its turn.
       if (paused && this.queued(b)) continue;
       if (dep.status !== "promoted" && !this.queued(b)) {
-        this.failBuild(b.id, `build ${buildId}, which it waited for, ${paused ? "paused; continue that one, then retry this one" : `${dep.status}; retry that one, then this one`}`);
+        this.failBuild(b.id, b.builder === "bundle" && !paused ? updateWaitedFailed(buildId, dep.status) : `build ${buildId}, which it waited for, ${paused ? "paused; continue that one, then retry this one" : `${dep.status}; retry that one, then this one`}`);
         continue;
       }
       try {
@@ -1053,6 +1061,7 @@ export class Builds extends Domain {
     else if (entry.builder !== "submitted") throw new PlatformError("invalid_request", 'builder must be "submitted" or "bundle"');
     if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary || entry.schedules)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, a reading or schedules it suggests");
     if (entry.schedules !== undefined && entry.capabilityId !== undefined) throw new PlatformError("invalid_request", "schedules come with a new tool's install");
+    if (entry.after !== undefined && (entry.builder !== "bundle" || entry.capabilityId === undefined)) throw new PlatformError("invalid_request", "after comes with an update from Official Apps");
     this.d.schedules.checkApprovedSchedules(actor, entry.schedules);
     if (typeof entry.request !== "string" || !entry.request.trim()) throw new PlatformError("invalid_request", "request: what the tool is, or what the change does, in a sentence or two (kept with the build)");
     if (entry.request.length > MAX_SUBMIT_REQUEST) throw new PlatformError("invalid_request", `request: at most ${MAX_SUBMIT_REQUEST.toLocaleString("en")} characters`);
@@ -1060,7 +1069,7 @@ export class Builds extends Domain {
     const files = candidateFiles(entry.files);
     const request = entry.request.trim();
     const submittedBy = entry.builder === "submitted" ? (entry.submittedBy ?? actor.id) : undefined;
-    if (change) return this.submitChange(actor, entry.capabilityId!, files, { request, builder: entry.builder, submittedBy, baseVersion: entry.baseVersion, source: entry.source });
+    if (change) return this.submitChange(actor, entry.capabilityId!, files, { request, builder: entry.builder, submittedBy, baseVersion: entry.baseVersion, source: entry.source, after: entry.after });
 
     const manifest = manifestIn(files);
     const id = entry.id ?? manifest.id;
@@ -1088,14 +1097,19 @@ export class Builds extends Domain {
     return this.openCreateBuild(actor, id, req, !existing, entry.builder, seed);
   }
 
-  /** A submitted change to a tool (`submit`): written on its active version, so nothing else may be on its way. */
-  private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource }): Promise<BuildView> {
+  /**
+   * A submitted change to a tool (`submit`): written on its active version, so nothing else may be on its way. `after`:
+   * an update's build to wait for (its files kept in the workspace meanwhile), started by `startModify`.
+   */
+  private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource; after?: string }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
     if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
     this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
-    const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}) };
+    const dependsOn = this.dependency(actor, o.after);
+    const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}), ...(dependsOn ? { after: dependsOn } : {}) };
     const buildId = newBuildId();
     this.registry.transaction(() => {
+      // Not waiting yet: the build it waits for could go live while the files are opened, and start it on an empty folder.
       this.registry.insertBuild({ id: buildId, capabilityId: cap.id, kind: "modify", request, requestedBy: actor.id, baseVersion: cap.activeVersion, builder: o.builder });
       this.recordContext(buildId, cap.id);
       // Into the tool's thread, as any change asked for is: an agent's own files, its request the card.
@@ -1104,6 +1118,19 @@ export class Builds extends Domain {
     await this.workbench.open(buildId, files);
     if (this.cancelledWhileOpening(buildId)) return this.buildView(this.mustBuild(buildId));
     this.buildEvent(buildId, `opened from v${cap.activeVersion}, ${o.submittedBy ? `submitted by ${o.submittedBy}` : `builder: ${o.builder}`}`, `build ${buildId} [modify ${cap.id} by ${actor.id}]`);
+    if (dependsOn) {
+      // Looked at again now the files are in: the build it waits for may have ended meanwhile.
+      const dep = this.mustBuild(dependsOn);
+      if (dep.status === "failed" || dep.status === "cancelled") {
+        this.failBuild(buildId, updateWaitedFailed(dependsOn, dep.status));
+        return this.buildView(this.mustBuild(buildId));
+      }
+      if (dep.status !== "promoted") {
+        this.registry.updateBuild(buildId, { status: "waiting", dependsOn });
+        this.waitFor(buildId, cap.id, dependsOn, `build ${buildId} [modify ${cap.id} by ${actor.id}]`);
+        return this.buildView(this.mustBuild(buildId));
+      }
+    }
     this.setStep(buildId, cap.id, "spec");
     this.startBuilder(buildId, o.builder);
     return this.buildView(this.mustBuild(buildId));
@@ -1214,6 +1241,14 @@ export class Builds extends Domain {
     // The owner's build that waited its turn (queued, or after another): the lock may have come meanwhile. Refused
     // before its builder runs, as `ownersWorkNotLocked` refuses a new one, on the version it would open from.
     if (byOwner(b) && this.lockedOut({ ...b, baseVersion: cap.activeVersion })) return this.failBuild(buildId, OWNERS_WORK_LOCKED);
+    // An update that waited for another (`submitChange`'s `after`): its files are in the workspace already, and no builder runs.
+    // On the version it was made for: one the owner approved or rolled back to meanwhile isn't Official Apps' to replace.
+    if (noBuilderRuns(b.builder ?? "")) {
+      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${cap.id} changed while this update waited; press Update again`);
+      this.setStep(buildId, cap.id, "spec");
+      this.startBuilder(buildId, b.builder!);
+      return;
+    }
     const base = await this.loadVersion(cap.id, cap.activeVersion);
     this.registry.updateBuild(buildId, { baseVersion: cap.activeVersion });
     const request = (b.request as { request?: string }).request ?? "";
