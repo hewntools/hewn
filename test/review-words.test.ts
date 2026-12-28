@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The review card's line on why an agent's change waits because the app acts in the owner's name (#823): every one, as
+// The review card's line on why an agent's change waits because the app acts in the owner's name (#845): every one, as
 // the design steward ruled them, with the app as it's named on the card ("◎ X", or "the ◎ GitHub connection").
 import assert from "node:assert/strict";
 import { join } from "node:path";

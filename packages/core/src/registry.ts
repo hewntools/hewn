@@ -97,7 +97,7 @@ export interface BuildReview {
   /** Held in Auto Mode because the tool's live version moved while this was built on it (a rollback, another change). */
   moved?: true;
   /**
-   * Held in Auto Mode because the tool acts in the owner's name (#823): "has" when it has a hitl operation (live, or in
+   * Held in Auto Mode because the tool acts in the owner's name (#845): "has" when it has a hitl operation (live, or in
    * this change), "uses" when it may call another tool's (it asks for that, or holds a grant to it). Its page counts as
    * the owner, so its code is the owner's, Official, or reviewed by the owner.
    */
@@ -105,11 +105,14 @@ export interface BuildReview {
   /**
    * Held for the owner's review of all of the tool (listed as a new tool's), whoever asked: this change makes it act in
    * the owner's name for the first time ("has": a hitl operation, "uses": another tool's), and an agent's version of it
-   * went live without review (#823, the owner's pick B).
+   * went live without review (#845, the owner's pick B).
    */
   whole?: "has" | "uses";
-  /** Of `hitl` and `whole`, what comes only from a tool the agent can't see: the owner's card has it, the agent's reason not. */
-  unseen?: ("hitl" | "whole")[];
+  /**
+   * `hitl` when it comes only from a tool the agent can't see: the owner's card has it, the agent's reason not. (`whole`
+   * is never such: it's by what the agent can see alone, as it changes what the agent sees of its build.)
+   */
+  unseen?: "hitl"[];
   /**
    * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
    * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
@@ -1638,7 +1641,7 @@ export class Registry {
   }
 
   /**
-   * Whether a version of the tool went live from an agent's build that the owner didn't approve on review (#823, the
+   * Whether a version of the tool went live from an agent's build that the owner didn't approve on review (#845, the
    * owner's pick B): an agent in its retries (an owner's Retry of an agent's build is that agent's), and no
    * build_approved for it. Read from the builds Hewn keeps; nothing is stored for it.
    */

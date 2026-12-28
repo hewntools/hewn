@@ -25,13 +25,13 @@ function reviewTitle(b, all) {
   const ref = capRef(all.get(b.capabilityId), b.capabilityId);
   // A fix you asked for of a held change's warnings: held again, for you to allow.
   if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new app, " : "The builder fixed the warnings in ", ref);
-  // A review of all of a tool (#823, `whole`) lists every operation as new: the title stays a change's, naming none.
+  // A review of all of a tool (#845, `whole`) lists every operation as new: the title stays a change's, naming none.
   const ops = b.review.whole ? [] : b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
   // A new tool: everything in it is new.
   if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new app, ` : `${who} asked for a new app, `, ref);
   // A change the agent wrote itself (submitted) says so; else it asked Hewn's builder for it.
   if (b.builder === "submitted") return h("span", { class: "title-ref" }, ops.length ? [`${who} wrote a change that adds ${andList(ops)} to `, ref] : [`${who} wrote a change to `, ref]);
-  // The owner's own change, held (#823): "You asked for a change to ◎ X".
+  // The owner's own change, held (#845): "You asked for a change to ◎ X".
   if (who === "You") return h("span", { class: "title-ref" }, ops.length ? [`You asked to add ${andList(ops)} to `, ref] : ["You asked for a change to ", ref]);
   return h("span", { class: "title-ref" }, ops.length ? [`${who} wants to add ${andList(ops)} to `, ref] : [`${who} wants to change `, ref]);
 }
@@ -53,23 +53,26 @@ function reviewOp(o, { full }) {
   );
 }
 
+const MOVED = "The app was rolled back, changed or deleted while this was built, so it waits for you.";
+
 /**
  * Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), that the tool changed
- * under it, or that the tool acts in your name (#823: it has HITL operations, or can use another app's). Nothing otherwise.
+ * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
  */
 function reviewAsks(r, b, all) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
   const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The app was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && MOVED].filter(Boolean);
   // The app named as everywhere, with its glyph; a connection as "the ◎ GitHub connection".
   const c = b && all?.get(b.capabilityId);
   const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
   const parts = b && hitlReasonParts(r, b.kind);
   const hitl = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
-  // All of it waits (#823, `whole`): that one line, the card's only reason (what it asks for is in the rows below).
-  if (r.whole && hitl) return hitl;
+  // All of it waits (#845, `whole`): that line in place of the others (what it asks for is in the rows below), with the
+  // one that the app moved under it.
+  if (r.whole && hitl) return r.moved ? [hitl, h("div", { class: "small muted" }, MOVED)] : hitl;
   if (!lines.length) return hitl || null;
   const rest = h("div", { class: "small muted" }, lines.join(" "));
   return hitl ? [hitl, rest] : rest;

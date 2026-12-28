@@ -10463,7 +10463,7 @@ export const operations = {
 
   part(4);
 
-  await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#823)", async () => {
+  await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#845)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-review-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => {
@@ -10515,7 +10515,7 @@ export const operations = {
     }
   });
 
-  await step("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the agent's and the owner's own, with why on the card (#823, the owner's pick B)", async () => {
+  await step("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the agent's and the owner's own, with why on the card (#845, the owner's pick B)", async () => {
     // Running Log under another id, so the scripted builder's change (the seed's files) is the owner's too.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-whole-review-"));
     cpSync(SEED, dir, { recursive: true });

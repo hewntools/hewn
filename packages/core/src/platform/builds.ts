@@ -1740,7 +1740,7 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
-        // A review of all of it (#823, the owner's pick B), the owner's own change or a builder's: the code under it is
+        // A review of all of it (#845, the owner's pick B), the owner's own change or a builder's: the code under it is
         // mostly an agent's the owner never saw, so it's read as a submission is. Cancelled meanwhile: no more.
         if (r.review.whole && build.builder !== "submitted") {
           await this.readSubmission(build, candidate, step);
@@ -3462,12 +3462,17 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
  * agent may have retried this one's build), only what holds it.
  */
 // What comes only from a tool the agent can't see (`unseen`) isn't said: the agent reads this.
-const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}), ...(review.unseen?.includes("whole") ? { whole: undefined } : {}) }, fix);
+const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix);
 const reasonOf = (r: BuildReview, fix: boolean) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
     : r.whole
-      ? `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call an operation that acts"} in the owner's name (hitl), and an agent's version of it went live without the owner's review: the owner reviews all of it`
+      ? [
+          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call an operation that acts"} in the owner's name (hitl), and an agent's version of it went live without the owner's review: the owner reviews all of it`,
+          r.moved && "the tool was rolled back, changed or deleted while this was built and checked",
+        ]
+          .filter(Boolean)
+          .join("; ")
       : r.moved
       ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
       : r.asks || r.hitl

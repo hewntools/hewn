@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The review card's line on why an agent's change waits because the app acts in the owner's name (#823), as words with
+// The review card's line on why an agent's change waits because the app acts in the owner's name (#845), as words with
 // no page, so a test can read every one. `{ app: "the" | "The" }` marks where the app goes, named as everywhere with its
 // glyph: "◎ X", or a connection as "the ◎ GitHub connection" ("The" at the start).
 
