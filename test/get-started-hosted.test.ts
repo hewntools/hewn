@@ -239,12 +239,24 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     } finally {
       await p.close();
     }
+    // Installed but refused: the fact alone, the app named with its glyph.
+    const cant = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { change: "refused" });
+    try {
+      await cant.eval(`document.querySelector(".prev button").click()`);
+      await settle();
+      assert.equal(await cant.eval<string>("document.querySelector('.main .said').textContent"), "Habits can't take a change from here.");
+      assert.ok(await cant.eval<boolean>("!!document.querySelector('.main .said > .cap-ref > .app-icon')"));
+    } finally {
+      await cant.close();
+    }
     const refused = await open({ ...SELF, apps: {} }, at("change", []), { change: "refused" });
     try {
       await refused.eval(`document.querySelector(".prev button").click()`);
       await settle();
       // The fact, with Install beside it: Hewn's install, and the step stays.
-      assert.equal(await refused.eval<string>("document.querySelector('.main .said').firstChild.textContent"), "Habits isn't installed.");
+      // The app named with its glyph (the bare-name rule), then the fact.
+      assert.equal(await refused.eval<string>("[...document.querySelector('.main .said').childNodes].slice(0, 2).map((n) => n.textContent).join('')"), "Habits isn't installed.");
+      assert.ok(await refused.eval<boolean>("!!document.querySelector('.main .said > .cap-ref > .app-icon')"));
       await refused.eval(`document.querySelector(".main .said button").click()`);
       await settle();
       assert.deepEqual(await refused.eval<unknown[]>("window.__askedWith.map(([s, o]) => [s, o?.app ?? null])"), [["change", "habits"], ["install", "habits"]]);
