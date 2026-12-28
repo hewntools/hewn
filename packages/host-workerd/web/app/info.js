@@ -736,8 +736,9 @@ async function connectionPage(c, cap, all, agents, calls) {
   const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
   const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
-  // one does, every row keeps that dot's room, so the tags and the names line up.
-  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  // one does, every row keeps that dot's room, so the tags and the names line up. A secret still missing waits too:
+  // something setup needs and doesn't have has the warn dot and its words in warn text, as a missing setting has.
+  const anyWaits = items.some((i) => (i.kind === "secret" ? missingSecrets.has(i.grant.slice(7)) : !i.approved));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
@@ -746,7 +747,9 @@ async function connectionPage(c, cap, all, agents, calls) {
     const missing = missingSecrets.has(s) || (i.optional && !i.set);
     // One its own sign-in fills (ABI 2.9) has Sign in… on its row.
     const own = fills.has(s) && !signIn;
-    const sub = h("span", { class: "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    // Missing and needed (an optional one not added yet isn't): marked as a missing setting is.
+    const blocks = missingSecrets.has(s);
+    const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = own
       ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
       : signIn
@@ -754,7 +757,7 @@ async function connectionPage(c, cap, all, agents, calls) {
         : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     // The service refusing a secret (health) is about a pasted one: a secret signed in for has its own Sign in again.
     if (!own) keyRows.set(s, { sub, btn });
-    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    return h("li", {}, dotSlot(blocks), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);

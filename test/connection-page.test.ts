@@ -234,7 +234,6 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     rmSync(dir2, { recursive: true, force: true });
     t.platform.setConfig(USER, "three-settings", "SITE_URL", "https://example.com");
     t.platform.approveGrants(USER, "three-settings");
-    t.platform.setSecret(USER, "three-settings", "API_KEY", "good-key-1");
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -245,6 +244,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
         page.eval<string[][]>(`[...document.querySelectorAll(".info-section .form-grid > label.field")].map((f) => [f.querySelector(".label").textContent, f.querySelector("input").value, f.querySelector("input").placeholder, f.querySelector(".setting-missing")?.textContent ?? "", !!f.querySelector(".label > .dot.warn")])`);
       const head = await page.eval<any>(read);
       assert.match(head.head, /^Needs setup$/m, "the head names nothing");
+      // The secret, missing too, is marked as a missing setting is: the warn dot in its slot, its words in warn text.
+      const secret = await page.eval<string>(`(() => { const li = ${rowWith("Three Settings secret")}; return [li.querySelector(":scope > .dot")?.className, li.querySelector(".sub").textContent, getComputedStyle(li.querySelector(".sub")).color === getComputedStyle(li.querySelector(":scope > .dot")).backgroundColor].join(" | "); })()`);
+      assert.equal(secret, "dot warn | Not set yet | true", "the words in the dot's warn colour, not a row's grey");
       assert.deepEqual(await boxes(), [
         ["The site's base URL", "https://example.com", "https://example.com", "", false],
         ["The account's region", "eu", "", "Not set yet", true],
