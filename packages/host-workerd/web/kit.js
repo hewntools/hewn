@@ -56,7 +56,6 @@ export const resumeRefreshes = () => {
 };
 export const refreshesHeld = () => !!held;
 
-/** Resolves when the tab is shown (at once if it is). */
 /**
  * The tab's or the browser's storage (sessionStorage, localStorage) that never throws. With site storage turned off,
  * or full, a value is kept in the page instead, for this page load only.
@@ -79,6 +78,12 @@ const guardedStore = (name) => {
         kept.delete(key);
       } catch {
         kept.set(key, String(value));
+        // A full store keeps no older value either, so a reload doesn't bring that back.
+        try {
+          area().removeItem(key);
+        } catch {
+          // Storage turned off: nothing stored there.
+        }
       }
     },
     remove: (key) => {
@@ -96,6 +101,7 @@ export const sessionStore = guardedStore("sessionStorage");
 /** localStorage that never throws (see guardedStore). */
 export const localStore = guardedStore("localStorage");
 
+/** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>
   !document.hidden
     ? Promise.resolve()

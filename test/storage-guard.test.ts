@@ -41,22 +41,25 @@ test("storage that throws: the web client keeps a value for the page load, and G
   assert.doesNotThrow(() => kit.sessionStore.remove("hewn.getStarted.opened"));
   assert.equal(kit.sessionStore.get("hewn.getStarted.opened"), null);
 
-  // A full localStorage: what's there is read, a write that fails is kept for the page load and read back over it.
+  // A full localStorage: what's there is read, a write that fails is kept for the page load and read back over it, and
+  // the older value goes, so a reload doesn't bring it back.
   assert.equal(kit.localStore.get("theme"), "dark");
   kit.localStore.set("theme", "light");
   assert.equal(kit.localStore.get("theme"), "light");
+  assert.equal(local.m.has("theme"), false);
   kit.localStore.remove("theme");
   assert.equal(kit.localStore.get("theme"), null);
 });
 
 test("the web client's pages read and write the browser's storage only through sessionStore and localStore", () => {
-  const raw = readdirSync(join(WEB, "app"))
-    .filter((f) => f.endsWith(".js"))
+  // passkey.js is the signed-out page's own, without the toolkit: it guards its one key itself.
+  const files = [...readdirSync(join(WEB, "app")).filter((f) => f.endsWith(".js")).map((f) => `app/${f}`), "boot.js", "kit.js"];
+  const raw = files
     .flatMap((f) =>
-      readFileSync(join(WEB, "app", f), "utf8")
+      readFileSync(join(WEB, f), "utf8")
         .split("\n")
-        .map((line, i) => [`app/${f}:${i + 1}`, line] as const)
-        .filter(([, line]) => /\b(sessionStorage|localStorage)\.(getItem|setItem|removeItem)\(/.test(line)),
+        .map((line, i) => [`${f}:${i + 1}`, line] as const)
+        .filter(([, line]) => /\b(sessionStorage|localStorage)\s*\.\s*\w+/.test(line)),
     )
     .map(([at]) => at);
   assert.deepEqual(raw, []);
