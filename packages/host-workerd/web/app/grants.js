@@ -22,6 +22,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
+    // A deleted app's operation (`missing`) keeps its own verb, as it asks once that app is back; "Use" is for one Hewn can't tell.
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     // `refOf`: how the app is named when it isn't installed ("Telegram connection", #653).
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
@@ -180,7 +181,8 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
 const kindPill = (i) =>
   i.kind === "capability"
     ? [
-        kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
+        // One on an app that isn't there now (`missing`, deleted, or an operation it lacks) says so.
+        i.missing || i.sideEffect === "missing" ? kindTag("Missing", "danger") : kindTag(i.sideEffect === "read" ? "Read" : "Write", i.sideEffect === "read" ? "" : "accent"),
         i.hitl && kindTag("HITL", "warn"),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
@@ -475,31 +477,33 @@ function approvedSheet(capId, c, cap, items, all, close) {
       list,
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
-        const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
-        action?.addEventListener("click", async () => {
-          if (isSecret) {
-            const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
-            const save = h("button", { class: "sm primary" }, "Save");
-            save.addEventListener("click", async () => {
-              if (!input.value) return input.focus();
-              try {
-                await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
-                render(current);
-              } catch (e) {
-                fail(e);
-              }
-            });
-            li.querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
-            action.remove();
-            return input.focus();
-          }
+        // Every grant has Revoke, model access and a secret too (the owner's ruling, 2026-12-28); a secret has Replace first.
+        const replace = isSecret && h("button", { class: "link sm" }, "Replace");
+        const action = h("button", { class: "link sm" }, "Revoke");
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), replace ? h("span", { class: "row-buttons" }, replace, action) : action);
+        replace?.addEventListener("click", () => {
+          const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
+          const save = h("button", { class: "sm primary" }, "Save");
+          save.addEventListener("click", async () => {
+            if (!input.value) return input.focus();
+            try {
+              await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
+              toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
+              render(current);
+            } catch (e) {
+              fail(e);
+            }
+          });
+          li.querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
+          replace.remove();
+          return input.focus();
+        });
+        action.addEventListener("click", async () => {
           try {
             await api(`/capabilities/${id}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
             const rest = current.filter((x) => x !== i);
             render(rest);
-            toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, {
+            toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, {
               dot: "",
               undo: async () => {
                 await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });

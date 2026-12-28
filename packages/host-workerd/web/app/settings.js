@@ -433,17 +433,17 @@ async function dataSection() {
       fail(e);
     }
   };
-  // Delete forever keeps type-the-name (decided): it can't be undone.
+  // Delete forever has the id typed, as Start over (the owner's ruling, 2026-12-28): it can't be undone.
   const purge = (d) => async () => {
-    const typed = h("input", { type: "text", placeholder: d.name, autocomplete: "off", "aria-label": "Type the name to confirm" });
+    const typed = h("input", { type: "text", placeholder: d.id, autocomplete: "off", "aria-label": `Type ${d.id} to confirm` });
     const ok = await modal(
       (close) => {
         const yes = h("button", { class: "danger solid", disabled: true, onclick: () => close(true) }, "Delete forever");
-        typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.name));
+        typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.id));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
           h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed for good, and only a backup brings them back."),
-          h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.name), " to confirm"), typed),
+          h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.id), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];
       },

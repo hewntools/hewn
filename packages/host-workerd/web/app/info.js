@@ -186,7 +186,8 @@ async function infoPage(id) {
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
   const depRef = (x) => {
-    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => n.id === x && n.name);
+    // Its ask names the deleted one that answers ("telegram-2", `answeredBy`), the line the id it names.
+    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => (n.id === x || n.answeredBy === x) && n.name);
     return t ? dependencyRef(t, 20) : capRef(all.get(x), x);
   };
   if (!here()) return;
@@ -237,7 +238,7 @@ async function infoPage(id) {
   }
   if (update) notices.push(updateBand(update));
   // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
-  const gone = new Set((cap.status.notInstalled ?? []).map((t) => t.id));
+  const gone = new Set((cap.status.notInstalled ?? []).flatMap((t) => [t.id, t.answeredBy].filter(Boolean)));
   const toGone = (i) => i.kind === "capability" && gone.has(i.target);
   const shownPending = pending.filter((i) => !denied(i) && !toGone(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
@@ -312,7 +313,7 @@ async function infoPage(id) {
     // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
-    else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
+    else if (i.kind === "secret") actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace"), h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"));
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
     // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
@@ -325,7 +326,7 @@ async function infoPage(id) {
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => {
+      toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, { dot: "", undo: () => {
           // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
           const again = routeAgain({ once: true });
           return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
@@ -396,7 +397,8 @@ async function infoPage(id) {
           fail(e);
         }
       });
-      control = select;
+      // Every grant can be revoked, model access too (the owner's ruling, 2026-12-28): its tier choice, then Revoke.
+      control = h("span", { class: "row-buttons" }, select, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"));
     }
     const row = h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, h("span", {}, "Use a model"), subEl), control);
     return [row, !isPending && m && capRow()];

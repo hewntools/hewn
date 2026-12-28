@@ -42,7 +42,7 @@ export interface Readiness {
    * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
    * `official` (it's in Official Apps, to install from there), and the name and kind from there. Missing when there are none.
    */
-  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean }[];
+  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; answeredBy?: string }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -95,9 +95,11 @@ export class Grants extends Domain {
     const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap((id) => {
       const row = this.registry.getCapability(this.answerFor(capabilityId, id));
       if (row?.activeVersion && !row.archivedAt) return [];
-      const had = this.registry.getCapability(id);
-      const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(id)); } catch { return false; } })();
-      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}) }];
+      // The deleted one that answered ("telegram-2", an Official tool installed again under another id) is the one
+      // named and restored (`answeredBy`), not an older copy, or one removed for good, under the id it names.
+      const had = row?.archivedAt ? row : this.registry.getCapability(id);
+      const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(had.id)); } catch { return false; } })();
+      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id ? { answeredBy: had.id } : {}) }];
     });
     return {
       ready,
@@ -123,7 +125,7 @@ export class Grants extends Domain {
               : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
               : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
-              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: the owner ${notInstalled.every((t) => t.deleted) ? "restores what it needs from the deleted apps" : "restores or installs what it needs"} in the Hewn web client.`
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: ${notInstalled.every((t) => t.deleted) ? "the owner restores what it needs from the deleted apps in the Hewn web client" : notInstalled.some((t) => t.deleted) ? "the owner restores the deleted ones in the Hewn web client, and installs the others from Official Apps if they're there; one that isn't needs a change to this app" : "the owner installs it from Official Apps in the Hewn web client if it's there; if it isn't (one removed for good), this app needs a change"}.`
               : missingDependencies.length
               ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
               : missingSecrets.length && missingSecrets.every((n) => signInSecrets(manifest).has(n)) && !required.length && !missingConfig.length
@@ -151,6 +153,8 @@ export class Grants extends Domain {
   /**
    * The tool that answers `caller`'s calls to `target`: the one its grants to `target` were last approved for, while
    * that one is live, else standIn(target). A deleted original brought back doesn't take the calls back unasked.
+   * When nothing live answers, the deleted one that would (deletedAnswer): it's named, restored and allowed as itself,
+   * so what was allowed for it still counts once it's back.
    */
   answerFor(caller: string, target: string): string {
     for (const g of this.registry.capabilityGrants(caller)) {
@@ -159,7 +163,26 @@ export class Grants extends Domain {
       const cap = this.registry.getCapability(bound);
       if (cap?.activeVersion && !cap.archivedAt) return bound;
     }
-    return this.standIn(target);
+    const stand = this.standIn(target);
+    const live = this.registry.getCapability(stand);
+    return live?.activeVersion && !live.archivedAt ? stand : (this.deletedAnswer(caller, target) ?? stand);
+  }
+
+  /**
+   * The deleted tool that answered `caller`'s calls to `target`: the one its grants were last approved for, else the
+   * one deleted last among `target` and the Official tool installed under another id ("telegram-2"). Undefined when none
+   * is in the deleted apps.
+   */
+  private deletedAnswer(caller: string, target: string): string | undefined {
+    const deleted = (id: string) => {
+      const cap = this.registry.getCapability(id);
+      return !!cap?.activeVersion && !!cap.archivedAt;
+    };
+    for (const g of this.registry.capabilityGrants(caller)) {
+      if (calleeOf(g.grant)[0] === target && deleted(g.answeredBy ?? target)) return g.answeredBy ?? target;
+    }
+    const same = this.registry.listArchivedCapabilities().filter((c) => c.activeVersion && (c.id === target || (c.source?.from === "hub" && c.source.id === target)));
+    return same.sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? "") || a.id.localeCompare(b.id))[0]?.id;
   }
 
   /**
@@ -226,7 +249,7 @@ export class Grants extends Domain {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
     const granted = this.granted(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; missing?: true; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
     for (const c of req.capabilities ?? []) {
@@ -239,13 +262,17 @@ export class Grants extends Domain {
         // listed, so the owner can see it and revoke it while that tool is gone.
         if (c.optional && !this.offersTo(capabilityId, c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
         const [name, v] = op.split("@");
-        const m = this.offersTo(capabilityId, c.id, op) ? this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
+        // A deleted tool (answerFor gives it while nothing live answers) still says what the operation does, so its row
+        // asks the same as once it's back: `missing` marks it isn't there now.
+        const offered = this.offersTo(capabilityId, c.id, op);
+        const m = offered || (callee?.activeVersion && callee.archivedAt) ? this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({
           grant: `capability:${c.id}/${op}`,
           kind: "capability",
           approved: granted.has(`capability:${c.id}/${op}`),
           label: `${m?.sideEffect === "read" ? "read" : m?.sideEffect ?? "use"} ${calleeName}: ${op}`,
           sideEffect: m?.sideEffect ?? "missing",
+          ...(offered ? {} : { missing: true as const }),
           ...(m?.hitl ? { hitl: true } : {}),
           target: answers,
           description: m?.description ?? "(not available)",

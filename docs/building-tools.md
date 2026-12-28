@@ -269,7 +269,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 **Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. In Settings › Data › Deleted apps:
 
 - **Restore** brings it back, and its schedules run again.
-- **Delete forever…** deletes its code, versions, data, logs and secrets, which only a [backup](data.md#backups) brings back. It also takes the app off Home, so one installed again under its id starts with nothing there.
+- **Delete forever…** deletes its code, versions, data, logs and secrets, which only a [backup](data.md#backups) brings back. You type its id to confirm, as for **Start over**. It also takes the app off Home, so one installed again under its id starts with nothing there.
 
 Its name is free meanwhile: install it again, and the new one takes its name.
 

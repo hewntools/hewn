@@ -3006,13 +3006,32 @@ try {
       await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
       await page.goto(`${web}/#/c/telegram-streaks`);
-      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
-      // allow for an app that isn't there.
-      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
+      // Info: the connection by its name and its own glyph (#822: it was its letters), the line with Restore it, and no
+      // ask to allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^Needs Spare Telegram connection\./ });
       await needs.waitFor();
+      await needs.locator(".cap-ref .app-icon svg.glyph").waitFor();
       await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
-      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      // The ask says what the operation does there, as it will once the connection is back (#822: it said Use).
+      const held = page.locator("li", { hasText: "Asked for once it's installed" });
+      await held.waitFor();
+      await held.getByText(/^Write to Spare Telegram connection$/).waitFor();
       if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
+      // Settings › Data: the deleted connection with its glyph (#828), and Delete forever asks for its id typed, as Start
+      // over does (#828: it asked for the name).
+      await page.goto(`${web}/#/settings/data`);
+      const deletedRow = page.locator(".setting", { hasText: "Spare Telegram" });
+      await deletedRow.locator(".app-icon svg.glyph").waitFor();
+      await deletedRow.getByRole("button", { name: "Delete forever…" }).click();
+      const forever = page.locator("dialog", { hasText: "forever?" });
+      await forever.getByText("Type e2e-telegram to confirm", { exact: true }).waitFor();
+      const typed = forever.getByRole("textbox", { name: "Type e2e-telegram to confirm" });
+      await typed.fill("Spare Telegram");
+      if (!(await forever.getByRole("button", { name: "Delete forever" }).isDisabled())) throw new Error("Delete forever is on with the name typed");
+      await typed.fill("e2e-telegram");
+      if (await forever.getByRole("button", { name: "Delete forever" }).isDisabled()) throw new Error("Delete forever is off with the id typed");
+      await forever.getByRole("button", { name: "Cancel" }).click();
+      await forever.waitFor({ state: "detached" });
       // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
       await page.goto(`${web}/#/`);
       const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
@@ -11437,6 +11456,14 @@ export const operations = {
       await said.waitFor();
       const text = await said.innerText();
       if (!text.includes("runs once you set what it says first.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      // Every grant can be revoked, model access too (#827): Info's model row has Revoke beside its tier.
+      await page.goto(`${web}/#/c/maybe-counter`);
+      const modelRow = page.locator("li", { has: page.getByText("Use a model", { exact: true }) });
+      await modelRow.locator(".tier-select").waitFor();
+      await modelRow.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.locator(".toast", { hasText: "Revoked model access" }).waitFor();
+      const after = (await okJson("maybe-counter", ownerApi("/capabilities/maybe-counter"))).status;
+      if (!after.pendingGrants.includes(modelGrant)) throw new Error(`Revoke left model access allowed: ${JSON.stringify(after.pendingGrants)}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.

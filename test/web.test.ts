@@ -1318,6 +1318,14 @@ describe("web client (owner surface)", () => {
         const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
         // Deleted: restored from Settings › Data, its data with it.
         assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true, connection: true }]);
+        // Settings › Data draws it as Home did (its glyph and colours), and the page that names it gets its icon.
+        const gone = (await api("/capabilities?archived=1")).json.find((c: any) => c.id === "telegram");
+        assert.equal(gone.iconKind, "glyph", JSON.stringify(gone));
+        assert.equal(gone.hue, platform.hueOf("telegram"));
+        assert.equal(gone.standsFor, undefined, "installed under its own id");
+        const icon = await http("/api/capabilities/telegram/icon", { headers: { "x-hewn-ui": "1" } });
+        assert.equal(icon.status, 200, icon.body);
+        assert.equal(icon.headers["content-type"], "image/svg+xml");
         await platform.purge(USER, "telegram", "telegram");
         const official = [{ id: "telegram", name: "Telegram", official: true, connection: true }];
         assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");

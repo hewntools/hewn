@@ -462,7 +462,12 @@ export async function caps(refresh = false, { poll = false } = {}) {
     capCache = Promise.resolve(fresh);
     return fresh;
   }
-  if (!capCache || refresh) capCache = api("/capabilities", { timeout: CAPS_TIMEOUT_MS }).then((list) => new Map(list.map((c) => [c.id, c])));
+  if (!capCache || refresh) {
+    // The deleted apps come with it (a page can't tell one from another app it never had otherwise), without holding
+    // it up when they can't be read.
+    const gone = api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(rememberDeleted, () => {});
+    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), gone]).then(([list]) => new Map(list.map((c) => [c.id, c])));
+  }
   const mine = capCache;
   try {
     return await mine;
@@ -473,6 +478,17 @@ export async function caps(refresh = false, { poll = false } = {}) {
   }
 }
 export const invalidateCaps = () => (capCache = null);
+/** The deleted apps by id, and by the Official tool one installed under another id answers for (`standsFor`), as caps() last read them. */
+let deleted = new Map();
+const rememberDeleted = (list) => {
+  deleted = new Map();
+  for (const c of list) {
+    if (c.standsFor && !deleted.has(c.standsFor)) deleted.set(c.standsFor, c);
+    deleted.set(c.id, c);
+  }
+};
+/** A deleted app, to name and draw one another app needs (#653): its name and glyph, and its own id to restore it. */
+export const deletedApp = (id) => deleted.get(id);
 
 export function hueOf(cap) {
   if (Number.isInteger(cap?.hue)) return cap.hue;
@@ -600,8 +616,9 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {
-  // The icon is the app's own (its initial, "T"), the words say what it is.
-  const ref = h("span", { class: "cap-ref" }, appIcon({ id: t.id, name: t.name }, { size }), h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
+  // The icon is the app's own: a deleted one's glyph, else its initial ("T"). The words say what it is.
+  const icon = (t.deleted && deletedApp(t.answeredBy ?? t.id)) || { id: t.id, name: t.name };
+  const ref = h("span", { class: "cap-ref" }, appIcon(icon, { size }), h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
   return after ? keepWith(ref, after) : ref;
 };
 /**
@@ -624,7 +641,8 @@ export const notReadyLine = (status = {}, cap = {}) => {
   if (missing.length) {
     const t = missing.find((x) => x.deleted) ?? missing[0];
     const ref = () => (t.name ? dependencyRef(t) : "the app");
-    return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.id, ref };
+    // A deleted one is restored by its own id: an Official tool installed again under another one has it (`answeredBy`).
+    return { words: t.name ? ["Needs ", dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
   if (st.onlySaidNo) return { words: "You said no to what it asks for, so it can't run.", act: "setup" };
   if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
@@ -635,7 +653,8 @@ export const notReadyLine = (status = {}, cap = {}) => {
 };
 /** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
 export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
-  const c = cap ?? { id: fallbackId, name: fallbackId };
+  // One that isn't installed may be among the deleted apps: drawn as itself, not as its id.
+  const c = cap ?? deletedApp(fallbackId) ?? { id: fallbackId, name: fallbackId };
   const ref = h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
   // The punctuation right after a name stays on its line: no line starts with a comma. A list goes through refList.
   return after ? keepWith(ref, after) : ref;
