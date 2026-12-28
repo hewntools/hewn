@@ -284,6 +284,17 @@ async function infoPage(id, { at = null } = {}) {
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
     notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "The last change didn't build, and the live version is unchanged."), h("a", { class: "btn sm", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Details"), retryable(c.lastBuild) && h("button", { class: "sm primary", onclick: () => { const goOn = goAfter(); api(`/builds/${enc(c.lastBuild.buildId)}/retry`, { method: "POST" }).then((b) => goOn(`#/b/${enc(b.buildId ?? c.lastBuild.buildId)}`), fail); } }, "Retry"), h("button", { class: "sm", onclick: () => api(`/builds/${enc(c.lastBuild.buildId)}/discard`, { method: "POST" }).then(() => (toast("Discarded: it stays in Activity"), again()), fail) }, "Discard")));
+  // A version that went live without the owner's OK (#869): the page's hitl calls wait on Hewn's sheet over it. OK this
+  // version is the owner's way to let them run at once.
+  if (cap.waitsOnPage) {
+    const okThis = async () => {
+      const v = cap.shown ?? cap.waitsOnPage;
+      const yes = await confirmDialog({ title: [`OK v${v} of `, capRef(cap, cap.id, { after: "?" })], body: `Calls from the page of v${v} that act in your name run without asking.`, confirm: "OK this version" });
+      if (!yes) return;
+      await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: cap.waitsOnPage } }).then(refresh, fail);
+    };
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
+  }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
   // Another app it needs that isn't installed: restored, or installed from Official Apps, not changed (#653). Else an

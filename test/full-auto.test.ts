@@ -24,6 +24,16 @@ function addDump(ws: string) {
   editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', '  "dump_runs@1"(input: Range, ctx: Ctx) {\n    return operations["list_runs@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
   editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "dump", operation: "dump_runs", input: {}, expect: { runs: "$any" } }));
 }
+/** A widgets build's change: one more widget, `n` its name's number. */
+const addWidget = (n: number) => (ws: string) => {
+  editJson(join(ws, "capability.json"), (m) => {
+    if (!/^2\.([3-9]|\d\d)/.test(m.abi)) m.abi = "2.3";
+    m.operations.push({ name: `widget_runs_${n}`, description: "Runs widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
+    m.widgets = [...(m.widgets ?? []), { name: `runs_${n}`, version: 1, title: "Runs", operation: `widget_runs_${n}@1`, sizes: ["small"] }];
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', `  "widget_runs_${n}@1"() {\n    return { template: "stat", value: 0, caption: "runs" };\n  },\n\n  "list_runs@1"`));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: `widget ${n}`, operation: `widget_runs_${n}`, input: {}, expect: { template: "stat", value: 0 } }));
+};
 /** A change that adds nothing: a clearer description. */
 const reword = (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
 /** What a change asks for in its manifest: a host, a key (only a connection holds one), a setting. */
@@ -199,6 +209,49 @@ describe("approval mode: Checking required and Auto Mode", () => {
     mode(t.claude, "wait");
     const own = await modify(WEB_USER, asking({ hosts: ["api.example.com"] }));
     assert.equal(own.status, "promoted", own.log.join("\n"));
+  });
+
+  test("each version keeps whether it went live with the owner's OK, set as it goes live (#869)", async () => {
+    const { t, mode, active, modify } = h;
+    const ok = (v = active()!) => t.platform.registry.getVersion("running-log", v)!.ownerOk;
+    assert.equal(ok(), true, "the owner's install");
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    assert.equal(ok(), false, "an agent's change in Auto Mode");
+    // A quick change keeps the code of the version it changes, and so its fact: the owner OKed the sample, not the code.
+    const sample = JSON.stringify([{ operation: "record_run", input: { distanceKm: 6, durationSeconds: 2000, date: "2026-10-02" } }]);
+    assert.equal((await t.platform.settle((await t.platform.setSample(USER, "running-log", sample)).buildId)).status, "promoted");
+    assert.equal(ok(), false, "a quick change on an agent's version");
+    // The owner's own change on code without the OK keeps that: it doesn't OK the code it's built on (the owner's ruling,
+    // 2026-12-28). So does a widgets build.
+    const own = await modify(WEB_USER, reword);
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(ok(), false, "the owner's own change on an agent's version");
+    t.queue(addWidget(1));
+    const widgets = await t.platform.settle((await t.platform.addWidgets(WEB_USER, { capabilityId: "running-log", request: "a widget" })).buildId);
+    assert.equal(widgets.status, "promoted", widgets.log.join("\n"));
+    assert.equal(ok(), false, "the owner's widgets build on an agent's version");
+    mode(t.claude, "wait");
+    const held = await modify(t.claude, reword);
+    assert.equal(held.status, "review");
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    assert.equal(ok(), true, "approved by the owner on review");
+    const after = await modify(WEB_USER, reword);
+    assert.equal(after.status, "promoted", after.log.join("\n"));
+    assert.equal(ok(), true, "the owner's own change on a version with the OK");
+    t.queue(addWidget(2));
+    assert.equal((await t.platform.settle((await t.platform.addWidgets(WEB_USER, { capabilityId: "running-log", request: "a widget" })).buildId)).status, "promoted");
+    assert.equal(ok(), true, "the owner's widgets build on a version with the OK");
+    await t.platform.rollback(USER, "running-log", 2);
+    assert.equal(ok(), false, "gone back to the agent's version: that version keeps its own fact");
+    // OK this version: the owner's, for the live one, and it stays with the version.
+    await assert.rejects(async () => t.platform.okVersion(t.claude, "running-log", 2), code("forbidden"));
+    t.platform.okVersion(WEB_USER, "running-log", 2);
+    assert.equal(ok(), true, "OK this version");
+    await t.platform.rollback(USER, "running-log", 3);
+    assert.equal(ok(), false, "another version keeps its own fact");
+    await t.platform.rollback(USER, "running-log", 2);
+    assert.equal(ok(), true, "the OKed version keeps the OK");
   });
 });
 
