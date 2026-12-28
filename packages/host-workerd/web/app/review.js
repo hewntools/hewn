@@ -49,14 +49,23 @@ function reviewOp(o, { full }) {
   );
 }
 
-/** Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
-function reviewAsks(r) {
+/**
+ * Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), that the tool changed
+ * under it, or that the tool acts in your name (#823: it has HITL operations, or can use another app's). Nothing otherwise.
+ */
+function reviewAsks(r, b, all) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
   const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
   const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The app was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
-  return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
+  // The app named as everywhere, with its glyph; a connection as "the ◎ GitHub connection".
+  const c = b && all?.get(b.capabilityId);
+  const appNamed = () => (c?.kind === "connection" ? ["the ", capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
+  const hitl = r.hitl && b && h("div", { class: "small muted" }, "Changes to ", ...appNamed(), r.hitl === "has" ? " wait for you because it has HITL operations." : " wait for you because it can use HITL operations.");
+  if (!lines.length) return hitl || null;
+  const rest = h("div", { class: "small muted" }, lines.join(" "));
+  return hitl ? [hitl, rest] : rest;
 }
 
 /**

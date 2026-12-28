@@ -3458,6 +3458,10 @@ const reviewReason = (r: BuildReview, fix = false) =>
     ? "the owner asked for this fix and allows it before it goes live"
     : r.moved
       ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
+      : r.hitl
+      ? r.hitl === "has"
+        ? "the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner"
+        : "the tool can call operations that act in the owner's name (hitl), so changes to it wait for the owner"
       : r.asks
       ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
       : "an agent's new tools and changes wait for the owner's approval";
@@ -3469,7 +3473,7 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
 
 /**
  * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
- * card weighs (`approval`, `asks`, `moved`: another agent in its retry chain may be on another mode). Its own build
+ * card weighs (`approval`, `asks`, `moved`, `hitl`: another agent in its retry chain may be on another mode). Its own build
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
@@ -3478,7 +3482,7 @@ function seenBy(agent: Agent, view: BuildView): BuildView {
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {
-    const { approval: _approval, asks: _asks, moved: _moved, allow, ...review } = view.review;
+    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
     // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
     const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;

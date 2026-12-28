@@ -97,6 +97,12 @@ export interface BuildReview {
   /** Held in Auto Mode because the tool's live version moved while this was built on it (a rollback, another change). */
   moved?: true;
   /**
+   * Held in Auto Mode because the tool acts in the owner's name (#823): "has" when it has a hitl operation (live, or in
+   * this change), "uses" when it may call another tool's (it asks for that, or holds a grant to it). Its page counts as
+   * the owner, so its code is the owner's, Official, or reviewed by the owner.
+   */
+  hitl?: "has" | "uses";
+  /**
    * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
    * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
    * values, and keys), which Allow takes on the same card for any not set yet. A connection that signs in gets its keys

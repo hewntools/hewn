@@ -752,7 +752,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
-        reviewAsks(b.review),
+        reviewAsks(b.review, b, all),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
         checksFix,
         reading,

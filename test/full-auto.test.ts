@@ -3,7 +3,8 @@
 // ("live") it goes live once the checks pass, and only new access and new settings wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
-import { cpSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
@@ -34,6 +35,25 @@ const addWidget = (n: number) => (ws: string) => {
   editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', `  "widget_runs_${n}@1"() {\n    return { template: "stat", value: 0, caption: "runs" };\n  },\n\n  "list_runs@1"`));
   editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: `widget ${n}`, operation: `widget_runs_${n}`, input: {}, expect: { template: "stat", value: 0 } }));
 };
+/** ui-counter's change that adds `post@1`, a write that acts in the owner's name (hitl, ABI 2.9). */
+function addHitl(ws: string) {
+  rmSync(join(ws, "sample"), { recursive: true, force: true });
+  editJson(join(ws, "capability.json"), (m) => {
+    m.abi = "2.9";
+    const inc = m.operations.find((o: any) => o.name === "increment");
+    m.operations.push({ ...structuredClone(inc), name: "post", description: "Post the count somewhere public", hitl: true });
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "get@1"', '  "post@1": (_: unknown, { db }: Ctx) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),\n  "get@1"'));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "post", operation: "post", input: {}, expect: { count: "$any" } }));
+}
+/** ui-counter as "Poster", installed with `post@1` (hitl) from the start. */
+function posterDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
+  cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+  addHitl(dir);
+  editJson(join(dir, "capability.json"), (m) => ((m.id = "poster"), (m.name = "Poster")));
+  return dir;
+}
 /** A change that adds nothing: a clearer description. */
 const reword = (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
 /** What a change asks for in its manifest: a host, a key (only a connection holds one), a setting. */
@@ -200,6 +220,70 @@ describe("approval mode: Checking required and Auto Mode", () => {
       assert.equal(broken.status, "failed", `${m}: ${broken.log.join("\n")}`);
     }
     assert.equal(active(), 1);
+  });
+
+  test("in Auto Mode a change to an app with a HITL operation waits for the owner, and so does one adding it (#823)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    // Adding a hitl operation: it waits, on the card with why, and goes live on the owner's Allow.
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.equal(added.review!.hitl, "has");
+    assert.equal(added.review!.asks, undefined, "it asks for nothing new: the hitl operation alone holds it");
+    assert.ok(added.log.some((l) => l.includes("the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner")), added.log.join("\n"));
+    assert.equal(active("ui-counter"), 1, "not live");
+    assert.equal((await t.platform.approveBuild(WEB_USER, added.buildId)).status, "promoted");
+    assert.equal(active("ui-counter"), 2);
+    // With one live, any change waits, even one that adds nothing.
+    const reworded = await modify(t.claude, reword, "ui-counter");
+    assert.equal(reworded.status, "review", reworded.log.join("\n"));
+    assert.equal(reworded.review!.hitl, "has");
+    await t.platform.rejectBuild(USER, reworded.buildId);
+    // The agent's own view: held, with why in words, but not the card's flag (it's only ever set in Auto Mode).
+    assert.equal(t.platform.getBuild(t.claude, reworded.buildId).review?.hitl, undefined);
+    // A new app from an agent with one: it waits too, as a new app's review.
+    // (No screen: a new app with one needs sample data, which this one isn't about.)
+    t.queue((ws) => (cpSync(posterDir(), ws, { recursive: true }), rmSync(join(ws, "ui"), { recursive: true, force: true }), editJson(join(ws, "capability.json"), (m) => delete m.ui)));
+    const created = await t.platform.settle((await t.platform.create(t.claude, { name: "Poster", purpose: "Post the count.", requirements: "A poster." })).buildId);
+    assert.deepEqual([created.status, created.review?.hitl], ["review", "has"], created.log.join("\n"));
+    assert.equal(active("poster"), null);
+    // The owner's own change goes live: it's the owner's act.
+    const own = await modify(WEB_USER, reword, "ui-counter");
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    // On Checking required it waits as everything does, on that reason, not this one.
+    mode(t.claude, "wait");
+    const waits = await modify(t.claude, reword, "ui-counter");
+    assert.deepEqual([waits.status, waits.review!.approval, waits.review!.hitl], ["review", "wait", undefined]);
+  });
+
+  test("in Auto Mode a change to an app allowed to use another app's HITL operation waits, asked for or granted (#823)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    const uses = (ws: string) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }])));
+    // Asking to use it: new access, and the hitl reason too.
+    const asked = await modify(t.claude, uses);
+    assert.equal(asked.status, "review", asked.log.join("\n"));
+    assert.deepEqual([asked.review!.hitl, asked.review!.asks?.grants], ["uses", ["capability:poster/post@1"]]);
+    const before = active()!;
+    assert.equal((await t.platform.approveBuild(WEB_USER, asked.buildId)).status, "promoted");
+    assert.equal(active(), before + 1);
+    // Granted: a change that adds nothing waits too.
+    const reworded = await modify(t.claude, reword);
+    assert.equal(reworded.status, "review", reworded.log.join("\n"));
+    assert.equal(reworded.review!.hitl, "uses");
+    assert.equal(reworded.review!.asks, undefined);
+    assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (hitl)")), reworded.log.join("\n"));
+    await t.platform.rejectBuild(USER, reworded.buildId);
+    // Another app's operation that doesn't act in the owner's name holds nothing.
+    const plain = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["post@1", "get@1"] }])));
+    assert.equal(plain.review?.hitl, "uses", "still allowed to use post@1");
+    await t.platform.rejectBuild(USER, plain.buildId);
+    const away = await modify(WEB_USER, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["get@1"] }])));
+    assert.equal(away.status, "promoted", away.log.join("\n"));
+    const after = await modify(t.claude, reword);
+    assert.equal(after.status, "promoted", `only get@1 now: ${after.log.join("\n")}`);
   });
 
   test("the owner's own change goes live whatever the agents' modes, built on an agent's version too", async () => {

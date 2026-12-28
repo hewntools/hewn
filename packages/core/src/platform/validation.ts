@@ -10,7 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
+import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
 import { migrationProblems, migrationsOf } from "../migrations.ts";
@@ -970,6 +970,29 @@ export class Validation extends Domain {
     return this.agentStore.get(build.requestedBy) ?? { id: build.requestedBy, kind: "agent", scopes: new Set(), capabilities: new Set() };
   }
 
+  /**
+   * Rule 2 (#823): whether an agent's change in Auto Mode waits for the owner's review because the tool acts in the
+   * owner's name. "has": it has a hitl operation, live or in this change (one added counts, one removed too). "uses": it
+   * may call another tool's hitl operation, one it asks for (live or in this change) or holds a grant to. Its page's
+   * calls count as the owner's, so the code behind them is never an agent's the owner hasn't seen.
+   */
+  private hitlOf(capabilityId: string, live: CapabilityManifest | undefined, manifest: CapabilityManifest): "has" | "uses" | undefined {
+    const versions = [live, manifest].filter((m): m is CapabilityManifest => !!m);
+    if (versions.some((m) => m.operations.some((o) => actsInOwnersName(m, o)))) return "has";
+    // Another tool's operation, by its key ("post_issue@1"), as that tool's live version has it.
+    const actsFor = (callee: string, key: string) => {
+      const c = this.registry.getCapability(callee);
+      const m = c?.activeVersion ? this.registry.getVersion(callee, c.activeVersion)?.manifest : undefined;
+      const op = m?.operations.find((o) => opKey(o.name, o.version) === key);
+      return !!m && !!op && actsInOwnersName(m, op);
+    };
+    const asked = versions.flatMap((m) => (m.requires?.capabilities ?? []).flatMap((c) => c.operations.map((key) => [c.id, key] as const)));
+    const granted = [...this.registry.grants(capabilityId)]
+      .filter((g) => g.startsWith("capability:"))
+      .map((g) => g.slice("capability:".length).split("/") as [string, string]);
+    return [...asked, ...granted].some(([callee, key]) => callee !== capabilityId && actsFor(callee, key)) ? "uses" : undefined;
+  }
+
   private async decide(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
     const { manifest, files, code, base, views } = candidate;
     // A held one's card shows its warnings (its log has them from validation).
@@ -984,8 +1007,9 @@ export class Validation extends Domain {
     const viewer = this.viewerOf(build);
     const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, this.d.grants.answerFor(build.capabilityId, callee))) && this.d.grants.offersTo(build.capabilityId, callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
-    const held = mode === "wait" || asks || moved ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
-    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
+    const hitl = mode === "live" ? this.hitlOf(build.capabilityId, live, manifest) : undefined;
+    const held = mode === "wait" || asks || moved || hitl ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);

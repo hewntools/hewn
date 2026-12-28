@@ -507,7 +507,7 @@ try {
     await until("live");
     // Each sentence on its own line.
     await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
-    await sheet.getByText("New access and new settings still wait for you.", { exact: true }).waitFor();
+    await sheet.getByText("New access, new settings and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
@@ -10612,79 +10612,64 @@ export const operations = {
       await again;
       await agent.close();
       if ((await count()) !== 2) throw new Error("the call again ran without a yes");
-
-      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
-      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
-      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
-      const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
-      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
-      try {
-        const parse = (x: any) => JSON.parse(x.content[0].text);
-        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
-        const files = pack.files
-          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
-        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
-        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
-      } finally {
-        await client.close();
-        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
-      }
-      // The page is there already, from the late allow: opened again, on the agent's version.
-      await page.goto(`${web}/#/app/hitl-counter`);
-      await page.reload();
-      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
-      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
-      const yes = over.getByRole("button", { name: "Add one", exact: true });
-      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
-      // Hewn that asks.
-      await over.waitFor({ timeout: 20_000 });
-      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter has code from an agent that you haven't approved\.$/).waitFor();
-      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
-      await over.getByRole("button", { name: "Cancel", exact: true }).click();
-      await over.waitFor({ state: "detached" });
-      if ((await count()) !== 2) throw new Error("Cancel ran the call");
-      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
-      // runner slow enough that the button is on before the press, that part is left out.)
-      await fr.getByRole("button", { name: "+1" }).click();
-      await over.waitFor({ timeout: 20_000 });
-      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
-      const box = await yes.boundingBox();
-      if (box && (await yes.isDisabled())) {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await on.waitFor();
-        await page.mouse.up();
-        await page.waitForTimeout(400);
-        if (!(await over.isVisible()) || (await count()) !== 2) throw new Error("a press that went down while the button was off ran the call");
-      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
-      // Once on, the button runs the one call, and the page has its answer.
-      await on.waitFor();
-      await yes.click();
-      await over.waitFor({ state: "detached" });
-      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
-      if ((await count()) !== 3) throw new Error("the button didn't run the call");
-      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
-      await page.goto(`${web}/#/c/hitl-counter`);
-      const why = page.locator(".info-notice", { hasText: "has code from an agent that you haven't approved." });
-      await why.waitFor();
-      await why.getByRole("button", { name: "OK this version…" }).click();
-      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
-      await why.waitFor({ state: "detached" });
-      await page.goto(`${web}/#/app/hitl-counter`);
-      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
-      await fr.locator("#n", { hasText: /^4$/ }).waitFor();
-      if ((await count()) !== 4) throw new Error("the page's press didn't run the call after OK this version");
-      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
   });
 
   part(4);
+
+  await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#823)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-review-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => {
+      Object.assign(m, { id: "hitl-review", name: "Hitl Review", abi: "2.9" });
+      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
+    });
+    // Its build's tests read the count only: a hitl call there would wait for nobody.
+    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
+    const installed = await sv.admin("install", { name: "Hitl Review", purpose: "Counts, and asks first", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-review", operation: "get", input: {} })).result.count;
+    const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+    try {
+      // A change that adds nothing (its purpose reworded) waits all the same: the app acts in the owner's name.
+      const parse = (x: any) => JSON.parse(x.content[0].text);
+      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-review" } }));
+      const files = pack.files
+        .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+        .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+      const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+      if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
+      // The card says why, with the app named by its glyph.
+      await page.goto(`${web}/#/b/${b.buildId}`);
+      const why = page.locator(".small.muted", { hasText: /^Changes to\s*(HR)?\s*Hitl Review wait for you because it has HITL operations\.$/ });
+      await why.waitFor({ timeout: 20_000 });
+      if (!(await why.locator(".cap-ref .app-icon").count())) throw new Error("the card names Hitl Review without its glyph");
+      await page.screenshot({ path: shot("hitl-review-card") });
+      await page.getByRole("button", { name: "Allow", exact: true }).click();
+      for (let i = 0; i < 100 && (await okJson("build", ownerApi(`/builds/${b.buildId}`))).status !== "promoted"; i++) await page.waitForTimeout(200);
+      if ((await okJson("build", ownerApi(`/builds/${b.buildId}`))).status !== "promoted") throw new Error("Allow didn't make it live");
+      // Reviewed, so its page counts as the owner: the press runs at once, with no sheet from Hewn.
+      await page.goto(`${web}/#/app/hitl-review`);
+      const fr = page.frameLocator(".app-frame");
+      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
+      await page.waitForTimeout(500);
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page of a version the owner allowed");
+    } finally {
+      await client.close();
+      await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      await ownerApi("/capabilities/hitl-review", "DELETE", { confirm: "hitl-review" }).catch(() => {});
+    }
+  });
 
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
