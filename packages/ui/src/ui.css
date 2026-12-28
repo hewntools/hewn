@@ -594,9 +594,9 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
    Tokens only; same conventions as the rest of the file. Pairs with design/hewn/handoff-v2/README.md. */
 
 /* ---------- Inbox: one button for "needs you" + activity (replaces the builds chip and the Agents dot) ---------- */
-.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.inbox-btn, .docs-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .inbox-btn[aria-expanded="true"] { background-color: var(--surface-3); }
-.inbox-btn svg.glyph { width: 18px; height: 18px; }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { width: 18px; height: 18px; }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
 /* The panel is a .menu and takes its glass. */

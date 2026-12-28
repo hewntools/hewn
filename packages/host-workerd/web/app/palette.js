@@ -9,6 +9,7 @@ import { connectDialog } from "./connect.js";
 import { go, HEWNS_TOOLS, keyHandlers, put, settings, shortcutsDialog } from "./frame.js";
 import { btnGlyph, glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { closeInbox, toggleInbox } from "./inbox.js";
+import { openDocs } from "./docs-button.js";
 import { SECTIONS } from "./settings.js";
 import { openCapability, openChange } from "./tool-actions.js";
 import { addWidgetSheet } from "./widgets.js";
@@ -65,6 +66,8 @@ async function paletteItems() {
     place("Connections", "#/connections", "accounts", "key"),
     ...SECTIONS.map(([k, label]) => place(`Settings › ${label}`, `#/settings/${k}`)),
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
+    // The docs, on GitHub in a new tab: the same as the ? by the Inbox, there or not.
+    ["Documentation ↗", "Go to", openDocs, tile("book"), "docs help guide how"],
     // Official Tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
     place("Official Apps", HEWNS_TOOLS, "official install tools apps shelf", "plus"),
     ...hub.tools.filter((t) => !t.installed).map((t) => [t.name, "Official Apps", () => go(`${HEWNS_TOOLS}/${enc(t.id)}`), appIcon({ id: t.id, name: t.name, hue: t.icon?.hue ?? undefined, saturation: t.icon?.saturation ?? undefined }, { size: 24 }), `${t.line} ${t.tags.join(" ")} official install`, true, h("span", { class: "btn sm palette-tail" }, btnGlyph("install"), h("span", {}, "Install"))]),

@@ -6,7 +6,7 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_BASE, DOCS_URL } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
 export { opWords, scheduleDetail } from "./app/schedule-words.js";
@@ -662,6 +662,22 @@ export const refList = (refs, end = "") =>
     const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
     return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
   }).filter((x) => x !== null);
+/**
+ * What an agent may do, a sentence a line (the owner's rule): "Sees and uses every app except ◎ Gift Ideas.", "Makes new
+ * apps.", "Reads your inbox." One app by name (`named` draws it), more as how many: "Sees and uses only 3 apps." The names
+ * are in the agent sheet's Only some apps list. Deleted apps aren't counted. Making new apps isn't held to the apps it
+ * sees, so it's its own line.
+ */
+export const scopeLines = (a, all, named = (c) => capRef(c, c.id)) => {
+  const s = new Set(a.scopes);
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
+  const apps = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version);
+  const said = apps.length > 1 ? [`${apps.length} apps`] : apps.length ? [named(apps[0])] : [];
+  const which = a.capabilities === "*" ? (said.length ? ["every app except ", ...said] : ["apps"]) : said.length ? ["only ", ...said] : ["no apps"];
+  const verbed = andList(verbs);
+  const lines = [verbs.length && [`${verbed.charAt(0).toUpperCase()}${verbed.slice(1)} `, ...which, "."], s.has("create") && "Makes new apps.", s.has("inbox") && "Reads your inbox."].filter(Boolean);
+  return lines.length ? lines : ["No access."];
+};
 /** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
 export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
@@ -1026,6 +1042,10 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // The docs, as the palette's book.
+  docs: ["##.##", "#.#.#", "#.#.#", "#.#.#", "#####"],
+  // No picture, in a glyph's room: a line under one with a glyph starts its words where that line's start.
+  blank: [".....", ".....", ".....", ".....", "....."],
   // New… (Home's own menu, #677): a plus, as the palette's.
   new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
@@ -1056,7 +1076,7 @@ let menuIds = 0;
  * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
  *   shows it in its place, with the way back on top.
  * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
- * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * - `{ note }`: a line of words among the choices (above them, or under them, as the Docs button has it), not one of them. A Node: a part of its own (a row of choices).
  * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
  * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
  */
