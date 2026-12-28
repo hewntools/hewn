@@ -592,7 +592,7 @@ export class Validation extends Domain {
           const data = sampled.has(w.operation) ? sampled.get(w.operation) : views.get(w.operation);
           if (data === undefined) continue;
           try {
-            const filled = ownViews(layouts.get(w.name)!, data, w.sizes);
+            const filled = ownViews(layouts.get(w.name)!, data, w.sizes, undefined, abiAtLeast(manifest, "2.9"));
             drawn.set(w.name, filled);
             leaked.push(...markupFromData(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
             crowded.push(...tapsPast(layouts.get(w.name)!, data, w.sizes).map((m) => `${w.name}: ${m} (${w.layout})`));
@@ -649,7 +649,7 @@ export class Validation extends Domain {
             if (!changed) return [];
             if (!w.layout) return [{ ...shown, view: data }];
             try {
-              return [{ ...shown, view: ownViews(layouts.get(w.name)!, data, w.sizes) }];
+              return [{ ...shown, view: ownViews(layouts.get(w.name)!, data, w.sizes, undefined, abiAtLeast(manifest, "2.9")) }];
             } catch {
               return [];
             }
@@ -1343,7 +1343,7 @@ export class Validation extends Domain {
         const layout = w.layout ? layouts.get(w.name) : undefined;
         if (layout) {
           try {
-            ownViews(layout, result, w.sizes);
+            ownViews(layout, result, w.sizes, undefined, abiAtLeast(manifest, "2.9"));
           } catch (e) {
             throw new Error(`${label}: widget ${w.name}: ${(e as Error).message}`);
           }

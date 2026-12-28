@@ -172,16 +172,16 @@ async function listDatabases(ctx: Ctx) {
  * ticked off today stays off (a read that reached Notion before the tick did doesn't bring it back), and a read of a
  * database that's no longer the picked one is dropped.
  */
-async function refresh(ctx: Ctx) {
+async function refresh(ctx: Ctx): Promise<string | null> {
   const r = row(ctx.db);
   // None picked: nothing to read.
-  if (!r.database_id) return;
+  if (!r.database_id) return null;
   // The sample's database is in no Notion: a read asks only whether the Notion connection can be read, so Refresh by
-  // hand says when it isn't set up, and the sample stays.
+  // hand says when it isn't set up. What it says isn't kept: the hourly read would otherwise put it over the sample on
+  // the page and the widget at every open, where the sample line already says Notion isn't read yet.
   if (r.database_id === SAMPLE) {
-    const error = await ctx.call(NOTION, "list_databases@1", { page_size: 1 }).then(() => null, (e: unknown) => message(e));
-    ctx.db.prepare("UPDATE backlog SET error = ? WHERE one = 1").run(error);
-    return;
+    ctx.db.prepare("UPDATE backlog SET error = NULL WHERE one = 1").run();
+    return await ctx.call(NOTION, "list_databases@1", { page_size: 1 }).then(() => null, (e: unknown) => message(e));
   }
   try {
     const items: Item[] = [];
@@ -194,14 +194,15 @@ async function refresh(ctx: Ctx) {
     }
     // Read again: a tick, or another database picked, may have come in while Notion answered.
     const k = row(ctx.db);
-    if (k.database_id !== r.database_id) return;
+    if (k.database_id !== r.database_id) return null;
     const off = doneToday(ctx.db, JSON.parse(k.done) as Done[]);
     const open = items.filter((i) => !off.some((d) => sameId(d.id, i.id)));
     ctx.db.prepare("UPDATE backlog SET items = ?, refreshed_at = ?, error = NULL WHERE one = 1").run(JSON.stringify(open), now());
   } catch (e) {
-    if (row(ctx.db).database_id !== r.database_id) return;
+    if (row(ctx.db).database_id !== r.database_id) return null;
     ctx.db.prepare("UPDATE backlog SET error = ? WHERE one = 1").run(message(e));
   }
+  return null;
 }
 
 /** The items of the sample backlog, open and ticked off: 0 when the backlog isn't the sample data's. */
@@ -248,8 +249,9 @@ const ops = {
   // `timezone`, which a page sent before 0.5.0, is taken and not used: the owner's comes with every call (ctx.timeZone).
   "refresh@1": async (_input: { timezone?: string }, ctx: Ctx) => {
     needsDatabase(ctx.db);
-    await refresh(ctx);
-    return view(ctx.db);
+    const said = await refresh(ctx);
+    const v = view(ctx.db);
+    return said ? { ...v, error: said } : v;
   },
 
   "backlog@1": (_input: { timezone?: string }, { db }: Ctx) => {

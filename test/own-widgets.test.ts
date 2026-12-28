@@ -190,37 +190,39 @@ describe("a tool's own widget: filling the layout", () => {
     assert.deepEqual(read.errors, []);
     const cover = pngData();
     assert.ok(cover.length > OWN_MAX && cover.length < OWN_IMAGES_MAX, `${cover.length}: more than the markup may hold`);
-    const html = ownViews(read.layout!, { title: "Dungeon Crawler Carl", image: cover }, ["small"]).small!.html;
+    const html = ownViews(read.layout!, { title: "Dungeon Crawler Carl", image: cover }, ["small"], undefined, true).small!.html;
     assert.ok(html.includes(`<img src="${cover}" alt="">`));
     // Every image the frame shows counts apart: SVG, not base64, upper case. Each fills in escaped, as in 2.8.
     const svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E${"%20".repeat(9000)}`;
     for (const image of [svg, `data:image/PNG;base64,${cover.slice(22)}`, `data:image/svg+xml;utf8,<svg fill="red"/>${" ".repeat(OWN_MAX)}`])
-      assert.ok(ownViews(read.layout!, { title: "t", image }, ["small"]).small!.html.includes(`<img src="${escapeHtml(image)}" alt="">`), image.slice(0, 30));
+      assert.ok(ownViews(read.layout!, { title: "t", image }, ["small"], undefined, true).small!.html.includes(`<img src="${escapeHtml(image)}" alt="">`), image.slice(0, 30));
     // Anything else fills in as any value, escaped, as markup: the frame shows no outside address or script.
     for (const other of ["https://covers.example/x.jpg", "javascript:alert(1)", "data:text/html;base64,PGI+"])
-      assert.ok(ownViews(read.layout!, { title: "t", image: other }, ["small"]).small!.html.includes(`<img src="${other}" alt="">`), other);
-    assert.ok(ownViews(read.layout!, { title: "t", image: 'data:image/png;base64,AAAA" onerror="x()' }, ["small"]).small!.html.includes('src="data:image/png;base64,AAAA&quot; onerror=&quot;x()"'));
-    assert.throws(() => ownViews(read.layout!, { title: "t", image: `https://x.example/${"a".repeat(OWN_MAX)}` }, ["small"]), /markup is over 24 KB/);
+      assert.ok(ownViews(read.layout!, { title: "t", image: other }, ["small"], undefined, true).small!.html.includes(`<img src="${other}" alt="">`), other);
+    assert.ok(ownViews(read.layout!, { title: "t", image: 'data:image/png;base64,AAAA" onerror="x()' }, ["small"], undefined, true).small!.html.includes('src="data:image/png;base64,AAAA&quot; onerror=&quot;x()"'));
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: `https://x.example/${"a".repeat(OWN_MAX)}` }, ["small"], undefined, true), /markup is over 24 KB/);
     // A value inside a URL the template writes still fills in, as markup.
     const drawn = parseLayout(`<template data-size="small"><div><img src="data:image/svg+xml;utf8,&lt;svg fill='{{c}}'/&gt;" alt=""></div></template>`, ["small"]);
     assert.deepEqual(drawn.errors, []);
-    assert.ok(ownViews(drawn.layout!, { c: "red" }, ["small"]).small!.html.includes("fill='red'"));
+    assert.ok(ownViews(drawn.layout!, { c: "red" }, ["small"], undefined, true).small!.html.includes("fill='red'"));
     // Text elsewhere still counts as markup, and the pictures have a cap of their own.
-    assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"]), /markup is over 24 KB/);
+    assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"], undefined, true), /markup is over 24 KB/);
     // However the src is written: single quotes, upper case, a section inside it.
     for (const tpl of [`<img src='{{image}}' alt="">`, `<IMG SRC="{{image}}" alt="">`, `<img src="{{#image}}{{image}}{{/image}}" alt="">`]) {
       const r = parseLayout(`<template data-size="small"><div>${tpl}<b>{{title}}</b></div></template>`, ["small"]);
       assert.deepEqual(r.errors, [], tpl);
-      assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"]).small!.html.includes(cover), tpl);
+      assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"], undefined, true).small!.html.includes(cover), tpl);
     }
     // A picture inside a <time> is gone once the date is written out: it isn't taken off the markup.
     const timed = parseLayout(`<template data-size="small"><div><time datetime="2026-12-28" data-format="date"><img src="{{image}}" alt="">{{pad}}</time><time datetime="2026-12-28T09:30:00Z" data-format="date-time"></time><b>{{title}}</b></div></template>`, ["small"]);
     assert.deepEqual(timed.errors, []);
     // Markup that fills to exactly 24 KB, then grows by the dates written out: over, though a picture was filled.
     const room = OWN_MAX - fillLayout(timed.layout!.templates.small!, { title: "", pad: "" }).length;
-    assert.throws(() => ownViews(timed.layout!, { title: "x".repeat(room), pad: "", image: cover }, ["small"]), /markup is over 24 KB/);
+    assert.throws(() => ownViews(timed.layout!, { title: "x".repeat(room), pad: "", image: cover }, ["small"], undefined, true), /markup is over 24 KB/);
+    // A tool on ABI 2.8 counts its images as markup, as a 2.8 host does (follow-up to #834).
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: cover }, ["small"]), /markup is over 24 KB/);
     const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
-    assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"]), /images are over 96 KB/);
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"], undefined, true), /images are over 96 KB/);
   });
 
   test("a value is text, a section repeats or shows, an inverted one shows for nothing", () => {
@@ -326,6 +328,37 @@ describe("a tool's own widget: running", () => {
   });
   afterEach(() => t.cleanup());
   const add = (text: string) => t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text } });
+
+  test("a picture's own room beside the markup is ABI 2.9's: on 2.8 the picture counts as markup, as a 2.8 host counts it (follow-up to #834)", async () => {
+    const picture = (abi: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-own-picture-"));
+      cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
+      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+      writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
+      // The note is the picture: only the small size shows it, and the plain words (2000 characters at most) leave it out.
+      const src = join(dir, "src/index.ts");
+      writeFileSync(src, readFileSync(src, "utf8").replace("`${all.length} notes, the latest: ${all[0]}`", "`${all.length} notes`").replace('latest: all[0] ?? "", notes: all.slice(0, 3).map((text) => ({ text }))', 'latest: "", image: all[0] ?? "", notes: []'));
+      const cases = join(dir, "tests/cases.json");
+      writeFileSync(cases, readFileSync(cases, "utf8").replace('"expect": { "count": 1, "latest": "Water the fern", "notes": [{ "text": "Water the fern" }] }', '"expect": { "count": 1, "image": "Water the fern" }'));
+      const file = join(dir, "ui/widgets/notes.html");
+      writeFileSync(file, readFileSync(file, "utf8").replace('<span class="latest">{{latest}}</span>{{^count}}', '<img src="{{image}}" alt="">{{^count}}'));
+      return dir;
+    };
+    const cover = pngData();
+    for (const [abi, draws] of [["2.8", false], ["2.9", true]] as const) {
+      const dir = picture(abi);
+      try {
+        await installFrom(t.platform, dir);
+        const id = `own-picture-${abi.replace(".", "")}`;
+        await t.platform.invoke(USER, { capabilityId: id, operation: "add", input: { text: cover } });
+        const drawn = t.platform.widget(USER, id, "notes");
+        if (draws) assert.ok(((await drawn).view as Record<string, { html: string }>).small.html.includes(cover), abi);
+        else await assert.rejects(drawn, /markup is over 24 KB/, abi);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
 
   test("its operation's data fills the layout for every size it offers, and that is what's kept", async () => {
     await add("Water the fern");
@@ -599,7 +632,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     const html = `<div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<p>{{title}}</p></div>`;
     const draw = (image: string) => {
       const read = parseLayout(`<style>${css}</style><template data-size="small">${html}</template>`, ["small"]);
-      return { name: "cover", title: "Cover", sizes: ["small"], view: ownViews(read.layout!, { title: "A book", image }, ["small"]), layout: "ui/widgets/cover.html" } as VisualWidget;
+      return { name: "cover", title: "Cover", sizes: ["small"], view: ownViews(read.layout!, { title: "A book", image }, ["small"], undefined, true), layout: "ui/widgets/cover.html" } as VisualWidget;
     };
     const withCover = await sheet([draw(pngData())]);
     assert.deepEqual(withCover.errors, []);

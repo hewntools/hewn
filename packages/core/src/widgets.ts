@@ -763,10 +763,10 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX, count
         if (!emit) continue;
         // An image in an <img>'s src: escaped as any value, counted against its own allowance, not the markup's (2.9).
         // Anything else there fills in as before, as markup.
-        if (kind === AS_IMAGE && typeof v === "string" && DATA_IMAGE.test(v)) {
+        if (counted && kind === AS_IMAGE && typeof v === "string" && DATA_IMAGE.test(v)) {
           const image = escapeHtml(v);
           if ((images += image.length) > OWN_IMAGES_MAX) throw new Error(`its images are over ${OWN_IMAGES_MAX / 1000} KB`);
-          counted?.images.push(image);
+          counted.images.push(image);
           out += image;
           continue;
         }
@@ -798,7 +798,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX, count
  * What a widget the tool draws becomes, for the sizes it offers: its layout filled with the operation's data. Throws
  * with words a builder can act on when the data isn't an object or a size comes out too big.
  */
-export function ownViews(layout: Layout, data: unknown, offered: readonly string[], local: Local = DEFAULT_LOCAL): OwnWidgetOutput {
+export function ownViews(layout: Layout, data: unknown, offered: readonly string[], local: Local = DEFAULT_LOCAL, images = false): OwnWidgetOutput {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("a widget with a layout returns an object: the data its layout is filled with");
   const t = (data as { text?: unknown }).text;
   if (t !== undefined && (typeof t !== "string" || t.length > OWN_TEXT_MAX)) throw new Error(`"text" is a string of at most ${OWN_TEXT_MAX} characters`);
@@ -808,7 +808,8 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     const template = layout.templates[s];
     if (template === undefined) continue;
     let filled: ReturnType<typeof tapsOf>;
-    const counted = { images: [] as string[] };
+    // Images count apart only for a tool on ABI 2.9 or later (`images`): on 2.8 they are markup, as a 2.8 host counts them.
+    const counted = images ? { images: [] as string[] } : undefined;
     try {
       filled = tapsOf(fillLayout(template, data, OWN_MAX, counted).trim());
       // What a tap does is the layout's own: an operation its file names, the screen only if its file opens it.
@@ -827,7 +828,7 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
     // The images in it count apart (OWN_IMAGES_MAX, checked as it's filled).
-    if (html.length - imagesIn(html, counted.images) > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    if (html.length - (counted ? imagesIn(html, counted.images) : 0) > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
     const dated = /<time\b/i.test(html);
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }

@@ -173,6 +173,22 @@ describe("seeds", () => {
     }
   });
 
+  test("every Official App draws the loader's H the same way, upright: one list of pixels, read as [x, y] (follow-up to #834)", () => {
+    const loaders = readdirSync(SEEDS).flatMap((seed) => {
+      let app: string;
+      try {
+        app = readFileSync(join(SEEDS, seed, "ui/app.js"), "utf8");
+      } catch {
+        return [];
+      }
+      const line = app.split("\n").find((l) => l.includes("const LOADER ="));
+      return line ? [[seed, line.trim()] as const] : [];
+    });
+    assert.ok(loaders.length >= 5, loaders.map(([s]) => s).join());
+    for (const [seed, line] of loaders) assert.equal(line, loaders[0][1], seed);
+    assert.match(loaders[0][1], /\.map\(\(\[x, y\]\) => `<rect x="\$\{x\}" y="\$\{y\}"/);
+  });
+
   test("reading list: progress, finishing, the nightstand", async () => {
     await installFrom(t.platform, join(SEEDS, "reading-list"));
     t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
@@ -2487,6 +2503,16 @@ describe("seeds", () => {
         assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "garmin-trend"), { id: "garmin-trend", operations: ["brief_lines@1"], optional: true });
       });
 
+      test("days the sample data saved are sample numbers; days an agent saved are not (follow-up to #834)", async () => {
+        await connect();
+        await trendTool();
+        const saved = await call("garmin-trend", "save_days", { days: [{ in_days: -1, steps: 8000, hrv_ms: 55 }] });
+        assert.deepEqual([saved.saved, saved.sample], [true, false], "an agent's days");
+        await t.platform.startOver(USER, "garmin-trend", { confirm: "garmin-trend", sample: true });
+        const sample = await call("garmin-trend", "trend");
+        assert.deepEqual([sample.saved, sample.sample], [true, true], "the sample's days");
+      });
+
       test("reads the last 28 days and draws the trend: the last 7 days against the 21 before; only GETs reach Garmin besides the token", async () => {
         await connect();
         await trendTool();
@@ -3192,6 +3218,24 @@ describe("seeds", () => {
         } finally {
           fake.restore();
         }
+      });
+
+      test("with the sample and no Notion connection set up, the hourly read keeps nothing over the sample: Refresh by hand says it isn't set up, and the page and widget show the sample (follow-up to #834)", async () => {
+        await installFrom(t.platform, join(SEEDS, "notion"));
+        t.platform.approveGrants(USER, "notion");
+        await backlogTool();
+        await t.platform.startOver(USER, "notion-backlog", { confirm: "notion-backlog", sample: true });
+        // The hourly read, as a schedule makes it.
+        const scheduled = await t.platform.invoke({ id: "schedule:s1", kind: "schedule", scopes: new Set(["invoke"]), capabilities: new Set(["notion-backlog"]) } as any, { capabilityId: "notion-backlog", operation: "refresh", input: {} });
+        assert.equal((scheduled.result as any).error, "The Notion connection isn't set up yet.", "the read says so, to whoever asked");
+        const kept = await call("notion-backlog", "backlog");
+        assert.equal(kept.saved, true);
+        assert.equal(kept.error, null, "nothing kept over the sample");
+        assert.ok(kept.items.length > 0);
+        assert.equal((await call("notion-backlog", "widget_backlog")).failed, false);
+        // Refresh by hand: the line comes back, and still isn't kept.
+        assert.equal((await call("notion-backlog", "refresh")).error, "The Notion connection isn't set up yet.");
+        assert.equal((await call("notion-backlog", "backlog")).error, null);
       });
 
       test("a database Notion no longer shows to the connection (404, not shared) reads as one line that says so, not the connection's words (follow-up to #761)", async () => {

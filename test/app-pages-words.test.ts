@@ -584,9 +584,10 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     const base = await call("garmin-trend", "trend", {});
     let reads = 0;
     let answer: (() => void) | null = null;
-    const notSetUp = { result: { ...base, refreshed_at: null, saved: true, error: "The Garmin connection isn't set up yet." } };
+    const notSetUp = { result: { ...base, refreshed_at: null, saved: true, sample: true, error: "The Garmin connection isn't set up yet." } };
+    let trend = { ...base, refreshed_at: null, saved: true, sample: true, error: null };
     const site = await serve("garmin-trend", (op) =>
-      op === "trend" ? Promise.resolve({ result: { ...base, refreshed_at: null, saved: true, error: null } }) : op === "refresh" ? (reads++, new Promise((ok) => (answer = () => ok(notSetUp)))) : undefined,
+      op === "trend" ? Promise.resolve({ result: trend }) : op === "refresh" ? (reads++, new Promise((ok) => (answer = () => ok(notSetUp)))) : undefined,
     );
     const b = await launchIn("en-GB");
     try {
@@ -605,6 +606,10 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.equal(reads, 2, "one read on open, one by hand");
       answer!();
       assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), "The Garmin connection isn't set up yet.");
+      // Days an agent saved here, not the sample: they say so, not "sample numbers" (follow-up to #834).
+      trend = { ...base, refreshed_at: null, saved: true, sample: false, error: null };
+      await page.goto(site.url, 800);
+      assert.equal(await until(() => page.eval<string>(`document.querySelector("#fetched").textContent || null`)), "These days were saved here, not read from Garmin.");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
