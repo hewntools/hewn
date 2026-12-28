@@ -40,7 +40,7 @@ describe("one Allow", () => {
   const active = (id = "running-log") => t.platform.registry.getCapability(id)?.activeVersion ?? null;
   const ready = (id = "running-log") => t.platform.readiness(id);
 
-  test("Full auto, a host and a setting: the card names both; Allow without the setting changes nothing; with it, live and ready in one step", async () => {
+  test("Auto mode, a host and a setting: the card names both; Allow without the setting changes nothing; with it, live and ready in one step", async () => {
     mode("live");
     const held = await modify(t.claude, asking({ hosts: ["api.example.com"], config: [{ name: "CITY", suggested: "Umeå" }] }));
     assert.equal(held.status, "review", held.log.join("\n"));

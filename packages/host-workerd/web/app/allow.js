@@ -10,7 +10,7 @@ export { allowSheet, readAllowAsk };
 /** The areas a tool may ask about, by Hewn's name for each. */
 const AREAS = { agents: "how agents work" };
 /** What may be set in each area, and the values each takes, in Hewn's words (as Settings and Agents say them). */
-const MODES = { wait: "Checking required", live: "Full auto" };
+const MODES = { wait: "Checking required", live: "Auto mode" };
 const READING = { always: "Every time", asked: "When I ask" };
 const LOOKS = { both: "Critique and craft", critique: "Critique only", craft: "Craft only", off: "Off" };
 const ASKABLE = { agents: { approvalMode: ["wait", "live"], codeReading: ["always", "asked"], secondLook: ["both", "critique", "off"] } };

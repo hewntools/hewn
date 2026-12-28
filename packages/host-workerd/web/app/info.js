@@ -105,9 +105,9 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
+        h("p", { class: "muted" }, "The data is deleted, with a backup kept."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
-        hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
+        hasSample && h("label", { class: "check" }, replay, " Install sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
       ];
     },

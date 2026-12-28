@@ -65,7 +65,7 @@ async function passkeySheet() {
       // No public address yet: the way forward is that sheet, opened from here.
       const toAddress = !here && !settings?.hosted && !remote?.url && h("button", { class: "primary", onclick: () => close("address") }, "Set up the public address");
       return [
-        sheetHead(null, "A passkey", here ? "On this device: it signs in with Face ID, a fingerprint or the screen lock." : where),
+        sheetHead(null, "A passkey", here ? "On this device, you sign in with Face ID, a fingerprint or the screen lock." : where),
         // On the machine Hewn runs on, with an address: the command that signs another device in, to copy.
         !here && !settings?.hosted && remote?.url && commandBlock(`${CLI} open --print`),
         sheetActions(h("button", { onclick: () => close(false) }, here ? "Cancel" : "Close"), here ? add : toAddress),

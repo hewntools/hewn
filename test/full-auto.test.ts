@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; on Full auto
+// An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; in auto mode
 // ("live") it goes live once the checks pass, and only new access and new settings wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
@@ -70,7 +70,7 @@ function harness() {
   return { t, mode, second, active, modify, warnWith };
 }
 
-describe("approval mode: Checking required and Full auto", () => {
+describe("approval mode: Checking required and Auto mode", () => {
   let h: ReturnType<typeof harness>;
   beforeEach(async () => {
     h = harness();
@@ -78,13 +78,13 @@ describe("approval mode: Checking required and Full auto", () => {
   });
   afterEach(() => h.t.cleanup());
 
-  test("every agent starts on Checking required; the owner can choose Full auto and back, nothing else; Activity has it", () => {
+  test("every agent starts on Checking required; the owner can choose Auto mode and back, nothing else; Activity has it", () => {
     const { t } = h;
     assert.deepEqual(t.platform.agents(USER).map((a) => a.approvalMode), ["wait", "wait", "wait"]);
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
     assert.equal(t.platform.agentStore.approvalMode("claude-code"), "live");
     assert.equal(t.platform.agents(USER).find((a) => a.id === "claude-code")!.approvalMode, "live");
-    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request", /Checking required.*Full auto/));
+    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request", /Checking required.*Auto mode/));
     assert.throws(() => t.platform.updateAgent(t.claude, "claude-code", { approvalMode: "live" }), code("forbidden"));
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
     assert.equal(t.platform.agentStore.approvalMode("claude-code"), "wait");
@@ -96,7 +96,7 @@ describe("approval mode: Checking required and Full auto", () => {
     );
   });
 
-  test("on Full auto a change goes live once the checks pass: with a warning (its log keeps it), an added operation, a changed screen", async () => {
+  test("in auto mode a change goes live once the checks pass: with a warning (its log keeps it), an added operation, a changed screen", async () => {
     const { t, mode, active, modify, warnWith } = h;
     mode(t.claude, "live");
     const KEYISH: CheckWarning = { check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 };
@@ -115,7 +115,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("ui-counter"), 2);
   });
 
-  test("on Full auto a change to a connection goes live; anything new it reaches waits", async () => {
+  test("in auto mode a change to a connection goes live; anything new it reaches waits", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "secret-echo"));
     mode(t.claude, "live");
@@ -128,7 +128,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("secret-echo"), 2, "not live");
   });
 
-  test("on Full auto new access and new settings wait, saying what they ask for: a host, a key, a setting", async () => {
+  test("in auto mode new access and new settings wait, saying what they ask for: a host, a key, a setting", async () => {
     const { t, mode, active, modify } = h;
     mode(t.claude, "live");
     const host = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
@@ -159,7 +159,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("secret-echo"), 1);
   });
 
-  test("on Full auto a new tool goes live once it passes, unless it asks for access or a setting", async () => {
+  test("in auto mode a new tool goes live once it passes, unless it asks for access or a setting", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
@@ -214,7 +214,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
   const expected = { wait: "review", live: "promoted" } as const;
 
   for (const m of ["wait", "live"] as const) {
-    test(`${m === "wait" ? "Checking required" : "Full auto"}: the owner's Retry, Continue and Ask builder to fix (retryOf) of an agent's failed change: ${expected[m]}`, async () => {
+    test(`${m === "wait" ? "Checking required" : "Auto mode"}: the owner's Retry, Continue and Ask builder to fix (retryOf) of an agent's failed change: ${expected[m]}`, async () => {
       const { t, mode } = h;
       mode(t.claude, m);
       // Retry.
@@ -244,7 +244,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
       assert.equal(continued.status, expected[m], continued.log.join("\n"));
     });
 
-    test(`${m === "wait" ? "Checking required" : "Full auto"}: Hewn's own retry after a restart (autoRetryOf) of the owner's retry of an agent's change: ${expected[m]}`, async () => {
+    test(`${m === "wait" ? "Checking required" : "Auto mode"}: Hewn's own retry after a restart (autoRetryOf) of the owner's retry of an agent's change: ${expected[m]}`, async () => {
       const { t, mode } = h;
       mode(t.claude, m);
       t.queue(halfDone);
@@ -301,7 +301,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
     mode(t.claude, "live");
     // Ask builder to fix is on a held build's warnings.
     warnWith({ check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 });
-    // Held on Full auto for what it asks for; the owner's fix of it is held again.
+    // Held in auto mode for what it asks for; the owner's fix of it is held again.
     const held = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
     assert.equal(held.status, "review");
     t.queue(reword);
@@ -322,7 +322,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
   });
 });
 
-describe("Full auto decides on the live version as it is when the checks pass", () => {
+describe("Auto mode decides on the live version as it is when the checks pass", () => {
   let h: ReturnType<typeof harness>;
   beforeEach(async () => {
     h = harness();
@@ -362,7 +362,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
   });
 
-  test("deleted while it's checked: it waits (Full auto), and Allow refuses it", async () => {
+  test("deleted while it's checked: it waits (Auto mode), and Allow refuses it", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     const v = (t.platform as any).d.validation;
@@ -506,13 +506,13 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     }
   });
 
-  test("an Allow and a Full auto change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
+  test("an Allow and an auto mode change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
     const { t, mode, active } = h;
     // Held (Checking required) on v1.
     t.queue(column("a"));
     const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a" })).buildId);
     assert.equal(held.status, "review");
-    // A Full auto change on v1 too, made to migrate slowly; the Allow comes while it migrates.
+    // An auto mode change on v1 too, made to migrate slowly; the Allow comes while it migrates.
     mode(t.claude, "live");
     const hold = holdMigration();
     try {
@@ -528,14 +528,14 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       assert.match(allowed.log.join("\n"), /the tool changed while this went live/);
       assert.ok(!allowed.log.some((l) => /migrations applied|state backed up/.test(l)), "it backed up and migrated nothing");
       assert.equal(await backups(), before, "no backup of its own");
-      assert.equal(active(), 2, "the Full auto change stays live");
+      assert.equal(active(), 2, "the Auto mode change stays live");
       assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result !== undefined, true);
     } finally {
       hold.undo();
     }
   });
 
-  test("a version that moved before the lock: the build fails (or waits, on Full auto) before any backup or migration, a new tool's too", async () => {
+  test("a version that moved before the lock: the build fails (or waits, in auto mode) before any backup or migration, a new tool's too", async () => {
     const { t, active } = h;
     // The owner's own change, built on v1; rolled back to... v1 is the only one: make v2 first, then roll back while it's checked.
     assert.equal((await h.modify(WEB_USER, reword)).status, "promoted");
@@ -641,7 +641,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.deepEqual(key.review!.asks, { grants: [], settings: ["API_TOKEN"] });
   });
 
-  test("the agent's own code (capabilities_submit) and a widgets build go live on Full auto", async () => {
+  test("the agent's own code (capabilities_submit) and a widgets build go live in auto mode", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
@@ -684,7 +684,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal(held.status, "review");
     mode(t.claude, "live");
     await new Promise((r) => setTimeout(r, 100));
-    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review", "switching to Full auto lets nothing go");
+    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review", "switching to Auto mode lets nothing go");
     assert.equal((await modify(t.claude, reword)).status, "promoted");
     assert.equal(t.platform.getBuild(USER, held.buildId).status, "review");
   });
@@ -732,7 +732,7 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     const seen = t.platform.getBuild(other, held.buildId);
     assert.equal(seen.review!.approval, undefined);
     assert.equal(seen.review!.asks, undefined);
-    assert.doesNotMatch(JSON.stringify(seen), /Checking required|Full auto/);
+    assert.doesNotMatch(JSON.stringify(seen), /Checking required|Auto mode/);
     assert.match(seen.instructions!, /waits for the owner's review/);
     assert.equal((await t.platform.waitForBuild(other, held.buildId, { timeoutMs: 100 })).review!.approval, undefined);
     assert.ok(!seen.log.some((l) => /goes live \(/.test(l)), seen.log.join("\n"));

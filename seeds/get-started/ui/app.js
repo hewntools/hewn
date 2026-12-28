@@ -329,7 +329,7 @@ const STYLES = [
 
 /** Each question under Change the answers, its answers in Hewn's words (the same as Settings and Agents). */
 const QUESTIONS = [
-  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Full auto", "Each change goes live after the checks."]] },
+  { key: "approvalMode", title: "Before a change goes live", answers: [["wait", "Checking required", "You approve each change after the checks."], ["live", "Auto mode", "Each change goes live after the checks."]] },
   { key: "codeReading", title: "Reading code", answers: [["always", "Every time", "Your builder reads each change and says what it does with your data."], ["asked", "When I ask", "The code is read when you ask."]] },
   { key: "secondLook", title: "Second look for new apps", answers: [["both", "Critique and craft", "The page gets a critique, then the details."], ["critique", "Critique only", "The page gets a critique, without the details."], ["off", "Off", "New apps get no second look."]] },
 ];

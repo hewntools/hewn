@@ -30,7 +30,7 @@ describe("the Skill: build a Hewn app", () => {
     // How to read the pack's schedules, and what the check sends back.
     for (const how of ["`schedules`", "`name@version`", "`structuredContent.screenshots`", "`screenshots: false`", "`screenshots: \"all\"`"]) assert.ok(s.includes(how), how);
     // The pack downloaded and unzipped into your workspace, or paged; what passes goes live or waits by the agent's mode.
-    for (const how of ["`download.url`", "unzip it into your workspace", "page the pack", "fetch it once, yourself", "`paths`", "on Checking required it waits; on Full auto it goes live"]) assert.ok(s.includes(how), how);
+    for (const how of ["`download.url`", "unzip it into your workspace", "page the pack", "fetch it once, yourself", "`paths`", "on Checking required it waits; in auto mode it goes live"]) assert.ok(s.includes(how), how);
     assert.ok(!/into your folder|in your folder/.test(s), "the pack goes into your workspace");
     // What the pack gives the client, the Skill may name; what only a builder's workspace has, it may not.
     for (const word of ["BUILDER.md", "BRIEF.md", "OWNERS_WORDS.md", "attachments/", "`check` tool"]) assert.ok(!s.includes(word), `the Skill says ${word}`);

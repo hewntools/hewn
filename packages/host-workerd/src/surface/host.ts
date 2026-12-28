@@ -45,7 +45,7 @@ export interface Settings {
   codeReading?: "always" | "asked";
   /**
    * The choice an agent's approval sheet starts from for its new tools and changes, once a style in Get started set it
-   * through Hewn's Allow (#506): "wait" (Checking required) or "live" (Full auto). Unset: the sheet doesn't ask, and a new
+   * through Hewn's Allow (#506): "wait" (Checking required) or "live" (Auto mode). Unset: the sheet doesn't ask, and a new
    * agent starts as Checking required. Nothing is set for an agent until the owner approves it.
    */
   agentApprovalMode?: "wait" | "live";

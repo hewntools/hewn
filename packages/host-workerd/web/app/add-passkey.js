@@ -45,7 +45,7 @@ async function passkeyPage(q) {
         { class: "signin" },
         h("div", { class: "signin-art", "aria-hidden": "true" }, art),
         h("div", { class: "display signin-title" }, `Add this ${device}`),
-        h("div", { class: "muted" }, `Next time it signs in with ${unlock}.`),
+        h("div", { class: "muted" }, `Next time you sign in with ${unlock}.`),
         passkeysSupported() ? [h("label", { class: "field" }, h("span", { class: "label" }, "Name"), name), add, h("a", { class: "btn ghost wide", href: then }, "Not now"), status] : [h("div", { class: "muted" }, "This browser can't make passkeys."), h("a", { class: "btn lg wide", href: then }, "Continue")],
       ),
     ),

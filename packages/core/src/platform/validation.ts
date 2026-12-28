@@ -946,7 +946,7 @@ export class Validation extends Domain {
   /**
    * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
    * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode, as it is
-   * now: on Checking required ("wait") everything waits; on Full auto ("live") what asks for new access or a new
+   * now: on Checking required ("wait") everything waits; in auto mode ("live") what asks for new access or a new
    * setting against the live version as it is now waits (`asksOf`), as does a build whose version moved under it (a
    * rollback, another change: the owner's Allow refuses it, approveBuild). A fix the owner asked for of a held build
    * ("Ask builder to fix") waits again: they haven't allowed it yet. A held one keeps its four renders for the card.
@@ -1403,7 +1403,7 @@ const newToolReview = (manifest: CapabilityManifest, contentHash: string, views:
 /**
  * What a candidate asks for that the live version doesn't (a new tool: all of it): grants (a host, a key, another
  * tool's operations, a model) and settings, a setting or a key whose description, label or kind changed among them
- * (its words ask the owner for a value). On Full auto these wait for the owner; undefined, nothing new.
+ * (its words ask the owner for a value). In auto mode these wait for the owner; undefined, nothing new.
  */
 function asksOf(live: CapabilityManifest | undefined, candidate: CapabilityManifest, asked: string[] = wantedGrants(candidate)): BuildReview["asks"] {
   const had = new Set(live ? wantedGrants(live) : []);
