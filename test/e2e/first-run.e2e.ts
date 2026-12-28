@@ -1249,6 +1249,8 @@ try {
     const sheet = page.locator("dialog.allow-sheet[open]");
     try {
       await start();
+      // On Finish setup, where the In Settings list is, whichever step the steps before left it on.
+      await page.evaluate(() => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) }));
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
       await getStarted().getByRole("list", { name: "In Settings" }).waitFor({ timeout: 15_000 });
