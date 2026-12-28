@@ -521,6 +521,9 @@ try {
   });
 
   await step("Get started: Ask for this change… on an app not installed says so and asks nothing; installed, the first asks who builds, in Hewn's own sheet, where Codex can't be picked and says how to fix, then the app's Change box holds the words, unsent (#478, #839)", async () => {
+    // Before part(1), yet it installs and deletes its own Habits: once, in part 2, beside hewn.change (the parts have a
+    // time limit each).
+    if (onlyPart && onlyPart !== 2) return;
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
