@@ -85,7 +85,8 @@ async function shareSheet(c, { version } = {}) {
         const chosen = l.choices.find((x) => x.id === l.id) ?? { id: l.id, label: l.id, line: "" };
         const select = h("select", { class: "license-select", "aria-label": "License", onchange: (e) => setLicense({ license: e.target.value }) }, l.choices.map((x) => h("option", { value: x.id, selected: x.id === l.id }, x.label)));
         // The line follows the name as it's typed; saving it redraws nothing, so a click on Download right after still counts.
-        const notice = h("span", { class: "sub mono" }, l.copyright);
+        // The copyright line as the LICENSE file has it, a record: no glyph (data-bare-name).
+        const notice = h("span", { class: "sub mono", "data-bare-name": "" }, l.copyright);
         const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your apps" });
         holder.addEventListener("input", () => {
           const who = holder.value.trim() || `the ${check.name} authors`;
@@ -129,7 +130,8 @@ async function shareSheet(c, { version } = {}) {
                   // The name first, and the notice under it shows what it makes (the steward on #851).
                   !l.elsewhere && h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
                   // A fork's notice names both authors: the original's line above the owner's copyright line, as the LICENSE has them.
-                  l.fork && h("span", { class: "sub mono" }, l.fork.line),
+                  // The original named with its glyph, as a tool is everywhere in Hewn; the file has the plain line.
+                  l.fork && h("span", { class: "sub mono" }, "Forked from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), l.fork.by ? ` by ${l.fork.by}` : ""),
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
                   l.elsewhere && h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it."),

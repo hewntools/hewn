@@ -3859,7 +3859,7 @@ export const operations = {
     if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
     // Why it's all rights reserved: the file of the original goes along, as it came; and both authors are named.
     await sheet.getByText(/^The license file from .+ is shared unchanged\.$/).waitFor();
-    await sheet.getByText(/^Forked from .+ by Grace Hopper$/).waitFor();
+    await sheet.locator(".sub.mono", { hasText: /^Forked from .+ by Grace Hopper$/ }).locator(".cap-ref").waitFor();
     await sheet.getByText(/^Copyright \(c\) \d{4} /).waitFor();
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
