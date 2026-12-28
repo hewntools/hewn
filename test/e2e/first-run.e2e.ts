@@ -17,8 +17,8 @@
 // CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
 // Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
 // the first build: what the others build on; a few of them run in one part only, and say so), then its own steps in
-// order. Steps that lean on an earlier one's state
-// stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
+// order. Steps that lean on an earlier one's state stay in one part; a step a later part needs too says so (`alsoIn`).
+// A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
