@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 9,
+  "version": 10,
   "versions": [
     {
       "version": 1,
@@ -49,6 +49,11 @@
     {
       "version": 9,
       "line": "Sample briefs, offered unticked on the install sheet",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 10,
+      "line": "A brief not sent says what happened and why, a line each, with a button to the connection",
       "date": "2026-12-28"
     }
   ],

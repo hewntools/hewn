@@ -76,7 +76,8 @@ body { font-family: var(--body); }
 .t-content { margin: 0; font-size: 15.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; font-size: 12.5px; color: var(--text-2); }
 .t-meta .late { color: var(--tomato-ink); font-weight: 600; }
-.t-meta .time { font-variant-numeric: tabular-nums; }
+/* A task's time reads in its line: parts.css (loaded for the loader) sets a .time column for lists of its own. */
+.t-meta .time { min-width: 0; text-align: inherit; flex: initial; font-variant-numeric: tabular-nums; }
 /* The link out (#681's pattern): the service's own mark with the open-in-new icon. */
 .out { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
 .out:hover { background: var(--surface-2); color: var(--text); }
@@ -84,20 +85,28 @@ body { font-family: var(--body); }
 .out .ne { width: 12px; height: 12px; display: block; }
 
 .calm { margin: var(--s3) 0 0; font: 650 16px/1.3 var(--round); color: var(--leaf); }
-.unread { margin: var(--s3) 0 0; color: var(--text-2); font-size: 14px; }
 
 /* Add a task. */
 .add { display: flex; gap: 8px; margin-top: var(--s5); }
 .add input { flex: 1; min-width: 0; }
 .add .when { flex: 0 0 8.5em; }
 
-.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
-.fetched { margin: 0; font-size: 12.5px; color: var(--text-3); }
+/* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Refresh on the right; a long line wraps above it. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.foot > button { margin-left: auto; }
+/* A failed read: the reason, then Try again and Go to the connection, on one row; stacked full width on a phone. */
+#fetch-error { align-items: center; }
+#fetch-error > p { flex: 1 1 auto; min-width: 0; }
+#fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
 
 .toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px; box-shadow: var(--shadow-2, 0 4px 16px rgb(0 0 0 / 0.2)); }
 
 @media (max-width: 480px) {
+  #fetch-error { flex-wrap: wrap; }
+  #fetch-error > p { flex: 1 1 calc(100% - 20px); }
+  #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
   .add .when { flex-basis: 7.5em; }
   .hero h1 { font-size: 34px; }
   .ring { width: 92px; height: 92px; }

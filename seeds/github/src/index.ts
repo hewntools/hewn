@@ -35,13 +35,13 @@ async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't GitHub's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GitHubError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new GitHubError(401, "GitHub refused the secret, so replace it in Connections.");
+  if (r.status === 401) throw new GitHubError(401, "GitHub refused the GitHub secret (Token).");
   if ((r.status === 403 || r.status === 429) && r.headers.get("x-ratelimit-remaining") === "0") {
     const reset = Number(r.headers.get("x-ratelimit-reset"));
     const minutes = Number.isFinite(reset) && reset > 0 ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : 0;
-    throw new GitHubError(r.status, `GitHub's rate limit for this secret is used up${minutes ? `. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}` : ""}.`);
+    throw new GitHubError(r.status, `The GitHub rate limit is used up${minutes ? ` for ${minutes} more minute${minutes === 1 ? "" : "s"}` : ""}.`);
   }
-  if (r.status === 404) throw new GitHubError(404, `${what} isn't there, or this secret can't read it.`);
+  if (r.status === 404) throw new GitHubError(404, `${what} isn't there, or the GitHub secret (Token) can't read it.`);
   throw new GitHubError(r.status, `GitHub answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -84,10 +84,17 @@ const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const UA = "hewn-github/1 (+https://github.com/hewntools/hewn)";
 /** A GitHub secret (Post) that runs out within this long is renewed first (post_access). */
 const RENEW_MS = 5 * 60_000;
-const PENDING = "GitHub doesn't have the code yet, so type it there first.";
-const RAN_OUT = "The code ran out, so press Back for a new one.";
-const DENIED = "GitHub didn't let the sign-in through, so press Back for a new code.";
-const SIGN_IN_AGAIN = "GitHub refused the GitHub secret (Post), so sign in again on the GitHub connection page.";
+const PENDING = "GitHub doesn't have the code yet.";
+const RAN_OUT = "The code ran out.";
+const DENIED = "GitHub didn't let the sign-in through.";
+/** GitHub's codes for a sign-in that didn't go through, in words. */
+const SIGN_IN_ERRORS: Record<string, string> = {
+  incorrect_device_code: "The sign-in ran out.",
+  access_denied: "GitHub turned down the sign-in.",
+  device_flow_disabled: "GitHub turned down the sign-in.",
+  incorrect_client_credentials: "GitHub turned down the sign-in.",
+};
+const SIGN_IN_AGAIN = "GitHub refused the GitHub secret (Post).";
 
 /**
  * The GitHub secret (Post), as kept: GitHub's user token and its refresh token, and when each runs out (milliseconds
@@ -122,7 +129,7 @@ async function signInPost(path: string, params: Record<string, string>): Promise
   } catch {
     // not JSON
   }
-  if (!r.ok || !data || typeof data !== "object") throw new Error(`GitHub answered ${r.status} to the sign-in, so try again.`);
+  if (!r.ok || !data || typeof data !== "object") throw new Error(`GitHub answered ${r.status} to the sign-in.`);
   return data as Record<string, unknown>;
 }
 
@@ -153,8 +160,8 @@ async function postRefusal(r: Response, repo: string): Promise<string> {
   if (r.status === 403 && said.startsWith("egress denied")) return `The request wasn't sent: ${said.slice("egress denied: ".length)}.`;
   if (r.status === 401) return SIGN_IN_AGAIN;
   if ((r.status === 403 || r.status === 429) && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.get("retry-after"))) return "GitHub is asking to wait a while before posting again.";
-  if (r.status === 403) return `GitHub didn't let the GitHub secret (Post) create an issue on ${repo}. Sign in again on the GitHub connection page.`;
-  if (r.status === 404) return `The GitHub secret (Post) can't reach ${repo} on GitHub.`;
+  if (r.status === 403) return `GitHub didn't let the GitHub secret (Post) create an issue on ${repo}.`;
+  if (r.status === 404) return `The GitHub secret (Post) can't reach ${repo}.`;
   if (r.status === 410) return `Issues are turned off on ${repo}.`;
   if (r.status === 422) {
     const message = (() => {
@@ -166,7 +173,7 @@ async function postRefusal(r: Response, repo: string): Promise<string> {
     })();
     return `GitHub didn't take the issue${message ? `: ${message.slice(0, 200)}` : ""}.`;
   }
-  return `GitHub answered ${r.status} to the post. Try again.`;
+  return `GitHub answered ${r.status} to the post.`;
 }
 
 const labelNames = (labels: Label[]) => labels.map((l) => (typeof l === "string" ? l : (l.name ?? ""))).filter(Boolean);
@@ -249,7 +256,7 @@ export const operations = {
     const started = startedOf(input.state);
     if (!started) {
       const d = await signInPost("/login/device/code", { client_id: CLIENT_ID });
-      if (typeof d.device_code !== "string" || typeof d.user_code !== "string") throw new Error("GitHub didn't give a code, so try again.");
+      if (typeof d.device_code !== "string" || typeof d.user_code !== "string") throw new Error("GitHub didn't give a code.");
       const s: Started = { d: d.device_code, c: d.user_code.slice(0, 32), l: devicePage(d.verification_uri), e: Date.now() + (typeof d.expires_in === "number" ? d.expires_in : 900) * 1000 };
       return waiting(JSON.stringify(s), s);
     }
@@ -258,7 +265,8 @@ export const operations = {
     if (t.error === "authorization_pending" || t.error === "slow_down") return waiting(input.state!, started, PENDING);
     if (t.error === "expired_token") return waiting(input.state!, started, RAN_OUT);
     if (t.error === "access_denied") return waiting(input.state!, started, DENIED);
-    if (typeof t.access_token !== "string" || !t.access_token) throw new Error(`GitHub didn't sign in${typeof t.error === "string" ? ` (${t.error.slice(0, 60)})` : ""}. Press Back and try again.`);
+    // GitHub's code is an id: the known ones in words, any other left out.
+    if (typeof t.access_token !== "string" || !t.access_token) throw new Error(SIGN_IN_ERRORS[String(t.error)] ?? "GitHub didn't sign in.");
     ctx.updateSecret("GITHUB_POST", JSON.stringify(postOf(t, Date.now())));
     return { status: "connected" };
   },
@@ -294,7 +302,7 @@ export const operations = {
   /** An issue on hewntools/hewn, posted with the GitHub secret (Post). Never renews it: post_access does. */
   async "create_issue@1"(input: { repo: string; title: string; body?: string }, ctx: Ctx) {
     const post = readPost(ctx);
-    if (!post) throw new Error("There's no GitHub secret (Post) yet, so sign in on the GitHub connection page.");
+    if (!post) throw new Error("There's no GitHub secret (Post) yet.");
     const r = await fetch(`${API}/repos/${repoPath(input.repo)}/issues`, {
       method: "POST",
       headers: { accept: "application/vnd.github+json", "content-type": "application/json", authorization: `Bearer ${post.access_token}`, "x-github-api-version": "2022-11-28", "user-agent": UA },

@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 "use strict";
+
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
 (() => {
   const app = document.getElementById("app");
   const toasts = document.getElementById("toasts");
   const HOUR = 3_600_000;
-  const STALE_MS = 30 * 60_000;
+  const STALE_MS = 24 * 3600_000;
   const RATING_WORD = { none: "Too light", low: "Low", possible: "Possible", good: "Good" };
   const RANK = { none: 0, low: 1, possible: 2, good: 3 };
   // The owner's zone (Settings › General), else the browser's.
@@ -569,7 +584,7 @@
   // ---------- regions ----------
 
   function shell() {
-    app.innerHTML = `<div id="r-bar"></div><div id="r-form"></div><div id="r-tonight"></div><div id="r-latest"></div><div id="r-history"></div>`;
+    app.innerHTML = `<div id="r-bar"></div><div id="r-form"></div><div id="r-error"></div><div id="r-tonight"></div><div id="r-latest"></div><div id="r-history"></div><div id="r-foot"></div>`;
   }
   const region = (id) => document.getElementById(id);
 
@@ -592,8 +607,6 @@
     const t = S.tonight, d = S.dark;
     const head = `<div class="sec-head"><h2>Tonight</h2>${S.tonightDate ? `<span class="when">${esc(dayLong(S.tonightDate))}</span>` : ""}</div>`;
     let verdict;
-    // Nothing here fetches on a tap: the screen fetches when it opens (again if what's stored is older than the
-    // sources' half-hour cache), and a schedule keeps tonight fresh.
     if (t) {
       verdict = `<div class="verdict" data-rating="${esc(t.rating)}">
         ${head}
@@ -601,7 +614,6 @@
         ${scaleHTML(t.rating)}
         ${t.verdict ? `<p class="verdict-line">${esc(t.verdict)}</p>` : ""}
         <p class="reason">${esc(t.reason)}</p>
-        <div class="actions-row"><span class="fetched">${esc(readLine(t))}${S.fetch === "fetching" ? "<br>Updating…" : S.fetch === "failed" ? "<br>Couldn't update" : ""}</span></div>
       </div>`;
     } else if (S.fetch === "fetching") {
       verdict = `<div class="verdict" data-rating="unknown">
@@ -609,11 +621,9 @@
         <div class="word muted-word">Checking the forecast…</div>
       </div>`;
     } else {
-      const failed = S.fetch === "failed";
       verdict = `<div class="verdict" data-rating="unknown">
         ${head}
         <div class="word muted-word">No forecast yet</div>
-        ${failed ? `<div class="notice info">Tonight's forecast couldn't be fetched, so check that you're online and that NOAA and MET Norway are allowed.</div>` : ""}
       </div>`;
     }
 
@@ -764,9 +774,76 @@
     if (!region("r-bar")) shell();
     renderBar();
     renderForm();
+    renderError();
     renderTonight();
     renderLatest();
     renderHistory();
+    renderFoot();
+  }
+
+  // ---------- Refresh (DESIGN-SYSTEM › Refresh) ----------
+
+  /** How often the forecast is read on its own: the listing's suggested schedule, daily (a page can't read the owner's own). */
+  const SCHEDULE_MS = 24 * 3600_000;
+  /** A read that failed, by hand or on its own: the notice above tonight, with Try again (no connection to go to). */
+  function renderError() {
+    const el = region("r-error");
+    if (!el) return;
+    // While it reads again, a notice already there stays (focus on Try again stays with it); it goes when the read is done.
+    if (S.fetch === "fetching") return;
+    if (S.fetch !== "failed") return void el.replaceChildren();
+    if (el.querySelector(".fetch-error")) return;
+    const box = Object.assign(document.createElement("div"), { className: "notice danger fetch-error" });
+    box.setAttribute("role", "alert");
+    const line = Object.assign(document.createElement("p"), { textContent: "The forecast couldn't be read." });
+    const again = Object.assign(document.createElement("button"), { type: "button", className: "sm", textContent: "Try again" });
+    again.dataset.act = "refresh";
+    box.append(line, again);
+    el.replaceChildren(box);
+  }
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * The foot row, last: a quiet line once the forecast was read longer ago than twice the schedule, and Refresh. While it
+   * reads, Refresh keeps focus, takes aria-disabled and aria-busy and shows the loader and Reading…, so it's changed in
+   * place, never drawn again.
+   */
+  function renderFoot() {
+    const el = region("r-foot");
+    if (!el) return;
+    if (!el.firstChild) el.innerHTML = `<footer class="foot"><p class="fetched"></p><button type="button" class="sm" data-act="refresh">Refresh</button><p class="visually-hidden" role="status"></p></footer>`;
+    const at = S.tonight ? Date.parse(S.tonight.fetched_at) : NaN;
+    // Only a line that needs you: a sample forecast (#884), or a read older than twice the schedule.
+    el.querySelector(".fetched").textContent = S.tonight?.sample ? "This is a sample forecast until the forecast is read." : Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${readAgo(S.tonight.fetched_at)}.` : "";
+    const on = S.fetch === "fetching";
+    const button = el.querySelector("button");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    el.querySelector("[role=status]").textContent = on ? "Reading…" : "";
+  }
+  /** Read tonight's forecast: Refresh reads Reading… meanwhile, and a failure is the notice, never a toast. */
+  async function readTonight(quiet) {
+    if (S.fetch === "fetching") return;
+    S.fetch = "fetching";
+    renderError();
+    renderTonight();
+    renderLatest();
+    renderFoot();
+    const r = await call("fetch_tonight", { ...(S.tonightDate ? { date: S.tonightDate } : {}), ...(quiet ? { quiet: true } : {}) });
+    if (r.ok && r.value) {
+      S.tonight = r.value;
+      S.fetch = "done";
+      await reloadNights();
+    } else {
+      S.fetch = "failed";
+    }
+    renderError();
+    renderTonight();
+    renderLatest();
+    renderHistory();
+    renderFoot();
   }
 
   // ---------- the place form ----------
@@ -1049,25 +1126,11 @@
     S.loadError = [dw, t, n].find((x) => !x.ok)?.message ?? null;
     renderMain();
 
-    // Fetch quietly on open when tonight isn't stored, or when it was fetched over half an hour ago (the sources
-    // cache that long): with no Refresh, opening the screen is how it updates between scheduled fetches.
+    // Read quietly on open when tonight isn't stored, or when it was read longer ago than the schedule.
     const stale = !!S.tonight && !(Date.now() - Date.parse(S.tonight.fetched_at) < STALE_MS);
     if ((!S.tonight || stale) && !S.autoTried && !S.loadError) {
       S.autoTried = true;
-      S.fetch = "fetching";
-      renderTonight();
-      renderLatest();
-      const r = await call("fetch_tonight", { ...(S.tonightDate ? { date: S.tonightDate } : {}), quiet: true });
-      if (r.ok && r.value) {
-        S.tonight = r.value;
-        S.fetch = "done";
-        await reloadNights();
-      } else {
-        S.fetch = "failed";
-      }
-      renderTonight();
-      renderLatest();
-      renderHistory();
+      await readTonight(true);
     }
   }
 
@@ -1099,6 +1162,8 @@
       S.selected = null;
       renderHistory();
       if (was) region("r-history").querySelector(`[data-night="${CSS.escape(was)}"]`)?.focus();
+    } else if (act === "refresh") {
+      await readTonight(false);
     } else if (act === "show-all") {
       S.limit = 60;
       b.disabled = true;

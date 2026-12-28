@@ -61,7 +61,7 @@ const PAGES = 20;
 const MATCH = 0.1;
 
 const CONNECT = "Connect Garmin to bring in your runs.";
-const REFUSED = "Garmin refused the secret, so replace it in Connections.";
+const REFUSED = "Garmin refused the secret.";
 const UNREAD = "Garmin couldn't be read.";
 
 /** What the Garmin connection said, without the "list_activities@1 failed: " Hewn puts before it. */
@@ -89,7 +89,7 @@ function garminTrouble(e: unknown): string | null {
   const m = said(e);
   const problem = /^Garmin refused the (secret|token)\b|^Garmin answered 40[13]\b/.test(m)
     ? REFUSED
-    : /^Garmin answered (429|5\d\d)\b|^Garmin's limit on requests is used up|^Garmin gave no token|^Garmin's answer for .* wasn't a list|^The request wasn't sent|fetch failed|timed? ?out|deadline exceeded/i.test(m)
+    : /^Garmin answered (429|5\d\d)\b|^(The Garmin|Garmin's) limit on requests is used up|^Garmin gave no token|^Garmin's answer for .* wasn't a list|^The request wasn't sent|fetch failed|timed? ?out|deadline exceeded/i.test(m)
       ? UNREAD
       : null;
   if (problem) console.log(`Garmin couldn't be read: ${m}`);

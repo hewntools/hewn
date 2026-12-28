@@ -94,11 +94,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * own words go to the log.
  */
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Notion in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Notion connection isn't set up yet.";
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Notion couldn't be read: ${m}`);
   // The Notion connection's words for a secret it won't take (401): "Notion refused the secret…".
-  if (/refused the secret/i.test(m)) return "Notion refused the secret, so replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Notion refused the secret.";
   // Its words for a database it can't see (404): most often one not shared with the connection, the first thing missed.
   if (/isn't shared/i.test(m)) return "The database isn't shared with the Notion connection, or is gone.";
   return "Notion couldn't be read.";
@@ -174,8 +174,15 @@ async function listDatabases(ctx: Ctx) {
  */
 async function refresh(ctx: Ctx) {
   const r = row(ctx.db);
-  // None picked, or the sample's (in no Notion): nothing to read.
-  if (!r.database_id || r.database_id === SAMPLE) return;
+  // None picked: nothing to read.
+  if (!r.database_id) return;
+  // The sample's database is in no Notion: a read asks only whether the Notion connection can be read, so Refresh by
+  // hand says when it isn't set up, and the sample stays.
+  if (r.database_id === SAMPLE) {
+    const error = await ctx.call(NOTION, "list_databases@1", { page_size: 1 }).then(() => null, (e: unknown) => message(e));
+    ctx.db.prepare("UPDATE backlog SET error = ? WHERE one = 1").run(error);
+    return;
+  }
   try {
     const items: Item[] = [];
     let cursor: string | null = null;
@@ -225,7 +232,7 @@ const ops = {
   "choose@1": async (input: { database_id: string; done_property: string; tag_property?: string | null }, ctx: Ctx) => {
     const { databases } = await listDatabases(ctx);
     const d = databases.find((x) => sameId(x.id, input.database_id));
-    if (!d) throw new Error("That database can't be read, so open it in Notion, add the connection under ••• › Connections and pick it again.");
+    if (!d) throw new Error("That database can't be read.");
     const done = d.properties.find((p) => p.name === input.done_property);
     if (!done || !DONE_TYPES.includes(done.type)) throw new Error(`"${input.done_property}" isn't a checkbox or a status in ${d.title || "that database"}: an item is marked done by one of those.`);
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;

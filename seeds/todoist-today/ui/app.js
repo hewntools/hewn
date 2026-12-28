@@ -2,6 +2,24 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -9,15 +27,19 @@
   const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long" });
   const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  /** Read Todoist again when the screen opens on a list older than this. */
-  const STALE_MS = 2 * 60 * 1000;
+  /** How often Todoist is read on its own: the listing's suggested schedule, hourly (a page can't read the owner's own). */
+  const SCHEDULE_MS = 3600 * 1000;
+  /** Read Todoist again when the screen opens on tasks read longer ago than the schedule. */
+  const STALE_MS = SCHEDULE_MS;
   const RING = 2 * Math.PI * 50;
 
   let data = null;
   const ticking = new Set();
 
-  /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Todoist in Connections.", "Todoist refused the secret, so replace it in Connections."];
+  // The plain lines the app keeps for a read that failed (#653): each says what happened, and the notice has the way to act.
+  const ACT = ["The Todoist connection isn't set up yet.", "Todoist refused the secret."];
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = { "Set up Todoist in Connections.": ACT[0], "Todoist refused the secret, so replace it in Connections.": ACT[1] };
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -62,14 +84,6 @@
   };
   // The link out (#681's pattern): Todoist's own mark with the open-in-new icon; its label says where it goes.
   const OUT = `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.39.014.512-.18.105-8.026 4.618-8.333 4.795-.311.18-.69.181-1 .002C5.196 11.175 0 8.15 0 8.15v2.83l4.098 2.38c.31.18.694.177 1.004 0 .26-.148 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.39.014.511-.18.106-8.026 4.619-8.333 4.795-.311.18-.69.182-1 .002C5.196 14.31 0 11.284 0 11.284v2.83l4.098 2.38c.31.18.694.177 1.004 0 .26-.148 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.39.014.511-.18.106-8.026 4.619-8.333 4.795-.311.18-.69.182-1 .002C5.196 17.443 0 14.418 0 14.418V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z"/></svg><svg class="ne" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>`;
-  /** How long ago Todoist was read, in words. */
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtShort.format(new Date(at))}`;
-  }
 
   function row(t) {
     const p = t.priority >= 2 ? ` p${5 - t.priority}` : "";
@@ -122,14 +136,41 @@
     const blank = !!data.error && unread;
     $("ring").hidden = blank;
     $("today-group").hidden = blank;
-    $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = blank || unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
-    // Only a line that needs you: a sample list, or one read three hours or more ago (a refresh runs hourly).
-    $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
+    // Only a line that needs you: a sample list, or a read older than twice the schedule.
+    $("fetched").textContent = data.saved ? "These are sample tasks until Todoist is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Todoist read ${readAgo(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.");
+    // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
+    const said = BEFORE[data.error] ?? data.error;
+    const quiet = data.saved && said === ACT[0] && !byHand;
+    failed(!data.error || quiet ? "" : ACT.includes(said) ? said : "Todoist couldn't be read.");
+  }
+
+  /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */
+  const LOADER = `<span class="loader" aria-hidden="true"><svg viewBox="-0.2 -0.2 5.2 5.2" aria-hidden="true">${[[0, 0], [1, 0], [1, 1], [1, 2], [1, 3], [1, 4], [2, 2], [3, 2], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]].map(([x, y]) => `<rect x="${x}" y="${y}" width="0.8" height="0.8" rx="0.08"/>`).join("")}</svg></span>`;
+  /**
+   * Refresh while it reads (DESIGN-SYSTEM › Refresh): it keeps focus, takes aria-disabled and aria-busy, shows the loader
+   * and Reading…, and the status says Reading… for a screen reader.
+   */
+  function reading(on) {
+    const button = $("refresh");
+    button.setAttribute("aria-disabled", String(on));
+    if (on) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
+    $("wait-status").textContent = on ? "Reading…" : "";
+  }
+  const isReading = () => $("refresh").getAttribute("aria-disabled") === "true";
+  /** Whether the last read was by hand: a quiet one that finds the connection not set up leaves sample data quiet. */
+  let byHand = false;
+
+  /** The notice above the tasks for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayNamed($("fetch-error-text"), line);
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Todoist", TODOIST), " connection"));
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */
@@ -154,11 +195,14 @@
     );
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** A read of Todoist: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  async function refresh(hand = false) {
+    if (isReading()) return;
+    byHand = hand;
+    reading(true);
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    reading(false);
+    if (r.error) return failed(r.error);
     data = r.result;
     draw();
   }
@@ -221,8 +265,8 @@
   $("add").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.isComposing) add(ev);
   });
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh(true));
+  $("retry").addEventListener("click", () => refresh(true));
 
   (async () => {
     const r = await call("list_today", {});
@@ -230,6 +274,6 @@
     data = r.result;
     draw();
     // An old list (or none): read Todoist again, quietly. What's kept stays if Todoist can't be read.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
   })();
 })();

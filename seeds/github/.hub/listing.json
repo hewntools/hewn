@@ -4,7 +4,7 @@
     "Connection",
     "Code"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,12 +20,17 @@
       "version": 3,
       "line": "The sign-in for posting says that you post as yourself",
       "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health and sign-in lines say only what happened, with the two secrets named GitHub secret (Token) and GitHub secret (Post)",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
     "message": "Connect your GitHub repositories to Hewn.",
-    "keeps": "Both GitHub secrets are kept in the secret store.",
-    "reaches": "Requests go to api.github.com with either GitHub secret and to github.com for the sign-in to post.",
+    "keeps": "The GitHub secret (Token) and the GitHub secret (Post) are kept in the secret store.",
+    "reaches": "Requests go to api.github.com to read issues with the GitHub secret (Token) and to post an issue on hewntools/hewn with the GitHub secret (Post), and to github.com for the sign-in that gives the GitHub secret (Post).",
     "findings": [
       {
         "kind": "warn",
@@ -35,7 +40,7 @@
       {
         "kind": "warn",
         "title": "create_issue posts on GitHub, once you start or confirm it",
-        "detail": "It's hitl, so it runs when you start it in Hewn and any other call waits for you, only create_issue and post_access get the optional secret for posting, and nothing changes or deletes anything on GitHub."
+        "detail": "It's hitl, so it runs when you start it in Hewn and any other call waits for you, only create_issue and post_access get the optional GitHub secret (Post), and nothing changes or deletes anything on GitHub."
       },
       {
         "kind": "ok",

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Aurora Watch's screen in a real browser (hewn #274): it has no Refresh, so opening it is how tonight's forecast
-// updates between scheduled fetches. A forecast over half an hour old is fetched again, quietly; one that fails to
-// update stays on screen and says so; a fresh one is left alone.
+// Aurora Watch's screen in a real browser (hewn #274, the Refresh pattern of #895): a forecast read longer ago than the
+// daily schedule is read again on open, quietly; a read that fails keeps the forecast on screen under a notice that
+// says so; a fresh one is left alone; Refresh in the foot reads it by hand.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -29,7 +29,7 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
    * fetch_tonight answers as `fetch` says (a fresh forecast, or the sources unreachable); every other call is the
    * tool's own. Returns the fetch_tonight inputs the screen sent and what it shows once it has settled.
    */
-  const open = async (ageMin: number, fetch: "ok" | "fails") => {
+  const open = async (ageMin: number, fetch: "ok" | "fails", { byHand = false } = {}) => {
     await installFrom(t.platform, SEED);
     t.platform.approveGrants(USER, "aurora-watch");
     await call("set_place", { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" });
@@ -62,15 +62,25 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     try {
       const page = await b.page({ name: "desk", width: 1000, height: 900, mobile: false, scale: 1 });
       await page.goto(site.url, 800);
-      const shown = () => page.eval<{ word: string; fetched: string; reason: string }>(`(() => ({ word: document.querySelector(".verdict .word")?.textContent ?? "", fetched: document.querySelector(".verdict .fetched")?.textContent ?? "", reason: document.querySelector(".verdict .reason")?.textContent ?? "" }))()`);
-      // Settled: tonight is drawn, and not updating. The screen decides to fetch as it first draws tonight (a stale one
-      // is drawn updating), so a drawn tonight that isn't updating is the end: one fetched, failed, or left alone.
-      // Waited for as long as the test may take, not a count of tries.
-      let seen = await shown();
-      // The line reads "Fetched …", then "Updating…" or "Couldn't update" on a line of its own (textContent runs them together).
-      while (!seen.fetched || /updating/i.test(seen.fetched)) {
-        await new Promise((r) => setTimeout(r, 100));
-        seen = await shown();
+      const shown = () =>
+        page.eval<{ word: string; reason: string; line: string; button: string; notice: string; retry: string }>(
+          `(() => ({ word: document.querySelector(".verdict .word")?.textContent ?? "", reason: document.querySelector(".verdict .reason")?.textContent ?? "", line: document.querySelector(".foot .fetched")?.textContent ?? "", button: document.querySelector(".foot button")?.textContent ?? "", notice: document.querySelector(".fetch-error p")?.textContent ?? "", retry: document.querySelector(".fetch-error button")?.textContent ?? "" }))()`,
+        );
+      // Settled: tonight is drawn, and Refresh isn't Reading…. The screen decides to read as it first draws tonight (a
+      // stale one is drawn with Refresh reading), so a drawn tonight with Refresh back is the end: one read, failed, or
+      // left alone. Waited for as long as the test may take, not a count of tries.
+      const settled = async () => {
+        let seen = await shown();
+        while (!seen.word || seen.button !== "Refresh") {
+          await new Promise((r) => setTimeout(r, 100));
+          seen = await shown();
+        }
+        return seen;
+      };
+      let seen = await settled();
+      if (byHand) {
+        await page.eval(`document.querySelector(".foot button").click()`);
+        seen = await settled();
       }
       return { fetched, seen, errors: page.errors };
     } finally {
@@ -79,25 +89,39 @@ describe("aurora watch's screen: opening it updates a stale forecast", () => {
     }
   };
 
-  test("fetched over half an hour ago: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: TEST_MS }, async () => {
-    const r = await open(120, "ok");
-    assert.deepEqual(r.fetched.map((i: any) => i.quiet), [true], "one quiet fetch");
+  const HOUR = 60;
+
+  test("read longer ago than the daily schedule: fetch_tonight runs quietly on open, and the new forecast is shown", { skip, timeout: TEST_MS }, async () => {
+    const r = await open(25 * HOUR, "ok");
+    assert.deepEqual(r.fetched.map((i: any) => i.quiet), [true], "one quiet read");
     assert.equal(r.seen.word, "Good");
     assert.equal(r.seen.reason, "Fetched again on open.");
-    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/i);
+    assert.equal(r.seen.notice, "", "no notice");
+    assert.equal(r.seen.line, "", "a fresh read needs no line");
     assert.deepEqual(r.errors, []);
   });
 
-  test("an update that fails keeps the forecast on screen and says it couldn't update", { skip, timeout: TEST_MS }, async () => {
-    const r = await open(120, "fails");
+  test("a read that fails keeps the forecast on screen under the notice, and the line says when it was read", { skip, timeout: TEST_MS }, async () => {
+    const r = await open(50 * HOUR, "fails");
     assert.equal(r.fetched.length, 1);
     assert.equal(r.seen.word, "Good", "the stored forecast stays");
-    assert.match(r.seen.fetched, /^Fetched .+Couldn't update$/);
+    assert.equal(r.seen.notice, "The forecast couldn't be read.");
+    assert.equal(r.seen.retry, "Try again");
+    assert.match(r.seen.line, /^Forecast read .+\.$/, "past twice the schedule");
   });
 
-  test("fetched a few minutes ago: nothing is fetched on open", { skip, timeout: TEST_MS }, async () => {
+  test("read a few minutes ago: nothing is read on open", { skip, timeout: TEST_MS }, async () => {
     const r = await open(5, "ok");
     assert.deepEqual(r.fetched, []);
-    assert.doesNotMatch(r.seen.fetched, /couldn't|updating/i);
+    assert.equal(r.seen.notice, "");
+    assert.equal(r.seen.line, "");
+    assert.equal(r.seen.button, "Refresh");
+  });
+
+  test("Refresh reads the forecast by hand, not quietly, and a failure is the notice", { skip, timeout: TEST_MS }, async () => {
+    const r = await open(5, "fails", { byHand: true });
+    assert.deepEqual(r.fetched.map((i: any) => i.quiet), [undefined], "one read by hand");
+    assert.equal(r.seen.notice, "The forecast couldn't be read.");
+    assert.equal(r.seen.word, "Good", "the stored forecast stays");
   });
 });
