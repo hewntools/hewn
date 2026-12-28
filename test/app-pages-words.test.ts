@@ -282,7 +282,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.deepEqual(groups, [
         { head: "Issue Tracker", none: "Nothing today." },
         { head: "Notion Backlog", none: "" },
-        { head: "Habits, Todoist Today and Garmin Trend", none: "No lines yet, so install or update them from Official Apps, then allow each here in Info › Allowed to." },
+        { head: "Habits, Todoist Today and Garmin Trend", none: "Install or update these apps from Official Apps, then allow each in Info › Allowed to." },
       ]);
       assert.deepEqual(page.errors, []);
     } finally {

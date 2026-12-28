@@ -149,9 +149,11 @@
     const one = tools.length === 1;
     const old = tools.some((t) => BEFORE_05.has(t.id));
     const p = el("p", "group-none");
-    // Allowed to is in this app's Info (••• › Info), not on this page: "here" says whose, under the other apps' names.
-    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
-    p.append(`No lines yet, so ${old ? "install or update" : "install"} ${one ? "it" : "them"} from Official Apps, then allow ${one ? "it" : "each"} here in `, el("b", "", "Info › Allowed to"), ".");
+    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it in
+    // this app's Info (••• › Info). The heading above names the apps, so "these apps" is right under them.
+    const shelf = el("a", "", "Official Apps");
+    shelf.href = "/#/new/tools";
+    p.append(`${old ? "Install or update" : "Install"} ${one ? "this app" : "these apps"} from `, shelf, `, then allow ${one ? "it" : "each"} in `, el("b", "", "Info › Allowed to"), ".");
     box.append(head, p);
     return box;
   }
