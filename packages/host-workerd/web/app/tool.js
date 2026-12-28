@@ -664,7 +664,7 @@ async function appPage(id, q) {
         for (const x of waiting) {
           confirmed.add(x.id);
           // Why Hewn asks, not the page (#869): this version went live without the owner's OK.
-          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " went live without your approval.");
+          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " has code from an agent that you haven't approved.");
           const yes = await confirmDialog({ title: x.confirm.title, body: [x.confirm.summary && h("div", {}, x.confirm.summary), why], confirm: x.confirm.action, hold: HITL_HOLD_MS });
           await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
         }
