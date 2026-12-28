@@ -6,7 +6,7 @@ import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, setUpText } from "./grants.js";
-import { guideStrip, sourceSheet } from "./install.js";
+import { guideStrip, sourceSheet, wentLive } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
@@ -125,7 +125,7 @@ async function buildPage(id, q) {
   const gs = q?.get("guide") === GET_STARTED ? await caps().then((all) => all.get(GET_STARTED), () => null) : null;
   const guide = gs?.version ? gs : null;
   const panel = buildPanel(id, guide ? { guide: GET_STARTED } : {});
-  const strip = guide && guideStrip(guide);
+  const strip = guide && guideStrip(guide, id);
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, strip ? h("div", { class: "guide-return" }, strip, panel.el) : panel.el)));
 }
 
@@ -421,6 +421,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
     let allowedHere = false;
     // Each step goes on only while the card is still there: an owner who has gone on gets no sheet over the next page.
     const ready = async () => {
+      // An install from Get started's ready way in: Get started goes past its door the moment it shows ready here.
+      wentLive(id);
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
       if (gone) return;
       invalidateCaps();
@@ -507,6 +509,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         // Where it went, alone; its tests only when some failed, on a line of their own.
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : (updated(b) && b.request?.source?.version) || b.resultVersion ? ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion, { of: updated(b) ? null : c })] : "Updated", h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail) }, "Open")),
         b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
+        // Its sample data stopped, so it starts empty: the builder's to fix, as on Start over.
+        b.sampleFailed && h("div", { class: "row tight" }, h("span", { class: "small grow", style: { color: "var(--warn)" } }, "The sample data didn't go in."), h("button", { class: "sm", onclick: () => openChange(c, { m: `The sample data stopped${b.sampleFailed.operation ? ` at ${b.sampleFailed.operation}` : ""}:\n${b.sampleFailed.error}\n\nFix it so the sample data goes in.` }) }, "Ask builder to fix")),
         reading,
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` })),
@@ -616,7 +620,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(","), ` ${kindWord(b)}${attempt}`]),
-        f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
+        f.detail && h("div", { class: "notice danger" }, withCommand(f.detail)),
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" })),
         b.widgetSheet && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "The widgets in every size, as drawn during the checks" })),

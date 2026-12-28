@@ -939,7 +939,8 @@ export class Sharing extends Domain {
       const r = await this.replaySample(id, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
       // Sample data that stopped part way leaves no rows of it, as on Start over: the app starts empty. Never fails the build:
       // a version that's live stays live, and the step says what's left.
-      const emptied = r.failed && r.calls > 0 ? await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "Data emptied after sample data stopped"]).then(() => true, (e) => (step(`emptying it again failed: ${(e as Error).message}`), false)) : false;
+      // Any stop empties it, the first call too (it may have written before it failed); none when there was no sample data to replay.
+      const emptied = r.failed && r.of > 0 ? await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "Data emptied after sample data stopped"]).then(() => true, (e) => (step(`emptying it again failed: ${(e as Error).message}`), false)) : false;
       return { ...r, emptied };
     }, `${id} is getting its sample data`);
     step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}${r.emptied ? "; none of it was kept" : ""}` : `sample data: ${r.calls} calls`);

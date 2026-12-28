@@ -129,7 +129,7 @@ async function openNeed(n) {
       if (x?.status === "paused") {
         const cap = await api(`/capabilities/${enc(x.capabilityId)}`);
         await schedulesSheet({ ...((await caps()).get(x.capabilityId) ?? {}), ...cap }, runnableOps(cap));
-      } else if (x) await proposalSheet(x);
+      } else if (x) await proposalSheet({ ...x, by: n.by });
     } else if (n.kind === "model") {
       const c = (await caps(true)).get(n.capabilityId);
       if (n.action === "Replace…" && c) await toolModelSheet(c, { replace: true });
