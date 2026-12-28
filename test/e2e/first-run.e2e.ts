@@ -3294,7 +3294,9 @@ try {
         await client.close();
         await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
       }
+      // The page is there already, from the late allow: opened again, on the agent's version.
       await page.goto(`${web}/#/app/hitl-counter`);
+      await page.reload();
       await fr.locator("#n", { hasText: /^2$/ }).waitFor();
       await fr.getByRole("button", { name: "+1" }).click();
       const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
