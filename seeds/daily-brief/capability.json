@@ -1,8 +1,8 @@
 {
   "id": "daily-brief",
   "name": "Daily Brief",
-  "purpose": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
-  "description": "Builds a brief from the lines the Official Apps give through their brief_lines operation (Habits, Issue Tracker, Todoist Today, Garmin Trend, Notion Backlog), each one optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Apps you built yourself are not in it, unless a builder changes it. Installing it suggests a schedule that runs send_brief each morning at 07:00, and Send now on the page sends one at once.",
+  "purpose": "Get one short message a day on Telegram with lines from your apps.",
+  "description": "Builds a brief from the lines the Official Apps give through their brief_lines operation, each one optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (no brief_lines yet) is left out without an error. It sends through the Telegram connection's send_message, so it reaches only your own chat. Apps you built yourself are not in it, unless a builder changes it. Installing it suggests a schedule that runs send_brief each morning at 07:00, and Send now on the page sends one at once.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 252,
@@ -58,6 +58,10 @@
         "optional": true
       }
     ]
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "operations": [
     {
@@ -337,6 +341,120 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "record_sample_brief",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Record a brief that was never sent, for sample data. Only the sample data an install or Start over replays can call it, and any other call is refused, so the list of sent briefs stays true. Nothing goes to Telegram. The brief is kept as the morning schedule would have sent it at 07:00, days_ago days ago, with the lines given, and remove_sample_data deletes it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days_ago": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How many days ago it went, 1 (yesterday) by default."
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tool",
+                "text"
+              ],
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "habits",
+                    "issue-tracker",
+                    "todoist-today",
+                    "garmin-trend",
+                    "notion-backlog"
+                  ],
+                  "description": "The id of the app the line comes from."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "at",
+          "text",
+          "lines"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many briefs remove_sample_data would delete: those from the sample data.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample briefs left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the briefs the sample data added, and nothing you sent.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Briefs deleted"
           }
         }
       }

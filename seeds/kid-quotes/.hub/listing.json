@@ -1,10 +1,10 @@
 {
-  "line": "Write down the funny and wise things your kids say, and see one again on Home.",
+  "line": "Keep the funny things your kids say.",
   "tags": [
     "Kids",
     "Family"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,11 +20,16 @@
       "version": 3,
       "line": "Delete a quote with its ✕ and undo it, edits save as you go, dates follow your locale, and a kid with their quotes, or the sample data, can be deleted in one step",
       "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A delete an agent asks for waits for you each time",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Write down the funny and wise things your kids say, and see one again on Home.",
-    "keeps": "Each child's name and birth date, and the quotes with their date and context, are kept in the app.",
+    "message": "Keep the funny things your kids say.",
+    "keeps": "The name and birth date of each child and the quotes with their date and context are kept in the app.",
     "reaches": "",
     "findings": [
       {

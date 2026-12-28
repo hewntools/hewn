@@ -61,7 +61,7 @@ function connectDialog(agentId) {
             h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "Show steps")),
             h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "Show steps")),
           ),
-          h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => !c.connect).map((c) => c.label).join(", ")}.`),
+          h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => c.soon).map((c) => c.label).join(", ")}.`),
           sheetActions(h("button", { onclick: () => close() }, "Close")),
         );
       };
@@ -119,13 +119,13 @@ function connectDialog(agentId) {
           const states = labels.map((_, i) => state[i] ?? (i === state.length && !error ? "live" : "todo"));
           put(
             body,
-            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`, finished && !error ? h("span", { class: "pill accent" }, "uses your apps") : null),
+            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`),
             !finished && h("ol", { class: "steps" }, labels.map((l, i) => stepRow(l, states[i], i === plan.length - 1 && states[i] === "live" ? lastLine : "", states[i] === "fail" ? error : null))),
             error && errorBox(new Error(error)),
             !finished && !error && signIn && h("div", { class: "small" }, "No browser page opened? ", h("a", { href: signIn, target: "_blank", rel: "noopener" }, "Open the sign-in page"), "."),
             waiting,
             finished && !error && offer,
-            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the apps."),
+            finished && !error && h("div", { class: "small faint" }, `Start a new ${x.label} session to use the apps.`),
             (error || finished) && sheetActions(error ? h("button", { onclick: showList }, "Back") : h("button", { class: "primary", onclick: () => close(true) }, "Done")),
           );
         };

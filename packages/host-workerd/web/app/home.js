@@ -35,9 +35,10 @@ const saveBuildModel = async (s, agent, m) => {
   return setSettings(await api("/settings", { method: "PUT", body: { jobModels: next, intake: agent } }));
 };
 /** A model choice in words: "Default model", "Fable" (a family), or the full name. */
-const modelWords = (m = {}, catalog) => {
-  const name = !m.model ? "Default model" : catalog?.models.find((x) => x.id === m.model)?.label ?? (/^[a-z]+$/.test(m.model) ? m.model[0].toUpperCase() + m.model.slice(1) : m.model);
-  return m.effort ? `${name}, ${m.effort} effort` : name;
+/** "Fable, high effort" in a list, or "Fable at high effort" inside a sentence (`inSentence`). */
+const modelWords = (m = {}, catalog, { inSentence = false } = {}) => {
+  const name = !m.model ? (inSentence ? "the default model" : "Default model") : catalog?.models.find((x) => x.id === m.model)?.label ?? (/^[a-z]+$/.test(m.model) ? m.model[0].toUpperCase() + m.model.slice(1) : m.model);
+  return m.effort ? `${name}${inSentence ? " at " : ", "}${m.effort} effort` : name;
 };
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
@@ -1279,7 +1280,7 @@ function sizeControls(grid, w) {
     const css = getComputedStyle(grid);
     const step = parseFloat(css.getPropertyValue("--step")) || 90;
     // The row's columns: the window's (--cap) or those that fit (--fit), whichever is fewer; not the tiles' count.
-    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 16);
+    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 18);
     const k = Math.min(/^(small|strip)$/.test(size) ? 2 : 4, cols);
     // Never under its own box: a tool's 36 px buttons stay 36 (a phone's medium is wider than its 3 icons).
     const s = Math.max(1, ((k - 1) * step + 68) / w);

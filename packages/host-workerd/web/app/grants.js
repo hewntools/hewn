@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, siteWords, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -30,8 +30,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among the others.
-  return h("span", {}, i.secretLabel ?? secretLabel(i.grant.slice(7), tool, secrets));
+  return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
 }
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
@@ -181,7 +180,7 @@ const kindPill = (i) =>
   i.kind === "capability"
     ? [
         kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
-        i.hitl && hitlTag(),
+        i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 
@@ -430,7 +429,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         return row;
       };
       // Its box is named for its app ("Telegram secret"), with which one in words when it has two or more.
-      const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
+      const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (fills.has(name)) return null;
         const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
@@ -476,7 +475,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
@@ -485,7 +484,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
+                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);

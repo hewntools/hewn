@@ -66,7 +66,7 @@ test("picking downloads it: downloading, then done with the version it installed
     assert.deepEqual(log, ["builder: downloaded @openai/codex 1.0.0"]);
     npm.next.gate = undefined;
     npm.next.fail = { code: 1, out: "npm error code EAI_AGAIN\nnpm error request to https://registry.npmjs.org/opencode-ai failed" };
-    assert.deepEqual(await fetcher.fetch("opencode"), { state: "failed", why: "the npm registry (registry.npmjs.org) can't be reached from this container: check its network" });
+    assert.deepEqual(await fetcher.fetch("opencode"), { state: "failed", why: "the npm registry (registry.npmjs.org) can't be reached from the container" });
     assert.equal(fetcher.status("opencode")?.state, "failed");
     npm.next.fail = undefined;
     assert.equal((await fetcher.fetch("opencode")).state, "done");
@@ -90,7 +90,7 @@ test("updates: only the builders downloaded before, never while a build or an in
     assert.equal(log.at(-1), "builder: updated @anthropic-ai/claude-code from 1.0.0 to 1.1.0");
     npm.next.fail = { code: 1, out: "npm error code ENOSPC" };
     await fetcher.update(() => false);
-    assert.equal(log.at(-1), "builder: updating @anthropic-ai/claude-code failed: the builders' volume is full");
+    assert.equal(log.at(-1), "builder: updating @anthropic-ai/claude-code failed: the volume for builders is full");
     assert.deepEqual(fetcher.status("claude"), { state: "done", version: "1.1.0" });
   } finally {
     done();
@@ -126,7 +126,7 @@ test("npm that can't even start is a failed download, never an error thrown at t
   const prefix = mkdtempSync(join(tmpdir(), "hewn-fetch-"));
   try {
     const fetcher = builderFetcher({ prefix, log: () => {}, run: () => Promise.reject(new Error("ENOSPC: no space left on device, mkdtemp '/tmp/hewn-npm-XXXXXX'")) });
-    assert.deepEqual(await fetcher.fetch("codex"), { state: "failed", why: "the builders' volume is full" });
+    assert.deepEqual(await fetcher.fetch("codex"), { state: "failed", why: "the volume for builders is full" });
     assert.equal(fetcher.status("codex")?.state, "failed");
   } finally {
     rmSync(prefix, { recursive: true, force: true });
@@ -214,7 +214,7 @@ test("why a download failed: npm's own last words, short; a timeout says how lon
   assert.equal(failedWhy({ code: 1, out: "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/x\nnpm error A complete log of this run can be found in: /tmp/x.log" }), "code E404 404 Not Found - GET https://registry.npmjs.org/x");
   assert.equal(failedWhy({ code: null, out: "", timedOut: true }), "it took longer than 15 minutes");
   assert.equal(failedWhy({ code: 2, out: "" }), "npm stopped (exit 2)");
-  assert.equal(failedWhy({ code: 1, out: "npm error code ECONNREFUSED" }, { npm_config_registry: "http://npm.example:4873/" }), "the npm registry (npm.example:4873) can't be reached from this container: check its network");
+  assert.equal(failedWhy({ code: 1, out: "npm error code ECONNREFUSED" }, { npm_config_registry: "http://npm.example:4873/" }), "the npm registry (npm.example:4873) can't be reached from the container");
 });
 
 test("real npm: a dependency's install script never runs, only the package's own in its rebuild; a ~/.npmrc in the volume isn't read", async () => {

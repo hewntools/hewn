@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -22,9 +22,9 @@ function groupItems(items) {
       continue;
     }
     if (i.kind === "call" && prev?.kind === "calls" && prev.actor === i.actor && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else if (i.kind === "model" && prev?.kind === "models" && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else out.push(i);
   }
   return out;
@@ -89,7 +89,8 @@ function callDetail(c, rowAt, alone) {
 
 function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
-  const ref = showCap && g.capabilityId ? capRef(all.get(g.capabilityId), g.capabilityId) : null;
+  // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
   // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
   // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
@@ -147,20 +148,20 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    // The operation and the cadence in words, as the browser writes a time: "Fetch tonight, daily at 6:00 PM" (#653).
+    // The operation and the cadence in words, as the browser writes a time: "for Fetch tonight daily at 6:00 PM" (#653).
     const said = (rest) => {
       const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
-      return m ? [opWords(m[1]), m[2] && cadenceWords(m[2])].filter(Boolean).join(", ") : rest;
+      return m ? [opWords(m[1]), m[2] && runsWhen(m[2])].filter(Boolean).join(" ") : rest;
     };
     // One that paused itself says why in words of its own ("after 3 failures"), not an operation and a cadence.
-    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}`;
+    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? ` for ${said(sm[2])}` : ""}`;
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = opWords(stallOp);
     // Sample data that stopped part way: "Sample data stopped after 2 of 5 calls", why behind the fold.
     const [sampleWords, ...sampleWhy] = (g.detail ?? "").split("\n");
     if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: sampleWords, share: typeof g.shared === "number" ? h("span", {}, "Shared ", verChip(g.shared), (g.detail ?? "").replace(/^v\d+/, "")) : `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding and were restarted, and the app holding them wasn't found.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps, which were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied", sample: sampleWords, share: typeof g.shared === "number" ? h("span", {}, "Shared ", verChip(g.shared), (g.detail ?? "").replace(/^v\d+/, "")) : `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding and were restarted, and the app holding them wasn't found.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps, which were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
     dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" || (g.outcome === "sample" && sampleWhy.length) ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
     text = on(words[g.outcome] ?? g.outcome, ref);
@@ -176,8 +177,10 @@ function activityRow(g, all, showCap) {
       agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
       agent_capabilities: () => {
         if (g.detail === "*") return on(`${subject} sees every app`);
-        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
-        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
@@ -185,6 +188,8 @@ function activityRow(g, all, showCap) {
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
+      // OK this version (#869): the owner's OK for a version that went live without it.
+      version_ok: () => ((dot = "ok"), on(`Approved ${g.subject} of`, ref ?? "an app")),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
       // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
       // for where it came from, as its sheet named it, not "You".

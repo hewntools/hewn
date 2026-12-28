@@ -23,8 +23,8 @@ export interface OperationManifest {
   outputSchema: JSONSchema;
   sideEffect: SideEffect;
   /**
-   * hitl (ABI 2.9, "human in the loop"): the operation acts in the owner's name outside Hewn, so it waits for the owner
-   * unless they started the call. A flag on a write or destructive operation; a read one with it is refused.
+   * hitl (ABI 2.9, "human in the loop"): the operation acts in the owner's name, so it waits for the owner unless they
+   * started the call (Run, the CLI or the page of the tool). A flag on a write or destructive operation; a read one with it is refused.
    */
   hitl?: boolean;
   /**
@@ -34,7 +34,7 @@ export interface OperationManifest {
    */
   deprecated?: { replacement?: string; note?: string };
   /**
-   * For a hitl operation only (ABI 2.9; any other is refused): the words of Hewn's confirm sheet for its call: a `title` ("Post issue on
+   * For a hitl operation only (ABI 2.9; any other is refused): the words the owner is asked in Hewn when its call waits: a `title` ("Post issue on
    * {repo}?"), an optional `summary` line and the `action` on the button ("Post"). A `{name}` is the call's input
    * property of that name, on one line, cut short when long. Without it: the operation's name as a question, and Run.
    */
@@ -78,7 +78,10 @@ export interface SecretRequirement {
   steps?: SecretStep[];
   /** One sentence under the paste box (or the sign-in's last step), for what's left once it's saved. */
   afterSave?: string;
-  /** Its name on the connection's page ("Secret for posting"), for one of several. */
+  /**
+   * Kept for its maker, never shown: with two or more secrets each is named from its key in words ("GitHub secret
+   * (Post)"), with one "GitHub secret".
+   */
   label?: string;
   /** The connection is ready without it: nothing asks for it, and it's added when the owner chooses. */
   optional?: boolean;

@@ -1,7 +1,7 @@
 {
   "id": "todoist-today",
   "name": "Todoist Today",
-  "purpose": "See today's and overdue Todoist tasks, tick them off and add new ones.",
+  "purpose": "Work through the Todoist tasks due today.",
   "description": "Today's and overdue tasks come through the Todoist connection's list_tasks (the filter today | overdue), with project names from list_projects; the last list read is kept, and the widget draws from it. A task ticked off goes to complete_task; a task added goes to add_task, due today unless another day is given. No task is edited or deleted. brief_lines gives Daily Brief a line for overdue tasks and one for today's.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -13,6 +13,10 @@
   ],
   "ui": {
     "available": true
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "requires": {
     "capabilities": [
@@ -2092,6 +2096,54 @@
               }
             },
             "description": "Today as the screen shows it (#682): today's tasks with each one ticked off today among them, done: true, in its place in the order (p1 first, then by time)."
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many tasks remove_sample_data would delete: those in the list from the sample data, until Todoist is read.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample tasks left, open or ticked off"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the list the sample data added, with the tasks in it, and nothing from Todoist.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Tasks deleted"
           }
         }
       }

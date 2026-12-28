@@ -53,7 +53,8 @@ function versionRow(c, v, active, all) {
     "li",
     {},
     chip,
-    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), h("span", { class: "sub clip-1" }, [what && ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(", "))),
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), // How, then when, in one phrase ("Built with Claude Code just now"); with no change line, the time is the title.
+      h("span", { class: "sub clip-1" }, what ? `${capital(madeBy(v, all))} ${ago(v.createdAt)}` : capital(madeBy(v, all)))),
     details,
   );
 }
@@ -66,7 +67,7 @@ async function load(id) {
 }
 
 /** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
-const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }), { named: version !== undefined });
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }), version }), { named: version !== undefined });
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {

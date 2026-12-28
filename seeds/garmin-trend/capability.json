@@ -1,7 +1,7 @@
 {
   "id": "garmin-trend",
   "name": "Garmin Trend",
-  "purpose": "See how your training and recovery are trending over four weeks, from Garmin.",
+  "purpose": "See how your training trends over four weeks, from Garmin.",
   "description": "The last 28 days come through the Garmin connection's get_sleep, get_steps, get_recovery and list_activities, and are kept a row a day, which the page, the widget and the trend are drawn from. Each measure compares the last 7 days with the 21 days before: within 5% it is steady. Activities are added up per day and per kind; Garmin's identifiers are not kept. Nothing is written to Garmin. brief_lines gives Daily Brief a line for last night and one for the trend.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -14,6 +14,10 @@
   ],
   "ui": {
     "available": true
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "requires": {
     "capabilities": [
@@ -1176,6 +1180,54 @@
           "saved": {
             "type": "boolean",
             "description": "true: the days were saved here (save_days), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many days remove_sample_data would delete: those from the sample data, but not one you saved again.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample days left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the days the sample data added, and nothing you saved or read from Garmin.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Days deleted"
           }
         }
       }

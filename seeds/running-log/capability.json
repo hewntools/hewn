@@ -1,7 +1,7 @@
 {
   "id": "running-log",
   "name": "Running Log",
-  "purpose": "Record your runs and see distance, time and pace for any week or month.",
+  "purpose": "Log your runs to see how far you go each week.",
   "description": "Records runs (date, distance, duration, optional notes) and summarizes training over a date range. Dates are local calendar dates, YYYY-MM-DD. With the Garmin connection, import_runs brings in runs from Garmin, and a run from there is marked fromGarmin.",
   "abi": "2.9",
   "license": "Apache-2.0",

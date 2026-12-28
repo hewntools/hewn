@@ -6,7 +6,7 @@ import { PlatformError } from "../errors.ts";
 import { Deadline, deadlineOf } from "../deadline.ts";
 import { capEntries, capError, capLines, consoleLines, ERROR_CHARS, ISOLATE_CHARS, MAX_TAIL, RAW_CHARS, SECRET_CHARS, SECRET_NEEDLES } from "../abi.ts";
 import { secretNeedles, secretsRefusal } from "../secrets.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
+import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
 import { resolveHosts } from "./grants.ts";
@@ -48,7 +48,7 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId }: { expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -65,6 +65,8 @@ export class Invocation extends Domain {
     const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
     if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
+    // A late allow runs only the code it was asked for (grants.ts runAllowed).
+    if (expectCode && version.code.hash !== expectCode) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
     const manifest = version.row.manifest;
     let yes = confirmed;
     const op = resolveOperation(manifest, req.operation, req.operationVersion);
@@ -73,31 +75,44 @@ export class Invocation extends Domain {
     // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
     // operation in the same code.
     const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
-    // hitl (ABI 2.9): it acts in the owner's name outside Hewn, so it runs at once only when the owner started the
-    // chain: their own first call (Hewn's Run, the CLI: origin kind "user", nothing before it), or a hitl call inside
-    // one they started or allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each
-    // call: an agent, a schedule, another tool, and a tool's page too, whose call the owner allows on Hewn's confirm
-    // sheet. A destructive hitl operation waits by this rule alone, once. Destructive without hitl keeps its own rule: an
-    // agent's call waits.
-    const ownerStarted = hitlStart || (origin.kind === "user" && trace.length === 1);
-    const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
+    // hitl (ABI 2.9): it acts in the owner's name, so it runs at once only when the owner started the chain: their own
+    // first call (Hewn's Run, the CLI: origin kind "user"), or the tool's own page's (origin kind "ui", which asks first
+    // in its own words: the owner's ruling, 2026-12-28), nothing before it; or a hitl call inside one they started or
+    // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
+    // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
+    // keeps its own rule: an agent's call waits.
+    // The page counts as the owner only on a version with the owner's OK (#869): one an agent's change put live without it
+    // (Auto Mode) can't act in the owner's name from its page, so the call waits, as an agent's does. And only a page
+    // opened since the last version went live or was gone back to (`liveCount`): a frame left open can hold the code of
+    // another version, from before, or loaded since, so its calls wait on Hewn's sheet until it's opened again.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiOpened?.liveCount === cap.liveCount && origin.uiOpened.version === cap.activeVersion && version.row.ownerOk;
+    const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
+    // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
+    const hitl = actsInOwnersName(manifest, op);
+    const waits = hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
-      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);
+      // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
+      const checkIn = compileSchema(op.inputSchema);
+      if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
+      // The code it was asked for, kept for a late allow: an agent's hitl call it made itself, none reached through another
+      // app. A page's call isn't: the sheet over the page is its ask, and the page goes on from that sheet's answer.
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && trace.length === 1 && origin.kind === "agent" ? version.code.hash : undefined);
       yes = { op: key, code: version.code.hash };
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
       // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
       // the chain's deadline.
-      if (op.hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
+      if (hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
     }
     // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
-    const startsHitl = !!op.hitl;
+    const startsHitl = hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart });
+      // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId });
     }
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
@@ -174,7 +189,11 @@ export class Invocation extends Domain {
       }
       executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "), { raw: true });
     } catch (e) {
-      if (held) throw held;
+      if (held) {
+        // A late allow's run keeps it, so the agent that asked can find how it went (the waiting call's id).
+        if (record && confirmationId) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR awaiting_confirmation: ${held.message}`, [], confirmationId);
+        throw held;
+      }
       const err = e as PlatformError;
       const hide = new Hide(this.ownSecrets(cap.id, declared, secrets), budget, deadline, this.othersIn(reaching, cap.id));
       // Cut to what's kept and passed on once stored secrets are out (execute's `raw`). A call that ran out of time is
@@ -186,9 +205,9 @@ export class Invocation extends Domain {
       // failed because the tools stopped responding was told already, as a stall (stalls.ts).
       if (!record || (err.details as { stalled?: boolean } | undefined)?.stalled) {
         // nothing kept
-      } else if (isSignIn) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: (sign-in failed; details aren't kept)`, []);
+      } else if (isSignIn) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: (sign-in failed; details aren't kept)`, [], confirmationId);
       else {
-        this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: ${err.message}`, logs);
+        this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: ${err.message}`, logs, confirmationId);
         // Held up by another tool's code (Hewn's tools stopped responding): not this tool's failure to fix.
         if (!(err.details as { heldUp?: boolean } | undefined)?.heldUp) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation: req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation, error: err.message, input: await hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS), logs });
       }
@@ -237,7 +256,7 @@ export class Invocation extends Domain {
     const input = () => hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS);
     const operation = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
     const fail = async (code: "operation_failed" | "forbidden", message: string, note: boolean, logs: string[]) => {
-      if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${code}: ${message}`, isSignIn ? [] : logs);
+      if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${code}: ${message}`, isSignIn ? [] : logs, confirmationId);
       if (record && !isSignIn && note) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation, error: message, input: await input(), logs });
       this.logger(message);
       return new PlatformError(code, message);
@@ -278,7 +297,7 @@ export class Invocation extends Domain {
     }
     const used = resolveOperation(manifest, req.operation, req.operationVersion);
     const out = used.deprecated ? { ...rest, deprecated: `${rest.operation} is deprecated${used.deprecated.replacement ? `; use ${used.deprecated.replacement}` : ""}${used.deprecated.note ? ` (${used.deprecated.note})` : ""}` } : rest;
-    if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, "ok", isSignIn ? [] : logs);
+    if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, "ok", isSignIn ? [] : logs, confirmationId);
     return out;
   }
 
@@ -313,10 +332,11 @@ export class Invocation extends Domain {
   }
 
   /** Per-capability call log (user-facing). Records who/what/outcome, never inputs or outputs. */
-  private capabilityLog(id: string, caller: string, req: InvokeRequest, started: number, outcome: string, lines: string[]) {
+  private capabilityLog(id: string, caller: string, req: InvokeRequest, started: number, outcome: string, lines: string[], confirmationId?: string) {
     try {
       const now = new Date();
-      const op = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
+      // A late allow's run carries the waiting call's id (#<id>), so the agent that asked can find how it went.
+      const op = `${req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation}${confirmationId && /^[\w-]+$/.test(confirmationId) ? ` #${confirmationId}` : ""}`;
       // One line: an error's message may break over several.
       this.registry.addCapabilityLog(id, now.toISOString(), `${now.toISOString()} ${caller} ${op} ${outcome.replace(/\s*\n\s*/g, " ")} ${now.getTime() - started}ms`, lines);
     } catch {
@@ -368,13 +388,13 @@ export class Invocation extends Domain {
    * version 2), each with the lines its code printed. Stored secrets are redacted again, for one set after a line
    * was kept. An agent's reads show in Activity, one row while it keeps reading: reading the log is reading the tool.
    */
-  async callLog(agent: Agent, capabilityId: string, { n, operation }: { n?: number; operation?: string } = {}): Promise<{ capabilityId: string; entries: CallLogEntry[] }> {
+  async callLog(agent: Agent, capabilityId: string, { n, operation, confirmationId }: { n?: number; operation?: string; confirmationId?: string } = {}): Promise<{ capabilityId: string; entries: CallLogEntry[] }> {
     requireScope(agent, ...LOG_SCOPES);
     const cap = this.visibleActive(agent, capabilityId);
     const count = Math.min(Math.max(Math.trunc(Number(n ?? LOG_N)) || LOG_N, 1), LOG_MAX_N);
     const matches = (op: string) => !operation || op === operation || (!operation.includes("@") && op.split("@")[0] === operation);
     const redact = this.storedSecretRedactor(cap.id);
-    const heads = (await this.callLogHeads(cap.id, operation ? LOG_SCAN : count, redact)).filter((h) => matches(h.operation)).slice(0, count);
+    const heads = (await this.callLogHeads(cap.id, operation || confirmationId ? LOG_SCAN : count, redact)).filter((h) => matches(h.operation) && (!confirmationId || h.confirmationId === confirmationId)).slice(0, count);
     const entries = await this.callLogEntries(cap.id, heads.map((h) => h.id), redact);
     if (agent.kind !== "user") this.registry.noteLogRead(cap.id, agent.id);
     return { capabilityId: cap.id, entries: heads.flatMap((h) => entries.get(h.id) ?? []) };
@@ -525,6 +545,8 @@ export interface CallLogEntry {
   caller: string;
   via: string[];
   operation: string;
+  /** A call a late allow ran: the id of the call that waited (its awaiting_confirmation's confirmationId). */
+  confirmationId?: string;
   /** "ok", or "ERROR <code>: <message>". */
   outcome: string;
   ms: number;
@@ -545,10 +567,10 @@ interface Failure {
 
 /** A call-log header: "<at> <call path> <op> <outcome…> <ms>ms" (the call path may hold " → "). */
 function callLogHeader(header: string): Omit<CallLogEntry, "lines"> | undefined {
-  const m = /^(\S+) (.+?) ([a-z][a-z0-9_]*(?:@\d+)?) (ok|ERROR .*) (\d+)ms$/.exec(header);
+  const m = /^(\S+) (.+?) ([a-z][a-z0-9_]*(?:@\d+)?)(?: #([\w-]+))? (ok|ERROR .*) (\d+)ms$/.exec(header);
   if (!m) return undefined;
   const path = m[2].split(" → ");
-  return { at: m[1], caller: path[0], via: path.slice(1), operation: m[3], outcome: m[4], ms: Number(m[5]) };
+  return { at: m[1], caller: path[0], via: path.slice(1), operation: m[3], ...(m[4] ? { confirmationId: m[4] } : {}), outcome: m[5], ms: Number(m[6]) };
 }
 
 /** A whole entry: its header (one an error broke over lines, before 0.4.12, is joined), then its lines, indented by two spaces. */

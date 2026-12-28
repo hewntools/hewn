@@ -20,7 +20,7 @@ import { breather, Domain, madeByOfficial, shownWords } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
-import { KEPT_LICENSE, LICENSE_CHOICES, licenseFile, NO_LICENSE, noticeLine } from "../licenses.ts";
+import { forkedFromLine, KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, NO_LICENSE, noticeLine } from "../licenses.ts";
 
 /** A staged bundle (uploaded, not installed) is dropped after a day. */
 const STAGED_MS = 24 * 3600_000;
@@ -59,13 +59,27 @@ export interface ShareCheck {
 
 /**
  * The license a shared tool goes with (Share… › License): written into the bundle when it's packed, never a new
- * version of the tool. Preselected by origin, never locked: the owner's earlier choice for this tool, else what its
- * manifest says, else MIT for a tool built on this Hewn and all rights reserved for one that came from elsewhere.
+ * version of the tool. Preselected by origin: the owner's earlier choice for this tool, else what its manifest says,
+ * else MIT for a tool built on this Hewn and all rights reserved for one that came from elsewhere. A fork (a version
+ * the owner changed from an installed one, #731) is locked to the license of the version it was forked from, and its
+ * notice names both authors (the owner's ruling on #825).
  */
+/** A version changed from an installed one (#731), and what it keeps of its original: the license, the author, the LICENSE. */
+interface Fork {
+  manifest: CapabilityManifest;
+  from: ToolSource["from"];
+  app: string;
+  by: string | null;
+  id: string;
+  original: string | undefined;
+  /** The base version's files couldn't be read: its LICENSE is unknown, so the fork's own goes as it is (`original`). */
+  unread: boolean;
+}
+
 export interface ShareLicense {
   /** An SPDX id, or "none": all rights reserved (no `license`, no LICENSE file). */
   id: string;
-  why: "chosen" | "manifest" | "built-here" | "arrived-without" | "hewn";
+  why: "chosen" | "manifest" | "built-here" | "arrived-without" | "hewn" | "fork";
   /** The five on the sheet, each with its line; a manifest's other id is offered as it is. */
   choices: { id: string; label: string; line: string }[];
   /** The LICENSE file's first line, as it would be written: the copyright line (CC0: its waiver). */
@@ -79,6 +93,13 @@ export interface ShareLicense {
   elsewhere: boolean;
   /** It came from elsewhere (not one of the Official Tools) with no license: the row says so, whatever is chosen. */
   arrivedWithout: boolean;
+  /**
+   * A fork: the app it was forked from and that app's author ("Hewn" for an Official App, else the name on the first
+   * copyright line of the LICENSE it came with, null without one), and the line above the fork's own copyright line,
+   * "Forked from Daily Brief by Hewn". Its license is that app's, locked; the copyright line is the owner's. `kept`: a
+   * LICENSE that app came with goes with the fork, as it came.
+   */
+  fork: { app: string; by: string | null; line: string; kept: boolean } | null;
 }
 
 /**
@@ -154,6 +175,14 @@ export interface HubUpdate {
    * calls (the card's `missing`): until they're installed, its checks fail, so Update waits for them.
    */
   missing: string[];
+  /**
+   * Of `missing`, the tools you have at an older version: their own update brings what this one calls, so they update
+   * first ("Update GitHub first"), and Update all starts this one after them.
+   */
+  behind: string[];
+  /** Of `behind`, each one's id as you have it (its page), and those whose own update is on its way already. */
+  behindAs: Record<string, string>;
+  updating: string[];
   /** The owner said Not now to this version: the Inbox leaves it out until Official Tools have a newer one. */
   notNow: boolean;
   /** False once the owner chose not to be offered updates for this tool: only its page says one is there. */
@@ -194,6 +223,8 @@ export interface BundlePreview {
   schedules: SuggestedSchedule[];
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
   license: string | null;
+  /** It comes with a LICENSE file: with no `license`, that file is what the authors wrote (never read for an id). */
+  licenseFile: boolean;
   files: number;
   /** Its name, or the first free "Name 2", "Name 3"… */
   suggestedName: string;
@@ -318,35 +349,80 @@ export class Sharing extends Domain {
       sample: sample ? { calls: sample.length } : null,
       connection,
       blocked: secret ? { kind: secret.kind === "secret" ? "secret" : "key", file: secret.file, line: secret.line, label: secret.label } : !sample && !connection ? { kind: "no-sample" } : null,
-      license: this.shareLicense(capabilityId, v),
+      license: await this.shareLicense(capabilityId, v),
     };
   }
 
+  /** A fork's base, when `version` is one (#731): the installed version it was changed from, its manifest and author. */
+  private async forkOf(capabilityId: string, version: number): Promise<Fork | null> {
+    const label = this.platform.versionLabels(capabilityId)?.get(version);
+    if (!label?.forked) return null;
+    const base = this.registry.getVersion(capabilityId, label.base.own);
+    if (!base) return null;
+    const hub = label.base.from === "hub";
+    // The LICENSE the original came with, as it came (Official Apps have none: seeds/LICENSE covers them). A change in the
+    // fork can't touch it: this one travels on.
+    // Not read (its stored files missing): undefined, and the fork's own LICENSE stays as it is.
+    const loaded = hub ? null : await this.loadVersion(capabilityId, label.base.own).then((v) => v, () => undefined);
+    if (loaded === undefined) {
+      // The fork's own LICENSE is then what credits and licenses it, as it is what travels. The fork may have changed
+      // that copy, but nothing else is left to read.
+      const own = await this.loadVersion(capabilityId, version).then((v) => fileText(v?.files.LICENSE), () => undefined);
+      return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: licenseAuthor(own), id: base.manifest.license ?? NO_LICENSE, original: own, unread: true };
+    }
+    const original = fileText(loaded?.files.LICENSE);
+    // Official Apps are Hewn's; another's author is the one its own LICENSE names, if it came with one.
+    const by = hub ? "Hewn" : licenseAuthor(original);
+    // Its license: the manifest's, or Apache 2.0 for an Official App. A manifest that names none is all rights reserved,
+    // whatever a LICENSE file says: its text is never read for a license (a few words in it can take rights away), and
+    // it goes with the fork as it came.
+    const id = base.manifest.license ?? (hub ? "Apache-2.0" : NO_LICENSE);
+    return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by, id, original, unread: false };
+  }
+
   /** The license a version would be shared under, and the choices. */
-  private shareLicense(capabilityId: string, version: number): ShareLicense {
+  private async shareLicense(capabilityId: string, version: number, known?: Fork | null): Promise<ShareLicense> {
     const m = this.registry.getVersion(capabilityId, version)!.manifest;
+    const holder = this.registry.getKv<string>(HOLDER_KEY) ?? null;
+    const year = new Date().getUTCFullYear();
+    const fork = known === undefined ? await this.forkOf(capabilityId, version) : known;
+    if (fork) {
+      // Locked to the original's license (Official Apps are Apache-2.0, as seeds/LICENSE says); the owner's changes are
+      // theirs, so their name goes on the fork's copyright line, under the line that names the original's author.
+      const id = fork.id;
+      const choices = LICENSE_CHOICES.some((c) => c.id === id) ? LICENSE_CHOICES : [...LICENSE_CHOICES, { id, label: id, line: "The license its manifest names." }];
+      const copyright = noticeLine(id, { year, toolName: m.name, ...(holder ? { holder } : {}) });
+      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by), kept: fork.original !== undefined && !fork.unread } };
+    }
     const chosen = this.registry.getKv<string>(licenseKey(capabilityId));
     const own = m.license;
     // Official Tools are Apache-2.0 (seeds/LICENSE), also those installed before their manifests said so.
     const hewn = m.source?.from === "hub";
     const id = chosen ?? own ?? (hewn ? "Apache-2.0" : m.source ? NO_LICENSE : "MIT");
     const why = chosen ? "chosen" : own ? "manifest" : hewn ? "hewn" : m.source ? "arrived-without" : "built-here";
-    const holder = this.registry.getKv<string>(HOLDER_KEY) ?? null;
     const elsewhere = !!m.source;
     const other = [own, chosen].find((x) => x && !LICENSE_CHOICES.some((c) => c.id === x));
-    const copyright = noticeLine(id, { year: new Date().getUTCFullYear(), toolName: m.name, ...(holder && !elsewhere ? { holder } : {}) });
-    return { id, why, choices: [...LICENSE_CHOICES, ...(other ? [{ id: other, label: other, line: "The license its manifest names." }] : [])], copyright, holder, elsewhere, arrivedWithout: elsewhere && !hewn && !own };
+    const copyright = noticeLine(id, { year, toolName: m.name, ...(holder && !elsewhere ? { holder } : {}) });
+    return { id, why, choices: [...LICENSE_CHOICES, ...(other ? [{ id: other, label: other, line: "The license its manifest names." }] : [])], copyright, holder, elsewhere, arrivedWithout: elsewhere && !hewn && !own, fork: null };
   }
 
   /**
    * Share… › License (owner only): the license this tool is shared under from now on, and the name for the copyright
-   * line (on this Hewn, for every tool; empty: "the <tool> authors"). Remembered; no new version is made.
+   * line (on this Hewn, for every tool; empty: "the <tool> authors"). Remembered; no new version is made. `version`:
+   * the one on the sheet (the live one when left out), and what comes back is for it. A fork's license is the
+   * original's: another is refused.
    */
-  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null }): ShareLicense {
+  async setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null; version?: number }): Promise<ShareLicense> {
     requireOwner(owner);
     const cap = this.visibleActive(owner, capabilityId);
-    if (req.license !== undefined) {
-      const own = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest.license;
+    const version = req.version ?? cap.activeVersion!;
+    if (!this.registry.getVersion(capabilityId, version)) throw new PlatformError("not_found", `${capabilityId} has no version ${version}`);
+    const fork = await this.forkOf(capabilityId, version);
+    if (req.license !== undefined && fork) {
+      const locked = await this.shareLicense(capabilityId, version, fork);
+      if (req.license !== locked.id) throw new PlatformError("invalid_request", `a fork keeps the license of ${locked.fork!.app}: ${locked.id}`);
+    } else if (req.license !== undefined) {
+      const own = this.registry.getVersion(capabilityId, version)!.manifest.license;
       if (typeof req.license !== "string" || (!LICENSE_CHOICES.some((c) => c.id === req.license) && req.license !== own)) throw new PlatformError("invalid_request", `license must be one of ${LICENSE_CHOICES.map((c) => c.id).join(", ")}${own ? `, or ${own}` : ""}`);
       this.registry.setKv(licenseKey(capabilityId), req.license);
     }
@@ -356,13 +432,14 @@ export class Sharing extends Domain {
       if (name) this.registry.setKv(HOLDER_KEY, name);
       else this.registry.deleteKv(HOLDER_KEY);
     }
-    return this.shareLicense(capabilityId, cap.activeVersion!);
+    return this.shareLicense(capabilityId, version, fork);
   }
 
   /** The bundle (`<id>.hewn.zip`): refused while the check blocks it. */
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
-    this.registry.setKv(licenseKey(capabilityId), check.license.id);
+    // A fork's license is the one it came with, not a choice: the install keeps its own.
+    if (check.license.why !== "fork") this.registry.setKv(licenseKey(capabilityId), check.license.id);
     const line = this.shareLine(capabilityId, check.version, "download", check.license.id);
     this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return this.packShare(capabilityId, check.version);
@@ -370,20 +447,29 @@ export class Sharing extends Domain {
 
   /**
    * A version as a bundle, with the sidecar saying which tool and version it is (the number the owner sees, #784), under its license: the manifest's
-   * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither.
+   * `license` (with ABI 2.7) and a LICENSE file with the copyright line; all rights reserved writes neither, but for a
+   * fork, whose LICENSE names both authors.
    */
   private async packShare(capabilityId: string, version: number): Promise<{ name: string; bundle: Uint8Array }> {
     const files = await this.shareFiles(capabilityId, version);
     const row = this.registry.getVersion(capabilityId, version)!;
-    const license = this.shareLicense(capabilityId, version);
+    const fork = await this.forkOf(capabilityId, version);
+    const license = await this.shareLicense(capabilityId, version, fork);
     const { license: _, ...unlicensed } = JSON.parse(text(files["capability.json"])) as CapabilityManifest;
     const manifest: CapabilityManifest = license.id === NO_LICENSE ? unlicensed : { ...unlicensed, ...(abiBelow(abiOf(unlicensed), "2.7") ? { abi: "2.7" } : {}), license: license.id };
     files["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
-    const original = files.LICENSE ? text(files.LICENSE) : undefined;
-    const file = license.id === NO_LICENSE ? undefined : licenseFile(license.id, { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) });
-    if (file && (!original || license.id !== row.manifest.license)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
+    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy. With none from the original,
+    // the fork's own copy gives way to the fork's lines, at every license, as Hewn writes that file.
+    const original = fork && !fork.unread ? fork.original : fileText(files.LICENSE);
+    const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
+    // A fork under a license Hewn has no text for (its original has it), or locked at all rights reserved: the two lines
+    // alone, above the original.
+    const lines = license.fork && `${license.fork.line}\n${noticeLine(license.id, notice)}${license.id === NO_LICENSE ? "\nAll rights reserved." : ""}`;
+    const file = license.id === NO_LICENSE ? lines || undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (original ? lines || undefined : undefined));
+    // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
+    if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
     const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
@@ -403,7 +489,8 @@ export class Sharing extends Domain {
     const token = randomToken(24);
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
-    this.registry.setKv(licenseKey(capabilityId), check.license.id);
+    // A fork's license is the one it came with, not a choice: the install keeps its own.
+    if (check.license.why !== "fork") this.registry.setKv(licenseKey(capabilityId), check.license.id);
     const line = this.shareLine(capabilityId, check.version, `link ${days === null ? "until revoked" : `for ${days} ${days === 1 ? "day" : "days"}`}`, check.license.id);
     this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };
@@ -484,15 +571,12 @@ export class Sharing extends Domain {
       for (const [k, value] of Object.entries(this.registry.config(c.id))) out.push({ value, label: `your ${name} setting ${k}`, kind: "setting" });
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
       // Named as the web names them: "your Notion secret". An app with two or more says which, by its name in words
-      // ("your Tally secret (Webhook token)"), for the owner to know which one to change.
-      // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called by it ("your GitHub secret for
-      // posting") and isn't counted among the others.
+      // ("your Tally secret (Webhook token)"), for the owner to know which one to change. A `label` (ABI 2.9) names
+      // nothing: GitHub's two are "your GitHub secret (Token)" and "your GitHub secret (Post)".
       const secrets = m?.requires?.secrets ?? [];
-      const plain = secrets.filter((s) => !s.label);
       for (const s of secrets) {
         const value = this.secrets.get(c.id, s.name);
-        const own = s.label ? (/^secret /i.test(s.label) ? ` ${s.label.slice(7)}` : ` (${s.label})`) : "";
-        if (value) out.push({ value, label: `your ${name} secret${own || (plain.length > 1 ? ` (${secretOwnPart(s.name, name)})` : "")}`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` (${secretOwnPart(s.name, name)})` : ""}`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {
@@ -627,6 +711,7 @@ export class Sharing extends Domain {
       sample: sample?.length ?? null,
       schedules: staged.from === "hub" ? suggestedSchedules(sidecar.schedules, m) : [],
       license: m.license ?? null,
+      licenseFile: fileText(files.LICENSE) !== undefined,
       files: Object.keys(files).length,
       suggestedName: freeName(this.registry, m.name),
       operations: newestOperations(m),
@@ -729,7 +814,8 @@ export class Sharing extends Domain {
       .listActiveCapabilities()
       .flatMap((c) => {
         const u = this.updateOf(c.id, shelf);
-        return u ? [u] : [];
+        // Its update (or another change) is on its way: it's no longer offered, and comes back if that one fails.
+        return u && !this.updateOnItsWay(c.id) ? [u] : [];
       })
       .sort((a, b) => order.get(a.id)! - order.get(b.id)! || a.name.localeCompare(b.name));
   }
@@ -740,7 +826,7 @@ export class Sharing extends Domain {
    * more waits for the owner to allow it, as any new version does; one that needs a tool the owner doesn't have fails
    * its checks (validation's step 3b), and the tool stays on its version.
    */
-  async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> {
+  async hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string, after?: string): Promise<BuildView> {
     requireOwner(owner);
     const u = this.updateOf(capabilityId, shelf);
     if (!u) throw new PlatformError("conflict", `${capabilityId} has no update from Official Apps: it's at their version, or it was changed since it was installed`);
@@ -755,13 +841,21 @@ export class Sharing extends Domain {
       const paused = /is paused/.test(e.message);
       throw new PlatformError("conflict", paused ? `A change to ${mine.name} is paused. Continue or stop it on its build's page, then press Update again.` : `Another change to ${mine.name} is on its way. Press Update again once it's done.`, e.details);
     }
+    // Needs a tool the owner has at an older version, whose update is on its way (Update all): it starts after that one.
+    // Pressed on its own while that update is on its way: it waits for that one too. Gone live meanwhile: nothing missing.
+    const needed = u.missing.length === 1 && u.behind.length === 1 ? this.d.grants.standIn(u.missing[0]) : undefined;
+    const on = needed && this.registry.unfinishedBuild(needed);
+    const waitFor = after ?? (on && on.builder === "bundle" ? on.id : undefined);
+    const ab = waitFor !== undefined ? this.registry.getBuild(waitFor) : undefined;
+    const waits = !!needed && !!ab && ab.builder === "bundle" && ab.capabilityId === needed && !["promoted", "failed", "cancelled"].includes(ab.status);
+    if (after !== undefined && !waits && u.missing.length) throw new PlatformError("invalid_request", `after: the build of the update ${mine.name} waits for`);
     // Needs a tool the owner doesn't have: its checks would fail; say which, and that it goes first.
-    if (u.missing.length) throw new PlatformError("conflict", `v${u.to} of ${mine.name} needs ${andWords(u.missing.map((id) => shelfName(shelf, id)))}: install ${u.missing.length === 1 ? "it" : "them"} first, then press Update.`, { missing: u.missing });
+    if (u.missing.length && !waits) throw new PlatformError("conflict", `v${u.to} of ${mine.name} needs ${andWords(u.missing.map((id) => shelfName(shelf, id)))}: install ${u.missing.length === 1 ? "it" : "them"} first, then press Update.`, { missing: u.missing });
     const source: ToolSource = { id: t.id, name: manifestOf(t.files).name, version: t.listing.version, hash: contentHash(t.files, ""), from: "hub" };
     // Its id and name stay yours, and the record of where it came from moves to the new version. What it changed (its
     // request: the version list's line) is what Official Tools say it brings, never their numbers.
     const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
-    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Apps to v${u.to}`, source });
+    return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Apps to v${u.to}`, source, ...(waits ? { after: waitFor } : {}) });
   }
 
   /**
@@ -801,13 +895,33 @@ export class Sharing extends Domain {
     if (!t || t.listing.version <= source.version) return null;
     // Unchanged: its active version is one Official Tools made (an install or an update), not a builder's, an agent's or a quick change.
     if (!this.madeByOfficialTools(capabilityId)) return null;
-    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing: this.missingFor(manifestOf(t.files)), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
+    const missing = this.missingFor(manifestOf(t.files));
+    const behind = missing.filter((id) => this.isBehind(id, shelf));
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing, behind, behindAs: Object.fromEntries(behind.map((id) => [id, this.d.grants.standIn(id)])), updating: behind.filter((id) => this.updateOnItsWay(this.d.grants.standIn(id))), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
   private installedAs(t: ShelfTool): string | null {
     const active = this.registry.listActiveCapabilities();
     return (active.find((c) => c.source?.from === "hub" && c.source.id === t.id) ?? active.find((c) => c.id === t.id))?.id ?? null;
+  }
+
+  /**
+   * A tool from Official Apps you have (the one that answers calls to it), unchanged since, at an older version than
+   * theirs: its update brings what you don't have of it yet. Not `updateOf`, which asks this of what it needs in turn.
+   */
+  private isBehind(id: string, shelf: ShelfTool[]): boolean {
+    const mine = this.d.grants.standIn(id);
+    const cap = this.registry.getCapability(mine);
+    if (!cap?.activeVersion || cap.archivedAt) return false;
+    const source = this.registry.getVersion(mine, cap.activeVersion)?.manifest.source;
+    const t = shelf.find((x) => x.id === id);
+    return !!t && source?.from === "hub" && source.id === id && t.listing.version > source.version && !!this.madeByOfficialTools(mine);
+  }
+
+  /** A change to the tool on its way, or waiting for the owner's Allow: its update isn't offered again meanwhile. */
+  private updateOnItsWay(capabilityId: string): boolean {
+    return !!this.registry.unfinishedBuild(capabilityId) || this.registry.buildsNotEnded(capabilityId).some((b) => b.status === "review");
   }
 
   /** The tools a manifest needs (not optional) that you don't have with every operation it calls. */
@@ -858,8 +972,17 @@ export class Sharing extends Domain {
   /** After an install from a file went live: replay its sample data if the owner asked for it. Never fails the build. */
   async afterInstall(build: BuildRow, step: (message: string) => void) {
     if (build.kind !== "create" || build.builder !== "bundle" || !(build.request as { sample?: boolean }).sample) return;
-    const r = await this.replaySample(build.capabilityId, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
-    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}` : `sample data: ${r.calls} calls`);
+    const id = build.capabilityId;
+    // Under its promotion lock, as Start over replays it, so a version queued meanwhile can't migrate the data while it does.
+    const r = await this.platform.promotionLock(id, async () => {
+      const r = await this.replaySample(id, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
+      // Sample data that stopped part way leaves no rows of it, as on Start over: the app starts empty. Never fails the build:
+      // a version that's live stays live, and the step says what's left.
+      // Any stop empties it, the first call too (it may have written before it failed); none when there was no sample data to replay.
+      const emptied = r.failed && r.of > 0 ? await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "Data emptied after sample data stopped"]).then(() => true, (e) => (step(`emptying it again failed: ${(e as Error).message}`), false)) : false;
+      return { ...r, emptied };
+    }, `${id} is getting its sample data`);
+    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}${r.emptied ? "; none of it was kept" : ""}` : `sample data: ${r.calls} calls`);
   }
 
   /**
@@ -1045,3 +1168,9 @@ function opName(op: string): string {
   const w = op.split("@")[0].replaceAll("_", " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
+
+/** A LICENSE file's text, or undefined without one: a blank one counts as none. */
+const fileText = (file: Uint8Array | undefined): string | undefined => {
+  const t = file ? text(file) : "";
+  return t.trim() ? t : undefined;
+};

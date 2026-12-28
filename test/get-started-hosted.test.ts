@@ -77,7 +77,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
       assert.match(await text(p), /Done for now/);
       await settle();
       assert.deepEqual(await leftRows(p), ["An agent connected", "A passkey"]);
-      assert.match(await text(p), /Your passkeys and your data\./);
+      assert.match(await text(p), /Manage your passkeys and data\./);
       assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
       // Its Back goes to how changes go live, past the steps it doesn't have.
       await click(p, "button", "‹ Back");
@@ -110,7 +110,7 @@ describe("Get started on a hosted Hewn (#491)", () => {
     const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
     try {
       const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(await rows(), ["claude.ai, ChatGPT Connect…"]);
+      assert.deepEqual(await rows(), ["claude.ai Connect…", "ChatGPT Connect…"]);
       assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost/i);
       await click(p, ".gslist button", "Connect…");
       await settle();
@@ -122,9 +122,71 @@ describe("Get started on a hosted Hewn (#491)", () => {
     const own = await open({ ...SELF, mac: true }, { path: "connect", screen: "agents", done: [] });
     try {
       const rows = await own.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai, ChatGPT In the cloud, with an address of your own."]);
+      // None connected: the picture on top is Claude Code.
+      assert.equal(await own.eval<string>(`document.querySelector(".dia .actor b").textContent`), "Claude Code");
+      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai In the cloud, with an address of your own.", "ChatGPT In the cloud, with an address of your own."]);
     } finally {
       await own.close();
+    }
+  });
+
+  test("the agents step shows the agents already connected first: Connected in place of Connect…, and a row of its own for one outside the rows (F4, #837)", { skip }, async () => {
+    const lead = (p: Page) => p.eval<string>(`document.querySelector(".dia .actor b").textContent`);
+    const rowsOf = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+    const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      // claude.ai and ChatGPT each have a row of their own (never "claude.ai, ChatGPT"), and OpenCode runs on this Mac.
+      assert.deepEqual(await rowsOf(p), ["OpenCode On this Mac Connected", "Claude Code On this Mac Connected", "claude.ai In the cloud, with an address of your own. Connected", "Codex On this Mac Connect…", "ChatGPT In the cloud, with an address of your own."]);
+      // The picture on top is the first agent connected.
+      assert.equal(await lead(p), "OpenCode");;
+      // Codex's Connect isn't the primary one: an agent is connected.
+      assert.equal(await p.eval<number>(`document.querySelectorAll(".gslist button.primary").length`), 0);
+    } finally {
+      await p.close();
+    }
+    // Both in the cloud: each row says so.
+    const both = await open({ ...SELF, mac: true, agents: true, connected: ["chatgpt", "claude", "other"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      assert.deepEqual(await rowsOf(both), ["Another agent Connected", "claude.ai In the cloud, with an address of your own. Connected", "ChatGPT In the cloud, with an address of your own. Connected", "Claude Code On this Mac Connect…", "Codex On this Mac Connect…"]);
+    } finally {
+      await both.close();
+    }
+    // Codex alone: on top, over Claude Code's Connect….
+    const codex = await open({ ...SELF, mac: true, agents: true, connected: ["codex"] }, { path: "connect", screen: "agents", done: [] });
+    try {
+      assert.deepEqual(await rowsOf(codex), ["Codex On this Mac Connected", "Claude Code On this Mac Connect…", "claude.ai In the cloud, with an address of your own.", "ChatGPT In the cloud, with an address of your own."]);
+      assert.equal(await lead(codex), "Codex");
+    } finally {
+      await codex.close();
+    }
+  });
+
+  test("Start with something ready shows each app as Hewn says it is, not as the screen last saw it: Installed with Open, Installing, or Install, each on a card with Official at its foot", { skip }, async () => {
+    const cards = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gs-cards li")].map((e) => e.dataset.app + ": " + e.innerText.replace(/\\s+/g, " ").trim())`);
+    // Kept as done before, but Hewn says Plant Log is still on its way and Reading List isn't there.
+    const p = await open({ ...SELF, apps: { habits: "installed", "plant-log": "installing" } }, { path: "ready", screen: "ready", done: ["ready-habits", "ready-reading-list"] });
+    try {
+      await settle();
+      assert.deepEqual(await cards(p), [
+        "habits: Habits Installed Keep a streak going on a few daily habits. Official Open",
+        "plant-log: Plant Log See which houseplants need water today. Official Installing",
+        "reading-list: Reading List Keep track of the books you're reading. Official Install",
+      ]);
+    } finally {
+      await p.close();
+    }
+  });
+
+  test("Done for now with nothing left: a plain line, not a box, and no Later; it says how to delete an app", { skip }, async () => {
+    const all = { ...SELF, builder: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true };
+    const p = await open(all, { path: "connect", screen: "done", done: [] });
+    try {
+      await settle();
+      assert.equal(await p.eval<string>(`[document.querySelector(".left").className, document.querySelector(".left").innerText.trim()].join(" | ")`), "left | Nothing left to set up.");
+      assert.equal(await p.eval<number>(`document.querySelectorAll(".gsfoot .later").length`), 0);
+      assert.match(await text(p), /To delete an app, open it and choose ••• › Delete…/);
+    } finally {
+      await p.close();
     }
   });
 

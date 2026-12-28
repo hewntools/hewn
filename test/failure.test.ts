@@ -12,7 +12,7 @@ describe("plain-language build failures", () => {
     ];
     assert.deepEqual(explainFailure(log), {
       title: "2 of 6 tests didn't pass",
-      detail: "log_progress caps pages didn't return what its test expected.",
+      detail: "“log_progress caps pages” didn't return what its test expected.",
       attempt: 3,
       maxAttempts: 3,
     });
@@ -50,6 +50,12 @@ describe("plain-language build failures", () => {
   test("a builder that kept crashing, with no validation run", () => {
     const f = explainFailure(["attempt 1: builder claude failed: exit 1", "attempt 2: builder claude failed: exit 1", "FAILED: no valid candidate after 2 attempts"]);
     assert.deepEqual(f, { title: "The builder stopped", detail: "exit 1", attempt: 2, maxAttempts: 2 });
+  });
+
+  test("a builder that stopped in words on two lines keeps both (#900)", () => {
+    const words = "A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.";
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, "FAILED: no valid candidate after 1 attempts"]), { title: "The builder stopped", detail: words, attempt: 1, maxAttempts: 1 });
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, `FAILED: ${words}`]), { title: "The builder's sign-in needs renewing", detail: words, attempt: 1 });
   });
 
   test("passing validation counts", () => assert.deepEqual(testCounts(["6 test cases passed"]), { passed: 6, total: 6 }));

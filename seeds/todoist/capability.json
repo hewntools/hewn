@@ -1,7 +1,7 @@
 {
   "id": "todoist",
   "name": "Todoist",
-  "purpose": "Read your Todoist tasks, tick them off and add new ones.",
+  "purpose": "Connect your Todoist tasks to Hewn.",
   "description": "A connection to Todoist's API (v1) with the Todoist secret. It lists tasks by a Todoist filter, reads one task and lists your projects. It writes three things: it completes a task, reopens one, and adds a task. It has no operation that edits or deletes a task or a project.",
   "abi": "2.9",
   "license": "Apache-2.0",

@@ -66,7 +66,6 @@ function localToday() {
 const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
 const longTodayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const monthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", timeZone: "UTC" });
-const andList = new Intl.ListFormat(globalThis.hewn?.locale, { type: "conjunction" });
 const shortMonthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthShortFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", timeZone: "UTC" });
@@ -458,12 +457,16 @@ function renderAgenda(allGroups) {
     <h3 class="later-head">Later</h3>
     <ul class="later">${later.map((g) => {
       const solo = soloPerson(g);
-      // One occasion for several people: "Christmas Eve for Ada, Ben and Maya", not a list that reads as four.
-      const who = !solo && g.items.some((u) => u.person_name) ? ` for ${andList.format(g.items.map((u) => u.person_name).filter(Boolean))}` : "";
+      // One occasion for several people: the title is the occasion alone ("Christmas Eve"), and the line under it says how
+      // many ("3 people"), not a list of names in a heading.
+      const names = g.items.map((u) => u.person_name).filter(Boolean);
+      // One person: "For Ada" under the occasion, unless the title already names them ("Ada's birthday").
+      const named = g.kind === "birthday" && solo;
+      const who = names.length && !named ? `<span class="who">${names.length === 1 ? `For ${esc(names[0])}` : `${names.length} people`}</span>` : "";
       const occ = sharedOccasion(g);
       const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>
-        <span class="t">${esc(groupTitle(g))}${esc(who)}</span><span class="w">${farText(g.days_until)}</span></li>`;
+        <span class="t">${esc(groupTitle(g))}${who}</span><span class="w">${farText(g.days_until)}</span></li>`;
     }).join("")}</ul>` : "");
   const more = $("#agenda-more");
   if (more) more.addEventListener("click", () => { showAllAgenda = !showAllAgenda; renderAgenda(allGroups); });
@@ -518,7 +521,7 @@ function renderPeople() {
     if (p.idea_count) counts.push(plural(p.idea_count, "idea", "ideas"));
     if (p.bought_count) counts.push(`${p.bought_count} bought`);
     const shelf = boxes.length
-      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(", ")}</span>`
+      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(" and ")}</span>`
       : `${box("g-none")}<span class="count">No ideas yet</span>`;
     const initial = esc([...p.name.trim()][0]?.toUpperCase() ?? "?");
     return `<li class="person" tabindex="0" role="button" data-person="${p.id}">
@@ -727,7 +730,13 @@ function openOccasion(id) {
   $("#pd-body").innerHTML = `
     <div class="dialog-head plain">
       <h2 id="pd-name">${esc(o.name)}</h2>
-      <button type="button" class="ghost sm" data-close>Close</button>
+      <span class="head-actions">
+        <span class="more-wrap">
+          <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+          <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-occasion"><span>Delete&nbsp;</span><span class="cut">${esc(o.name)}</span><span>…</span></button></div>
+        </span>
+        <button type="button" class="ghost sm" data-close>Close</button>
+      </span>
     </div>
     <form id="occasion-form" class="form-grid" novalidate autocomplete="off">
       <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(o.name)}"></label>
@@ -737,11 +746,20 @@ function openOccasion(id) {
   birthdayFields($("[data-birthday]", form), o.date, "Occasion");
   form.addEventListener("submit", (e) => e.preventDefault());
   $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+  // The ⋯ menu: Delete… asks first, as a person's does, then goes with Undo in a toast.
+  bindMenu($("#delete-occasion"), async (b) => {
+    if (!(await askConfirm({ title: `Delete ${o.name}?`, text: "", ok: "Delete" }))) return;
+    dialog.close();
+    await deleteOccasions(b, [o.id]);
+  });
   saveOnLeave($('[data-save="name"]', form), {
     read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
     save: async (name) => {
       await call("update_occasion", { id: o.id, name });
+      // The new name everywhere in the sheet: its heading, the ⋯ item and the confirm (which reads o.name).
+      o.name = name;
       $("#pd-name").textContent = name;
+      $("#delete-occasion .cut").textContent = name;
       refresh().catch(() => {});
     },
   });
@@ -979,20 +997,24 @@ function bindAddLine(input, add) {
   });
 }
 
-// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+// The sheet's ⋯ menu (#pd-more, #pd-menu) with its one item: opens and closes, Escape goes back to ⋯. Returns show.
 let closeMenu = null;
-function bindMore(p, data) {
+function bindMenu(item, onPick) {
   const btn = $("#pd-more");
   const menu = $("#pd-menu");
   const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) $("#delete-person").focus(); });
-  // One listener for the sheet, whichever person it shows.
+  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) item.focus(); });
+  // One listener for the sheet, whichever person or occasion it shows.
   if (closeMenu) dialog.removeEventListener("click", closeMenu);
   closeMenu = (e) => { if (!menu.contains(e.target)) show(false); };
   dialog.addEventListener("click", closeMenu);
   menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); show(false); btn.focus(); } });
-  $("#delete-person").addEventListener("click", async () => {
-    show(false);
+  item.addEventListener("click", () => { show(false); onPick(item); });
+}
+
+// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+function bindMore(p, data) {
+  bindMenu($("#delete-person"), async () => {
     const gifts = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
     const notes = data.notes_log.length;
     const what = [gifts && plural(gifts, "gift", "gifts"), notes && plural(notes, "note", "notes")].filter(Boolean);
@@ -1003,7 +1025,7 @@ function bindMore(p, data) {
     });
     if (!ok) return;
     try {
-      await call("delete_person", { id: p.id });
+      await call("delete_person", { id: p.id }, 2);
       dialog.close();
       toast(`${p.name} deleted`);
       await refresh();

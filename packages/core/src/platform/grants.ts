@@ -7,7 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { abiOf, abiUnsupported, actsInOwnersName, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -266,7 +266,7 @@ export class Grants extends Domain {
     const signIn = signInSecrets(manifest);
     for (const s of req.secrets ?? []) {
       // An optional secret (ABI 2.9) is nothing to allow: the owner adds it on the connection's page, when they choose.
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.label ? { secretLabel: s.label } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);
@@ -544,7 +544,7 @@ export class Grants extends Domain {
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, codeHash?: string) {
     const hash = sha256(JSON.stringify(input));
     const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash);
     const take = (c: Confirmation) => {
@@ -557,24 +557,31 @@ export class Grants extends Domain {
     if (!id) {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
-      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input });
+      // codeHash: a late allow may run it (a hitl call made directly, not through another app, whose result that app needs).
+      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, codeHash: via.length ? undefined : codeHash });
       this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
     const decided = await new Promise<boolean>((resolve) => {
       const wait = Math.max(0, Math.min(this.platform.confirmWaitMs, (deadline?.remaining() ?? Infinity) - CONFIRM_RESERVE_MS));
+      // on/off with the same function (once wraps it, which off can't find): a call that stopped waiting leaves nothing
+      // listening, which is how a late allow knows to run the call itself.
       const timer = setTimeout(() => (this.events.off(`confirm:${id}`, done), resolve(false)), wait);
-      const done = () => (clearTimeout(timer), resolve(true));
-      this.events.once(`confirm:${id}`, done);
+      const done = () => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(true));
+      this.events.on(`confirm:${id}`, done);
     });
     const c = this.registry.getConfirmation(id)!;
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
-    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. Tell them; once they confirm, call it again with the same input.`, { confirmationId: id });
+    // A hitl call the owner allows after this is run by that allow, once: calling it again asks again.
+    const then = this.waitingHitl(capabilityId, operation) && c.codeHash
+      ? "Tell them; once they allow it, it runs then, so don't call it again (a call again waits for them again)."
+      : "Tell them; once they confirm, call it again with the same input.";
+    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
   /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingOperation(capabilityId, operation)?.hitl ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
@@ -583,16 +590,22 @@ export class Grants extends Domain {
     return this.activeManifest(capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
   }
 
+  /** Whether the waiting call acts in the owner's name: hitl, or deprecated for a hitl operation (actsInOwnersName). */
+  private waitingHitl(capabilityId: string, operation: string): boolean {
+    const op = this.waitingOperation(capabilityId, operation);
+    return !!op && actsInOwnersName(this.activeManifest(capabilityId), op);
+  }
+
   /**
    * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
-   * with its operation's kind, whether it is hitl, and Hewn's confirm sheet words for it (`confirmWords`), from the
+   * with its operation's kind, whether it is hitl, and the confirm words for it (`confirmWords`), from the
    * record, never a page.
    */
   confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {
     requireOwner(owner);
     return this.registry.pendingConfirmations().map((c) => {
       const op = this.waitingOperation(c.capabilityId, c.operation);
-      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: !!op?.hitl, confirm: op ? confirmWords(op, c.input) : null };
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null };
     });
   }
 
@@ -608,22 +621,73 @@ export class Grants extends Domain {
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
     // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
-    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.hitl) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    if (calls.length > 1 && this.waitingHitl(first.capabilityId, first.operation)) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    // A late allow (decideConfirmation's `ran`) is the one call's own: one by itself here runs, and its result is given.
+    if (calls.length === 1) {
+      const { ran } = this.decideConfirmation(owner, first.id, true);
+      return ran ? ran.then((r) => ({ ok: true as const, approved: 1, ran: r })) : { ok: true as const, approved: 1 };
+    }
     for (const c of calls) this.decideConfirmation(owner, c!.id, true);
-    return { ok: true, approved: calls.length };
+    return { ok: true as const, approved: calls.length };
   }
 
-  decideConfirmation(owner: Agent, id: string, approve: boolean) {
+  /**
+   * The owner's answer to a waiting call. A hitl call (ABI 2.9) whose caller stopped waiting is run by the allow itself,
+   * once, with the input the owner saw, and only on the code it was asked for (the owner's ruling, 2026-12-28): `ran`
+   * gives its result or why it failed, and the record is spent, so the caller calling again asks again. Any other
+   * allowed call runs when its caller calls again with the same input.
+   */
+  decideConfirmation(owner: Agent, id: string, approve: boolean): { ok: true; ran?: Promise<LateRun> } {
     requireOwner(owner);
     const c = this.registry.getConfirmation(id);
     if (!c || c.status !== "pending") throw new PlatformError("not_found", "no such call waiting for confirmation");
-    this.registry.setConfirmation(id, approve ? "approved" : "rejected");
+    // Late: nobody waits for it now, and it was kept for a late allow (a direct hitl call, with the code it was asked for).
+    const late = approve && !this.events.has(`confirm:${id}`) && !!c.codeHash;
+    this.registry.setConfirmation(id, approve ? (late ? "used" : "approved") : "rejected");
     this.registry.addAuthorityEvent({ actor: owner.id, action: approve ? "destructive_confirmed" : "destructive_rejected", subject: c.agentId, capabilityId: c.capabilityId, detail: c.operation });
-    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})`);
+    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})${late ? ", run now" : ""}`);
+    if (late) return { ok: true, ran: this.runAllowed(owner, c) };
     this.events.emit(`confirm:${id}`);
     return { ok: true };
   }
+
+  /**
+   * A late allow's run (see decideConfirmation): the agent's own call, as it would have run on an allow in time (the
+   * owner's yes for that one call, on the code it was asked for; anything it calls is asked for as the agent's would
+   * be), with the waiting call's id in the tool's log. Never throws.
+   */
+  private async runAllowed(owner: Agent, c: Confirmation): Promise<LateRun> {
+    try {
+      const cap = this.registry.getCapability(c.capabilityId);
+      if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${cap?.displayName ?? cap?.name ?? c.capabilityId} isn't installed now, so the call wasn't run`);
+      const code = (await this.loadVersion(c.capabilityId, cap.activeVersion)).code.hash;
+      if (code !== c.codeHash) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
+      const agent = this.agentStore.get(c.agentId);
+      if (!agent) throw new PlatformError("not_found", `the agent that asked isn't connected now, so the call wasn't run`);
+      const [name, v] = c.operation.split("@");
+      // expectCode: the code checked here is the code that runs, even if a version goes live in between.
+      const out = await this.d.invocation.invoke(agent, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [agent.id], undefined, { expectCode: c.codeHash!, confirmed: { op: c.operation, code: c.codeHash! }, confirmationId: c.id });
+      return { result: out.result };
+    } catch (e) {
+      const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
+      // One refused before it ran leaves no call in Activity: Hewn's log has it.
+      if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "awaiting_confirmation") {
+        this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
+        const id = (e as PlatformError).details && ((e as PlatformError).details as { confirmationId?: unknown }).confirmationId;
+        const w = typeof id === "string" ? this.registry.getConfirmation(id) : undefined;
+        if (w?.status === "pending") return { error, waiting: { id: w.id, capabilityId: w.capabilityId, operation: w.operation } };
+      }
+      return { error };
+    }
+  }
 }
+
+/**
+ * How a late allow's run went: its result, or why it failed. `waiting`: it stopped at a call of its own that waits for
+ * the owner (a destructive call further down), the one the owner answers now.
+ */
+export type LateRun = { result?: unknown; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;

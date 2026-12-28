@@ -931,5 +931,31 @@
    "saved": true,
    "done_today": []
   }
+ },
+ {
+  "name": "nothing added here came from the sample data",
+  "operation": "sample_rows",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "rows": 0
+  }
+ },
+ {
+  "name": "removing the sample data leaves a backlog you saved",
+  "operation": "remove_sample_data",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "removed": 0
+  }
+ },
+ {
+  "name": "the backlog you saved is still there",
+  "operation": "backlog",
+  "expect": {
+   "saved": true,
+   "count": 2
+  }
  }
 ]

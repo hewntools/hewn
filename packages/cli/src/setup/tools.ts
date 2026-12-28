@@ -27,12 +27,14 @@ export interface ToolStatus {
   fetchFailed?: string;
   /** Hewn's Docker image: downloaded, and its sign-in waits for the owner's terminal (the web looks again for it). */
   signInWaits?: true;
+  /** In Hewn's Docker image, in every state: the web names it "in Docker" (#900). */
+  image?: true;
 }
 
 export { onPath };
 
-/** What the web says when Claude Code isn't signed in on this Hewn: where to go; the command (`command`) shows beside it. */
-export const SIGN_IN_FIX = "Not signed in on this Hewn · sign it in from the terminal on the machine that runs Hewn";
+/** What the web says when Claude Code isn't signed in: the fact alone, as the command (`command`) shows under it. */
+export const SIGN_IN_FIX = "Not signed in.";
 
 /**
  * Each builder's sign-in, as `CLI_AGENTS[name].loggedIn` tells it, looked at again only after `ttlMs`. Codex and
@@ -70,10 +72,10 @@ export async function toolStatus(platformHome: string, which = onPath, signedIn:
       if (image) {
         // OpenCode says only that it holds a credential, never that it doesn't: without one it still runs, on its free
         // models or a provider's key from the container's environment, so it isn't shown as signed out (as outside).
-        const fix = !found ? (fetch?.state === "fetching" ? "Downloading…" : fetch?.state === "failed" ? `Couldn't download: ${fetch.why}` : "Downloaded when you pick it") : li === false ? "Not signed in · sign it in from the terminal on the machine that runs Docker" : undefined;
+        const fix = !found ? (fetch?.state === "fetching" ? "Downloading…" : fetch?.state === "failed" ? `Couldn't download: ${fetch.why}` : "Downloaded when you pick it") : li === false ? `${a.label} in Docker is not signed in.` : undefined;
         const command = found && li === false ? DOCKER_SIGN_IN[name] : undefined;
         const state = found ? {} : fetch?.state === "fetching" ? { fetching: true as const } : fetch?.state === "failed" ? { fetchFailed: fetch.why } : {};
-        return { name, label: a.label, harnessId: a.harnessId, found, ...(li === undefined ? {} : { loggedIn: li }), ...(found ? {} : { fetchable: true as const }), ...state, ...(fix ? { fix } : {}), ...(command ? { command, signInWaits: true as const } : {}) };
+        return { name, label: a.label, harnessId: a.harnessId, image: true as const, found, ...(li === undefined ? {} : { loggedIn: li }), ...(found ? {} : { fetchable: true as const }), ...state, ...(fix ? { fix } : {}), ...(command ? { command, signInWaits: true as const } : {}) };
       }
       const fix = !found ? `Install it: ${a.install}` : li === false ? (name === "claude" ? SIGN_IN_FIX : `Sign in: ${a.login}`) : undefined;
       const command = !found ? a.install : li === false ? (name === "claude" ? claudeSignInCommand(platformHome) : a.login.replace(/^run /, "")) : undefined;

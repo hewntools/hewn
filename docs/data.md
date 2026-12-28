@@ -4,7 +4,7 @@ Everything lives in the Hewn home folder, `~/.hewn` (or wherever `HEWN_HOME` poi
 
 Settings › Data has most of this page in one place:
 
-![Settings › Data: a warning that backups are on the same disk as your data; Backups, last made just now, every night, keeping 7 daily and 4 weekly, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Data per app, 100 MB; Install from a file or link; and Deleted apps, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
+![Settings › Data: a warning that backups are on the same disk as the data; Backups, last made just now, every night, keeping 7 daily and 4 weekly, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Data per app, 100 MB; Install from a file or link; and Deleted apps, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
 
 ## Backups
 
@@ -30,7 +30,7 @@ hewn backup list
 hewn backup restore <date|file>
 ```
 
-Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. A backup is also made before every upgrade, and before migrating an app's data to a new version.
+Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. A backup is also made before every upgrade.
 
 <a id="trying-a-backup-without-it-acting-for-you"></a>
 
@@ -87,7 +87,7 @@ When the disk with the Hewn home is nearly full (less than 1 GB free, or a tenth
 
 ## Start over
 
-Info › Data › **Start over** empties an app's data and keeps the app. A copy of its data is kept aside first. `hewn data reset <id>` from the terminal. See [Sharing apps](sharing.md#start-over).
+Info › Data › **Start over** empties an app's data and keeps the app. `hewn data reset <id>` from the terminal. See [Sharing apps](sharing.md#start-over).
 
 ## Versions and rollback
 

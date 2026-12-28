@@ -1,7 +1,7 @@
 {
   "id": "habits",
   "name": "Habits",
-  "purpose": "Check off a few daily habits and keep your streaks going.",
+  "purpose": "Keep a streak going on a few daily habits.",
   "description": "A short list of daily habits with one check-in per day each, streaks, and a widget for today that checks habits off with a tap. Dates are local calendar dates, YYYY-MM-DD.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -148,7 +148,32 @@
           "name": { "type": "string" },
           "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
         }
-      }
+      },
+      "deprecated": { "replacement": "delete_habit@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_habit",
+      "description": "Delete a habit and every check-in it has.",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["habitId"],
+        "properties": { "habitId": { "type": "string" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "habitId", "name", "checkIns"],
+        "properties": {
+          "deleted": { "type": "boolean" },
+          "habitId": { "type": "string" },
+          "name": { "type": "string" },
+          "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
+        }
+      },
+      "confirm": { "title": "Delete a habit?", "summary": "The check-ins for it are deleted too.", "action": "Delete" }
     },
     {
       "name": "get_day",

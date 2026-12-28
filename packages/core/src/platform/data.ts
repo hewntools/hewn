@@ -61,8 +61,27 @@ export class Data extends Domain {
         // Ended meanwhile.
       }
     }
-    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id);
+    // Its name as the owner knew it, kept with the line: Recent names a deleted app by it, not by its id (#822).
+    const was = this.registry.getCapability(capabilityId);
+    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id, was ? { name: was.displayName ?? was.name } : undefined);
     this.logger(`${capabilityId} deleted (archived, data kept) by ${owner.id}`);
+  }
+
+  /**
+   * OK this version (#869, the owner's ruling, 2026-12-28): the owner's OK for the live version of a tool, one that went
+   * live without it (an agent's change in Auto Mode, or a change built on one). The page of that version then acts in
+   * the owner's name: its hitl calls run at once. Owner only, the live version only, and it stays with that version.
+   */
+  okVersion(owner: Agent, capabilityId: string, version: number): void {
+    requireOwner(owner);
+    const cap = this.visibleActive(owner, capabilityId);
+    if (cap.activeVersion !== version) throw new PlatformError("conflict", `v${version} of ${capabilityId} isn't the live version`);
+    if (this.registry.getVersion(capabilityId, version)?.ownerOk) return;
+    this.registry.setOwnerOk(capabilityId, version);
+    // Named by the number the owner sees ("v4" of an installed app), as Info's confirm names it.
+    const shown = this.platform.versionLabels(capabilityId)?.get(version)?.number ?? String(version);
+    this.registry.addAuthorityEvent({ actor: owner.id, action: "version_ok", subject: `v${shown}`, capabilityId, detail: String(version) });
+    this.logger(`${capabilityId} v${version} OKed by ${owner.id}`);
   }
 
   /**
@@ -149,7 +168,8 @@ export class Data extends Domain {
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
     }
     this.registry.purgeCapability(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id);
+    // Gone for good from here on: the line keeps its name (#822).
+    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name });
     this.logger(`${capabilityId} permanently deleted by ${owner.id}`);
   }
 
@@ -237,7 +257,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}${backup ? ", a backup kept" : ""}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
     this.logger(`${capabilityId}: sample data removed by ${owner.id} (${removed} rows, backup ${backup})`);
     return { removed, backup };
   }
@@ -356,8 +376,28 @@ export class Data extends Domain {
     return this.platform.promotionLock(capabilityId, async () => {
       const backup = await this.emptyNow(owner, capabilityId, req.sample);
       const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
+      // Sample data that stopped part way leaves no rows of it: emptied again, so it starts over without the sample data, as it says.
+      if (sample?.failed) await this.emptyAgain(capabilityId, owner.id);
       return { backup, sample };
     }, `${capabilityId} is being started over`);
+  }
+
+  /**
+   * Empty its data again after sample data stopped part way, under its promotion lock (no new copy: after Start over the
+   * data from before is in the one just made, and a new install had none). `said`: its entry in Activity.
+   */
+  async emptyAgain(capabilityId: string, actor: string, said: [action: "start-over" | "sample", detail: string] = ["start-over", "data emptied again after the sample data stopped"]): Promise<void> {
+    const cap = this.registry.getCapability(capabilityId)!;
+    const active = await this.loadVersion(capabilityId, cap.activeVersion!);
+    const live = { capabilityId };
+    await this.runtime.dropState(live);
+    await this.runtime.migrate(live, migrationsOf(active.files), active.code);
+    this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
+    // Activity reads it after "Sample data stopped…": the rows that went in are gone again.
+    this.registry.addLifecycleEvent(capabilityId, ...said, actor);
+    this.logger(`${capabilityId}: emptied again after its sample data stopped`);
   }
 
   /** Start over's emptying, under the tool's promotion lock: back up, drop and migrate again from scratch. */
@@ -379,7 +419,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
     return backup;
   }

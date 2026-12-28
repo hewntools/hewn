@@ -3,7 +3,7 @@
 // owner's layout. The templates, a layout's filling and their checks are ../widgets.ts.
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { abiAtLeast, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
+import { abiAtLeast, actsInOwnersName, compileSchema, opKey, refreshMs, schemaErrors, WIDGET_SIZES, type WidgetManifest, type WidgetSize, widgetOf } from "../manifest.ts";
 import { text } from "../files.ts";
 import { localOf } from "../local.ts";
 import type { Files } from "../ports.ts";
@@ -407,8 +407,8 @@ export class Widgets extends Domain {
     const [name, v] = button.operation.split("@");
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
     if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);
-    // A hitl operation runs at once only when the owner starts it in Hewn (Run, the CLI, the confirm sheet): never from a widget.
-    if (op.hitl) throw new PlatformError("forbidden", `${button.operation} acts in the owner's name (hitl): open ${entry.title ?? entry.widget} to run it`);
+    // A hitl operation runs at once only when the owner starts it (Run, the CLI, the page of the tool): never from a widget.
+    if (actsInOwnersName(this.activeManifest(entry.id), op)) throw new PlatformError("forbidden", `${button.operation} acts in the owner's name (hitl): open ${entry.title ?? entry.widget} to run it`);
     if (op.sideEffect === "destructive" && !confirmed) return { confirm: true };
     await this.platform.invoke(owner, { capabilityId: entry.id, operation: name, operationVersion: Number(v), input: button.input ?? {} });
     return this.refreshHomeWidget(owner, key);

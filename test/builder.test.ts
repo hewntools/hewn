@@ -4,6 +4,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { builderPrompt } from "@hewntools/cli/builders/cli.ts";
+import { keychainUnclear, renewalHeld } from "@hewntools/cli/builders/sign-in.ts";
+import { explainFailure } from "@hewntools/core/failure.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
@@ -332,6 +334,19 @@ describe("platform-assigned builder", () => {
     assert.equal(done.status, "failed");
     assert.equal(builder.jobs.length, 1);
     assert.equal(done.log.at(-1), `FAILED: ${said}`);
+  });
+
+  test("a renewal another run left partway, or the Keychain not answering, is tried again; the last attempt's words stay whole (#900)", async () => {
+    for (const e of [renewalHeld(), keychainUnclear()]) {
+      useBuilder(fakeBuilder("fake", () => {
+        throw e;
+      }));
+      const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" })).buildId);
+      assert.equal(done.status, "failed");
+      assert.equal(builder.jobs.length, 3, "a passing fault: every attempt runs");
+      assert.equal(done.log.at(-1), "FAILED: no valid candidate after 3 attempts");
+      assert.deepEqual(explainFailure(done.log), { title: "The builder stopped", detail: e.message, attempt: 3, maxAttempts: 3 }, "both lines, what to do too");
+    }
   });
 
   test("retry re-runs a failed build with the same request; create keeps the reserved id", async () => {

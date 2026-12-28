@@ -74,7 +74,7 @@ async function shareSheet(c, { version } = {}) {
       // Share… › License: one row, the five choices, each with its line; the copyright line under it, with an optional name. Remembered, no new version.
       const setLicense = async (change) => {
         try {
-          check = { ...check, license: await api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: change }) };
+          check = { ...check, license: await api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { ...change, version: check.version } }) };
           draw();
         } catch (e) {
           fail(e);
@@ -85,16 +85,19 @@ async function shareSheet(c, { version } = {}) {
         const chosen = l.choices.find((x) => x.id === l.id) ?? { id: l.id, label: l.id, line: "" };
         const select = h("select", { class: "license-select", "aria-label": "License", onchange: (e) => setLicense({ license: e.target.value }) }, l.choices.map((x) => h("option", { value: x.id, selected: x.id === l.id }, x.label)));
         // The line follows the name as it's typed; saving it redraws nothing, so a click on Download right after still counts.
-        const notice = h("span", { class: "sub mono" }, l.copyright);
+        // The copyright line as the LICENSE file has it, a record: no glyph (data-bare-name).
+        const notice = h("span", { class: "sub mono", "data-bare-name": "" }, l.copyright);
         const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your apps" });
         holder.addEventListener("input", () => {
           const who = holder.value.trim() || `the ${check.name} authors`;
           notice.textContent = l.id === "CC0-1.0" ? `To the extent possible under law, ${who} ${holder.value.trim() ? "has" : "have"} waived all copyright and related or neighboring rights to ${check.name}.` : l.copyright.replace(/^(Copyright \(c\) \d+ ).*$/, (_, head) => head + who);
         });
         holder.addEventListener("change", () =>
-          api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value } }).then((next) => (check = { ...check, license: next }), fail),
+          api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value, version: check.version } }).then((next) => (check = { ...check, license: next }), fail),
         );
         const why = l.arrivedWithout ? "It arrived without a license. " : "";
+        // A fork (#825): the license of the app it was forked from, locked, so one line says so in place of the picker.
+        const forkedOf = l.fork && capRef({ ...c, name: l.fork.app }, c.id, { size: 14, after: "." });
         return h(
           "div",
           {},
@@ -102,17 +105,36 @@ async function shareSheet(c, { version } = {}) {
           h(
             "ul",
             { class: "list" },
-            h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
-            l.id !== "none" &&
+            l.fork
+              ? h(
+                  "li",
+                  {},
+                  h(
+                    "div",
+                    { class: "grow" },
+                    h("span", {}, chosen.label),
+                    h("span", { class: "sub" }, "A fork keeps the license of ", forkedOf),
+                    // All rights reserved, as the manifest of the original named none: the file it came with still goes along.
+                    l.id === "none" && l.fork.kept && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " is shared unchanged."),
+                  ),
+                )
+              : h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
+            // A fork names both authors, at all rights reserved too: the original's line above the owner's copyright line.
+            (l.id !== "none" || l.fork) &&
               h(
                 "li",
                 {},
                 h(
                   "div",
                   { class: "grow stack-xs" },
+                  // The name first, and the notice under it shows what it makes (the steward on #851).
+                  !l.elsewhere && h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
+                  // A fork's notice names both authors: the original's line above the owner's copyright line, as the LICENSE has them.
+                  // The original named with its glyph, as a tool is everywhere in Hewn; the file has the plain line.
+                  l.fork && h("span", { class: "sub mono" }, "Forked from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), l.fork.by ? ` by ${l.fork.by}` : ""),
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
-                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
+                  l.elsewhere && h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it."),
                 ),
               ),
           ),
