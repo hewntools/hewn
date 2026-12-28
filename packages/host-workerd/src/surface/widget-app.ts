@@ -58,8 +58,8 @@ const tapSaid = (r, words) => {
   let e = {};
   try { e = JSON.parse(r.content.find((c) => c.type === "text").text) || {}; } catch {}
   if (e.error === "forbidden" && /^the owner rejected /.test(e.message || "")) return "\u201c" + words + "\u201d was blocked in Hewn.";
-  // A hitl call kept for a late allow runs once it's allowed: a tap again would ask again.
-  if (e.error === "awaiting_confirmation") return "\u201c" + words + (/don't call it again/.test(e.message || "") ? "\u201d waits for your OK in Hewn and runs once you allow it there." : "\u201d waits for your OK in Hewn, so allow it there and tap again.");
+  // A hitl call kept for a late allow runs once it's allowed.
+  if (e.error === "awaiting_confirmation") return "\u201c" + words + (/to get its result/.test(e.message || "") ? "\u201d waits for your OK in Hewn and runs once you allow it there." : "\u201d waits for your OK in Hewn, so allow it there and tap again.");
   return "\u201c" + words + "\u201d didn\u2019t work: " + (e.message || "no reason given.");
 };
 const showAgain = (s) => request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } });

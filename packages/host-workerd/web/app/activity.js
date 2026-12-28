@@ -170,7 +170,7 @@ function activityRow(g, all, showCap) {
     text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
-    // A call that waited: an agent asked for it, else it came from a page, the owner's Run or a schedule (callerOf).
+    // A call that waited: an agent asked for it, else it came from a schedule (callerOf).
     const waited = callerOf({ agentId: g.subject }, all, { words: cadenceWords });
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
@@ -191,11 +191,9 @@ function activityRow(g, all, showCap) {
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
-      // OK this version (#869): the owner's OK for a version that went live without it.
-      version_ok: () => ((dot = "ok"), on(`Approved ${g.subject} of`, ref ?? "an app")),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
-      // for where it came from, as its sheet named it, not "You".
+      // A call that waited (an agent's, or a hitl one from a schedule): named for where it came from, as its sheet named
+      // it, not "You".
       destructive_confirmed: () => ((dot = "warn"), waited.agent ? on(`Let ${subject} run`, appOp(ref, g.detail)) : on("Allowed", appOp(ref, g.detail), waited.from)),
       destructive_rejected: () => (waited.agent ? on(`Stopped ${subject} running`, appOp(ref, g.detail)) : on("Stopped", appOp(ref, g.detail), waited.from)),
       models_set: () => {
