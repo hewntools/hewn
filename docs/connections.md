@@ -60,7 +60,12 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Sample data:** two made-up repositories, saved in Issue Tracker and never fetched from GitHub.
+  - They fill Needs you, the widget and the list from the start.
+  - Refresh leaves them out, as they aren't on GitHub.
+  - Daily Brief leaves them out too, so no made-up line reaches Telegram.
+  - **Remove sample data** on the Info page deletes them, and nothing you followed.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
   - "You" is the GitHub account the connection's secret belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
