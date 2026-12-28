@@ -30,7 +30,7 @@ hewn backup list
 hewn backup restore <date|file>
 ```
 
-Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. A backup is also made before every upgrade, and before migrating an app's data to a new version.
+Restoring replaces the data and keeps Hewn running: it stops and starts its runtime itself. What was replaced is kept next to the data. A backup is also made before every upgrade.
 
 <a id="trying-a-backup-without-it-acting-for-you"></a>
 
