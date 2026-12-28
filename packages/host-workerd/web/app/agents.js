@@ -352,7 +352,8 @@ async function agentsPage() {
   const roleChips = (a) => {
     const tool = toolOf(a);
     const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds apps");
-    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your apps"), jobChip);
+    // Only the builder's job is a chip: what an agent may do is in its lines above (the steward on round 2).
+    return jobChip && h("div", { class: "role-chips" }, jobChip);
   };
   const recent = (a) => a.lastUsedAt && Date.now() - Date.parse(a.lastUsedAt) < 5 * 60000;
   const row = (a) =>
