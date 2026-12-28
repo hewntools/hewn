@@ -10,6 +10,9 @@
   // A time as the owner's Dates language writes one (Settings, else the browser's): "00:31" on a 24-hour clock, "12:31 AM" on a 12-hour one.
   const H24 = /^h2[34]$/.test(new Intl.DateTimeFormat(globalThis.hewn?.locale, { hour: "numeric" }).resolvedOptions().hourCycle ?? "");
   const fmtWhen = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", hour: H24 ? "2-digit" : "numeric", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
+  // "Mon 28 Dec" and "08:12", for when the last brief went.
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
+  const fmtTime = new Intl.DateTimeFormat(globalThis.hewn?.locale, { hour: H24 ? "2-digit" : "numeric", minute: "2-digit", timeZone: globalThis.hewn?.timeZone });
   const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long" });
 
   const state = { preview: null, sent: [], busy: false };
@@ -120,34 +123,35 @@
     $("last-failed").hidden = !(tried && tried.error);
     // The kept reason is one plain line that says what to do (#653).
     if (tried && tried.error) sayNamed($("last-failed-text"), `The brief of ${fmtWhen.format(new Date(tried.at))} wasn't sent${tried.because || "."}`);
+    // Beside Send now: when the last brief went, and to whom, so a send that's done shows it went.
     const last = state.sent.find((s) => !s.error);
-    $("where").textContent = last && last.to ? `To ${last.to} on Telegram` : "To your own chat on Telegram";
+    $("where").textContent = last ? `Last sent to ${last.to || "your own chat"} on Telegram on ${fmtDate.format(new Date(last.at))} at ${fmtTime.format(new Date(last.at))}.` : "Goes to your own chat on Telegram.";
     $("send").disabled = state.busy;
   }
 
   // ---------- What goes in ----------
+  // Daily Brief's own id, as installed (its Info is where the apps it reads are allowed).
+  const SELF = /^\/tools\/([a-z0-9][a-z0-9-]*)\//.exec(location.pathname)?.[1] ?? "daily-brief";
   // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
   const BEFORE_05 = new Set(["habits"]);
   /**
-   * The tools that gave no lines, as one group with one line: each is not installed, not allowed yet, too old (from
+   * A tool that gave no lines, as a group of its own with one line: it is not installed, not allowed yet, too old (from
    * before Hewn 0.5), or its brief_lines@1 failed. Daily Brief can't tell which; the line names what the owner can do
-   * about the likely ones, once for all of them.
+   * about the likely ones. Each app has its own heading: names are never joined in one.
    */
-  function noLinesGroup(tools) {
+  function noLinesGroup(tool) {
     const box = el("div", "group");
     const head = el("h3", "group-name");
-    // Each name with the comma after it, so a line breaks between names and never before a comma.
-    tools.forEach((tool, i) => {
-      const name = el("span", "group-name-one");
-      name.append(nameOf(tool), i < tools.length - 2 ? "," : "");
-      head.append(...(i === 0 ? [] : [i === tools.length - 1 ? " and " : " "]), name);
-    });
-    const one = tools.length === 1;
-    const old = tools.some((t) => BEFORE_05.has(t.id));
+    head.append(nameOf(tool));
     const p = el("p", "group-none");
-    // Allowed to is in this app's Info (••• › Info), not on this page: "here" says whose, under the other apps' names.
-    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow it.
-    p.append(`No lines yet, so ${old ? "install or update" : "install"} ${one ? "it" : "them"} from Official Apps, then allow ${one ? "it" : "each"} here in `, el("b", "", "Info › Allowed to"), ".");
+    // One way on, in order: have a version that gives lines (install it, or update one from before 0.5), then allow Daily
+    // Brief to read it (Allowed to, in Daily Brief's Info). The heading above names the app, so "this app" is right under it.
+    // Each link carries its place: that app's page in Official Apps, and Allowed to on Daily Brief's own Info.
+    const shelf = el("a", "", "Official Apps");
+    shelf.href = `/#/new/tools/${encodeURIComponent(tool.id)}`;
+    const allow = el("a", "", "allow Daily Brief to read it");
+    allow.href = `/#/c/${encodeURIComponent(SELF)}?at=allowed`;
+    p.append(`${BEFORE_05.has(tool.id) ? "Install or update" : "Install"} this app from `, shelf, ", then ", allow, ".");
     box.append(head, p);
     return box;
   }
@@ -215,7 +219,7 @@
       }
       g.append(box);
     }
-    if (none.length) g.append(noLinesGroup(none));
+    for (const tool of none) g.append(noLinesGroup(tool));
   }
 
   async function setLine(line, on, sw) {
@@ -285,6 +289,19 @@
     await load();
     $("send").disabled = false;
   });
+  // Lines from your other apps: Change on Daily Brief, with the ask in its box. Hewn only puts it there (hewn.change):
+  // the owner's own Send sends it.
+  const SUGGEST = "Suggest lines to include in the brief based on my other apps.";
+  // Only where Change can open with it (Daily Brief as shipped). Elsewhere (a changed copy, or a click Hewn refused) the
+  // band stays as one line that says how, with the app bar's own Change…, rather than a button that can't.
+  const plain = () => {
+    $("suggest").hidden = true;
+    // Ends on the button's own ellipsis: no period after it.
+    $("suggest-line").replaceChildren("Add lines from your other apps with ", el("b", "", "Change…"));
+    $("suggest-band").hidden = false;
+  };
+  (hewn.canChange?.() ?? Promise.resolve(false)).then((ok) => (ok ? ($("suggest-band").hidden = false) : plain()));
+  $("suggest").addEventListener("click", () => hewn.change(SUGGEST).then((r) => r === "refused" && plain()));
   $("retry").addEventListener("click", load);
   load();
 })();

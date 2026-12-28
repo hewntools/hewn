@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "A shorter description",
       "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "Suggest lines from your other apps, and see when the last brief went",
+      "date": "2026-12-28"
     }
   ],
   "schedules": [
@@ -64,7 +69,7 @@
       {
         "kind": "ok",
         "title": "Only the brief lines of Official Apps are read",
-        "detail": "Lines come from Habits, Issue Tracker, Todoist Today, Garmin Trend and Notion Backlog when you have them and allow them, and apps you built yourself are not in the brief.",
+        "detail": "Lines come only from the Official Apps you have and allow.",
         "file": "src/index.ts",
         "line": 17
       },
@@ -76,7 +81,7 @@
       {
         "kind": "warn",
         "title": "The brief leaves Hewn through Telegram",
-        "detail": "The brief holds names from your apps, such as habits and issue titles."
+        "detail": "The brief is made of data from your apps."
       }
     ]
   }
