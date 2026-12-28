@@ -6,7 +6,7 @@
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
-import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
@@ -43,15 +43,14 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
 /**
  * What a tool needs, in words, for its card, as sentences: nothing shown when it needs nothing; "Uses a model" and the
  * tools it uses, then those it works with but doesn't need (optional), by name with their glyphs (`names`: see
- * toolRef); in amber with "You set up the model after install." when no model is set up (plain on hosted). The hosts
- * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
+ * toolRef). The model is set up on its install sheet, not named on the card (the owner, #872). The hosts it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
-function needsLine(c, modelReady, names) {
+function needsLine(c, names) {
   const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
+  // One sentence for what it uses and works with.
   const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
-  return [line && h("div", { class: "small hub-needs" }, line), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
+  return line && h("div", { class: "small hub-needs" }, line);
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */
@@ -131,7 +130,7 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
  * started. The card opens the tool's page; its Install, at the bottom right, opens the install sheet at once. An
  * installed tool's card has none. One that needs another tool first has it off, saying why.
  */
-function hubCard(c, { modelReady = true, names, guide = false } = {}) {
+function hubCard(c, { names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
@@ -155,19 +154,12 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
       { class: "hub-card-body" },
       h("div", { class: "row tight" }, bundleTile(c, 28), h("a", { class: "strong grow clip-1 hub-card-link", href: `${HEWNS_TOOLS}/${enc(c.id)}${guide ? `?${GUIDE}` : ""}` }, c.name), c.installed && h("span", { class: "pill ok hub-installed" }, "Installed")),
       h("div", { class: "small muted" }, c.line),
-      needsLine(c, modelReady, names),
+      needsLine(c, names),
       h("div", { class: "grow" }),
       install?.why,
       h("div", { class: "hub-card-foot" }, official(), install?.button),
     ),
   );
-}
-
-/** Whether tools that use a model are ready to: a provider with a key, or hosted (its models are included). */
-async function modelIsReady() {
-  if (settings?.hosted) return true;
-  const m = await api("/models").catch(() => null);
-  return !!m && (!!m.host || !!m.providers?.find((p) => p.id === m.provider)?.keySet);
 }
 
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
@@ -194,7 +186,7 @@ const TO_NEW = { back: ["New", "#/new"] };
 async function hubPage(q) {
   const here = stillHere();
   page(TO_NEW, 960, skeleton("30%", "90%", "90%"));
-  const [{ tools }, modelReady, all] = await Promise.all([api("/hub"), modelIsReady(), caps().catch(() => new Map())]);
+  const [{ tools }, all] = await Promise.all([api("/hub"), caps().catch(() => new Map())]);
   if (!here()) return;
   const guide = guided(q, all);
   // `guide`: the links on a card keep the way back to Get started.
@@ -222,7 +214,7 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    const card = (c) => hubCard(c, { modelReady, names, guide: !!guide });
+    const card = (c) => hubCard(c, { names, guide: !!guide });
     const none = h("div", { class: "muted hub-none" }, "None of the Official Apps matches that.");
     if (guide) {
       const apps = shown.filter((t) => t.kind !== "connection");
