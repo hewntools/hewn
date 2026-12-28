@@ -288,7 +288,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     try {
       await settle();
       assert.deepEqual(await settings(own), [
-        "Backups Every night, keeping 7 daily and 4 weekly. Change…",
+        "Backups Backups are on the same disk as the data. Change…",
         "Remote access Public address not set up yet. Set up…",
         "Send anonymous usage counts The counts help decide what to build and fix, and they're sent once a day as numbers alone. What Hewn sends › Answer…",
       ]);
@@ -307,6 +307,16 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.equal(await all.eval<string>(`document.querySelector('.place a[href="/#/connections"]').textContent`), "Connections");
     } finally {
       await all.close();
+    }
+  });
+
+  test("Finish setup, where Hewn's setup can't be read (a changed copy): one line says so, and no row", { skip }, async () => {
+    const changed = await open({}, at("finish"));
+    try {
+      await settle();
+      assert.deepEqual(await settings(changed), ["The setup can't be read here."]);
+    } finally {
+      await changed.close();
     }
   });
 

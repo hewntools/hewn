@@ -5,7 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { changeReady, connectService, installReady, openReady } from "./connect-service.js";
+import { changeReady, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
@@ -443,7 +443,7 @@ async function answerChange(m, frame, asShipped, drawerApi) {
 
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
- * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install",
+ * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), or "install",
  * "open" and "change" (one of the Official Apps, installed in place, opened, or opened with words in its Change box). Only Get started as shipped with Hewn may ask, only from the
  * owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
  * is set in Hewn's sheet, by the owner.
@@ -458,16 +458,6 @@ async function answerAsk(m, frame, shipped, drawerApi, here) {
   // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
   // so the question is still to ask.
   if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
-  // A service's connection, its key and the tool made for it (#489): `service` names one of the Official connections.
-  if (m.sheet === "connect" && typeof m.service === "string") {
-    if (sheetOpen) return answer("refused");
-    sheetOpen = "connect";
-    try {
-      return answer(await connectService(m.service).catch((e) => (fail(e), "not-now")));
-    } finally {
-      sheetOpen = null;
-    }
-  }
   // One of the Official Apps opened (#679): `app` names it on the shelf. It opens no sheet. An app installing meanwhile
   // holds no sheet while it's waited for, so it doesn't stop this, nor Set it up or Connect.
   if (m.sheet === "open" && typeof m.app === "string") {

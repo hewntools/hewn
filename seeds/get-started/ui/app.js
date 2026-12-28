@@ -24,6 +24,8 @@ let setup = {};
 // A hosted Hewn (hewn.setup's `hosted`): the agents are the ones in the cloud, and what's managed there (an address,
 // backups) isn't shown (#491).
 let hosted = false;
+/** What hewn.setup answers about, on any Hewn: none of them when it can't be read. */
+const SETUP_KEYS = ["background", "builder", "modelKey", "backupFolder", "publicAddress", "passkey", "usageCounts"];
 const readSetup = async () => {
   const state = await window.hewn.setup();
   setup = state && typeof state === "object" ? state : {};
@@ -124,6 +126,7 @@ const READY = [
     line: "Keep a streak going on a few daily habits.",
     page: "Open it to check off today.",
     ops: [["add_habit", "write"], ["check_in", "write"], ["undo_check_in", "write"], ["get_day", "read"], ["get_history", "read"]],
+    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
     try: { prompt: "Check off Work out in Habits for today", call: "habits · check_in@1", said: "Work out is checked off for today", shows: (r) => ["The check-in shows on the page of ", r, " at once."] },
   },
   {
@@ -134,6 +137,7 @@ const READY = [
     line: "See which houseplants need water today.",
     page: "Open it to see which plants need water.",
     ops: [["add_plant", "write"], ["water", "write"], ["log_event", "write"], ["list_plants", "read"], ["get_plant", "read"]],
+    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
     try: { prompt: "Mark the fern as watered in Plant Log", call: "plant-log · water@1", said: "Fern is watered for today", shows: (r) => ["The watering shows on the page of ", r, " at once."] },
   },
   {
@@ -144,6 +148,7 @@ const READY = [
     line: "Keep track of the books you're reading.",
     page: "Open it to note the page you're on.",
     ops: [["add_book", "write"], ["set_progress", "write"], ["finish_book", "write"], ["list_books", "read"], ["get_covers", "read"]],
+    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
     try: { prompt: "Set Pachinko to page 120 in Reading List", call: "reading-list · set_progress@1", said: "Pachinko is at page 120 of 496", shows: (r) => ["Page 120 shows in ", r, " at once."] },
   },
 ];
@@ -612,6 +617,12 @@ function settingsList() {
     // Gone from the screen (another one drawn in its place): it looks no more.
     if (timer && !list.isConnected) return;
     await readSetup();
+    // A copy changed by the owner, or an older Hewn: Hewn's setup isn't read, and one line says so.
+    if (!SETUP_KEYS.some((k) => k in setup)) {
+      shown = "";
+      list.hidden = false;
+      return list.replaceChildren(el("li", { class: "note" }, "The setup can't be read here."));
+    }
     const skipped = progress.skipped ?? [];
     const rows = [];
     const watch = [];
@@ -633,7 +644,8 @@ function settingsList() {
       rows.push(el("li", { class: "terminal-step", "data-step": "builder" }, ck(false), el("div", { class: "col grow" }, el("span", {}, `Claude Code on ${here()} is not signed in.`), commandBlock(terminalCommand("builder", setup)))));
     }
     if (setup.modelKey === false) rows.push(left("modelKey", null, "Apps that think need a model secret.", el("button", { class: "sm", onclick: askHewn("modelKey") }, "Set up…")));
-    if ("backupFolder" in setup) rows.push(left("backups", kw("Backups", "data.md#backups"), "Every night, keeping 7 daily and 4 weekly.", el("a", { class: "btn sm", href: "/#/settings/data" }, "Change…")));
+    // Backups: where they go, while that's next to the data; how often, once a folder of the owner's is set.
+    if ("backupFolder" in setup) rows.push(left("backups", kw("Backups", "data.md#backups"), setup.backupFolder ? "Every night, keeping 7 daily and 4 weekly." : "Backups are on the same disk as the data.", el("a", { class: "btn sm", href: "/#/settings/data" }, "Change…")));
     if ("publicAddress" in setup)
       rows.push(setup.publicAddress ? left("publicAddress", kw("Remote access", "remote-access.md"), "A public address is set up.", null, true) : left("publicAddress", kw("Remote access", "remote-access.md"), "Public address not set up yet.", el("button", { class: "sm", onclick: askHewn("publicAddress") }, "Set up…")));
     // A passkey matters once Hewn is reached from outside: a hosted Hewn always is.

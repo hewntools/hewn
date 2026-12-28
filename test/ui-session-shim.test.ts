@@ -216,6 +216,10 @@ describe("UI session shim: the owner's light or dark", () => {
     const odd = f.win.hewn.ask("builder");
     f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "Track my beans" });
     assert.equal(await odd, "refused");
+    // An app and its words (#839): passed on as text, nothing else.
+    void f.win.hewn.ask("change", { app: "habits", text: "Add a weekly chart", extra: "kept out" });
+    const last = f.posted.at(-1);
+    assert.deepEqual(plain(last), { hewn: 1, type: "ask", sheet: "change", id: last.id, app: "habits", text: "Add a weekly chart" });
   });
 
   test("hewn.allow (Get started): has Hewn record the ask as plain data, hands the web client only its id, hears done or not-now, anything else refused; refused outside it", async () => {
