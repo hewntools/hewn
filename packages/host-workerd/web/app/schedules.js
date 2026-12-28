@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, runsWhen, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -111,7 +111,7 @@ function newScheduleForm(c, runnable, onAdded) {
     try {
       add.disabled = true;
       await api("/schedules", { method: "POST", body: { capabilityId: c.id, operation: op.value, cadence: cadence() } });
-      toast(`Schedule set: ${opWords(op.value)}, ${cadenceText(cadence())}`);
+      toast(`${opWords(op.value)} runs ${runsWhen(cadence())}.`);
       onAdded();
     } catch (e) {
       fail(e);
@@ -164,19 +164,19 @@ async function proposalSheet(x) {
   const cap = await api(`/capabilities/${enc(x.capabilityId)}`).catch(() => null);
   const [opName] = x.operation.split("@");
   const op = cap?.operations.find((o) => o.name === opName);
-  const who = actorLabel(x.createdBy, all);
-  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? (x.cadence === "hourly" ? "every hour" : cadenceWords(x.cadence)) : `on “${x.cadence}”`;
+  // The agent by the name its Inbox row has (the name it connected with), so row and sheet agree.
+  const who = x.by ?? actorLabel(x.createdBy, all);
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
-    title: `${who} wants to run ${opWords(opName).toLowerCase()} ${when}`,
-    sub: "It runs as you, with what it's already allowed to do",
+    title: `${who} wants to run ${opWords(opName)} ${runsWhen(x.cadence)}`,
+    sub: h("span", {}, "The schedule runs as you, with what ", capRef(c, x.capabilityId), " may already do."),
     quote: x.note,
-    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), cadenceText(x.cadence), inputWords(x.input)].filter(Boolean).join(", "), mono: false }],
+    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), runsWhen(x.cadence), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
     decline: "Decline",
     accept: "Enable",
     onAccept: async (close) => {
       await api(`/schedules/${enc(x.id)}`, { method: "PUT", body: { status: "active" } });
-      toast(`Schedule set: ${opWords(opName)}, ${cadenceText(x.cadence)}`);
+      toast(`${opWords(opName)} runs ${runsWhen(x.cadence)}.`);
       close(true);
     },
     onDecline: async (close) => {

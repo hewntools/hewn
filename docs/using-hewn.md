@@ -163,7 +163,7 @@ Each row has one action. **Activity** in the Inbox shows what just happened, and
 
 ![The Inbox open over Home: a failed build to show, an agent that wants to connect, an app that wants to reach a host, and a connection to sign in to again, each a row that opens it, then what just happened](images/inbox.png)
 
-Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say), and any call to a *hitl* operation (posting an issue on GitHub, say) that you didn't start yourself. A banner shows on every page until you allow each call or stop it, and the title of the tab counts the calls waiting ("(3) Hewn"). **Allow all** lets several destructive calls of the same operation from one agent run. You allow a hitl call one at a time.
+Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* operation (deleting runs, say), and any call to a *hitl* operation (posting an issue on GitHub, say) that you didn't start yourself. A banner shows on every page until you allow each call or stop it. It steps aside while an Inbox sheet is open, and the title of the tab counts the calls waiting ("(3) Hewn"). **Allow all** lets several destructive calls of the same operation from one agent run. You allow a hitl call one at a time.
 
 <a id="a-tools-page"></a>
 <a id="an-apps-page"></a>
@@ -198,6 +198,8 @@ Type into the **Change it** box to ask for a change ([Building apps](building-to
 ### Schedules
 
 A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Apps suggests, left on when you installed the app, is listed here too ([Official Apps](sharing.md#official-tools)).
+
+A custom cadence written in cron reads in words when it's one of the usual kinds ("weekdays at 7:00 AM", "every 15 minutes", "monthly on the 1st at 9:00 AM"). Any other stays as written.
 
 Agents can propose a schedule, which you enable from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While an app waits for you to allow what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've allowed it. Meanwhile it shows in **Info › Schedules** as waiting for your approval: press **View** there to allow what it reaches. Until then, an earlier failed run isn't shown, and **Try again** isn't offered.
 

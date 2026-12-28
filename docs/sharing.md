@@ -72,6 +72,8 @@ Sample data (`sample/calls.json`) is a list of calls to an app's operations that
 
 Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no secrets, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
 
+If the sample data stops at a call, the app starts empty, on an install as on Start over. The install's page says "The sample data didn't go in." with **Ask builder to fix**, which puts the call and its error in the Change box.
+
 <a id="installing-a-tool-someone-shared"></a>
 
 ## Installing an app someone shared
