@@ -1,7 +1,7 @@
 {
   "id": "github",
   "name": "GitHub",
-  "purpose": "Connect your GitHub repositories to your apps and agents.",
+  "purpose": "Connect your GitHub repositories to Hewn.",
   "description": "A connection to GitHub's API with the GitHub secret, a fine-grained token that reads every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says which account the secret belongs to. A second secret, for posting, is optional: you add it by signing in to GitHub through the Hewn Feedback GitHub App, and only create_issue and post_access are given it. create_issue is the one operation that creates anything on GitHub, an issue on hewntools/hewn, and it is hitl: it runs only when you start it or confirm it, which is how Hewn Feedback's Post works. Nothing here changes or deletes anything on GitHub.",
   "abi": "2.9",
   "license": "Apache-2.0",

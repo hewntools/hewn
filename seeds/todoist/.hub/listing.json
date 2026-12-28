@@ -1,5 +1,5 @@
 {
-  "line": "Connect your Todoist tasks to your apps and agents.",
+  "line": "Connect your Todoist tasks to Hewn.",
   "tags": [
     "Connection",
     "Daily"
@@ -23,7 +23,7 @@
     }
   ],
   "summary": {
-    "message": "Connect your Todoist tasks to your apps and agents.",
+    "message": "Connect your Todoist tasks to Hewn.",
     "keeps": "Your secret is kept in the secret store.",
     "reaches": "Requests go to Todoist's API (api.todoist.com) with your secret, to read tasks and projects, complete a task and add one.",
     "findings": [
