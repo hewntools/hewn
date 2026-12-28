@@ -333,7 +333,7 @@ async function infoPage(id, { at = null } = {}) {
       const t = (cap.status.notInstalled ?? []).find((n) => n.id === i.target || n.answeredBy === i.target);
       const what = t?.connection ? "connection" : "app";
       const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : { act: "install", id: t?.id ?? i.target };
-      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), dependencyButton(line, "sm", () => routeAgain({ once: true })));
+      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     let actions;
     // Deny and Allow in one group (after a no: "not allowed" and Allow): on a phone they go on a line of their own under the
