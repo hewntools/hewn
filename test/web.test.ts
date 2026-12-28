@@ -1421,6 +1421,16 @@ describe("web client (owner surface)", () => {
       }
     });
 
+    test("a sign-in that ran out: its row says Expired and signs in again, not Open Connections", async () => {
+      await installFrom(platform, resolve(FIX, "login-connection"));
+      platform.approveGrants(USER, "login-connection");
+      platform.setSecret(USER, "login-connection", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
+      await platform.connectionHealth(USER, "login-connection");
+      const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "login-connection");
+      assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.severity, n.action]), [["connection", "Expired", "warn", "Sign in"]]);
+      await api("/capabilities/login-connection", { method: "DELETE", body: { confirm: "login-connection" } });
+    });
+
     test("a connection set up whose health check fails: its row opens Connections at it, not its Grant sheet", async () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-unwell-"));
       try {
