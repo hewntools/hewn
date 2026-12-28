@@ -85,6 +85,9 @@ export class Invocation extends Domain {
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
+      // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
+      const checkIn = compileSchema(op.inputSchema);
+      if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
       await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);
       yes = { op: key, code: version.code.hash };
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a

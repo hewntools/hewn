@@ -167,6 +167,15 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await t.platform.rollback(USER, "poster", approved);
   });
 
+  test("input that can't run fails at once, before the owner is asked: no sheet for a call a yes can't run", async () => {
+    const at = await count();
+    const before = waiting().length;
+    for (const input of [{}, { title: 3 }, { title: "x", extra: true }])
+      await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input }), code("invalid_input"), JSON.stringify(input));
+    assert.equal(waiting().length, before, "nothing waits for the owner");
+    assert.equal(await count(), at, "nothing ran");
+  });
+
   test("a schedule can't run a hitl, and a hitl its operation reaches waits", async () => {
     assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
     assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
