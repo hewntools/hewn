@@ -43,7 +43,7 @@ An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 
 
 **Your name** in the field under it goes on the apps built on your Hewn, all of them, links already made included. An app that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
 
-**A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". The license of a fork is the one the original came with, locked, and the row says so. When the manifest of the original names none, it's the license its `LICENSE` file is (MIT or Apache 2.0), or all rights reserved. When a `LICENSE` is written, the original's author and you are both named:
+**A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". The license of a fork is the one the original came with, locked, and the row says so. When the manifest of the original names none, it's the license its `LICENSE` file is (MIT, Apache 2.0, BSD 2-Clause, BSD 3-Clause or ISC), or all rights reserved. When a `LICENSE` is written, the original's author and you are both named:
 
 - The line "Forked from Daily Brief by Hewn" comes right above your copyright line.
 - The author is Hewn for one of the Official Apps. For another app, the author is the name on the first copyright line of the `LICENSE` it came with. When that names no one, the line is "Forked from Plant Care".
@@ -126,7 +126,6 @@ Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetch
 Info › Data › **Remove sample data** deletes the sample entries an app started with, and nothing you added. It shows while some are left, with how many, and asks first.
 
 - An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
-- A copy of the data from before is kept aside first, as Start over keeps one (the newest three).
 - It shows before the app is ready too, such as Plant Log before a model is set up.
 - It covers sample data put in from Hewn 0.5.0 on. Sample entries an older Hewn put in carry no mark, so **Remove sample data** doesn't count them.
   - [Start over](#start-over) with **Install sample data** puts the sample data in again, marked.
@@ -136,7 +135,7 @@ Info › Data › **Remove sample data** deletes the sample entries an app start
 
 ## Start over
 
-Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **Install sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
+Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, can tick **Install sample data** (when it has some), and press **Delete the data**. From the terminal: `hewn data reset <id> [--sample]`.
 
 <a id="is-it-safe-to-install-a-tool-from-someone-else"></a>
 

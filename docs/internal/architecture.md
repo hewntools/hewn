@@ -67,7 +67,7 @@ Every authority check happens in the core, not in the MCP or HTTP layer, so ever
 | --- | --- |
 | `discovery.ts` | `list` and `get`: the capabilities a principal can see |
 | `presentation.ts` | a tool's name, icon, hue and saturation as the owner sets them |
-| `data.ts` | a tool's lifecycle and data, owner only: delete (archive) and restore, rollback, purge, export and import, its rows per table, Start over (the data emptied, a copy kept aside first, the sample data replayed when asked); the code browser's view of a version: each file against the version its build started from (after a Restore, the restored one, not the one before) |
+| `data.ts` | a tool's lifecycle and data, owner only: delete (archive) and restore, rollback, purge, export and import, its rows per table, Start over (the data emptied, a copy kept inside first that nothing shows yet, the sample data replayed when asked); the code browser's view of a version: each file against the version its build started from (after a Restore, the restored one, not the one before) |
 | `grants.ts` | readiness, grants, secrets and config, delegated agents, the owner's confirmation of agents' destructive calls and of hitl calls the owner didn't start |
 | `connections.ts` | Accounts: a connection's sign-in step and health |
 | `sessions.ts` | tool UI tickets and sessions, web sessions, the public URL, passkeys |

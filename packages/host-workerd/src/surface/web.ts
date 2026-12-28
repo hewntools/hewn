@@ -476,7 +476,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "DELETE links":
         platform.revokeShareLink(owner, id, String(arg ?? ""));
         return { ok: true };
-      // Info › Data › Start over: empty the data, keep the tool (a backup is kept).
+      // Info › Data › Start over: empty the data, keep the tool (a copy is kept inside, not shown).
       case "POST start-over": {
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
