@@ -2,7 +2,7 @@
 // Review of an agent's change: what's new, and what else changes.
 import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, inSentence, labelledSecret, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -98,15 +98,12 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   // Every secret it asks for, set or not: one of two or more is named so the owner can tell them apart.
   const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
   // Two or more among all the version declares (`secretNames`), so a second one asked for alone is still named in words.
-  // One with a name of its own (`secretLabels`, ABI 2.9 `label`) is called by it, and isn't counted among the others.
-  const labels = a.secretLabels ?? {};
-  const allSecrets = a.secretNames ?? keyNames.filter((n) => !labels[n]);
-  const secretWords = (n) => (labels[n] ? labelledSecret(name, labels[n]) : secretLabel(n, name, allSecrets));
+  const allSecrets = a.secretNames ?? keyNames;
   // What's still empty, by the words the rows use: a setting by its label, a secret as Hewn names it ("the Tally
   // secret"; one of two or more says which, "the Tally secret (Webhook token)").
   const words = (n) => {
     const s = a.settings.find((x) => x.name === n);
-    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretWords(n)}`;
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name, allSecrets)}`;
   };
   const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
@@ -149,7 +146,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   let modelSub = null;
   const keyField = (key) => {
     if (a.signIn || !a.keys.some((k) => k.name === key)) return null;
-    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretWords(key), oninput: change });
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, allSecrets), oninput: change });
     fields.set(key, { input, key: true });
     return input;
   };
@@ -177,11 +174,10 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const keyUse = [];
   for (const key of keyNames) {
     const k = a.keys.find((x) => x.name === key);
-    const own = labels[key];
-    if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description, secretLabel: own }, ctx));
+    if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
-      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored", secretLabel: own }, ctx);
-      parts.main = h("span", {}, `Use the ${secretWords(key)}`);
+      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, allSecrets)}`);
       keyUse.push(parts);
     }
   }

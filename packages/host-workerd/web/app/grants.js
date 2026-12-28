@@ -2,7 +2,7 @@
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
 import { hitlTag, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
-import { keyName, labelledSecret, secretLabel } from "./secret-words.js";
+import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
 import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, labelledSecret, secretLabel, secretName, setUpText, perCall, providerKeyBlock, reachText, settingExample, siteWords, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, siteWords, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -30,8 +30,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among the others.
-  return h("span", {}, i.secretLabel ? labelledSecret(tool, i.secretLabel) : secretLabel(i.grant.slice(7), tool, secrets));
+  return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
 }
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
@@ -76,14 +75,13 @@ const secretStepItems = (steps, { code, link } = {}) => {
  * token." `wants`: what it needs allowed (hosts, other tools, a model); `secrets` and `settings`: what's unset;
  * `model`: no model is set up.
  */
-function setUpText(name, { wants = [], secrets = [], allSecrets = [], labels = {}, settings = [], model = false }, all) {
+function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
   const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
     // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
-    // One with a name of its own (`labels`) is called by it.
-    secrets.length && `add the ${andList(secrets.map((s) => (labels[s] ? labelledSecret(name, labels[s]) : secretLabel(s, name, allSecrets.length ? allSecrets : secrets.filter((x) => !labels[x])))))}`,
+    secrets.length && `add the ${andList(secrets.map((s) => secretLabel(s, name, allSecrets.length ? allSecrets : secrets)))}`,
     settings.length && `fill in ${andList(settings)}`,
     model && "set up a model in Settings › AI › Models",
   ].filter(Boolean);
@@ -431,10 +429,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         return row;
       };
       // Its box is named for its app ("Telegram secret"), with which one in words when it has two or more.
-      const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
+      const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
       const keyField = (name) => {
         if (fills.has(name)) return null;
-        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": ((own) => (own ? labelledSecret(c.name, own) : secretLabel(name, c.name, secretNames)))(items.find((i) => i.grant === `secret:${name}`)?.secretLabel), oninput: check });
+        const input = h("input", { type: "password", autocomplete: "off", placeholder: missingSecrets.has(name) ? "Paste value" : "Paste a new value", "aria-label": secretLabel(name, c.name, secretNames), oninput: check });
         secrets.set(name, input);
         return input;
       };
@@ -477,7 +475,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
         const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
         action?.addEventListener("click", async () => {
           if (isSecret) {
             const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
@@ -486,7 +484,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${i.secretLabel ? labelledSecret(c.name, i.secretLabel) : secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
+                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);

@@ -7,7 +7,6 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
-import { labelledSecret } from "./secret-words.ts";
 import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
@@ -562,14 +561,12 @@ export class Sharing extends Domain {
       for (const [k, value] of Object.entries(this.registry.config(c.id))) out.push({ value, label: `your ${name} setting ${k}`, kind: "setting" });
       const m = this.registry.getVersion(c.id, c.activeVersion!)?.manifest;
       // Named as the web names them: "your Notion secret". An app with two or more says which, by its name in words
-      // ("your Tally secret (Webhook token)"), for the owner to know which one to change.
-      // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called by it ("your GitHub secret for
-      // posting") and isn't counted among the others.
+      // ("your Tally secret (Webhook token)"), for the owner to know which one to change. A `label` (ABI 2.9) names
+      // nothing: GitHub's two are "your GitHub secret (Token)" and "your GitHub secret (Post)".
       const secrets = m?.requires?.secrets ?? [];
-      const plain = secrets.filter((s) => !s.label);
       for (const s of secrets) {
         const value = this.secrets.get(c.id, s.name);
-        if (value) out.push({ value, label: `your ${s.label ? labelledSecret(name, s.label) : `${name} secret${plain.length > 1 ? ` (${secretOwnPart(s.name, name)})` : ""}`}`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${name} secret${secrets.length > 1 ? ` (${secretOwnPart(s.name, name)})` : ""}`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {
