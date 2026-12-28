@@ -230,7 +230,10 @@ const poll = () => {
     else poll();
   }, 3000);
 };
-/** What the first and second steps say under their buttons, kept across draws. */
+/**
+ * What the first and second steps say under their buttons, kept across draws.
+ * @type {string | (string | Node)[]}
+ */
 let said = "";
 /** Install one of the apps in place, with its install sheet's defaults (hewn.ask "install"); done, the next step. */
 const install = async (a) => {
@@ -251,7 +254,8 @@ const install = async (a) => {
 const open = async (a) => {
   if ((await window.hewn.ask("open", { app: a.id })) !== "refused") return;
   gone.add(a.id);
-  said = `${a.name} isn't installed now.`;
+  // The app named with its glyph, as everywhere a tool is named.
+  said = [appRef(a, 16), " isn't installed now."];
   draw();
 };
 /** An Install button with Install's glyph. */
@@ -461,8 +465,9 @@ const SCREENS = {
         b.disabled = false;
         if (answer !== "refused") return;
         // Not installed: the fact, and Install beside it, which stays on this step.
-        if (installed(a)) status.textContent = `${a.name} can't take a change from here.`;
-        else status.replaceChildren(`${a.name} isn't installed.`, " ", installButton(a, true, ["Install ", appRef(a, 16)]));
+        // The app named with its glyph, as everywhere a tool is named.
+        if (installed(a)) status.replaceChildren(appRef(a, 16), " can't take a change from here.");
+        else status.replaceChildren(appRef(a, 16), " isn't installed.", " ", installButton(a, true, ["Install ", appRef(a, 16)]));
       };
       const row = ([text, mock], i) =>
         el(
