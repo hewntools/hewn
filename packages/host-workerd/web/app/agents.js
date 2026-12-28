@@ -573,8 +573,8 @@ async function confirmationSheet(c) {
   // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
   const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  // A hitl call is named for where it came from (a page, the owner's Run, a schedule), never "You": the owner hasn't
-  // said yes to it yet. The title names an app with its glyph, a toast in words.
+  // A hitl call is named for where it came from (an agent or a schedule), never "You": the owner hasn't said yes to it
+  // yet. The title names an app with its glyph, a toast in words.
   const caller = callerOf(c, all, { size: 20, words: cadenceWords });
   const who = caller.text;
   const asker = caller.agent;
@@ -593,13 +593,22 @@ async function confirmationSheet(c) {
     const r = await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
     // A hitl call whose caller stopped waiting ran on this allow: how it went, as Activity has it.
     if (r?.ran) {
-      // It stopped at a destructive call of its own that waits for the owner: what waits now, named as its Inbox row is.
+      // It stopped at a destructive call of its own that waits for the owner: what waits now, named as its Inbox row is, with Review.
       const w = r.ran.waiting;
       if (w) {
         const wCap = (await caps().catch(() => new Map())).get(w.capabilityId) ?? { id: w.capabilityId, name: w.capabilityId };
-        toast([opWords(w.operation.split("@")[0]), " in ", capRef(wCap, w.capabilityId), " waits for you"], { dot: "warn" });
+        const review = async () => {
+          const next = (await api("/confirmations")).find((x) => x.id === w.id);
+          if (next) await confirmationSheet(next);
+        };
+        toast([opWords(w.operation.split("@")[0]), " in ", capRef(wCap, w.capabilityId), " waits for you"], { dot: "warn", ms: Infinity, dismiss: true, action: ["Review", review] });
       } else if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: Infinity, dismiss: true });
-      else toast([opWords(op), " in ", capRef(cap, c.capabilityId), " ran"]);
+      else {
+        // What ran: the call allowed, or the agent's call it was in, when the run didn't reach it.
+        const ran = r.ran.call && (r.ran.call.capabilityId !== c.capabilityId || r.ran.call.operation !== c.operation) ? r.ran.call : null;
+        const ranCap = ran ? (all.get(ran.capabilityId) ?? { id: ran.capabilityId, name: ran.capabilityId }) : cap;
+        toast([opWords((ran?.operation ?? c.operation).split("@")[0]), " in ", capRef(ranCap, ran?.capabilityId ?? c.capabilityId), " ran"]);
+      }
     } else toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
     close(approve);

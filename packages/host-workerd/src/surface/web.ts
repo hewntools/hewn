@@ -1848,7 +1848,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, an agent's.
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, an agent's or a schedule's.
   // An agent asks itself. Anything else is no actor: the call is the subject, with where it came from, never "You"
   // (the owner hasn't said yes to it yet). The web client names the app with its glyph from `agentId` and `schedule`;
   // `detail` says the same in words (`inbox_list`).

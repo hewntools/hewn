@@ -9,12 +9,15 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
 import { sha256 } from "../sha256.ts";
 import type { ConfirmationRoot } from "../registry.ts";
+
+/** How long a late allow's result waits for the agent's call again (#845). */
+export const KEPT_RESULT_MS = 30 * 60_000;
 
 export interface InvokeRequest {
   capabilityId: string;
@@ -42,8 +45,8 @@ export class Invocation extends Domain {
    * `origin`: who started the call chain (passed on to the operations it calls): an agent's
    * destructive call waits for the owner however many capabilities it goes through. `reaching`: the tools the chain may
    * reach, whose stored secrets each of its calls looks for (each call adds those it may reach: reachedFrom), passed on
-   * too. `hitlStart`: the call is made by a hitl operation (ABI 2.9) that the owner started or allowed, through hitl
-   * operations only: a hitl operation it calls runs on that start, without asking again.
+   * too. `hitlStart`: the call is made inside a chain the owner started, or inside a hitl operation (ABI 2.9) they
+   * allowed: a hitl operation it calls runs on that start, without asking again (#845).
    */
   async invoke(
     agent: Agent,
@@ -76,11 +79,19 @@ export class Invocation extends Domain {
     if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
     // The agent's own call that a hitl call in it waits in, for a late allow to run (grants.ts runAllowed), passed on.
     const inputHash = trace.length === 1 ? sha256(JSON.stringify(req.input ?? {})) : "";
-    const root: ConfirmationRoot = trace.length === 1 || !rootIn ? { capabilityId: cap.id, operation: key, input: req.input ?? {}, inputHash, code: version.code.hash } : rootIn;
+    const root: ConfirmationRoot | undefined = trace.length === 1 ? { capabilityId: cap.id, operation: key, input: req.input ?? {}, inputHash, code: version.code.hash } : rootIn;
     // A late allow ran this call after the agent stopped waiting: the agent's call again with the same input gets its
-    // result, once, and it doesn't run again (#845).
+    // result, once, on the same code within KEPT_RESULT_MS, and it doesn't run again (#845). While that run goes, the
+    // call waits for it, rather than asking the owner again.
     if (origin.kind === "agent" && agent === origin && trace.length === 1 && !confirmationId) {
-      const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash);
+      const running = this.d.grants.lateRun(agent.id, cap.id, key, inputHash);
+      if (running) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const done = await Promise.race([running.then(() => true), new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, deadline.remaining() - CONFIRM_RESERVE_MS))))]);
+        clearTimeout(timer);
+        if (!done) throw new PlatformError("awaiting_confirmation", `${cap.id}/${key} is running now, on the owner's yes: call it again with the same input in a moment to get its result.`);
+      }
+      const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString());
       if (ran) return { capabilityId: cap.id, operation: key, result: ran.result };
     }
     // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
@@ -93,7 +104,7 @@ export class Invocation extends Domain {
     // owner: an agent's, at the first hitl call in its chain. A destructive hitl operation waits by this rule alone, once.
     // Destructive without hitl keeps its own rule: an agent's call waits.
     // The page always counts as the owner: an agent's change to an app with a hitl operation waits for the owner's review
-    // (Validation.decide), so its code is Official, the owner's own, or reviewed by the owner.
+    // (Validation.decide, #823), so its code is Official, the owner's own, or reviewed by the owner.
     const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}`;
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
@@ -104,7 +115,7 @@ export class Invocation extends Domain {
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
       // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow.
-      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined);
+      await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash);
       yes = { op: key, code: version.code.hash };
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside

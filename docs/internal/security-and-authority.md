@@ -279,17 +279,19 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
 - The tool's own page is trusted as the owner's start (the owner's ruling, 2026-12-28), as for its destructive calls, with authority over its own tool only. Asking first is the page's job, and the platform doesn't check it.
   - So the code of a page that can reach a hitl operation is code the owner stands behind: from Official Apps, the owner's own (an install, a file, a link, Change…, a quick change, a restore), or reviewed by the owner.
   - An agent's change to an app with a hitl operation, or allowed to use one, waits for the owner's review, Auto Mode included (`validation.ts` `decide`).
-  - `capability_versions.owner_ok` is still written as a version goes live, and nothing reads it.
-- Every other start waits for the owner, each call by itself: an agent's call, at the first hitl call in its chain, and another tool's page. A schedule can't run one. Allow all never covers it.
+  - Through its own tool's operations, the page reaches the hitl operations of other tools that tool may call, as the owner's start.
+  - `capability_versions.owner_ok` is still written as a version goes live, and nothing reads it for a call.
+- Every other start waits for the owner, each call by itself: an agent's call, at the first hitl call in its chain, a schedule's run of an operation that reaches one (a schedule can't run one itself), and another tool's page. Allow all never covers it.
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
 - The owner answers in the Inbox, from the platform's record of the call, never from a page's words.
 - An allow that comes after an agent's hitl call stopped waiting runs that call, once (`grants.ts` `runAllowed`). It grants no more than an allow in time:
   - An agent's hitl call keeps the agent's own call it was reached in (`confirmations.root`, with its code). The late allow runs that call. A waiting call reached through another tool takes its yes when the run reaches it.
-  - A record is found only by the route it was reached on (`confirmations.route`): a call reached through a tool never takes the yes of one the agent made itself, nor the other way round.
+  - A record is found only by the route it was reached on (`confirmations.route`) and from the same agent's call (`root`): a call reached through a tool never takes the yes of one the agent made itself, nor the other way round, nor one reached from another call.
+  - A waiting call reached through another tool keeps its own code (`confirmations.code_hash`): its yes isn't taken by code that changed since.
   - It runs as the agent's call: the agent as caller and origin, with the yes for the waiting call on that code and for the hitl calls after it. A destructive call that isn't hitl is asked for as the agent's calls are.
   - It runs only on the code the call was asked for: checked before it runs, and again if a version goes live while it loads (`expectCode`, carried through the restart). Code that changed is refused, with nothing run.
   - It isn't run when the agent or the tool is gone. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
-  - Its result is kept (`confirmations.result`, status `ran`) for the agent's next call with the same input, once, which gets it without running again.
+  - Its result is kept (`confirmations.result`, status `ran`) for the agent's next call with the same input, once, on the same code, within 30 minutes (`KEPT_RESULT_MS`). That call gets it without running again, and the result is cleared. While the run goes, that call waits for it (`grants.ts` `lateRun`).
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 

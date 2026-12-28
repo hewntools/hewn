@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // hitl operations (ABI 2.9): they act in the owner's name, so only the owner's own start runs one at once (their first
-// call, the tool's own page included, or a hitl call inside one they started or allowed). Every other start waits for
-// the owner each time: an agent, a schedule, a call through a write and another tool's page, allowed in the Inbox (the
-// owner's route, never the page's). And a connection's second secret (ABI 2.9):
+// call, the tool's own page included, and every call inside it, or inside a hitl call they allowed: one yes per chain).
+// Every other start waits for the owner each time: an agent, a schedule and another tool's page, allowed in the Inbox
+// (the owner's route, never the page's). And a connection's second secret (ABI 2.9):
 // optional, given to the operations it names alone, filled by its sign-in step.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof Platf
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", additionalProperties: false, required, properties });
 const counted = { type: "object", required: ["count"], properties: { count: { type: "integer" } } };
 const page = (id: string, capabilities: Set<string> | "*" = new Set([id])): Agent => ({ id: `ui:${id}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities });
-/** The page of a tool as the web client opens it: a frame at the live version, by ticket and session (#869). */
+/** The page of a tool as the web client opens it, by ticket and session. */
 const frame = (t: ReturnType<typeof setup>, id: string): Agent => t.platform.uiAgent(t.platform.redeemUiTicket(t.platform.createUiTicket(id), id), id)!;
 
 /**
@@ -68,9 +68,11 @@ function relay(): string {
     join(dir, "capability.json"),
     JSON.stringify({
       id: "relay", name: "Relay", purpose: "Test: reaches a hitl operation of another tool.", abi: "2.9",
-      requires: { capabilities: [{ id: "poster", operations: ["post@1", "reset@1"] }] },
+      requires: { capabilities: [{ id: "poster", operations: ["post@1", "reset@1", "get@1"] }] },
       operations: [
         { name: "write_post", description: "Post, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_post_too", description: "Post, through another write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "maybe_post", description: "Post while poster's count is even", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_reset", description: "Start poster's count again, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
       ],
@@ -80,6 +82,8 @@ function relay(): string {
   writeFileSync(join(dir, "src", "index.ts"), `type Ctx = { call: (id: string, op: string, input?: unknown) => Promise<any> };
 export const operations = {
   "write_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+  "write_post_too@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
+  "maybe_post@1": async (i: { title: string }, ctx: Ctx) => ((await ctx.call("poster", "get@1", {})).count % 2 ? { skipped: true } : ctx.call("poster", "post@1", i)),
   "hitl_post@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", i),
   "hitl_reset@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "reset@1", i),
 };
@@ -89,15 +93,37 @@ export const operations = {
   return dir;
 }
 
+/** A hitl operation that posts through relay's write: hitl, then a write, then poster's hitl post. */
+function hop(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-hop-"));
+  const input = obj({ title: { type: "string" } }, ["title"]);
+  writeFileSync(
+    join(dir, "capability.json"),
+    JSON.stringify({
+      id: "hop", name: "Hop", purpose: "Test: a hitl operation reaching a hitl operation through a write.", abi: "2.9",
+      requires: { capabilities: [{ id: "relay", operations: ["write_post@1"] }] },
+      operations: [{ name: "hitl_write", description: "Post, through a hitl and a write", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } }],
+    }),
+  );
+  cpSync(join(FIXTURES, "run-feeder", "src"), join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src", "index.ts"), `type Ctx = { call: (id: string, op: string, input?: unknown) => Promise<any> };
+export const operations = { "hitl_write@1": (i: { title: string }, ctx: Ctx) => ctx.call("relay", "write_post@1", i) };
+`);
+  cpSync(join(FIXTURES, "run-feeder", "tests"), join(dir, "tests"), { recursive: true });
+  writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "proxies", operation: "hitl_write", input: { title: "a" }, calls: { "relay/write_post@1": { count: 1 } }, expect: { count: 1 } }]));
+  return dir;
+}
+
 describe("hitl: only the owner's own start runs it at once", () => {
   let t: ReturnType<typeof setup>;
   const dirs: string[] = [];
   before(async () => {
     t = setup();
     t.platform.confirmWaitMs = 200;
-    dirs.push(poster(), relay());
+    dirs.push(poster(), relay(), hop());
     for (const d of dirs) await installFrom(t.platform, d);
     t.platform.approveGrants(USER, "relay");
+    t.platform.approveGrants(USER, "hop");
   });
   after(() => {
     t.cleanup();
@@ -279,6 +305,76 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input }), code("awaiting_confirmation"));
     assert.deepEqual(waiting().map((c) => c.route).sort(), ["", "relay"]);
     clear();
+  });
+
+  test("one yes covers a hitl call reached through a write inside a hitl call the owner allowed (#845)", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "hop", operation: "hitl_write", input: { title: "hop" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    assert.deepEqual([c.capabilityId, c.route], ["hop", ""]);
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.equal(out?.error, undefined, String(out?.error?.message));
+    assert.equal(await count(), at + 1);
+    assert.deepEqual(waiting(), [], "asked once");
+  });
+
+  test("a late allow's result goes to that agent's call alone: not another agent's, not other input, not the call made another way (#845)", async () => {
+    const input = { title: "kept" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.equal(out?.error, undefined, String(out?.error?.message));
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.codex, { capabilityId: "relay", operation: "write_post", input }), PlatformError, "another agent's call isn't given it");
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input: { title: "other" } }), code("awaiting_confirmation"));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input }), code("awaiting_confirmation"));
+    assert.equal(await count(), at, "nothing ran");
+    // Still there for the call it was kept for.
+    assert.deepEqual((await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input })).result, out?.result);
+    assert.equal(t.platform.registry.db.prepare("SELECT result FROM confirmations WHERE id = ?").get(c.id)?.result, null, "the result isn't kept once given");
+    clear();
+  });
+
+  test("the agent's call again while a late allow's run goes waits for that run and gets its result, asking nobody (#845)", async () => {
+    const input = { title: "take a while" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation"));
+    const at = await count();
+    const ran = t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true).ran;
+    const again = await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input });
+    assert.deepEqual(again.result, (await ran)?.result);
+    assert.equal(await count(), at + 1, "posted once");
+    assert.deepEqual(waiting(), []);
+  });
+
+  test("a waiting call reached through another app is found from the same call alone: two calls that reach it are two to answer (#845)", async () => {
+    const input = { title: "two roots" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation"));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post_too", input }), code("awaiting_confirmation"));
+    assert.deepEqual(waiting().map((c) => c.root?.operation).sort(), ["write_post@1", "write_post_too@1"]);
+    clear();
+  });
+
+  test("a late allow doesn't run a waiting call reached through another app whose code changed since it was asked (#845)", async () => {
+    const at = await count();
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input: { title: "callee changed" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    t.platform.registry.db.prepare("UPDATE confirmations SET code_hash = 'other' WHERE id = ?").run(c.id);
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.match(out?.error?.message ?? "", /Poster changed after the call was asked for, so it wasn't run$/, JSON.stringify(out));
+    assert.equal(await count(), at);
+    assert.equal(t.platform.registry.getConfirmation(c.id)?.status, "used");
+  });
+
+  test("a late allow whose run doesn't reach the waiting call names the call that ran, and leaves no yes behind (#845)", async () => {
+    if ((await count()) % 2) await t.platform.invoke(USER, { capabilityId: "poster", operation: "post", input: { title: "even" } });
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "maybe_post", input: { title: "maybe" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    await t.platform.invoke(USER, { capabilityId: "poster", operation: "post", input: { title: "odd" } });
+    const at = await count();
+    const out = await t.platform.decideConfirmation(WEB_USER, c.id, true).ran;
+    assert.deepEqual([out?.result, out?.call], [{ skipped: true }, { capabilityId: "relay", operation: "maybe_post@1" }]);
+    assert.equal(await count(), at, "Post didn't run");
+    assert.notEqual(t.platform.registry.getConfirmation(c.id)?.status, "approved");
   });
 
   test("a late allow grants no more than one in time: it runs as the agent's call, so a destructive call it makes is asked for as the agent's", async () => {

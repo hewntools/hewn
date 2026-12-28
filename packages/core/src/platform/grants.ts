@@ -57,6 +57,14 @@ export interface Readiness {
 }
 
 export class Grants extends Domain {
+  /** Late allows' runs going now, by the agent's call they run (lateKey). */
+  private readonly lateRuns = new Map<string, Promise<LateRun>>();
+
+  /** A late allow's run of this agent's call, while it goes: the agent's call again waits for it (invocation.ts). */
+  lateRun(agentId: string, capabilityId: string, operation: string, inputHash: string): Promise<LateRun> | undefined {
+    return this.lateRuns.get(lateKey(agentId, capabilityId, operation, inputHash));
+  }
+
   /**
    * `viewer`: who is told, when not the owner. It is told nothing of another tool it can't see: whether that tool is
    * there, which of its operations are missing, which grants to it are asked for or said no to. What holds the tool back
@@ -578,12 +586,21 @@ export class Grants extends Domain {
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string) {
     const hash = sha256(JSON.stringify(input));
     const route = via.join(" → ");
-    const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route);
+    const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route, root);
     const take = (c: Confirmation) => {
-      if (c.status === "approved") return void this.registry.setConfirmation(c.id, "used");
+      if (c.status === "approved") {
+        this.registry.setConfirmation(c.id, "used");
+        // A yes kept for a late allow's run is for the code the owner was asked about: an app the run reaches that
+        // changed since doesn't run on it.
+        if (c.root && c.codeHash && code && c.codeHash !== code) {
+          const cap = this.registry.getCapability(capabilityId);
+          throw new PlatformError("conflict", `${cap?.displayName ?? cap?.name ?? capabilityId} changed after the call was asked for, so it wasn't run`);
+        }
+        return;
+      }
       this.registry.setConfirmation(c.id, "reported");
       throw new PlatformError("forbidden", `the owner rejected ${capabilityId}/${operation} with this input`);
     };
@@ -593,7 +610,7 @@ export class Grants extends Domain {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
       // root: a late allow runs the agent's own call it was reached in (a hitl call's).
-      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, route, ...(root ? { root } : {}) });
+      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, route, ...(root ? { root } : {}), ...(code ? { code } : {}) });
       this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
     const decided = await new Promise<boolean>((resolve) => {
@@ -684,7 +701,13 @@ export class Grants extends Domain {
     this.registry.setConfirmation(id, approve ? (late && !c.route ? "used" : "approved") : "rejected");
     this.registry.addAuthorityEvent({ actor: owner.id, action: approve ? "destructive_confirmed" : "destructive_rejected", subject: c.agentId, capabilityId: c.capabilityId, detail: c.operation });
     this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})${late ? ", run now" : ""}`);
-    if (late) return { ok: true, ran: this.runAllowed(owner, c) };
+    if (late) {
+      // While it runs, the agent's call again with the same input waits for it (lateRun), rather than asking again.
+      const key = lateKey(c.agentId, c.root!.capabilityId, c.root!.operation, c.root!.inputHash);
+      const ran = this.runAllowed(owner, c).finally(() => this.lateRuns.delete(key));
+      this.lateRuns.set(key, ran);
+      return { ok: true, ran };
+    }
     this.events.emit(`confirm:${id}`);
     return { ok: true };
   }
@@ -708,8 +731,11 @@ export class Grants extends Domain {
       // expectCode: the code checked here is the code that runs, even if a version goes live in between. The yes is
       // passed in for a call the agent made itself; one reached through another app takes its record when reached.
       const out = await this.d.invocation.invoke(agent, { capabilityId: root.capabilityId, operation: name, operationVersion: Number(v), input: root.input }, [agent.id], undefined, { expectCode: root.code, ...(c.route ? {} : { confirmed: { op: c.operation, code: root.code } }), confirmationId: c.id });
+      // A call reached through another app that this run didn't reach: the yes isn't left for another call to take, and
+      // what ran is the agent's call it was in.
+      const reached = !c.route || this.registry.getConfirmation(c.id)?.status !== "approved";
       this.registry.keepRanResult(c.id, out.result);
-      return { result: out.result };
+      return { result: out.result, call: reached ? { capabilityId: c.capabilityId, operation: c.operation } : { capabilityId: root.capabilityId, operation: root.operation } };
     } catch (e) {
       // Not reached: the yes isn't left for another call to take.
       if (this.registry.getConfirmation(c.id)?.status === "approved") this.registry.setConfirmation(c.id, "used");
@@ -728,10 +754,13 @@ export class Grants extends Domain {
 }
 
 /**
- * How a late allow's run went: its result, or why it failed. `waiting`: it stopped at a call of its own that waits for
+ * How a late allow's run went: its result and the call that ran (the one the owner allowed, or the agent's call it was
+ * in, when the run didn't reach it), or why it failed. `waiting`: it stopped at a call of its own that waits for
  * the owner (a destructive call further down), the one the owner answers now.
  */
-export type LateRun = { result?: unknown; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
+export type LateRun = { result?: unknown; call?: { capabilityId: string; operation: string }; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
+
+const lateKey = (agentId: string, capabilityId: string, operation: string, inputHash: string) => JSON.stringify([agentId, capabilityId, operation, inputHash]);
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;

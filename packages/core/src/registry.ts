@@ -278,9 +278,7 @@ CREATE TABLE IF NOT EXISTS ui_sessions (
   token_hash    TEXT PRIMARY KEY,
   capability_id TEXT NOT NULL REFERENCES capabilities(id),
   kind          TEXT NOT NULL,
-  expires_at    INTEGER NOT NULL,
-  version       INTEGER,
-  live_count    INTEGER
+  expires_at    INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ui_sessions_by_expiry ON ui_sessions (expires_at);
 CREATE TABLE IF NOT EXISTS web_sessions (
@@ -538,7 +536,7 @@ export interface Confirmation {
   status: "pending" | "approved" | "rejected" | "used" | "reported" | "ran";
   createdAt: string;
   decidedAt: string | null;
-  /** The code of the tool the agent called when the call was asked for (since 0.5.0; null before). */
+  /** The code of the waiting call itself when it was asked for (since 0.5.0; null before). */
   codeHash: string | null;
   /** The apps the call was reached through, " → " between them; "" for one the agent made itself (#845). */
   route: string;
@@ -633,9 +631,6 @@ const passkeyRow = (r: Row) => ({
 
 /** Columns added to a table after it first shipped (also in SCHEMA, for new homes): [table, column, type]. */
 const ADDED_COLUMNS: [string, string, string][] = [
-  ["ui_sessions", "version", "INTEGER"],
-  ["ui_sessions", "live_count", "INTEGER"],
-  ["capabilities", "live_count", "INTEGER"],
   ["capabilities", "saturation", "INTEGER"],
   ["capabilities", "source", "TEXT"],
   ["builds", "discarded_at", "TEXT"],
@@ -1625,20 +1620,24 @@ export class Registry {
 
   // ---------- confirmations (destructive calls by agents) ----------
 
-  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; route?: string; root?: ConfirmationRoot }) {
+  /** `code`: the code of the waiting call itself (with a route, another app's than the root's). */
+  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; route?: string; root?: ConfirmationRoot; code?: string }) {
     this.db
       .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, code_hash, route, root) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)")
-      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.root?.code ?? null, c.route ?? "", c.root ? JSON.stringify(c.root) : null);
+      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.code ?? c.root?.code ?? null, c.route ?? "", c.root ? JSON.stringify(c.root) : null);
   }
 
   /**
    * The newest confirmation for exactly this call (agent, capability, operation, input), reached the same way (`route`):
    * a call reached through another app never takes the record of one the agent made itself, nor the other way round.
+   * A hitl call kept for a late allow is found only from the same agent's call it was reached in (`root`), so a late
+   * allow runs the call the owner was asked for, and its result goes to that call.
    */
-  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string, route = ""): Confirmation | undefined {
+  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string, route = "", root?: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">): Confirmation | undefined {
+    const byRoot = root ? "json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?" : "root IS NULL";
     const r = this.db
-      .prepare("SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1")
-      .get(agentId, capabilityId, operation, inputHash, route);
+      .prepare(`SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND ${byRoot} AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1`)
+      .get(agentId, capabilityId, operation, inputHash, route, ...(root ? [root.capabilityId, root.operation, root.inputHash] : []));
     return r && confirmationRow(r as Row);
   }
 
@@ -1649,14 +1648,14 @@ export class Registry {
 
   /**
    * The result a late allow's run kept for this agent's call (the agent's own call, by capability, operation and
-   * input), once: given, it's spent.
+   * input), once: given, it's spent, and not kept after. Only on the code it ran on, allowed since `since`.
    */
-  takeRanResult(agentId: string, capabilityId: string, operation: string, inputHash: string): { result: unknown } | undefined {
+  takeRanResult(agentId: string, capabilityId: string, operation: string, inputHash: string, code: string, since: string): { result: unknown } | undefined {
     const r = this.db
-      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND status = 'ran' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at DESC LIMIT 1")
-      .get(agentId, capabilityId, operation, inputHash) as Row | undefined;
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND status = 'ran' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? AND json_extract(root, '$.code') = ? AND decided_at >= ? ORDER BY created_at DESC LIMIT 1")
+      .get(agentId, capabilityId, operation, inputHash, code, since) as Row | undefined;
     if (!r) return undefined;
-    this.db.prepare("UPDATE confirmations SET status = 'used' WHERE id = ?").run(r.id);
+    this.db.prepare("UPDATE confirmations SET status = 'used', result = NULL WHERE id = ?").run(r.id);
     return { result: JSON.parse((r.result as string | null) ?? "null") };
   }
 
