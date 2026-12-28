@@ -74,6 +74,9 @@ test("optionalGone: an app it works with but doesn't need, deleted, reads as a n
       { id: "habits", name: "Habits", deleted: true, answeredBy: "habits-2" },
       { id: "garmin-trend", name: "Garmin Trend", deleted: true, connection: true },
     ]);
+    // Installed again: under its own id, or as an Official tool under another one (it stands for the id named).
+    live.push({ id: "garmin-trend", name: "Garmin Trend" }, { id: "habits-3", name: "Habits", standsFor: "habits" } as never);
+    assert.deepEqual(kit.optionalGone(brief, await kit.caps(true)), []);
   } finally {
     globalThis.fetch = realFetch;
   }

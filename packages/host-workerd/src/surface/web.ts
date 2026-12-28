@@ -1412,8 +1412,11 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
     const last = latest.get(c.id);
     const labels = platform.versionLabels(c.id);
     const notReady = c.ready ? null : notReadyOf(platform.readiness(c.id));
+    const from = platform.registry.getCapability(c.id)?.source;
     caps.push({
       ...c,
+      // An Official tool installed under another id ("habits-2"): the id it stands for, which an app that needs it names.
+      ...(from?.from === "hub" && from.id && from.id !== c.id ? { standsFor: from.id } : {}),
       hasIcon: !!iconKind,
       // "image": an owner upload (shown as is); "glyph": a 5×5 glyph, the owner's or the builder's ui/icon.svg (tinted by the tile).
       iconKind,
