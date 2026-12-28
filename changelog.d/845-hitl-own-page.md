@@ -6,7 +6,7 @@
 
 ### Changes
 
-- **A hitl call from an app you had before this release waits on a sheet in Hewn.** Builders of an earlier 0.5.0 candidate were told not to ask before a hitl call from a page. So a hitl call from the page of such an app waits on a sheet in Hewn, as after an agent's change. Once you've checked that the page asks first, press **OK this version** in Info. A version you approved on review runs at once. See [Auto Mode](docs/building-tools.md#your-approval).
+- **A hitl call from an app built on an earlier 0.5.0 candidate waits on a sheet in Hewn.** Builders were told then not to ask before a hitl call from a page. So a hitl call from the page of such an app waits on a sheet in Hewn, as after an agent's change. Once you've checked that the page asks first, press **OK this version** in Info. A call from a version you approved on review runs at once. See [Auto Mode](docs/building-tools.md#your-approval).
 
 ### Safety and limits
 
