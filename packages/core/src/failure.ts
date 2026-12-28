@@ -28,14 +28,14 @@ const clip = (s: string, n = 220) => (s.length > n ? `${s.slice(0, n - 1)}…` :
 /** "- foo" continuation lines of a multi-line failure message. */
 const problems = (msg: string) => msg.split("\n").slice(1).map((l) => l.replace(/^\s*-\s*/, "").trim()).filter(Boolean);
 const first = (msg: string) => problems(msg)[0] ?? msg.split("\n")[0];
-/** "test 'adds': expected {…}, got {…}" → "adds didn't return what its test expected." */
+/** "test 'adds': expected {…}, got {…}" → "“adds” didn't return what its test expected." The name quoted, as it's a test's own. */
 function testDetail(line: string): string {
   const m = /^test '([^']+)': ([\s\S]*)$/.exec(line);
   if (!m) return line;
   const [, name, rest] = m;
-  if (/^expected an error/.test(rest)) return `${name} should have been rejected, but wasn't.`;
-  if (/^expected /.test(rest)) return `${name} didn't return what its test expected.`;
-  return `${name}: ${rest}`;
+  if (/^expected an error/.test(rest)) return `“${name}” should have been rejected, but wasn't.`;
+  if (/^expected /.test(rest)) return `“${name}” didn't return what its test expected.`;
+  return `“${name}”: ${rest}`;
 }
 
 /** Passed / total test cases from the latest validation in the log. */

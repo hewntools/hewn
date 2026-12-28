@@ -4,6 +4,8 @@
 
 The top bar has Search, **Home**, **Agents**, **Connections** and **Settings**, and the **Inbox** on the right.
 
+On every other page the Hewn mark at the far left goes Home. **Back** sits beside it and goes to the page you came from, such as Info from **Versions**. When Back would only go Home, it isn't shown.
+
 ## Pages and sheets
 
 What you change in a page's sheet shows on the page once the sheet closes. If you've already gone on to another page, that page is left as it is. If you leave and come back before the change is saved (a backup still running, say), open the page again to see it. A sheet you open meanwhile stays open when the page under it shows the change.
@@ -63,7 +65,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 - Drag tiles to move them, and the others slide out of the way. A widget lifts and follows the pointer, and a dashed gap shows where it will land. On a phone, hold a tile until it lifts, then drag it: a dashed gap shows where it will land. Outside Edit Home a hold opens the tile's menu. Move your finger without lifting it, and the menu closes, Edit Home opens and the tile follows your finger. Let go where you want it, then tap **Done**. A swipe still scrolls Home, and a lifted tile held at the top or bottom of the screen scrolls it too. Without dragging: a tile's menu has **← Earlier** and **Later →**, one place at a time. In Edit Home, Shift+F10 on the tile opens it. On a phone, open that menu outside Edit Home (press and hold the tile): in Edit Home a hold lifts the tile.
 - **My order** or **A–Z** sets how your apps are ordered. With **A–Z** they stay in alphabetical order, and a new app lands in its place. A folder stands among the apps by its name. Widgets stay where they are, and you can still drag a widget. An app can't be moved to another place, but you can still drag it onto an app or a folder to put it in a folder, and out of an open folder. **My order** puts your apps back in your own order, as you had them before A–Z, with apps new since at the end, and apps move again. Your own order is kept while A–Z is on.
 - Drag a widget's bottom right corner to resize it: an outline snaps to the sizes the widget comes in. The tag under the widget shows its size as a shape: tap it to pick another. A widget that comes in one size has no corner to drag, and a tap on its tag does nothing. × removes the widget.
-- **Spacing** sets how roomy Home is: **Spacious** (Home as it was in 0.4.16, with fewer, wider columns), **Between** (the default, halfway) or **Compact** (the most apps in a row). Home changes as you pick, so you can try each one, and your order stays the same. A widget lines up with the apps around it at every spacing: it is drawn larger where the columns are wider. On a phone Spacious and Between have 3 columns, Compact 4.
+- **Spacing** sets how roomy Home is: **Spacious** (fewer, wider columns), **Between** (the default, halfway) or **Compact** (the most apps in a row). Home changes as you pick, so you can try each one, and your order stays the same. A widget lines up with the apps around it at every spacing: it is drawn larger where the columns are wider. On a phone Spacious and Between have 3 columns, Compact 4.
 - × on an app hides it from Home, and so does dragging the app onto **Hidden** or into the open drawer of hidden apps: it is ringed while an app is over it. Search still finds a hidden app, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden apps at the bottom of Home: + on an app puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it. **Close**, Esc or a tap on Home's empty space closes the drawer.
 - **+ Add widget** shows one app's widgets at a time: tap an app to see its own. Each widget is drawn at each size it comes in, side by side, and an app's widgets stand one under another. Tap the size you want, of the widget you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
 - **Done** (or Esc) saves.
@@ -78,7 +80,7 @@ A widget whose app can't run yet says why in one line, with what helps. A line w
 
 - **Waits for your approval.**, **Needs a secret.**, **Needs a setting.**, **Not signed in.** or **Needs a model.**, with **Set it up** to open Info for the app, where you give it what it needs.
 - **Needs Telegram connection.**, when another app it needs isn't installed (Daily Brief after you deleted Telegram), with **Restore it**, which brings it back with the data. Once it's deleted for good, the button is **Install it**, from Official Apps.
-- **You said no to what it asks for, so it can't run.**, with no dot, and **Set it up** to allow it after all.
+- **This app can't run until you allow what it asks for.**, with no dot, and **Set it up** to allow it after all.
 - **Needs a newer Hewn.**, with **Update Hewn…**, for a version this Hewn can't run: upgrade Hewn, or roll the app back on Info.
 - **This widget can't be drawn.**, with **Ask builder to fix this**, when it calls something an installed app no longer has, or an app that is nowhere to install from.
 
@@ -92,7 +94,7 @@ Home stays up to date while it's open: an app being built fills in as it goes, a
 
 Under the box in **New**, **Install** has **Official Apps** and **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. It's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page in Official Apps, with:
+**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. A card for one that needs an app you don't have yet says so ("Needs the GitHub connection."), and its button goes to that one's page (**Go to GitHub connection**). The rest of the card opens the app's page in Official Apps, with:
 - its screenshots, light or dark as the page is (a connection has no page: its card shows its icon)
 - its **Summary**, the reading of its code
 - its operations
@@ -239,7 +241,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Phone
 
-On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). Info and **Versions** fold their bar the same way. A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
 ![Home on a phone: apps in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
 

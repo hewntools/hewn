@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Agents: the ones that use your tools, and the ones that work for Hewn (who builds tools, on
 // which model).
-import {
+import { scopeLines,
   ago,
-  andList,
   api,
   appIcon,
   callerOf,
@@ -84,30 +83,21 @@ const scopeSentence = (scopes) => {
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
 };
 /**
- * What an agent may do, as a sentence: "Sees, uses and changes apps, and makes new ones.", "Sees and uses only Running
- * Log." Making new apps isn't held to the apps it sees, so it's said apart.
+ * Its apps in words, for the agent sheet and a reconnect: "only Running Log", "only 3 apps", "every app except Gift Ideas",
+ * "every app except 2 apps", or "" for every tool. Deleted tools aren't counted. The Agents row says it in scopeLines.
  */
-const scopeWords = (a, all) => {
-  const s = new Set(a.scopes);
-  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
-  const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
-  const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
-  if (!parts.length) return "No access.";
-  const said = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(", and ");
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
-};
-/** Its apps in words: "every app except Aurora Watch and Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
 const toolWords = (a, all) => {
-  const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
-  if (a.capabilities === "*") return names && `every app except ${names}`;
-  return names ? `only ${names}` : "no apps";
+  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
+  const said = names.length > 1 ? `${names.length} apps` : names[0] ?? "";
+  if (a.capabilities === "*") return said && `every app except ${said}`;
+  return said ? `only ${said}` : "no apps";
 };
 
 /**
  * Agents Hewn knows about. `where`: local (a CLI or app on this computer), cloud, or any (another MCP
  * client). `connect`: how to connect it (a harness id, "cloud", "other"), absent = coming soon.
  * `tool`: the CLI Hewn runs for its jobs (local agents only); `buildSoon`: could, later.
- * `apps`: it draws widgets in the chat (MCP Apps).
+ * `apps`: it draws widgets in the chat (MCP Apps). `soon`: named in the connect sheet's Coming soon line, in this order.
  */
 const AGENT_CATALOG = [
   { id: "claude-code", label: "Claude Code", where: "local", connect: "claude-code", tool: "claude" },
@@ -116,7 +106,9 @@ const AGENT_CATALOG = [
   { id: "opencode", label: "OpenCode", where: "local", connect: "opencode", tool: "opencode" },
   { id: "claude-desktop", label: "Claude Desktop", where: "local", connect: "cloud-desktop", shares: "claude", match: /^claude(-ai)?$/, apps: true },
   { id: "gemini-cli", label: "Gemini CLI", where: "local", buildSoon: true },
-  { id: "cursor", label: "Cursor", where: "local", apps: true },
+  { id: "antigravity", label: "Antigravity", where: "local", soon: true },
+  { id: "pi-harness", label: "Pi Harness", where: "local", soon: true },
+  { id: "cursor", label: "Cursor", where: "local", apps: true, soon: true },
   { id: "vscode", label: "VS Code (Copilot)", where: "local", apps: true },
   { id: "claude", label: "claude.ai", where: "cloud", connect: "cloud", match: /^claude(-ai)?$/, apps: true },
   { id: "chatgpt", label: "ChatGPT", where: "cloud", connect: "cloud", apps: true },
@@ -360,7 +352,8 @@ async function agentsPage() {
   const roleChips = (a) => {
     const tool = toolOf(a);
     const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds apps");
-    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your apps"), jobChip);
+    // Only the builder's job is a chip: what an agent may do is in its lines above (the steward on round 2).
+    return jobChip && h("div", { class: "role-chips" }, jobChip);
   };
   const recent = (a) => a.lastUsedAt && Date.now() - Date.parse(a.lastUsedAt) < 5 * 60000;
   const row = (a) =>
@@ -372,7 +365,8 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
+        // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", ...scopeLines(a, all)].filter(Boolean).map((l) => h("div", {}, ...[l].flat())), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );
@@ -453,7 +447,7 @@ function agentSheet(a, all) {
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
-                put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+                put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
               };
               draw();
               return h("div", { class: "stack-xs" }, toggle, line);
@@ -536,7 +530,7 @@ async function agentRequestSheet(p, { inline } = {}) {
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
-            put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+            put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
           };
           draw();
           return [toggle, line];
@@ -604,7 +598,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",

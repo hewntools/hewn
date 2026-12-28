@@ -31,13 +31,47 @@ const GPL_LATER = "This program is free software: you can redistribute it and/or
  * The LICENSE file for one of the four licenses Hewn ships, starting with its notice line. Undefined for all rights
  * reserved and for an id Hewn has no text for.
  */
-export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string }): string | undefined {
-  const line = noticeLine(id, o);
+export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string; forkedFrom?: string }): string | undefined {
+  // A fork's: "Forked from Daily Brief by Hewn" above its own copyright line, so both authors are named.
+  const line = `${o.forkedFrom ? `${o.forkedFrom}\n` : ""}${noticeLine(id, o)}`;
   // A function, so a name with "$&" in it is written as it is.
   if (id === "MIT") return TEXTS.MIT.replace("Copyright (c) [year] [fullname]", () => line);
   if (id === "GPL-3.0-or-later") return `${line}\n\n${GPL_LATER}\n\n${TEXTS[id]}`;
   const text = TEXTS[id as keyof typeof TEXTS];
   return text ? `${line}\n\n${text}` : undefined;
+}
+
+/**
+ * A fork's credit line, above its own copyright line: "Forked from Daily Brief by Hewn", or "Forked from Plant Care"
+ * when the original names no author.
+ */
+export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
+
+/** How much of a LICENSE is read for its author: its head, where the copyright line is (a shared one can be MBs). */
+const HEAD = { chars: 4096, lines: 40, line: 200 };
+const headLines = (license: string) =>
+  license
+    .slice(0, HEAD.chars)
+    .split("\n")
+    .slice(0, HEAD.lines)
+    .map((l) => l.trim().slice(0, HEAD.line));
+/** "Copyright (c) 2019-2025, Name": the name is the rest of the line, read without a lazy group (a line is capped first). */
+const COPYRIGHT = /^Copyright\s+(?:\(c\)\s*|©\s*)?\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(\S.*)$/i;
+
+/**
+ * The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any,
+ * without a trailing "All rights reserved.". The line of a license text itself (GPL's "Free Software Foundation, Inc.")
+ * and the stand-in Hewn writes when no name was given ("the Plant Care authors") name no author.
+ */
+export function licenseAuthor(license: string | undefined): string | null {
+  for (const line of headLines(license ?? "")) {
+    const m = COPYRIGHT.exec(line);
+    if (!m) continue;
+    if (/Free Software Foundation/i.test(m[1])) continue;
+    const name = m[1].replace(/[\s.,]*All rights reserved\.?$/i, "").replace(/[\s.,]+$/, "");
+    return !name || /^the .+ authors$/i.test(name) ? null : name.slice(0, 80);
+  }
+  return null;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

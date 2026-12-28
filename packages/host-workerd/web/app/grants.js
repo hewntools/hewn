@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, labelledSecret, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, labelledSecret, secretLabel, secretName, setUpText, perCall, providerKeyBlock, reachText, settingExample, siteWords, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -182,7 +182,7 @@ const kindPill = (i) =>
   i.kind === "capability"
     ? [
         kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
-        i.hitl && hitlTag(),
+        i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 

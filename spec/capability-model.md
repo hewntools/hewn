@@ -500,7 +500,7 @@ Images: at most 20 per request, 5 MB and 8000 px a side each. Text: at most 400 
 
 ### State
 
-The database schema is `migrations/NNN_name.sql`, applied in order, each atomically, and recorded in the `_hewn_migrations` table. Migrations are append-only (a new version never edits or removes a shipped one) and never destroy data: no `DROP TABLE`, `DROP COLUMN`, `DELETE FROM` or `TRUNCATE`, and no transaction statements (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`). Before a version is promoted they are dry-run on a copy of live state, and live state is backed up before they are applied.
+The database schema is `migrations/NNN_name.sql`, applied in order, each atomically, and recorded in the `_hewn_migrations` table. Migrations are append-only (a new version never edits or removes a shipped one) and never destroy data: no `DROP TABLE`, `DROP COLUMN`, `DELETE FROM` or `TRUNCATE`, and no transaction statements (`BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`). Before a version is promoted they are dry-run on a copy of live state. As it goes live, live state is copied first, and the data goes back to that copy if the version fails to go live after its migrations ran.
 
 ## Discovery
 

@@ -6,7 +6,6 @@
   --gilt: light-dark(oklch(0.62 0.12 80), oklch(0.84 0.12 85));
   --gilt-dim: light-dark(oklch(0.62 0.12 80 / 0.22), oklch(0.84 0.12 85 / 0.22));
   --edge: light-dark(oklch(0.95 0.02 85), oklch(0.3 0.015 85));
-  --edge-line: light-dark(oklch(0.86 0.03 85), oklch(0.36 0.02 85));
   --plank: light-dark(oklch(0.64 0.07 60), oklch(0.46 0.06 60));
   --plank-lip: light-dark(oklch(0.52 0.07 55), oklch(0.36 0.05 55));
   --plank-shade: light-dark(oklch(0.3 0.04 55 / 0.16), oklch(0 0 0 / 0.4));
@@ -73,36 +72,48 @@
 .titles { min-width: 0; }
 .titles h3 { font: 720 20px/1.2 var(--display); letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .titles .author { margin: 3px 0 0; color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.pct { flex: none; display: flex; align-items: baseline; gap: 2px; color: var(--binding); }
-.pct .big { font: 760 42px/0.9 var(--num); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
-.pct .unit { font: 650 16px/1 var(--num); color: var(--text-2); margin-right: 2px; }
 
-.bookmark { position: relative; margin: var(--s4) 0 var(--s2); padding-bottom: 8px; }
-.edge { height: 14px; border-radius: 3px; overflow: hidden; background: repeating-linear-gradient(90deg, var(--edge) 0 4px, var(--edge-line) 4px 5px); box-shadow: inset 0 0 0 1px var(--border); }
-.edge .read { height: 100%; background: var(--cloth); }
-.ribbon { position: absolute; top: -4px; width: 10px; height: 26px; margin-left: -5px; background: var(--gilt); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
-@media (prefers-reduced-motion: no-preference) {
-  .edge .read { transition: width var(--dur-slow) var(--ease); }
-  .ribbon { transition: left var(--dur-slow) var(--ease); }
-}
-
-.togo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); margin: 0 0 var(--s3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.togo strong { font-weight: 620; color: var(--text); }
-.togo .eta { color: var(--text-2); display: inline-flex; align-items: baseline; gap: 6px; }
-.togo .eta::before { content: ""; width: 6px; height: 9px; background: var(--gilt); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%); align-self: center; }
 
 .controls { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
 .page-form { display: flex; align-items: center; gap: var(--s2); }
 .page-form label { font-size: var(--fs-sm); font-weight: 600; }
 .page-form input { width: 78px; min-height: 38px; padding-left: 8px; padding-right: 10px; font: 650 16px/1 var(--num); font-variant-numeric: tabular-nums; text-align: right; }
-.page-form .of { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .page-form button, .controls > button:not(.del-x) { min-height: 38px; }
-.now-card > .notice { margin: var(--s2) 0 0; font-size: var(--fs-sm); }
+/* A page that couldn't save: under the number, right-aligned with it, and the number's box red. */
+.now-card > .field-error { justify-content: flex-end; margin: 0 0 var(--s2); }
+.field-error[hidden] { display: none; }
+.page-big[aria-invalid="true"], .page-big[aria-invalid="true"]:focus { border-color: var(--danger); text-decoration: none; }
+.isbn-form input[aria-invalid="true"] { border-color: var(--danger); }
+.isbn-line:empty { display: none; }
+.page-field { flex: none; display: flex; align-items: baseline; gap: 4px; color: var(--binding); }
+.page-field .unit { font: 650 16px/1 var(--num); color: var(--text-2); }
+/* The big number is the field: it reads as the number until tapped, then shows as a box. */
+.page-big { width: calc(var(--digits, 1) * 0.62em + 18px); min-width: 1.2em; max-width: 5em; min-height: 0; padding: 2px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; box-shadow: none;
+  color: var(--binding); font: 760 42px/1 var(--num); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; text-align: right; -moz-appearance: textfield; }
+.page-big::-webkit-inner-spin-button, .page-big::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* A faint dotted underline says it can be changed, on a phone too, where nothing hovers. */
+.page-big { text-decoration: underline dotted color-mix(in oklch, var(--binding) 45%, transparent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.page-big:focus { text-decoration: none; }
+.page-big:hover { border-color: var(--border); }
+.page-big:focus { border-color: var(--binding); background: var(--surface); outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--binding) 22%, transparent); }
+.thin { display: flex; align-items: center; gap: var(--s3); margin: var(--s3) 0 var(--s2); }
+.thin-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--edge); overflow: hidden; }
+.thin-bar > i { display: block; height: 100%; background: var(--cloth); border-radius: inherit; }
+.pace { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.more-glyph { width: 15px; height: 15px; fill: currentColor; }
+.thin .of { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.now-card .controls { justify-content: flex-end; margin-top: var(--s1, 4px); }
+.now-card .controls > button { min-height: 38px; }
+.book-more { position: relative; }
+.book-more > summary { list-style: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; cursor: pointer; color: var(--text-2); font-size: 20px; line-height: 1; }
+.book-more > summary::-webkit-details-marker { display: none; }
+.book-more > summary:hover { background: var(--surface-2); color: var(--text); }
+.book-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 160px; }
 /* A book without an ISBN: a quiet "Add ISBN…" under the card, a box for one once pressed. */
 .isbn-line { margin-top: var(--s2); }
 .isbn-line > .link { padding: 0; }
 .isbn-form { flex-wrap: wrap; }
-.isbn-form input { width: 172px; text-align: left; font-family: inherit; font-weight: 400; }
+.isbn-form input { width: 172px; max-width: 100%; text-align: left; font-family: inherit; font-weight: 400; }
 .isbn-line .field-error { margin: var(--s2) 0 0; }
 
 .now-empty { grid-column: 1 / -1; padding: var(--s6) var(--s4); }
@@ -164,14 +175,13 @@
 .small-empty { padding: var(--s5) var(--s4); }
 
 .done-list { list-style: none; margin: 0; padding: 0; }
-.done-list > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(84px, auto) 28px; grid-template-areas: "s t r w x" "s a r w x"; align-items: center; column-gap: var(--s3); row-gap: 1px; padding: 9px 0; border-top: 1px solid var(--border); }
+.done-list > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(84px, auto) 38px; grid-template-areas: "s t r w x" "s a r w x"; align-items: center; column-gap: var(--s3); row-gap: 1px; padding: 9px 0; border-top: 1px solid var(--border); }
 .done-list > li:first-child { border-top: 0; padding-top: 2px; }
 /* A small cover: Open Library's, or the book's cloth as a plain placeholder. */
 .swatch { position: relative; grid-area: s; width: 28px; height: 40px; border-radius: 2px 3px 3px 2px; background: linear-gradient(90deg, oklch(0 0 0 / 0.22) 0 3px, transparent 3px), var(--cloth); box-shadow: 0 1px 2px oklch(0 0 0 / 0.2); overflow: hidden; }
 .done-list .dt { grid-area: t; font-weight: 620; overflow-wrap: anywhere; line-height: 1.3; }
 .done-list .sub { grid-area: a; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; line-height: 1.3; }
 .done-list .stars, .done-list .unrated { grid-area: r; }
-.done-list .del-x { grid-area: x; }
 .stars { display: block; }
 .stars path.on { fill: var(--gilt); }
 .stars path.off { fill: var(--surface-3); }
@@ -181,6 +191,11 @@
 
 /* ---------- dialogs ---------- */
 dialog { background: var(--surface-solid); }
+/* Delete <title>? asks first, with Cancel and a danger solid Delete. */
+dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--display); overflow-wrap: anywhere; }
+dialog.confirm p { margin: 0; }
+dialog.confirm .actions { display: flex; gap: var(--s2); justify-content: flex-end; margin-top: var(--s5); }
 .dlg-book { margin: -6px 0 var(--s4); color: var(--text-2); overflow-wrap: anywhere; }
 .rate { border: 0; padding: 0; margin: 0 0 var(--s2); }
 .rate legend { padding: 0; font-size: var(--fs-sm); font-weight: 600; margin-bottom: 6px; }
@@ -221,13 +236,8 @@ dialog { background: var(--surface-solid); }
   .cover::after { content: ""; position: absolute; left: calc(50% + 2px); top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--gilt); transform: rotate(45deg); opacity: 0.9; }
   .cover-t, .cover-a { display: none; }
   .titles h3 { font-size: 18px; }
-  .pct .big { font-size: 34px; }
-  .bookmark { margin-top: var(--s3); }
-  .controls .page-form { flex: 1 1 100%; }
-  .page-form input { width: 96px; }
-  .page-form button { margin-left: auto; min-width: 72px; }
-  .controls .spacer { display: none; }
-  .controls > button:not(.del-x) { flex: 1; }
+  .page-big { font-size: 34px; }
+  .now-card .controls > button { flex: 1; }
 
   .fig.books .v { font-size: 34px; }
   .fig .v { font-size: 24px; }
@@ -239,11 +249,11 @@ dialog { background: var(--surface-solid); }
   .spine-t { font-size: 10px; }
 
   .pile::after { width: calc(100% - 84px); }
-  .done-list > li { grid-template-columns: 28px minmax(0, 1fr) auto 36px; grid-template-areas: "s t r x" "s a w x"; }
+  .done-list > li { grid-template-columns: 28px minmax(0, 1fr) auto 38px; grid-template-areas: "s t r x" "s a w x"; }
   .when .rel { display: none; }
   .done-list .unrated { text-align: right; width: auto; }
 }
-/* A long title in a toast ("… removed") takes two lines at most. */
+/* A long title in a toast ("… deleted") takes two lines at most. */
 .toast > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
@@ -251,3 +261,6 @@ dialog { background: var(--surface-solid); }
   input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
   input[type=date]::-webkit-date-and-time-value { text-align: left; }
 }
+/* A finished book's ISBN box opens under its row, across it. */
+.done-list > li > .isbn-line { grid-column: 1 / -1; margin-top: var(--s2); }
+.done-list > li > .book-more { grid-area: x; justify-self: end; }

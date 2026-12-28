@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, labelledSecret, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, secretName, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -63,7 +63,7 @@ function statusPills(c, cap, all) {
         : cap.status.ready
           ? h("span", { class: "pill ok with-dot" }, "ready")
           : c.saidNo
-            ? h("span", { class: "pill with-dot" }, "you said no")
+            ? h("span", { class: "pill with-dot" }, "not allowed")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
     // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
     // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
@@ -84,19 +84,23 @@ function statusPills(c, cap, all) {
   );
 }
 
-/** U2 Start over: the Confirm pattern with the id typed, as purge; replays the sample data when asked. */
+/** U2 Start over: the Confirm pattern with the id typed, as purge, and no line under the title (option A, the owner on round 2); replays the sample data when asked. */
 function startOverDialog(c, hasSample) {
   return modal(
     (close) => {
       const typed = h("input", { type: "text", autocomplete: "off", placeholder: c.id, "aria-label": `Type ${c.id} to confirm` });
       const replay = h("input", { type: "checkbox" });
-      const go = h("button", { class: "danger", disabled: true }, "Start over");
+      const go = h("button", { class: "danger", disabled: true }, "Delete the data");
       typed.addEventListener("input", () => (go.disabled = typed.value.trim() !== c.id));
       go.addEventListener("click", async () => {
         go.disabled = true;
         try {
           const r = await api(`/capabilities/${enc(c.id)}/start-over`, { method: "POST", body: { confirm: typed.value.trim(), sample: hasSample && replay.checked } });
-          toast(r.sample?.failed ? `${c.name} started over, but the sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
+          // The sample data that stopped is the builder's to fix: the toast says what happened, and the operation and its error
+          // go into the Change box when the owner asks (the steward on round 2). No backup named: nothing shows or restores it.
+          const failed = r.sample?.failed;
+          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => openChange(c, { m: `The sample data stopped at ${failed.operation}:\n${failed.error}\n\nFix it so the sample data goes in.` })], ms: 10_000 });
+          else toast(r.sample ? `${c.name} started over with the sample data.` : `${c.name} started over.`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -105,7 +109,6 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " Install sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -151,7 +154,8 @@ function agentsSection(c, agents, order) {
 }
 
 
-async function infoPage(id) {
+/** `at: "allowed"`: the page opens at Allowed to (a link from an app's page that asks to be allowed something). */
+async function infoPage(id, { at = null } = {}) {
   const here = stillHere();
   const again = routeAgain();
   view(backBar("Home", "#/"), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("50%", "30%", "90%", "70%")));
@@ -257,10 +261,25 @@ async function infoPage(id) {
   // A no to an optional tool's operation isn't: it runs without it. Quiet, with no dot: nothing waits on the owner once
   // they've decided (as on the widget, Home and the run form).
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
+  // What isn't allowed, named as Allowed to names it, never by id, to start the line: "Reaching api.example.com",
+  // "Reading ◎ Running Log", "The Telegram secret", "Using a model".
+  const notAllowed = (i) => {
+    if (i.kind === "capability") {
+      const verb = i.sideEffect === "read" ? "Reading" : i.sideEffect === "destructive" ? "Changing" : i.sideEffect === "missing" ? "Using" : "Writing to";
+      // One that isn't installed is named as its Needs line names it ("◎ Telegram connection"), from notInstalled.
+      const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
+      return [`${verb} `, t ? dependencyRef(t, 16) : capRef(all.get(i.target), i.target, { size: 16 })];
+    }
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
+    if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
+    if (i.kind === "model") return ["Using a model"];
+    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
+    return [`The ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)}`];
+  };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}, so it won't run until you allow it or it changes.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for, so it won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `${plural(saidNo.length, "thing")} this app asks for aren't allowed, so it can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
@@ -310,16 +329,18 @@ async function infoPage(id) {
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
     let actions;
-    // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
-    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
+    // Deny and Allow in one group (after a no: "not allowed" and Allow): on a phone they go on a line of their own under the
+    // text, which keeps the row's width.
+    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
-    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
+    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771). A no shows as the row's
+    // state, a neutral "not allowed" by Allow with no dot (as the notice above says it), not in this line.
     const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" && i.description ? summaryOf(i.description) : "")?.replace(/\.$/, "") ?? "";
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
-    const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
+    const sub = base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
@@ -362,7 +383,8 @@ async function infoPage(id) {
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
-    else if (isPending) control = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    // A model said no to shows it as the other rows do: a neutral "not allowed" by Allow, with no dot.
+    else if (isPending) control = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else {
       const PIN = "pin";
       const prov = m?.providers?.find((p) => p.id === m.provider);
@@ -482,8 +504,8 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
-      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted, with a backup kept.`,
+      // A copy is kept first (removeSample), but nothing shows or restores it, so the line doesn't promise one (round 2).
+      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
       confirm: "Remove",
       danger: true,
     });
@@ -520,7 +542,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty the app, with a backup kept.")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Delete the data and keep the app.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -611,6 +633,7 @@ async function infoPage(id) {
       columns,
     ),
   );
+  if (at === "allowed") requestAnimationFrame(() => allowed.scrollIntoView({ block: "start" }));
 }
 
 /**
@@ -744,7 +767,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
   const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
@@ -862,8 +885,11 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.btn.className = "sm primary";
         }
       } else if (hl.status === "needs_setup") {
-        // Needs setup is worked out now, not checked: one status, what it waits on after it.
-        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
+        // Needs setup is worked out now, not checked: one state, the one Set up acts on. What it waits on is in the
+        // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
+        // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
+        const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
+        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {

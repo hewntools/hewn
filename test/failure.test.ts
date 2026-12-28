@@ -12,7 +12,7 @@ describe("plain-language build failures", () => {
     ];
     assert.deepEqual(explainFailure(log), {
       title: "2 of 6 tests didn't pass",
-      detail: "log_progress caps pages didn't return what its test expected.",
+      detail: "“log_progress caps pages” didn't return what its test expected.",
       attempt: 3,
       maxAttempts: 3,
     });

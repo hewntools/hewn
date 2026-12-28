@@ -58,7 +58,7 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 ### Issue Tracker
 
-Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
 - **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
@@ -76,12 +76,12 @@ It writes nothing to GitHub.
 
 ### Hewn Feedback
 
-Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection, with a link to add it. A fresh install starts empty.
-- **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. An agent can write one for you (`add_draft`).
+Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that your issues show there once the GitHub connection is installed and allowed, with **Open Info** to do both. A fresh install starts empty.
+- **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. **Delete draft** deletes the draft in the boxes, with **Undo**. An agent can write one for you (`add_draft`).
 - **Post:** two ways, by whether the GitHub connection has its [secret for posting](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
-  - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. You confirm it first on a sheet in Hewn that shows the title, and **Post** there posts it. The box clears, and the new issue heads the list.
-  - Without it, a line under the box says what's missing, each a link to where you do it: **Sign in** on the GitHub connection, and **allow posting** in Info when that was turned down at install. Until then, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
-- **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. If you changed the title on GitHub, match it by hand. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
+  - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. The app asks you first, with the title and the whole text, and **Post** there posts it. The box clears, and the new issue heads the list.
+  - Without it, a line under the box says what's missing, each a link to where you do it: **Sign in** on the GitHub connection, and **allow posting** in Info when that was turned down at install. Until then, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there, and the boxes start a new draft. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
+- **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
 An agent can post a draft too (`post_issue`), but each post waits for you to confirm it in Hewn. Without the secret for posting, nothing is posted from Hewn.
@@ -109,13 +109,13 @@ Install [Daily Brief](#daily-brief), ask for an app that uses it ("Message me on
 
 ### Daily Brief
 
-With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's **Install** waits until you have it.
-- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. On the page, those apps are named together, under one line that says what to do. Once you install one, allow Daily Brief to read it on Daily Brief's Info page, under **Allowed to**. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
+With Daily Brief, in Official Apps, you get one short message a day through this connection, with a line or two from the Official Apps you have. Install the connection first: Daily Brief's page in Official Apps says it needs it, and its button goes to this connection's page.
+- **Its lines:** how yesterday's habits went and your streaks, from [Habits](sharing.md#official-tools), how many issues need you, from [Issue Tracker](#issue-tracker), your overdue tasks and today's, from [Todoist Today](#todoist-today), last night and the training and recovery trend, from [Garmin Trend](#garmin-trend), and what's open in your backlog, from [Notion Backlog](#notion-backlog). Each is optional: an app you don't have, haven't allowed it to read yet, or have from before Hewn 0.5 (which has no lines to give) is left out with no error. On the page, each of those apps has a group of its own, with a line that links to it in Official Apps and to **Allowed to** on Daily Brief's Info page, where you allow Daily Brief to read it. If your Habits is from before 0.5, update it on Habits' page first, then allow it on Daily Brief's Info page as above.
 - **The message:** each app's name in bold, with its lines under it. A web address in a line is a link.
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. Its install sheet suggests a daily 07:00 schedule for `send_brief`, on unless you turn it off, so the brief comes each morning. Change or add one in **Info › Schedules**.
 
-Apps you build yourself aren't in the brief. To add your own apps to it, open **Change…** on Daily Brief and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
+Apps you build yourself aren't in the brief. To add your own apps to it, press **Suggest lines…** on the Daily Brief page, or open **Change…** and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
 
 ## Hewn's Garmin connection
 
@@ -137,7 +137,7 @@ On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), brin
 
 ### Garmin Trend
 
-Garmin Trend, in Official Apps, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+Garmin Trend, in Official Apps, shows how training and recovery are trending, from the last four weeks read through this connection. Install the connection first: Garmin Trend's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **The trend:** training time, sleep, overnight HRV, Body Battery charged overnight and steps. Each one compares the last 7 days with the 3 weeks before: up, down, or about the same (within 5%). Its 28 days are drawn as a small line beside it. Above them, one sentence sums it up ("More training than the 3 weeks before, and recovery is down.").
 - **Last night:** HRV with Garmin's status, time asleep with the sleep score, and how much the Body Battery charged.
 - **Week by week:** training time stacked by kind of activity, and sleep split into deep, REM and light.
@@ -177,7 +177,7 @@ On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), as
 
 ### Todoist Today
 
-Todoist Today, in Official Apps, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+Todoist Today, in Official Apps, shows today's and overdue tasks from Todoist through this connection. Install the connection first: Todoist Today's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **The list:** overdue tasks first, oldest first, then today's; within a day, p1 first, then by time. Each shows its project, its time or the day it was due, and a link to the task in Todoist.
 - **Tick off and add:** a tick closes the task in Todoist (a recurring one moves on to its next date there). A task ticked off today stays in **Today**, in its place, in green, until the next day. Tap its tick to put it back, unless it repeats (it has moved on to its next date in Todoist). Type a task in the box under the list and press Enter to add it in Todoist. It's due today unless you write another day in the box beside it, the one that says **When: today** (`tomorrow`, `every friday`).
 - **On Home:** its widget shows how many tasks are left for today, overdue ones counted apart, with a tick on each row.
@@ -208,7 +208,7 @@ On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), 
 
 ### Notion Backlog
 
-Notion Backlog, in Official Apps, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+Notion Backlog, in Official Apps, keeps one Notion database as a backlog, through this connection. Install the connection first: Notion Backlog's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Pick a database:** its page lists the databases the connection can see. For the one you pick, choose the checkbox or status that marks an item done, and, if you like, one property to show beside each item (a select, a status, a date, a person, text or a number). A database with no checkbox or status says so. **Change database** picks another; its list starts afresh.
 - **The backlog:** its open items, in Notion's order, each with a link to it in Notion. Tick one off, and its checkbox is ticked or its status set to the first option in **Complete**, in Notion; nothing else on it changes. Add one with its title, and it's added to the database in Notion. An item ticked off today keeps its card and its place in the list, in green, until the next day. Tap its tick to put it back: its checkbox is cleared, or its status is set back to the one it had before.
 - **On Home:** its widget shows how many items are open and the first ones, each with a box that ticks it off.
@@ -238,7 +238,7 @@ On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for 
 
 ### Ghost Deck
 
-Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
+Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
 - **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed. A press on a draft opens it in the Ghost editor, in a new tab. Ghost Deck only reads: nothing is written to Ghost.
 - **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
