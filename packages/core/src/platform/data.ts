@@ -76,7 +76,9 @@ export class Data extends Domain {
     if (cap.activeVersion !== version) throw new PlatformError("conflict", `v${version} of ${capabilityId} isn't the live version`);
     if (this.registry.getVersion(capabilityId, version)?.ownerOk) return;
     this.registry.setOwnerOk(capabilityId, version);
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "version_ok", subject: `v${version}`, capabilityId, detail: String(version) });
+    // Named by the number the owner sees ("v4" of an installed app), as Info's confirm names it.
+    const shown = this.platform.versionLabels(capabilityId)?.get(version)?.number ?? String(version);
+    this.registry.addAuthorityEvent({ actor: owner.id, action: "version_ok", subject: `v${shown}`, capabilityId, detail: String(version) });
     this.logger(`${capabilityId} v${version} OKed by ${owner.id}`);
   }
 

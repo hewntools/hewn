@@ -2161,10 +2161,10 @@ function toolPage(platform: Platform, raw: string | null): string | undefined {
 /**
  * Whether the page of the app asks Hewn first for its hitl calls (#869): its live version went live without the owner's
  * OK (an agent's change in Auto Mode, or a change built on one), and it has a page and an operation that acts in the
- * owner's name. Info offers OK this version then, and the sheet over the page says why.
+ * owner's name. Info offers OK this version then, and the sheet over the page says why. The live version, or null.
  */
-function waitsOnPage(platform: Platform, id: string): boolean {
+function waitsOnPage(platform: Platform, id: string): number | null {
   const live = platform.registry.getCapability(id)?.activeVersion;
   const v = live ? platform.registry.getVersion(id, live) : undefined;
-  return !!v && !v.ownerOk && !!v.manifest.ui?.available && v.manifest.operations.some((o) => actsInOwnersName(v.manifest, o));
+  return v && !v.ownerOk && v.manifest.ui?.available && v.manifest.operations.some((o) => actsInOwnersName(v.manifest, o)) ? v.version : null;
 }

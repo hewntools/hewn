@@ -288,9 +288,9 @@ async function infoPage(id, { at = null } = {}) {
   // version is the owner's way to let them run at once.
   if (cap.waitsOnPage) {
     const okThis = async () => {
-      const yes = await confirmDialog({ title: `OK v${cap.shown ?? c.version} of ${cap.name}?`, body: "Then calls from the page of this version that act in your name run at once.", confirm: "OK this version" });
+      const yes = await confirmDialog({ title: `OK v${cap.shown ?? cap.waitsOnPage} of ${cap.name}?`, body: "Then calls from the page of this version that act in your name run at once.", confirm: "OK this version" });
       if (!yes) return;
-      await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: c.version } }).then(refresh, fail);
+      await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: cap.waitsOnPage } }).then(refresh, fail);
     };
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version of ", capRef(cap, cap.id), " went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }

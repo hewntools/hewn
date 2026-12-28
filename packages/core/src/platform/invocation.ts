@@ -82,7 +82,8 @@ export class Invocation extends Domain {
     // The page counts as the owner only when the version its frame was opened at has the owner's OK (#869): one an
     // agent's change put live without it (Auto Mode) can't act in the owner's name from its page, so the call waits, as
     // an agent's does. That holds for a page left open after another version goes live: its code is still the old one.
-    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiVersion !== undefined && (origin.uiVersion === cap.activeVersion ? version.row.ownerOk : this.registry.getVersion(cap.id, origin.uiVersion)?.ownerOk === true);
+    // The live version needs it too: the call runs its code, and a frame left open loads its files from then on.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiVersion !== undefined && version.row.ownerOk && (origin.uiVersion === cap.activeVersion || this.registry.getVersion(cap.id, origin.uiVersion)?.ownerOk === true);
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
     const hitl = actsInOwnersName(manifest, op);

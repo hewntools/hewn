@@ -174,11 +174,16 @@ describe("hitl: only the owner's own start runs it at once", () => {
     const post = (page: Agent, title: string) => t.platform.invoke(page, { capabilityId: "poster", operation: "post", input: { title } });
     const reword = (n: string) => (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (${n})`));
     const change = async (by: Agent) => t.platform.settle((await t.platform.modify(by, { capabilityId: "poster", request: "change" })).buildId);
-    // An agent's change in Auto Mode, its page opened on it.
+    // An agent's change in Auto Mode, its page opened on it. A page opened before, on a version with the OK, waits too:
+    // the call runs the live code, and its frame loads the live files from then on.
+    const openOnOk = frame(t, "poster");
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
     t.queue(reword("auto"));
     assert.equal((await change(t.claude)).status, "promoted");
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
+    await assert.rejects(post(openOnOk, "opened before the agent's change"), code("awaiting_confirmation"));
+    assert.equal(await count(), at, "nothing ran");
+    clear();
     const openOnAuto = frame(t, "poster");
     // The owner's own change on it: built on code without the OK, it doesn't OK it (the owner's ruling, 2026-12-28).
     t.queue(reword("owner"));
