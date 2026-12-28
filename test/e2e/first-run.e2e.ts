@@ -160,10 +160,15 @@ const OFFICIAL = new Map(
 );
 const bare: string[] = [];
 let names: { at: number; list: Promise<Named[]> } = { at: 0, list: Promise.resolve([]) };
-const toolNames = () => {
-  if (Date.now() - names.at > 1000) {
-    const installed = sv.admin("call", { method: "list", args: [] }).then((r: any) => r.result as Named[]).catch(() => [] as Named[]);
-    names = { at: Date.now(), list: installed.then((mine) => [...new Map([...OFFICIAL.values(), ...mine].map((c) => [c.name, { name: c.name, kind: c.kind }])).values()]) };
+/** The tools' names, asked for at most once a second; `fresh`: asked for now (a name just installed or renamed). */
+const toolNames = (fresh = false) => {
+  if (fresh || Date.now() - names.at > 1000) {
+    // Asked for afresh and not answered: the names had before stay, so a name looked at again isn't checked against
+    // the Official ones alone.
+    const before = names;
+    const installed = sv.admin("call", { method: "list", args: [] }).then((r: any) => r.result as Named[]);
+    const merged = (mine: Named[]) => [...new Map([...OFFICIAL.values(), ...mine].map((c) => [c.name, { name: c.name, kind: c.kind }])).values()];
+    names = { at: Date.now(), list: installed.then(merged, () => (fresh ? ((names = before), before.list) : merged([]))) };
   }
   return names.list;
 };
@@ -172,13 +177,13 @@ const guardNames = async (ctx: any) => {
   if (guarded.has(ctx)) return;
   guarded.add(ctx);
   // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
-  await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string) => {
+  await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
     const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
     if (tool && !OFFICIAL.has(tool)) return null;
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
-    return (await toolNames()).filter((n) => n.name !== own);
+    return (await toolNames(fresh)).filter((n) => n.name !== own);
   });
   await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
   await ctx.addInitScript(() => {
@@ -190,9 +195,9 @@ const guardNames = async (ctx: any) => {
       for (let e: Element | null = el; e && e !== document.body && path.length < 4; e = e.parentElement) path.unshift(e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(""));
       return `${location.pathname}${location.hash} ${path.join(" > ")}`;
     };
-    const scan = async () => {
-      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
-      if (!list?.length || !document.body) return;
+    // What the page names bare by `list`, each as it's reported.
+    const bareIn = (list: { name: string; kind?: string }[]) => {
+      const found: string[] = [];
       const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const words = new RegExp(`(?<![\\p{L}\\p{N}-])(${list.map((n) => (n.kind === "connection" ? `${esc(n.name)} connection` : esc(n.name))).join("|")})(?![\\p{L}\\p{N}-])`, "u");
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -207,8 +212,18 @@ const guardNames = async (ctx: any) => {
         let ok = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
         const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
         for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
-        if (!ok) (window as any).__hewnBare(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
+        if (!ok) found.push(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
       }
+      return found;
+    };
+    const scan = async () => {
+      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
+      if (!list?.length || !document.body) return;
+      if (!bareIn(list).length) return;
+      // Looked again with the names asked for now: the list is a second old at most, and a tool installed or renamed
+      // in that second ("Long Host Counter") isn't in it yet, so a name inside its name ("Host Counter") looked bare.
+      const fresh: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href, true).catch(() => null);
+      for (const seen of bareIn(fresh?.length ? fresh : list)) (window as any).__hewnBare(seen);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => (clearTimeout(timer), (timer = setTimeout(scan, 200)));
@@ -556,7 +571,8 @@ try {
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
     await row.getByText(/ with Fable at high effort\.$/).waitFor();
-    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
+    await page.locator(".toast", { hasText: "Claude Code builds apps with Fable at high effort." }).waitFor();
+    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/^5 models$/).waitFor();
     await page.screenshot({ path: shot("ai") });
     // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
     // command (if any) in a block under it (#900).
@@ -569,7 +585,7 @@ try {
       ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
       ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
       ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
-      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the builders' volume is full", command: undefined }, null],
+      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the volume for builders is full", command: undefined }, null],
       ["Claude Code in Docker with Fable at high effort.", { image: true }, null],
     ];
     for (const [words, change, command] of states) {
@@ -584,7 +600,7 @@ try {
       const block = page.locator(".setting-command .command-block > span");
       if (command && (await block.textContent()) !== command) throw new Error(`under "${words}" the command reads ${await block.textContent()}`);
       if (!command && (await block.count())) throw new Error(`"${words}" has a command under it`);
-      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The builders' volume is full." }).waitFor();
+      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The volume for builders is full." }).waitFor();
       await page.context().unroute("**/api/tools");
     }
     await page.goto(`${web}/#/`);
@@ -1115,11 +1131,8 @@ try {
       }, headers);
       await promoted(buildId, "Habits' install");
       // The newest build, to see that none started.
-      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
+      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
       await page.goto(`${web}/#/app/habits`);
-      // A fresh load: the step before ends with clicks in Get started's frame, and a hash change keeps that click's user
-      // activation (some seconds) and the frame's focus, which a call "without a click" here would ride on.
-      await page.reload();
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
@@ -1143,9 +1156,15 @@ try {
       if ((await inHabits(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
-      // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
+      // Not from a click in the page: refused, and nothing opens. Playwright runs each evaluate as a user gesture (CDP
+      // userGesture), which Chrome counts as a click for some seconds (5 s), in the frame and in Hewn's page over it. So
+      // the call runs on a timer in the page, once that's over, and says its answer in the console: no evaluate (no
+      // gesture) runs while it waits.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
+      await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
+      const noClick = (await said).text().slice("hewn-change-no-click:".length);
+      if (noClick !== "refused") throw new Error(`hewn.change without a click in the page answered ${noClick}`);
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
@@ -2042,7 +2061,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("GitHub secret", { exact: true }).waitFor();
+    await key.getByText("GitHub secret (Token)", { exact: true }).waitFor();
     // Where to paste it is the Set up sheet's to say, not this card's (#730).
     if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
@@ -2130,30 +2149,31 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], notNow: false, offered: true };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], behind: [] as string[], behindAs: {} as Record<string, string>, updating: [] as string[], notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
+    const bodies: string[] = [];
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
     // Turning updates off or on again fails here: the button is itself again, for another try.
     const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
-    let offered = offer;
+    let offered: typeof offer | (typeof offer)[] = offer;
     await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
     const itselfAgain = async (button: any, name: string) => {
       await button.click();
       await page.getByText("Hewn couldn't save that").first().waitFor();
       await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
     };
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered].flat() }));
     // Sent: answered with a build of the tool's, whose page follows.
-    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
+    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), bodies.push(route.request().postData() ?? ""), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
       // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
       // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
         const r = await (await sendOn(route)).json();
-        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: [offered].flat().length === 2 ? "2 updates" : "1 update", detail: [offered].flat().map((o) => o.name).join(" and "), severity: "info", action: "Review", capabilityIds: [offered].flat().map((o) => o.capabilityId) }] } });
       } catch {}
     });
     try {
@@ -2182,6 +2202,34 @@ try {
       await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
+      // One that needs the update of a tool the owner has (#821): "Needs the update of ◎ Kid Quotes first.", counted in Update all,
+      // and started after that one, waiting for its build.
+      const blocked = { ...offer, capabilityId: "plant-log", name: "Plant Log", id: "plant-log", line: "Waters by the season", changes: [{ line: "Waters by the season", date: "2026-12-22" }], missing: ["kid-quotes"], behind: ["kid-quotes"], behindAs: { "kid-quotes": "kid-quotes" } };
+      offered = [offer, blocked];
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "2 updates" }).click();
+      const both = page.locator("dialog.upd-sheet");
+      const blockedRow = both.locator("li", { hasText: "Plant Log" });
+      await blockedRow.locator(".upd-needs", { hasText: /^Needs the update of Kid Quotes first\.$/ }).locator('a[href="#/c/kid-quotes"] .cap-ref .app-icon').waitFor();
+      if (await blockedRow.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update on the row of one that waits for another's update");
+      await both.getByRole("button", { name: "Update both" }).click();
+      await both.waitFor({ state: "detached" });
+      // Two started: counted, not named in a row.
+      await page.locator(".toast", { hasText: "Both apps are updating." }).waitFor();
+      if (posts.join() !== "POST /api/hub-updates/kid-quotes,POST /api/hub-updates/plant-log") throw new Error(`sent: ${posts.join(", ")}`);
+      if (bodies[0] || JSON.parse(bodies[1]).after !== install.buildId) throw new Error(`what each waits for: ${bodies.join(" | ")}`);
+      posts.length = bodies.length = 0;
+      // Kid Quotes' update on its way: Plant Log's waits, with no Update until Kid Quotes is live.
+      offered = { ...blocked, updating: ["kid-quotes"] };
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "1 update" }).click();
+      const after = page.locator("dialog.upd-sheet");
+      await after.locator(".upd-needs", { hasText: /^Waits for the update of Kid Quotes\.$/ }).waitFor();
+      if (await after.getByRole("button", { name: /^Update/ }).count()) throw new Error("Update on the row of one that waits for another's update on its way");
+      await page.keyboard.press("Escape");
+      await after.waitFor({ state: "detached" });
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
@@ -2222,7 +2270,7 @@ try {
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
-      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\), so tonight is ready when you look$`)).waitFor();
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -2312,13 +2360,14 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
+  await step("Hewn Feedback from Official Tools installs without GitHub, empty without its sample data, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
-    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. It has no sample data to start with.
+    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. Sample drafts are offered, off until
+    // ticked (#844): left off, it installs empty.
     await sheet.getByText("Works with").first().waitFor();
-    if (await sheet.getByRole("checkbox", { name: /sample data/i }).count()) throw new Error("Hewn Feedback offers sample data");
+    if (await sheet.getByRole("checkbox", { name: /Start with sample data/ }).isChecked()) throw new Error("Hewn Feedback's sample data is ticked before the owner ticks it");
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     const until = Date.now() + 120_000;
@@ -2407,7 +2456,7 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
@@ -2527,7 +2576,7 @@ try {
       await page.goto(build);
       await page.locator(".card", { hasText: "Hewn Feedback is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor();
       if (await page.locator("dialog[open]").count()) throw new Error("the sheet opened again on the build's page");
-      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret), not that the connection is missing.
+      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret (Token)), not that the connection is missing.
       await okJson("allow", ownerApi("/capabilities/hewn-feedback/grants/approve", "POST"));
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
@@ -2600,7 +2649,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret (Token).", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();
@@ -3661,7 +3710,9 @@ export const operations = {
   });
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen; its fork keeps the license it came with, and the install's can be picked", async () => {
-    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
+    // An MIT LICENSE, with no license in the manifest: all rights reserved, by design, and the file goes along as it came.
+    const mit = "MIT License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n";
+    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])), LICENSE: Buffer.from(mit) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3680,6 +3731,10 @@ export const operations = {
     await sheet.getByText(/^A fork keeps the license of .+\.$/).waitFor();
     await sheet.getByText("All rights reserved", { exact: true }).waitFor();
     if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
+    // Why it's all rights reserved: the file of the original goes along, as it came; and both authors are named.
+    await sheet.getByText(/^The license file from .+ is shared unchanged\.$/).waitFor();
+    await sheet.locator(".sub.mono", { hasText: /^Forked from .+ by Grace Hopper$/ }).locator(".cap-ref").waitFor();
+    await sheet.getByText(/^Copyright \(c\) \d{4} /).waitFor();
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -4688,6 +4743,21 @@ export const operations = {
       await page.goto(`${web}/#/c/reading-list`);
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       await settles("•••", "Info on a phone");
+      // On a version's page, •••'s Share… opens on the version on screen, as the bar's Share… does on a desktop.
+      const v = (await okJson("Reading List", ownerApi("/capabilities/reading-list"))).versions[0].version;
+      await page.goto(`${web}/#/c/reading-list/v/${v}`);
+      // The router holds Info (with its own •••) until the version page is ready: wait for it.
+      await page.locator("main.version-layout .version-what").waitFor();
+      await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
+      const asked = page.waitForRequest((r: { url(): string }) => r.url().includes("/capabilities/reading-list/share"), { timeout: 5000 });
+      await page.getByRole("menuitem", { name: "Manage" }).click();
+      await page.getByRole("menuitem", { name: "Share…" }).click();
+      if (!(await asked).url().endsWith(`/share?version=${v}`)) throw new Error(`•••'s Share… on version ${v}'s page asked for ${(await asked).url()}`);
+      const sheet = page.locator("dialog[open]", { hasText: "Share Reading List" });
+      await sheet.waitFor();
+      if ((await sheet.getByLabel("Version").inputValue()) !== String(v)) throw new Error(`•••'s Share… isn't on version ${v}`);
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();
@@ -10651,6 +10721,8 @@ export const operations = {
       const chip = page.locator(".drawer .model-chip");
       await chip.getByText(/Fable/).waitFor();
       await chip.getByText(/high/).waitFor();
+      // As Settings › AI says it: who builds, with what, how hard.
+      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
       // Another tab picks another model: the setting changes, this tab's chip doesn't know yet.
       await sv.admin("settings", { jobModels: models({ model: "opus" }) });
       const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });

@@ -223,13 +223,119 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await b.close();
     }
   });
+
+  test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one Not saved yet until its box is left, and no example in an empty box; saved, the mark goes", async () => {
+    const dir2 = mkdtempSync(join(tmpdir(), "hewn-settings-"));
+    cpSync(join(FIXTURES, "site-connection"), dir2, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir2, "capability.json"), "utf8"));
+    const config = [...m.config, { name: "REGION", description: "The account's region, e.g. eu", suggested: "eu" }, { name: "TEAM", description: "The team to read, e.g. docs" }];
+    writeFileSync(join(dir2, "capability.json"), JSON.stringify({ ...m, id: "three-settings", name: "Three Settings", abi: "2.9", config }));
+    await installFrom(t.platform, dir2);
+    rmSync(dir2, { recursive: true, force: true });
+    t.platform.setConfig(USER, "three-settings", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "three-settings");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/three-settings`, 1000);
+      const boxes = () =>
+        page.eval<string[][]>(`[...document.querySelectorAll(".info-section .form-grid > label.field")].map((f) => [f.querySelector(".label").textContent, f.querySelector("input").value, f.querySelector("input").placeholder, f.querySelector(".setting-missing")?.textContent ?? "", !!f.querySelector(".label > .dot.warn")])`);
+      const head = await page.eval<any>(read);
+      assert.match(head.head, /^Needs setup$/m, "the head names nothing");
+      // The secret, missing too, is marked as a missing setting is: the warn dot in its slot, its words in warn text.
+      const secret = await page.eval<string>(`(() => { const li = ${rowWith("Three Settings secret")}; return [li.querySelector(":scope > .dot")?.className, li.querySelector(".sub").textContent, getComputedStyle(li.querySelector(".sub")).color === getComputedStyle(li.querySelector(":scope > .dot")).backgroundColor].join(" | "); })()`);
+      assert.equal(secret, "dot warn | Not set yet | true", "the words in the dot's warn colour, not a row's grey");
+      assert.deepEqual(await boxes(), [
+        ["The site's base URL", "https://example.com", "https://example.com", "", false],
+        ["The account's region", "eu", "", "Not saved yet", true],
+        ["The team to read", "", "", "Not set yet", true],
+      ]);
+      // Saved, each line goes: the suggestion as the box is left, the other once it's filled in.
+      const box = (n: number) => `document.querySelectorAll(".info-section .form-grid > label.field input")[${n}]`;
+      await page.eval(`(() => { const i = ${box(1)}; i.focus(); i.blur(); })()`);
+      // Saving redraws the page (a skeleton first): wait for the boxes again, the second unmarked.
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid > label.field").length === 3 && !document.querySelectorAll(".info-section .form-grid > label.field")[1].querySelector(".setting-missing")`));
+      await page.eval(`(() => { const i = ${box(2)}; i.value = "docs"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid .setting-missing, .info-section .form-grid .dot").length === 0 && document.querySelectorAll(".info-section .form-grid > label.field").length === 3`));
+      assert.deepEqual(t.platform.registry.config("three-settings"), { SITE_URL: "https://example.com", REGION: "eu", TEAM: "docs" });
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("a connection that signs in: the Sign-in row, where the owner acts, has the mark; the secret it fills is left plain", async () => {
+    const dir3 = mkdtempSync(join(tmpdir(), "hewn-signs-in-"));
+    cpSync(join(FIXTURES, "site-connection"), dir3, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir3, "capability.json"), "utf8"));
+    const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
+    writeFileSync(join(dir3, "capability.json"), JSON.stringify({ ...m, id: "signs-in", name: "Signs In", abi: "2.9", operations: [...m.operations, connect] }));
+    const src = readFileSync(join(dir3, "src", "index.ts"), "utf8");
+    writeFileSync(join(dir3, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
+    await installFrom(t.platform, dir3);
+    rmSync(dir3, { recursive: true, force: true });
+    t.platform.setConfig(USER, "signs-in", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "signs-in");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/signs-in`, 1000);
+      await page.eval<any>(read);
+      const mark = (li: string) =>
+        page.eval<string>(`(() => { const li = ${li}; const sub = li.querySelector(".sub"); return [!!li.querySelector(":scope > .dot.warn"), sub.textContent, sub.classList.contains("warn-text")].join(" | "); })()`);
+      assert.equal(await mark(rowWith("Signs In secret")), "false | Not set yet | false", "the secret the sign-in fills: plain, nothing to press there");
+      assert.equal(await mark(rowWith("Sign-in")), "true | Not signed in | true", "Sign-in: the warn dot, its words in warn text");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("a secret with its own sign-in keeps the mark on its row, beside Sign in…", async () => {
+    const dir4 = mkdtempSync(join(tmpdir(), "hewn-own-sign-in-"));
+    cpSync(join(FIXTURES, "site-connection"), dir4, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir4, "capability.json"), "utf8"));
+    const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
+    const secrets = m.requires.secrets.map((x: any) => ({ ...x, signIn: true, operations: [...(x.operations ?? []), "connect@1"] }));
+    writeFileSync(join(dir4, "capability.json"), JSON.stringify({ ...m, id: "own-sign-in", name: "Own Sign In", abi: "2.9", operations: [...m.operations, connect], requires: { ...m.requires, secrets } }));
+    const src = readFileSync(join(dir4, "src", "index.ts"), "utf8");
+    writeFileSync(join(dir4, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
+    // A secret signed in for gets no test value, so the health test (which needs one) goes.
+    const tests = join(dir4, "tests", "cases.json");
+    writeFileSync(tests, JSON.stringify(JSON.parse(readFileSync(tests, "utf8")).filter((x: { operation: string }) => x.operation !== "health")));
+    await installFrom(t.platform, dir4);
+    rmSync(dir4, { recursive: true, force: true });
+    t.platform.setConfig(USER, "own-sign-in", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "own-sign-in");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/own-sign-in`, 1000);
+      await page.eval<any>(read);
+      const row = rowWith("Own Sign In secret");
+      assert.equal(
+        await page.eval<string>(`(() => { const li = ${row}; const sub = li.querySelector(".sub"); return [!!li.querySelector(":scope > .dot.warn"), sub.textContent, sub.classList.contains("warn-text"), li.querySelector("button")?.textContent].join(" | "); })()`),
+        "true | Not signed in | true | Sign in…",
+      );
+      assert.equal(await page.eval<number>(`[...document.querySelectorAll(".list > li")].filter((li) => li.querySelector(".grow > span")?.textContent === "Sign-in").length`), 0, "no Settings › Sign-in row");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
 });
 
 describe("Connections' word for a connection the service refused", () => {
-  test("Refused when a pasted secret is there, though the connection signs in for another (GitHub's secret for posting); Expired only when it signs in for every secret", async () => {
+  test("Refused when a pasted secret is there, though the connection signs in for another (the GitHub secret (Post)); Expired only when it signs in for every secret", async () => {
     Object.assign(globalThis, { document: globalThis.document ?? { addEventListener() {}, hidden: false }, window: globalThis.window ?? { addEventListener() {} } });
     const { signsIn } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { signsIn: (s?: { signIn?: boolean }[]) => boolean };
-    // GitHub: the pasted GITHUB_TOKEN, and the optional secret for posting its sign-in fills.
+    // GitHub: the pasted GITHUB_TOKEN, and the optional GitHub secret (Post) its sign-in fills.
     assert.equal(signsIn([{}, { signIn: true }]), false);
     // A connection whose sign-in fills its one secret (or all of them).
     assert.equal(signsIn([{ signIn: true }]), true);

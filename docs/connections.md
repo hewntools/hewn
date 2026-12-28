@@ -37,17 +37,17 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
 - `get_account`: which account the secret belongs to
-- `create_issue`: posts an issue on hewntools/hewn with the secret for posting. It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
-- `post_access`: whether the secret for posting works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
+- `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
+- `post_access`: whether the GitHub secret (Post) works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
-**Secret for posting** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
+**GitHub secret (Post)** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
 - A code shows, with a link to GitHub's device page. Sign in to GitHub there, type the code, and choose **Authorize hewntools**.
 - Back in Hewn, press **Continue**. It renews itself.
 - Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
 
-What the secret for posting can do is set by the Hewn Feedback GitHub App on GitHub, not by you:
+What the GitHub secret (Post) can do is set by the Hewn Feedback GitHub App on GitHub, not by you:
 - Its permissions are Issues (read and write) and Metadata (read), nothing else.
 - It's installed on hewntools/hewn only, and can't be installed anywhere else.
 - So the secret can create, comment on, edit and close issues on hewntools/hewn, as you, and nothing more. In Hewn it only creates them: `create_issue` is the one operation that posts, and it posts only on hewntools/hewn.
@@ -58,14 +58,19 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Sample data:** two made-up repositories, saved in Issue Tracker and never fetched from GitHub.
+  - They fill Needs you, the widget and the list from the start.
+  - Refresh leaves them out, as they aren't on GitHub.
+  - Daily Brief leaves them out too, so no made-up line reaches Telegram.
+  - **Remove sample data** on the Info page deletes them, and nothing you followed.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
   - "You" is the GitHub account the connection's secret belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
   - Your own comment on GitHub clears it, and so does its **✓** (**Mark as seen**) in the list. A new mention or reply brings it back.
   - The ones you marked urgent or high come first. A priority on its own doesn't put an issue there.
   - Its page, the widget, Daily Brief's line and your agents (`needs_attention`) get the same list.
-  - When the account can't be read, mentions and replies aren't checked. The page, the widget and Daily Brief's line say so instead of "nothing needs you", and **Following** says to check the GitHub secret under **Connections**.
+  - When the account can't be read, mentions and replies aren't checked. The page, the widget and Daily Brief's line say so instead of "nothing needs you", and **Following** says to check the GitHub secret (Token) under **Connections**.
 - **Open:** the other open issues, under Needs you. Each row's GitHub button opens it on GitHub in a new tab.
 - **Yours:** a priority (urgent, high, normal, low) and a note on each issue. A tap on an issue opens them under it. The note saves when you leave it. They stay in the app: GitHub never sees them.
 - **Closed** and **Following:** below the lists. Closed lists what was closed. Following lists what you follow. **Unfollow…** is in each one's **⋯** menu, and asks first.
@@ -76,13 +81,13 @@ It writes nothing to GitHub.
 
 Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that your issues show there once the GitHub connection is installed and allowed, with **Open Info** to do both. A fresh install starts empty.
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. **Delete draft** deletes the draft in the boxes, with **Undo**. An agent can write one for you (`add_draft`).
-- **Post:** two ways, by whether the GitHub connection has its [secret for posting](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
+- **Post:** two ways, by whether the GitHub connection has the [GitHub secret (Post)](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
   - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. The app asks you first, with the title and the whole text, and **Post** there posts it. The box clears, and the new issue heads the list.
   - Without it, a line under the box says what's missing, each a link to where you do it: **Sign in** on the GitHub connection, and **allow posting** in Info when that was turned down at install. Until then, **Post on GitHub** opens GitHub's own page for a new issue in a new tab, with the subject and body filled in, and you press **Submit** there, and the boxes start a new draft. A text too long to fill in on that page goes on your clipboard when you press the button, and the page asks you to paste it.
-- **Follow:** the app reads which GitHub account the GitHub secret belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
+- **Follow:** the app reads which GitHub account the GitHub secret (Token) belongs to, then the issues that account opened on hewntools/hewn: open or closed, labels, milestone, and who wrote the last new comment. A draft you posted becomes its issue. It's matched by its title to an issue opened after it was written, wherever you posted it from. It reads GitHub when you open it, at most every 15 minutes, and each time you come back in the half hour after you post. **Refresh** reads it at any time. Its page in Official Apps suggests an hourly schedule for `refresh`, so its widget shows what changed.
 - **Since you last looked:** each issue says what changed, and the widget shows how many of your issues are open and what changed last. The tick on a row, or opening the issue, clears it. **Mark all as seen** clears all. Closed issues are folded under one line, "3 closed": click it to see them.
 
-An agent can post a draft too (`post_issue`), but each post waits for you to confirm it in Hewn. Without the secret for posting, nothing is posted from Hewn.
+An agent can post a draft too (`post_issue`), but each post waits for you to confirm it in Hewn. Without the GitHub secret (Post), nothing is posted from Hewn.
 
 ## Hewn's Telegram connection
 
@@ -218,7 +223,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **list_posts:** your posts, newest change first, or newest published first when asked, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
@@ -238,11 +243,12 @@ On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for 
 
 Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
-- **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed. A press on a draft opens it in the Ghost editor, in a new tab. Ghost Deck only reads: nothing is written to Ghost.
+- **Drafts:** newest change first, each with the excerpt, when it was last changed, how many words it has and the tags. A press on a draft opens it in the Ghost editor, in a new tab. **Ghost Admin**, by **Refresh**, opens the site's Ghost Admin. Ghost Deck only reads: nothing is written to Ghost.
 - **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
-- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app; when Ghost can't be read, the page and the widget say so and show it.
+- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app. When Ghost can't be read, the page and the widget say so and show it, the page with the reason the connection gave and **Go to Ghost connection**.
 - **Your agents:** `get_deck` gives agents you allow the drafts, the last post and the next scheduled one, and `refresh` reads Ghost again.
 - **Your day:** days and times are counted in your time zone and written in your language (Settings › General).
+- **Sample data:** installed with **Start with sample data**, it shows made-up posts until Ghost is read, and the first read takes their place. [Remove sample data](sharing.md#remove-sample-data) takes them away before that.
 
 ## Health
 
@@ -257,12 +263,17 @@ Click a connection on the **Connections** page. Its sections are in the order an
 - **Allowed to:** its secret and the sites it reaches
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
+  - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
+    - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
+  - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
+  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
+  - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

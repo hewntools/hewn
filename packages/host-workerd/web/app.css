@@ -352,11 +352,11 @@ body.app-mode #app { height: 100vh; }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
 /* A row's Deny and Allow (after a no: "not allowed" and Allow), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
-   phone on their own line under it, at the right, so the text keeps the width. */
-.list > li > .row-buttons, .info-notice > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
+   phone on their own line under it, at the right, so the text keeps the width. A deleted app's row in Settings › Data too. */
+.list > li > .row-buttons, .info-notice > .row-buttons, .setting > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) {
-  .list > li:has(> .row-buttons), .info-notice:has(> .row-buttons) { flex-wrap: wrap; }
-  .list > li > .row-buttons, .info-notice > .row-buttons { flex-basis: 100%; justify-content: flex-end; }
+  .list > li:has(> .row-buttons), .info-notice:has(> .row-buttons), .setting:has(> .row-buttons) { flex-wrap: wrap; }
+  .list > li > .row-buttons, .info-notice > .row-buttons, .setting > .row-buttons { flex-basis: 100%; justify-content: flex-end; }
 }
 .info-ask { flex: 1 1 16rem; min-width: 0; }
 .info-ask > .row { display: inline; }
@@ -993,4 +993,7 @@ body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dia
 /* A primary button on the page fades the same way: its bright fill blurs into a band through the glass (the Install of
    an Official App page under the install sheet on a phone). */
 body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A connection's setting still missing (#653): the warn dot before the name; "Not set yet" under the box, spaced as a field error is. */
+label.field > .label > .dot { margin-right: 6px; vertical-align: 1px; }
+label.field > .setting-missing { display: block; margin-top: 4px; }
 } /* @layer hewn */

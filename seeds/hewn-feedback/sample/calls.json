@@ -1,0 +1,5 @@
+[
+  {"operation": "add_draft", "version": 1, "input": {"title": "Keep a widget at the top of Home", "body": "I open Home for the weather first thing every morning. It would help if one widget could stay at the top, whatever else I add."}},
+  {"operation": "add_draft", "version": 1, "input": {"title": "Say when a schedule last ran", "body": "A schedule shows when it runs next, but not when it last ran or whether that worked. A line under it with the last run would be enough."}},
+  {"operation": "add_draft", "version": 1, "input": {"title": "Search in the list of tools", "body": ""}}
+]

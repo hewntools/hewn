@@ -2,7 +2,7 @@
   "id": "hewn-feedback",
   "name": "Hewn Feedback",
   "purpose": "Post feedback on Hewn as GitHub issues.",
-  "description": "What you write is kept as a draft until you post it, and an agent can write one for you with add_draft. Post goes one of two ways. With the secret for posting set on the GitHub connection, post_issue makes the issue on hewntools/hewn from Hewn: it is hitl, so you confirm each post on a sheet in Hewn first, and a call from an agent waits for you each time. Without it, Post opens GitHub's New issue page for hewntools/hewn with the title and text filled in, for you to submit there. post_link gives that address, and a text too long for one goes on the clipboard from the app. list_feedback says which way (post). Following needs the GitHub connection: refresh reads which account the GitHub secret belongs to, the issues that account opened on hewntools/hewn, get_issue where new comments came in, and calls post_access to see whether the secret for posting works (which renews it when due). A posted draft is matched to its issue by title.",
+  "description": "What you write is kept as a draft until you post it, and an agent can write one for you with add_draft. Post goes one of two ways. With the GitHub secret (Post) set on the GitHub connection, post_issue makes the issue on hewntools/hewn from Hewn: it is hitl, so you confirm each post on a sheet in Hewn first, and a call from an agent waits for you each time. Without it, Post opens GitHub's New issue page for hewntools/hewn with the title and text filled in, for you to submit there. post_link gives that address, and a text too long for one goes on the clipboard from the app. list_feedback says which way (post). Following needs the GitHub connection: refresh reads which account the GitHub secret (Token) belongs to, the issues that account opened on hewntools/hewn, get_issue where new comments came in, and calls post_access to see whether the GitHub secret (Post) works (which renews it when due). A posted draft is matched to its issue by title.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 130,
@@ -13,6 +13,10 @@
   ],
   "ui": {
     "available": true
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "requires": {
     "capabilities": [
@@ -101,6 +105,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -174,6 +182,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -204,6 +216,54 @@
         "properties": {
           "deleted": {
             "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many drafts remove_sample_data would delete: those from the sample data, but not one you changed, linked to an issue or posted.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample drafts left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the drafts the sample data added, and nothing you added. A sample draft you changed, linked to an issue or posted stays.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Drafts deleted"
           }
         }
       }
@@ -266,6 +326,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -367,6 +431,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       }
@@ -437,6 +505,10 @@
               "null"
             ],
             "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Written by the sample data and not changed since, so it can't be posted."
           }
         }
       },
@@ -447,7 +519,7 @@
     {
       "name": "post_issue",
       "version": 1,
-      "description": "Post a draft as an issue on hewntools/hewn from Hewn, through the secret for posting on the GitHub connection (post_access, then create_issue). It is hitl: a call from an agent waits for you each time, on a sheet in Hewn. A post from the app's own page asks you there first, with the title and the text. Allowed after the call stopped waiting, it runs once the agent calls it again with the same input. title and body must be the draft's as they are now, and exactly those post, so what you confirm is what posts. The draft becomes its issue, and the issue is followed. Without the secret for posting it fails: use post_link then.",
+      "description": "Post a draft as an issue on hewntools/hewn from Hewn, through the GitHub secret (Post) on the GitHub connection (post_access, then create_issue). It is hitl: a call from an agent waits for you each time, on a sheet in Hewn. A post from the app's own page asks you there first, with the title and the text. Allowed after the call stopped waiting, it runs once the agent calls it again with the same input. title and body must be the draft's as they are now, and exactly those post, so what you confirm is what posts. The draft becomes its issue, and the issue is followed. Without the GitHub secret (Post) it fails: use post_link then.",
       "sideEffect": "write",
       "hitl": true,
       "confirm": {
@@ -526,6 +598,10 @@
                   "integer",
                   "null"
                 ]
+              },
+              "sample": {
+                "type": "boolean",
+                "description": "Written by the sample data and not changed since, so it can't be posted."
               }
             }
           },
@@ -566,7 +642,7 @@
     {
       "name": "refresh",
       "version": 1,
-      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account the GitHub secret belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
+      "description": "Read your issues on GitHub again. It reads through the GitHub connection: which account the GitHub secret (Token) belongs to, the issues that account opened on hewntools/hewn (open and closed, newest first, up to 300), and who commented where new comments came in. A draft is matched to an issue with its title opened after it was written. Without the connection it says what is missing.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -637,7 +713,7 @@
     {
       "name": "check_posting",
       "version": 1,
-      "description": "Whether posting from Hewn works now, and which GitHub account posts. It asks the GitHub connection with the secret for posting (which renews it when due), and keeps the answer for list_feedback's post.",
+      "description": "Whether posting from Hewn works now, and which GitHub account posts. It asks the GitHub connection with the GitHub secret (Post), which renews it when due, and keeps the answer for list_feedback's post.",
       "sideEffect": "write",
       "inputSchema": {
         "type": "object",
@@ -720,7 +796,7 @@
             "properties": {
               "direct": {
                 "type": "boolean",
-                "description": "Whether Post makes the issue from Hewn (post_issue), with the secret for posting on the GitHub connection, as the last refresh or post found. False: Post opens GitHub's New issue page."
+                "description": "Whether Post makes the issue from Hewn (post_issue), with the GitHub secret (Post) on the GitHub connection, as the last refresh or post found. False: Post opens GitHub's New issue page."
               },
               "login": {
                 "type": [
@@ -773,6 +849,10 @@
                     "null"
                   ],
                   "description": "The number of the issue on hewntools/hewn it was posted as, once matched; null until then."
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "Written by the sample data and not changed since, so it can't be posted."
                 }
               }
             }

@@ -4,8 +4,11 @@
 // the 21 before. It only reads from Garmin.
 import type { DatabaseSync } from "node:sqlite";
 
-/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
+/**
+ * What an operation gets: its database, calls to the connection, the owner's time zone and language, and `sample` on a
+ * sample replay's calls, whose days are marked for Remove sample data (ABI 2.9).
+ */
+type Ctx = { db: DatabaseSync; sample?: boolean; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 type Night = { date: string | null; sleep_s: number | null; deep_s: number | null; light_s: number | null; rem_s: number | null; awake_s: number | null; score: number | null; avg_stress: number | null };
 type StepDay = { date: string | null; steps: number | null; goal: number | null };
@@ -115,12 +118,15 @@ const statusWord = (s: string | null) => (s ? s.charAt(0) + s.slice(1).toLowerCa
 const COLS = ["sleep_s", "deep_s", "light_s", "rem_s", "awake_s", "sleep_score", "sleep_stress", "steps", "step_goal", "hrv_ms", "hrv_week_ms", "hrv_status", "bb_charged", "bb_drained", "active_s", "activities", "distance_m", "kinds"] as const;
 type Col = (typeof COLS)[number];
 
-/** Set some of a day's columns, keeping the others: a source that couldn't be read leaves its columns as they were. */
-function put(db: DatabaseSync, date: string, values: Partial<Record<Col, number | string | null>>) {
+/**
+ * Set some of a day's columns, keeping the others: a source that couldn't be read leaves its columns as they were.
+ * `sample`: written by the sample data. A day written any other way is the owner's, a sample day saved again too.
+ */
+function put(db: DatabaseSync, date: string, values: Partial<Record<Col, number | string | null>>, sample = false) {
   const cols = Object.keys(values) as Col[];
   if (!cols.length) return;
-  const sql = `INSERT INTO days (date, ${cols.join(", ")}) VALUES (?${", ?".repeat(cols.length)}) ON CONFLICT(date) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(", ")}`;
-  db.prepare(sql).run(date, ...cols.map((c) => values[c] ?? null));
+  const sql = `INSERT INTO days (date, ${cols.join(", ")}, sample) VALUES (?${", ?".repeat(cols.length)}, ?) ON CONFLICT(date) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(", ")}, sample = excluded.sample`;
+  db.prepare(sql).run(date, ...cols.map((c) => values[c] ?? null), sample ? 1 : 0);
 }
 
 function windowDays(end: string) {
@@ -312,16 +318,27 @@ const ops = {
     return view(db);
   },
 
-  "save_days@1"(input: { days: SavedDay[] }, { db }: Ctx) {
+  "save_days@1"(input: { days: SavedDay[] }, { db, sample }: Ctx) {
     const date = today(db);
     for (const d of input.days) {
       const day = d.in_days !== undefined ? addDays(date, d.in_days) : d.date;
       if (!isDay(day)) throw new Error("each day needs date (YYYY-MM-DD) or in_days");
       const { in_days: _i, date: _d, kinds, ...rest } = d;
-      put(db, day, { ...rest, ...(kinds ? { kinds: JSON.stringify(kinds) } : {}) });
+      put(db, day, { ...rest, ...(kinds ? { kinds: JSON.stringify(kinds) } : {}) }, sample);
     }
     db.prepare("UPDATE fetches SET refreshed_at = NULL, saved = 1, error = NULL WHERE one = 1").run();
     return view(db);
+  },
+
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { rows: Number((db.prepare("SELECT COUNT(*) AS n FROM days WHERE sample = 1").get() as { n: number }).n) };
+  },
+
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    const removed = Number(db.prepare("DELETE FROM days WHERE sample = 1").run().changes);
+    // No day left: nothing saved here either, so the page says Garmin hasn't been read yet, as before the sample data.
+    db.prepare("UPDATE fetches SET saved = 0 WHERE one = 1 AND saved = 1 AND NOT EXISTS (SELECT 1 FROM days)").run();
+    return { removed };
   },
 
   "brief_lines@1"(_input: Record<string, never>, { db, locale }: Ctx) {

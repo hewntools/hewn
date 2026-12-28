@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
-// A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
+// A draft is posted one of two ways. With the GitHub secret (Post), post_issue makes the issue from Hewn
 // (create_issue): both are hitl, so the owner confirms each post on a sheet in Hewn first, and an agent's call waits for them.
 // Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** What an operation gets: its database, calls to the connection, and `sample` on a sample replay's calls, whose drafts are marked for Remove sample data (ABI 2.9). */
+type Ctx = { db: DatabaseSync; sample?: boolean; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
 
 /** The repository feedback goes to, hewntools/hewn on GitHub. Not a setting. */
 const REPO = "hewntools/hewn";
@@ -42,7 +43,7 @@ type GitHubIssue = {
 };
 /** One issue as get_issue gives it: its comments are a list, and comment_count is how many. */
 type FullIssue = Omit<GitHubIssue, "comments"> & { comment_count: number; comments: { author: string | null; created_at: string }[] };
-type DraftRow = { id: number; title: string; body: string; created_at: string; updated_at: string; opened_at: string | null; issue: number | null };
+type DraftRow = { id: number; title: string; body: string; created_at: string; updated_at: string; opened_at: string | null; issue: number | null; sample: number };
 type IssueRow = {
   number: number;
   title: string;
@@ -80,11 +81,14 @@ const github = (db: DatabaseSync) => {
 };
 
 function draftRow(db: DatabaseSync, id: number): DraftRow {
-  const r = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE id = ?").get(id) as DraftRow | undefined;
+  const r = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue, sample FROM drafts WHERE id = ?").get(id) as DraftRow | undefined;
   if (!r) throw new Error(`There's no draft ${id}.`);
   return r;
 }
-const draftOut = (r: DraftRow) => ({ id: r.id, title: r.title, body: r.body, created_at: r.created_at, updated_at: r.updated_at, opened_at: r.opened_at, issue: r.issue });
+const draftOut = (r: DraftRow) => ({ id: r.id, title: r.title, body: r.body, created_at: r.created_at, updated_at: r.updated_at, opened_at: r.opened_at, issue: r.issue, sample: !!r.sample });
+
+/** What post_link and post_issue say for a draft the sample data wrote and the owner hasn't changed: made up, never for the public repository. */
+const SAMPLE_DRAFT = "Change this sample draft before posting it, or remove the sample data.";
 
 const SELECT = `SELECT i.*, (SELECT d.id FROM drafts d WHERE d.issue = i.number ORDER BY d.id LIMIT 1) AS draft FROM issues i`;
 
@@ -175,7 +179,8 @@ function upsert(db: DatabaseSync, i: GitHubIssue, baseline: boolean) {
  * device, or with the page opened from somewhere else, is picked up too. Those opened from here go first.
  */
 function match(db: DatabaseSync): number {
-  const waiting = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE issue IS NULL ORDER BY opened_at IS NULL, opened_at, id").all() as DraftRow[];
+  // A sample draft is made up: a real issue with the same title isn't it.
+  const waiting = db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue, sample FROM drafts WHERE issue IS NULL AND sample = 0 ORDER BY opened_at IS NULL, opened_at, id").all() as DraftRow[];
   let matched = 0;
   for (const d of waiting) {
     const free = db.prepare("SELECT number, title, created_at FROM issues WHERE number NOT IN (SELECT issue FROM drafts WHERE issue IS NOT NULL) ORDER BY created_at DESC, number DESC").all() as { number: number; title: string; created_at: string | null }[];
@@ -211,8 +216,8 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   return { status: "failed", error: said };
 }
 
-/** What post_issue says when the secret for posting isn't there or doesn't work. */
-const NOT_SIGNED_IN = "Posting from here needs the secret for posting, so sign in on the GitHub connection page.";
+/** What post_issue says when the GitHub secret (Post) isn't there or doesn't work. */
+const NOT_SIGNED_IN = "Posting from here needs the GitHub secret (Post), so sign in on the GitHub connection page.";
 
 /**
  * Why posting through the GitHub connection failed, as one plain line of this app's own (the connection's words go to
@@ -224,16 +229,16 @@ function postFailure(e: unknown): string {
   const message = String((e as { message?: unknown })?.message ?? e).slice(0, 500);
   if (code === "not_ready" || /^github is not ready/.test(message)) return "The GitHub connection isn't set up yet, so set it up in Connections.";
   console.log(`GitHub couldn't post: ${message}`);
-  if (/refused the secret for posting/.test(message)) return "GitHub refused the secret for posting, so sign in again on the GitHub connection page.";
-  if (/no secret for posting/.test(message)) return NOT_SIGNED_IN;
-  if (/didn't let the secret for posting/.test(message)) return "GitHub didn't let the secret for posting create the issue, so sign in again on the GitHub connection page.";
+  if (/refused the GitHub secret \(Post\)/.test(message)) return "GitHub refused the GitHub secret (Post), so sign in again on the GitHub connection page.";
+  if (/no GitHub secret \(Post\)/.test(message)) return NOT_SIGNED_IN;
+  if (/didn't let the GitHub secret \(Post\)/.test(message)) return "GitHub didn't let the GitHub secret (Post) create the issue, so sign in again on the GitHub connection page.";
   if (/wait a while/.test(message)) return "GitHub is asking to wait a while before posting again.";
   if (/Issues are turned off/.test(message)) return `Issues are turned off on ${REPO}.`;
   if (/didn't take the issue/.test(message)) return "GitHub didn't take the issue, so check the subject and text, then try again.";
   return "GitHub couldn't be reached to post, so try again.";
 }
 
-/** Whether the secret for posting works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
+/** Whether the GitHub secret (Post) works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
 async function lookForPoster(ctx: Ctx): Promise<void> {
   let poster: string | null = null;
   try {
@@ -260,13 +265,13 @@ function counts(db: DatabaseSync, all: Issue[]) {
 const TONE: Record<Change["kind"], string> = { opened: "open", reopened: "open", closed: "closed", comments: "talk", labels: "label", milestone: "label", title: "label" };
 
 export const operations = {
-  "add_draft@1"(input: { title: string; body: string; created_at?: string }, { db }: Ctx) {
+  "add_draft@1"(input: { title: string; body: string; created_at?: string }, { db, sample }: Ctx) {
     const title = input.title.trim();
     if (!title) throw new Error("A draft needs a title.");
     const at = now();
     // A draft written again (Undo) keeps when it was first written, so it's matched to its issue as before; never later than now.
     const first = input.created_at !== undefined && Number.isFinite(Date.parse(input.created_at)) && Date.parse(input.created_at) <= Date.now() ? new Date(input.created_at).toISOString() : at;
-    const r = db.prepare("INSERT INTO drafts (title, body, created_at, updated_at) VALUES (?, ?, ?, ?)").run(title, input.body.trim(), first, at);
+    const r = db.prepare("INSERT INTO drafts (title, body, created_at, updated_at, sample) VALUES (?, ?, ?, ?, ?)").run(title, input.body.trim(), first, at, sample ? 1 : 0);
     return draftOut(draftRow(db, Number(r.lastInsertRowid)));
   },
 
@@ -276,12 +281,23 @@ export const operations = {
     const title = input.title === undefined ? d.title : input.title.trim();
     if (!title) throw new Error("A draft needs a title.");
     const body = input.body === undefined ? d.body : input.body.trim();
-    db.prepare("UPDATE drafts SET title = ?, body = ?, updated_at = ? WHERE id = ?").run(title, body, now(), d.id);
+    // A sample draft the owner changes is theirs from then on: Remove sample data leaves it, and it can be posted. The
+    // same text kept again (the page keeps the box before Post) changes nothing.
+    if (d.sample && title === d.title && body === d.body) return draftOut(d);
+    db.prepare("UPDATE drafts SET title = ?, body = ?, updated_at = ?, sample = 0 WHERE id = ?").run(title, body, now(), d.id);
     return draftOut(draftRow(db, d.id));
   },
 
   "delete_draft@1"(input: { id: number }, { db }: Ctx) {
     return { deleted: db.prepare("DELETE FROM drafts WHERE id = ?").run(input.id).changes > 0 };
+  },
+
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { rows: Number((db.prepare("SELECT COUNT(*) AS n FROM drafts WHERE sample = 1").get() as { n: number }).n) };
+  },
+
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { removed: Number(db.prepare("DELETE FROM drafts WHERE sample = 1").run().changes) };
   },
 
   "get_draft@1"(input: { id: number }, { db }: Ctx) {
@@ -290,6 +306,7 @@ export const operations = {
 
   "post_link@1"(input: { id: number }, { db }: Ctx) {
     const d = draftRow(db, input.id);
+    if (d.sample) throw new Error(SAMPLE_DRAFT);
     const base = `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(d.title)}`;
     const full = `${base}&body=${encodeURIComponent(d.body)}`;
     const fits = full.length <= MAX_URL;
@@ -298,6 +315,7 @@ export const operations = {
 
   "mark_opened@1"(input: { id: number }, { db }: Ctx) {
     const d = draftRow(db, input.id);
+    if (d.sample) throw new Error(SAMPLE_DRAFT);
     db.prepare("UPDATE drafts SET opened_at = ? WHERE id = ?").run(now(), d.id);
     return draftOut(draftRow(db, d.id));
   },
@@ -309,12 +327,12 @@ export const operations = {
       const other = db.prepare("SELECT id FROM drafts WHERE issue = ? AND id <> ?").get(input.number, d.id) as { id: number } | undefined;
       if (other) throw new Error(`#${input.number} is already matched to another draft.`);
     }
-    db.prepare("UPDATE drafts SET issue = ? WHERE id = ?").run(input.number, d.id);
+    db.prepare("UPDATE drafts SET issue = ?, sample = 0 WHERE id = ?").run(input.number, d.id);
     return draftOut(draftRow(db, d.id));
   },
 
   /**
-   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title and
+   * A draft posted from Hewn: post_access (the GitHub secret (Post), renewed when due), then create_issue. The title and
    * body must be the draft's as they are now, and exactly those post: what the owner confirmed is what posts. The draft
    * becomes its issue, as link_issue does.
    */
@@ -323,6 +341,7 @@ export const operations = {
     const d = draftRow(db, input.id);
     if (d.issue !== null) throw new Error(`This draft is posted as #${d.issue} already.`);
     if (d.title !== input.title || d.body !== input.body) throw new Error("The draft changed since, so look at it again, then post.");
+    if (d.sample) throw new Error(SAMPLE_DRAFT);
     let access: { ready: boolean; login: string | null };
     try {
       access = (await ctx.call(GITHUB, "post_access@1", {})) as { ready: boolean; login: string | null };
@@ -341,7 +360,7 @@ export const operations = {
     }
     // The owner's own new issue, followed from here: nothing on it is news to them yet (as at a first look).
     upsert(db, { number: made.number, title: made.title, state: "open", labels: [], milestone: null, comments: 0, created_at: made.created_at, updated_at: made.created_at, closed_at: null }, true);
-    db.prepare("UPDATE drafts SET issue = ?, opened_at = ? WHERE id = ?").run(made.number, now(), d.id);
+    db.prepare("UPDATE drafts SET issue = ?, opened_at = ?, sample = 0 WHERE id = ?").run(made.number, now(), d.id);
     db.prepare("UPDATE sync SET poster = ? WHERE one = 1").run(made.author ?? access.login);
     // Built from the number on hewntools/hewn, as every link here is.
     return { draft: draftOut(draftRow(db, d.id)), issue: { number: made.number, title: made.title, url: `https://github.com/${REPO}/issues/${made.number}`, author: made.author, created_at: made.created_at } };
@@ -392,7 +411,7 @@ export const operations = {
   },
 
   /**
-   * Whether the secret for posting works now, and as whom (post_access, which renews it when due), with nothing else read
+   * Whether the GitHub secret (Post) works now, and as whom (post_access, which renews it when due), with nothing else read
    * from GitHub: the page asks this when Post can't post from here yet, so a sign-in on the GitHub connection page shows.
    */
   async "check_posting@1"(_input: unknown, ctx: Ctx) {
@@ -411,7 +430,7 @@ export const operations = {
   },
 
   "list_feedback@1"(_input: unknown, { db }: Ctx) {
-    const drafts = (db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue FROM drafts WHERE issue IS NULL ORDER BY updated_at DESC, id DESC").all() as DraftRow[]).map(draftOut);
+    const drafts = (db.prepare("SELECT id, title, body, created_at, updated_at, opened_at, issue, sample FROM drafts WHERE issue IS NULL ORDER BY updated_at DESC, id DESC").all() as DraftRow[]).map(draftOut);
     const all = issues(db);
     const poster = sync(db).poster;
     return { drafts, issues: all, counts: counts(db, all), github: github(db), post: { direct: poster !== null, login: poster } };
