@@ -345,6 +345,10 @@ body.app-mode #app { height: 100vh; }
 .info-notice { align-items: center; }
 /* A connection's Allowed to: its tags in a column of their own, so the names line up (as a held change's rows). */
 .allowed-rows > li > .tag-col { flex: none; width: 72px; display: flex; }
+/* The install sheet's Access rows: a tag beside its row's first line, however tall an open Operations fold makes it. */
+.asks-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
+/* The Operations fold: the tags in one column, so every line's words start at the same place. */
+.ops-fold > li > .tag-col { flex: none; width: 72px; display: flex; align-self: flex-start; margin-top: 3px; }
 .allowed-rows > li > .dot.slot { visibility: hidden; }
 /* A site in Allowed to wraps after a dot (info.js puts a <wbr> there), never cut. overflow-wrap is the fallback for one
    name too long for the line alone. */

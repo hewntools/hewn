@@ -47,7 +47,7 @@ export interface SuggestedSchedule {
   operation: string;
   /** As any schedule's: "hourly", "daily 18:00", "weekly mon 07:00" or a 5-field cron, in the owner's time zone. */
   cadence: string;
-  /** Why, in plain words, after the cadence on the sheet: "so tonight is ready when you look". */
+  /** Why, in plain words: "so tonight is ready when you look". The sheet shows it as a sentence of its own, in a Why fold under the cadence. */
   why: string;
 }
 

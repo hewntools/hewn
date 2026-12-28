@@ -127,7 +127,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 - **Update** makes the app's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
 - A new version that asks for more (another host, or an app you have) waits for you to allow it, as any new version does. One that needs an app you don't have names it, with a link, in place of **Update**: install that app first, and **Update** comes back.
-- One that needs a newer version of an app you have says which, such as "Needs the update of ◎ GitHub first.", with a link to that app's page.
+- One that needs a newer version of an app you have says which, such as "Needs the update of the ◎ GitHub connection first.", with a link to the connection page.
   - **Update all** updates that app first, then the one that needs it, which starts once that update is live.
   - While that update is on its way, the one that needs it waits, and its **Update** comes back once that update is live.
   - If that update fails, both are offered again.

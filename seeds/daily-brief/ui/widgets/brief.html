@@ -52,7 +52,7 @@
   <div class="db s"><i class="sun"></i>
     {{#none}}<p class="title">Brief</p><p class="hint">No brief sent yet.</p>{{/none}}
     {{#sent}}
-    <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}</div>
+    <div class="head"><p class="when">{{when}}</p>{{#failed}}<p class="bad">Last one not sent</p>{{/failed}}{{#sample}}<p class="to">Sample brief</p>{{/sample}}</div>
     <div class="msg"><ul>{{#s}}<li>{{t}}</li>{{/s}}{{#empty}}<li class="quiet">Nothing from your apps</li>{{/empty}}</ul></div>
     {{/sent}}
     {{^sent}}{{#failed}}<p class="title">Brief</p><p class="bad end">{{notSent}}</p>{{/failed}}{{/sent}}

@@ -57,8 +57,11 @@ test("the compose file, the image and its hewn script agree: volumes, the key's 
   assert.match(read("docker/hewn-health"), /--bounding-set=-all --no-new-privs -- node /);
   assert.doesNotMatch(compose, /cap_add|privileged|user:/, "no capability, no root, no other user");
   // The playwright-core CI fetches its browser with (ci.yml), so the image's visual check renders as CI's does.
-  const ci = /playwright-core@([\d.]+)/.exec(read(".github/workflows/ci.yml"))?.[1];
-  assert.match(image, new RegExp(`ARG PLAYWRIGHT_CORE=${ci?.replaceAll(".", "\\.")}\\n`));
+  const ci = /PLAYWRIGHT_VERSION: ([\d.]+)/.exec(read(".github/workflows/ci.yml"))?.[1];
+  assert.ok(ci, "ci.yml names playwright-core's version as PLAYWRIGHT_VERSION");
+  assert.match(image, new RegExp(`ARG PLAYWRIGHT_CORE=${ci.replaceAll(".", "\\.")}\\n`));
+  // macOS runs the same E2E with the same browser (macos.yml).
+  assert.match(read(".github/workflows/macos.yml"), new RegExp(`playwright-core@${ci.replaceAll(".", "\\.")}\\b`));
 });
 
 test("doctor reads who the running Hewn is from its process: a pid that isn't there gives nothing", async () => {
