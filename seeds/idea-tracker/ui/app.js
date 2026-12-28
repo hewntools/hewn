@@ -393,7 +393,8 @@ function lane(s, off = false) {
   return h("section", { class: `lane st-${s}${off ? " off-lane" : ""}`, "data-drop": s, "aria-label": LABEL[s] },
     h("h2", {}, h("i", { "aria-hidden": "true" }), LABEL[s], h("span", { class: "n" }, String(ideas.length))),
     h("div", { class: "cards" }, ...ideas.map(card)),
-    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}, and a card dropped here moves to ${LABEL[s]}.`) : "",
+    // An empty column says it's empty: the line says what it's for (on a phone, ⋯ on an idea has Move to Parked too).
+    off && !ideas.length ? h("p", { class: "lane-empty" }, `Drop a card here to ${s === "killed" ? "kill" : "park"} it.`) : "",
   );
 }
 

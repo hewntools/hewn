@@ -179,7 +179,7 @@ function activityRow(g, all, showCap) {
         const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
         return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
       },
-      agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
+      agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
       secret_removed: () => ((dot = "warn"), on("Removed a secret", ref && ["for", ref])),
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
