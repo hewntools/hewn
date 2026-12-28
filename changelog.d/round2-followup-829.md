@@ -6,3 +6,4 @@
 - **The HITL tag shows what it means on the Official Apps page of an app too.**
   - On Info, the tag takes keyboard focus to show the tooltip.
   - The tooltip stays on a phone screen.
+- **An app that works with another but doesn't need it says so in a word**: "Wants to read Garmin (optional)".
