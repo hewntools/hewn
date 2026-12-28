@@ -455,7 +455,10 @@ try {
     const a = agents.result.find((x: any) => x.id === "claude-code");
     if (!a || a.scopes.includes("create")) throw new Error(`approved as ${JSON.stringify(a?.scopes)}`);
     await page.goto(`${web}/#/agents`);
-    await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your apps" }).waitFor();
+    // Its lines say what it may do: no chip says it again (only the builder's job is a chip).
+    const agentRow = page.locator(".agent-row", { hasText: "Claude Code" });
+    await agentRow.locator(".sub").waitFor();
+    if (await agentRow.getByText("uses your apps").count()) throw new Error("the agent row still has the uses your apps chip");
   });
 
   await step("an agent's sheet: its new tools and changes, a switch of Checking required and Auto Mode, the line under it saying what the chosen one does", async () => {
@@ -551,9 +554,41 @@ try {
     await sheet.locator("label.job-option").filter({ has: page.getByText("Fable", { exact: true }) }).locator("input").check();
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
-    await row.getByText(/Fable, high effort/).waitFor();
+    await row.getByText(/ with Fable at high effort\.$/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
+    // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
+    // command (if any) in a block under it (#900).
+    const docker = "docker compose exec hewn hewn builder sign-in claude";
+    // Where Hewn runs, as the page words it: "this Mac" on a Mac, "this computer" elsewhere (the Linux runners).
+    const here = /Mac/i.test(await page.evaluate(() => navigator.platform)) ? "this Mac" : "this computer";
+    const states: [string, Record<string, unknown>, string | null][] = [
+      [`Claude Code on ${here} is not signed in.`, { loggedIn: false, fix: "Not signed in.", command: "hewn builder sign-in claude" }, "hewn builder sign-in claude"],
+      [`Claude Code on ${here} is not installed.`, { found: false, loggedIn: undefined, command: "npm install -g @anthropic-ai/claude-code" }, "npm install -g @anthropic-ai/claude-code"],
+      ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
+      ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
+      ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
+      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the builders' volume is full", command: undefined }, null],
+      ["Claude Code in Docker with Fable at high effort.", { image: true }, null],
+    ];
+    for (const [words, change, command] of states) {
+      await page.context().route("**/api/tools", async (route: any) => {
+        const r = await route.fetch();
+        const tools = (await r.json()) as { name: string }[];
+        return route.fulfill({ response: r, body: JSON.stringify(tools.map((t) => (t.name === "claude" ? { ...t, ...change } : t))) });
+      });
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/settings/ai`);
+      await row.locator(".sub", { hasText: words }).waitFor();
+      const block = page.locator(".setting-command .command-block > span");
+      if (command && (await block.textContent()) !== command) throw new Error(`under "${words}" the command reads ${await block.textContent()}`);
+      if (!command && (await block.count())) throw new Error(`"${words}" has a command under it`);
+      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The builders' volume is full." }).waitFor();
+      await page.context().unroute("**/api/tools");
+    }
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/settings/ai`);
+    await row.getByText(/ with Fable at high effort\.$/).waitFor();
     // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
     // and the picker opened there right away isn't closed by a late route() (hewn #335).
     await row.getByRole("button", { name: "Change" }).click();
@@ -1081,6 +1116,9 @@ try {
       // The newest build, to see that none started.
       const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
       await page.goto(`${web}/#/app/habits`);
+      // A fresh load: the step before ends with clicks in Get started's frame, and a hash change keeps that click's user
+      // activation (some seconds) and the frame's focus, which a call "without a click" here would ride on.
+      await page.reload();
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
@@ -1804,7 +1842,7 @@ try {
   // What every part builds on ends here: Get started, done and deleted; the agent, approved; Reading List, built.
   part(1);
 
-  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
+  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first says so, and its button goes to that one's page", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     const card = (name: string) => page.locator(".hub-card", { hasText: name });
@@ -1828,31 +1866,52 @@ try {
     // Installed (the starter's Reading List): no Install, and no Open either.
     await card("Reading List").getByText("Installed").waitFor();
     if (await card("Reading List").getByRole("button").count()) throw new Error("an installed tool's card has a button");
-    // Issue Tracker needs GitHub's connection, which isn't installed: its Install is off, and says why on hover. (It's
-    // on a later page of the grid: the search finds it.)
+    // Issue Tracker needs GitHub's connection, which isn't installed: its card says so in one line, with GitHub's glyph,
+    // and its button goes to the connection's page, installing nothing (#838: never an Install that's off). (It's on a
+    // later page of the grid: the search finds it.)
     await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("Issue Tracker");
-    const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
-    if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
-    // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
-    // and shows why in the card (a phone has no hover).
-    const why = card("Issue Tracker").locator(".hub-card-why");
-    if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
-    await first.click({ force: true });
-    await why.waitFor();
-    const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
-    if (said !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
-    await page.waitForTimeout(300);
-    if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
-    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
-    // The tool it needs is a link, with its glyph, to that tool's page (not the card's).
+    const needs = card("Issue Tracker").locator(".hub-card-needs");
+    await needs.waitFor();
+    if ((await needs.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's card: ${await needs.textContent()}`);
+    if ((await needs.locator(".cap-ref").count()) !== 1) throw new Error("the connection Issue Tracker needs is named without its glyph, or more than it is named");
+    if (await card("Issue Tracker").locator(".hub-needs", { hasText: "GitHub" }).count()) throw new Error("the card says Uses GitHub besides Needs");
+    if (await card("Issue Tracker").locator("[aria-disabled]").count()) throw new Error("an Install on Issue Tracker's card is off");
+    if (await page.getByText(/Install\s*GitHub/).count()) throw new Error("something says Install GitHub");
     await page.screenshot({ path: shot("hub-card-first") });
-    const needed = why.getByRole("link", { name: "GitHub connection" });
-    if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
-    // Only the tool it needs: the card shows its own name two rows up (the owner, #642).
-    if ((await why.locator(".cap-ref").count()) !== 1) throw new Error("the line names more than the tool it needs");
-    await needed.click();
-    await page.waitForURL(/#\/new\/tools\/github$/);
+    const goTo = (where: any) => where.getByRole("link", { name: "Go to GitHub connection" });
+    const atGitHub = async (from: string) => {
+      await page.waitForURL(/#\/new\/tools\/github$/);
+      await page.waitForTimeout(300);
+      if (await page.locator("dialog[open]").count()) throw new Error(`Go to GitHub connection on ${from} opened a sheet`);
+    };
+    await goTo(card("Issue Tracker")).click();
+    await atGitHub("the card");
+    // Its own page says it the same way, with the name plain, and its primary is the same Go to GitHub connection in place
+    // of an Install that's off.
+    await page.goto(`${web}/#/new/tools/issue-tracker`);
+    const first = page.locator(".install-first");
+    await first.waitFor();
+    if ((await first.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
+    if (await first.locator("a, button").count()) throw new Error("the line on Issue Tracker's page has a link or a button");
+    if (await goTo(page).locator("svg.btn-glyph").count()) throw new Error("Go to GitHub connection has the install mark besides the glyph");
+    if (await page.getByRole("button", { name: /^Install( Issue Tracker)?$/ }).count()) throw new Error("Issue Tracker's page has an Install of its own while GitHub is missing");
+    await goTo(page).click();
+    await atGitHub("Issue Tracker's page");
+    // Its install sheet (reached from a file or a link that needs GitHub, opened here as the web client opens it): the same
+    // line, and its primary goes to GitHub's page, closing the sheet.
+    await page.goto(`${web}/#/new/tools`);
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
+    await page.evaluate(async () => {
+      const kit = await import("/kit.js" as string);
+      const { installSheet } = await import("/app/install.js" as string);
+      installSheet(await kit.api("/hub/issue-tracker/stage", { method: "POST" }), { from: "Official App" });
+    });
+    const itsSheet = page.locator("dialog[open]", { hasText: "Install Issue Tracker" });
+    await itsSheet.locator(".install-first").getByText("Needs the GitHub connection.").waitFor();
+    if (await itsSheet.getByRole("button", { name: "Install", exact: true }).count()) throw new Error("Issue Tracker's sheet has an Install that's off");
+    await goTo(itsSheet).click();
+    await itsSheet.waitFor({ state: "detached" });
+    await atGitHub("Issue Tracker's install sheet");
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.
@@ -3408,10 +3467,23 @@ export const operations = {
 
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    // A sheet from the Inbox is open when the call starts to wait: the banner stays away until it closes, so its Review
+    // never sits over a sheet it can't replace (a model sheet may hold a typed secret).
+    await client.callTool({ name: "schedules_propose", arguments: { capabilityId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
+    await page.goto(`${web}/#/`);
+    await page.locator(".inbox-btn").click();
+    await page.locator(".inbox-row", { hasText: "UI Counter" }).filter({ hasText: "wants to run" }).click({ timeout: 20_000 });
+    const proposal = page.locator("dialog[open]", { hasText: "Decline" });
+    await proposal.waitFor();
     const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
+    for (let i = 0; i < 40 && !(await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length; i++) await new Promise((r) => setTimeout(r, 250));
+    await page.waitForFunction(() => document.title.startsWith("(1)"), undefined, { timeout: 20_000 });
+    const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+    if (await banner.count()) throw new Error("the banner showed over the Inbox's sheet");
+    await proposal.getByRole("button", { name: "Decline" }).click();
+    await proposal.waitFor({ state: "detached" });
     // It blocks the agent: a banner on whatever page the owner is on, then a Request sheet.
     await page.goto(`${web}/#/accounts`);
-    const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
     await banner.waitFor({ timeout: 20_000 });
     await banner.getByRole("button", { name: "Review" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "wants to reset" });
@@ -11046,9 +11118,9 @@ export const operations = {
     // The command Hewn made for this Hewn (its home in front: not the CLI's own).
     const command = await page.evaluate(async () => (await (await fetch("/api/tools/sign-in-command", { headers: { "x-hewn-ui": "1" } })).json()).command);
     if (!/^HEWN_HOME=\S+ hewn builder sign-in claude$/.test(command ?? "")) throw new Error(`Hewn's command reads ${command}`);
-    const words = `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: ${command}`;
+    const words = `Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:\n${command}`;
     // An error whose words end with a command Hewn didn't make: its words, no block to copy.
-    const crafted = "Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: HEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
+    const crafted = "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:\nHEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
     const replies = [["error", { message: crafted }], ["error", { message: words }], ["reply", { kind: "answer", message: "Signed in now. What should it track?" }]] as const;
     let n = 0;
     const sse = ([name, data]: readonly [string, unknown]) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });
@@ -11069,7 +11141,9 @@ export const operations = {
       const shown = await error.locator(".command-block > span").textContent();
       if (shown !== command) throw new Error(`the error's command reads ${shown}`);
       await error.getByRole("button", { name: "Copy" }).waitFor();
-      if (!(await error.textContent())?.includes("on the machine that runs Hewn:")) throw new Error("the error's words before the command are gone");
+      // The fact and where to run it stay above the block: from a phone, the command isn't run here.
+      const lines = await error.locator(".stack-sm > span:not(.command-block)").allTextContents();
+      if (lines.join("|") !== "Claude Code is not signed in.|Run this once in a terminal on the machine that runs Hewn:") throw new Error(`the lines above the block read ${lines.join(" | ")}`);
       if (await fake.count()) throw new Error("the earlier error stayed when the next one landed");
       await send("test again");
       await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();

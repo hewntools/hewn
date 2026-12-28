@@ -32,7 +32,7 @@ Or, in the web client: **Agents › Add… › An agent that uses your apps**. E
 
 Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
 
-Start a new agent session afterwards, so it sees the apps.
+Afterwards, start a new session of the agent to use the apps.
 
 Running Codex with no one there to approve (`codex exec`)? It refuses the Hewn MCP tools that aren't marked read-only: it can check an app it writes, but not get the pack or hand the app over, and it can't record anything in your apps. To let it use them, add this to `~/.codex/config.toml`:
 
@@ -117,7 +117,7 @@ With **Read your inbox**, an agent can build a notifier:
 - a morning brief that starts with what waits for you
 - a check every minute that costs next to nothing: the agent sends the `etag` of its last answer, and the answer is only `unchanged` until something changes (see [`inbox_list`](../spec/agents.md#what-waits-for-the-owner))
 
-**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up ("every app except Aurora Watch", or "only" its list). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
+**Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up: one app by name ("only Running Log", "every app except Aurora Watch"), and more as how many ("only 3 apps"). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
 **New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 
@@ -125,7 +125,7 @@ Once **New apps and changes from agents** is set in Get started, the sheet where
 
 Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secrets, enable [schedules](concepts.md#schedules), or manage other agents. Those are yours.
 
-When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The sheet for the call shows every field it sends, a field sent empty as "empty". The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
+When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer, and steps aside while an Inbox sheet is open. The sheet for the call shows every field it sends, a field sent empty as "empty". The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
 
 An operation tagged **HITL** acts in your name outside Hewn, such as posting an issue on GitHub. It runs at once only when you start it yourself: **Run** on the page of the app in Hewn, or the CLI. Every other call to it waits for you the same way, each time: a call from an agent, a schedule, another app, or the page of the app itself. For a page, a small sheet in Hewn opens over the page. For a post from Hewn Feedback, the app asks first on its own page, with the subject and the text, and the sheet then shows the subject of the issue, and **Post** on it posts the issue. Only the subject and body you approved are posted: a draft changed after your yes isn't. A hitl operation can't be scheduled.
 

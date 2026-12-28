@@ -567,12 +567,20 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-link:focus-visible { outline: none; }
 .hub-card-link:focus-visible::after { border-radius: inherit; outline: 2px solid var(--accent); outline-offset: -2px; }
 .hub-card-install { position: relative; z-index: 1; margin-left: auto; }
-.hub-card-install[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
-/* Why a card's Install is off: shown above the foot once Install is tapped or clicked (its title says it on hover). */
-.hub-card-why { margin: 0; }
-/* The tool it needs, named as a link to its page: over the card's own link, which covers the card. */
-.hub-card-first { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.hub-card-why .cap-ref { display: inline; }
+/* What an app needs first, above the foot, whose button installs it (the glyph in the button's own size). */
+.hub-card-needs { margin: 0; }
+.hub-card-needs .cap-ref { display: inline; }
+/* "Install ◎ GitHub": the glyph 6px from the name, as inline, the two centred on the button's line (no install mark). */
+.install-first-btn .cap-ref { display: inline-flex; align-items: center; --cap-lift: 0px; }
+.install-first-btn .cap-ref > .app-icon { top: 0; }
+/* An install sheet whose primary goes to what the app needs: on a phone its footer doesn't fit one row, so both stack full
+   width, the primary on top. Other footers keep their row. */
+@media (max-width: 640px) {
+  .install-sheet > .actions:has(.install-first-btn) { flex-direction: column-reverse; align-items: stretch; }
+}
+/* What an app needs, on its page and install sheet: a name is never broken inside. */
+.install-first > span, .install-first .cap-ref { overflow-wrap: normal; }
+.install-first .cap-ref { white-space: nowrap; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
@@ -615,7 +623,7 @@ dialog .sheet-steps { flex-wrap: wrap; }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
-.inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
 /* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
@@ -811,6 +819,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
+/* The tabs fold into ☰ up to 720 px: from 641 px to about 700 px, Search, the tabs, ? and the Inbox ran into the brand. */
+@media (max-width: 720px) { .main-nav { display: none; } .nav-menu { display: inline-flex; } }
 /* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }
