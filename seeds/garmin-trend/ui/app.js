@@ -6,8 +6,10 @@
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
-  /** Read Garmin again when the screen opens on days older than this. */
-  const STALE_MS = 30 * 60 * 1000;
+  /** How often Garmin is read on its own: the listing's suggested schedule, daily (a page can't read the owner's own). */
+  const SCHEDULE_MS = 24 * 3600 * 1000;
+  /** Read Garmin again when the screen opens on days older than the schedule. */
+  const STALE_MS = SCHEDULE_MS;
   /** Each measure's numbers in `days`, for its line. */
   const FIELD = { training: "training_min", sleep: "sleep_h", hrv: "hrv_ms", body_battery: "bb_charged", steps: "steps" };
   const KINDS = 4;
@@ -181,11 +183,18 @@
     }
     drawMeasures();
     drawWeeks();
-    // Only a line that needs you: days saved here, or days read more than a day and a bit ago (a refresh runs daily).
-    $("fetched").textContent = data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 30 * 3600000 ? `Garmin read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
+    // Only a line that needs you: sample numbers, or a read older than twice the schedule.
+    $("fetched").textContent = data.saved ? "These are sample numbers until Garmin is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
+    failed(!data.error ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
+  }
+
+  /** The notice above the numbers for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayNamed($("fetch-error-text"), line);
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Garmin", GARMIN), " connection");
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */
@@ -210,17 +219,21 @@
     );
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** A read of Garmin: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  async function refresh() {
+    const button = $("refresh");
+    button.disabled = true;
+    button.textContent = "Reading…";
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    button.disabled = false;
+    button.textContent = "Refresh";
+    if (r.error) return failed(r.error);
     data = r.result;
     draw();
   }
 
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh());
+  $("retry").addEventListener("click", () => refresh());
 
   (async () => {
     const r = await call("trend", {});
@@ -228,6 +241,6 @@
     data = r.result;
     draw();
     // Old days (or none): read Garmin again, quietly; what's kept stays if it can't be.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
   })();
 })();
