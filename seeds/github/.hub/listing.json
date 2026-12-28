@@ -24,8 +24,8 @@
   ],
   "summary": {
     "message": "Connect your GitHub repositories to Hewn.",
-    "keeps": "Your secret is kept in the secret store.",
-    "reaches": "Requests with your secret go to api.github.com to read and post issues and to github.com to sign in.",
+    "keeps": "Both GitHub secrets are kept in the secret store.",
+    "reaches": "Requests go to api.github.com with either GitHub secret and to github.com for the sign-in to post.",
     "findings": [
       {
         "kind": "warn",
