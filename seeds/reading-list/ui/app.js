@@ -765,15 +765,15 @@
     $("#cdCancel").focus();
     const ok = await new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
     if (!ok) { back?.focus(); return; }
-    await removeBook(b, btn, "deleted");
+    await removeBook(b, btn);
   }
 
-  async function removeBook(b, btn, word = "removed") {
+  async function removeBook(b, btn) {
     btn.disabled = true;
     const r = await api("remove_book", { bookId: b.bookId });
     if (r.error) { btn.disabled = false; toast(r.error); return; }
     const was = r.result.book;
-    toast(`${b.title} ${word}`, was && {
+    toast(`${b.title} deleted`, was && {
       label: "Undo",
       run: async () => {
         const back = await api("restore_book", { book: was });
