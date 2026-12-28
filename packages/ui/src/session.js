@@ -221,6 +221,27 @@
       asks.set(id, resolve);
       window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(service === undefined ? {} : { service: String(service) }), ...(app === undefined ? {} : { app: String(app) }) }, "*");
     });
+  /**
+   * Ask Hewn to open this app's own Change box with `text` in it (since Hewn 0.5.0; Official Apps as shipped only, and
+   * not page API yet). Called from a click. The words are only put in the box: nothing is sent, and only the owner's
+   * Send sends them. At most 500 characters. Resolves "done", or "refused" for any other app, a page outside the web
+   * client, or words that are empty or too long.
+   */
+  const change = (text) =>
+    new Promise((resolve) => {
+      if (window.top === window.self || typeof text !== "string" || !text.trim() || text.length > 500) return resolve("refused");
+      const id = ++asked;
+      asks.set(id, resolve);
+      window.parent.postMessage({ hewn: 1, type: "change", id, text }, "*");
+    });
+  /** Whether hewn.change would open here (an Official App as shipped, in the web client): true or false, opening nothing. */
+  const canChange = () =>
+    new Promise((resolve) => {
+      if (window.top === window.self) return resolve(false);
+      const id = ++asked;
+      asks.set(id, (r) => resolve(r === "done"));
+      window.parent.postMessage({ hewn: 1, type: "change", id, probe: true }, "*");
+    });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
       if (e.source !== window.parent || e.data?.hewn !== 1 || e.data.type !== "answer") return;
@@ -315,6 +336,8 @@
   /** Convenience for capability UIs: hewn.call("op", input) → { result } | { error, message }. */
   window.hewn = {
     ask,
+    change,
+    canChange,
     setup,
     allow,
     call: (operation, input = {}) =>

@@ -228,7 +228,38 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Daily Brief: the apps with no lines yet are named together under one line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
+  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async () => {
+    const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
+    let sent: unknown[] = [];
+    const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      const where = () => until(() => page.eval<string>(`(() => { const s = document.querySelector("#send"); return s && !s.disabled ? document.querySelector("#where").textContent : ""; })()`));
+      await page.goto(site.url, 800);
+      assert.equal(await where(), "Goes to your own chat on Telegram.");
+      // Outside the web client (no frame), Change can't open from here: one line says how, with the app bar's Change…, and
+      // no button that can't.
+      assert.equal(await page.eval<string>(`[document.querySelector("#suggest-band").hidden, document.querySelector("#suggest").hidden, document.querySelector("#suggest-line").textContent].join(" | ")`), "false | true | Add lines from your other apps with Change…");
+      sent = [
+        { id: 2, at: "2026-12-27T09:40:00.000Z", text: "Your brief\n\n• b", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." },
+        { id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "you", to: "Ada", error: null },
+      ];
+      await page.goto(site.url, 800);
+      // Noon UTC: the same day wherever the test runs.
+      assert.match(await where(), /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/);
+      // One sent without a name for the chat: your own chat.
+      sent = [{ id: 3, at: "2026-12-28T12:00:00.000Z", text: "Your brief\n\n• c", lines: 1, by: "schedule", to: null, error: null }, ...sent];
+      await page.goto(site.url, 800);
+      assert.match(await where(), /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Daily Brief: each app with no lines yet has a group of its own with its line, and one that answered with none says Nothing today", { skip, timeout: TEST_MS }, async () => {
     const tools = [
       { id: "habits", name: "Habits", answered: false },
       { id: "issue-tracker", name: "Issue Tracker", answered: true },
@@ -252,8 +283,15 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.deepEqual(groups, [
         { head: "Issue Tracker", none: "Nothing today." },
         { head: "Notion Backlog", none: "" },
-        { head: "Habits, Todoist Today and Garmin Trend", none: "No lines yet, so install or update them from Official Apps, then allow each here in Info › Allowed to." },
+        // Each app that gave no lines has a group of its own: names are never joined in one heading.
+        { head: "Habits", none: "Install or update this app from Official Apps, then allow Daily Brief to read it." },
+        { head: "Todoist Today", none: "Install this app from Official Apps, then allow Daily Brief to read it." },
+        { head: "Garmin Trend", none: "Install this app from Official Apps, then allow Daily Brief to read it." },
       ]);
+      // Each link carries its place: that app in Official Apps, and Allowed to on Daily Brief's own Info.
+      const links = await page.eval<string[][]>(`[...document.querySelectorAll("#groups .group-none")].filter((p) => p.querySelector("a")).map((p) => [...p.querySelectorAll("a")].map((a) => a.getAttribute("href")))`);
+      assert.deepEqual(links.map((l) => l[0]), ["/#/new/tools/habits", "/#/new/tools/todoist-today", "/#/new/tools/garmin-trend"]);
+      for (const l of links) assert.match(l[1], /^\/#\/c\/[a-z0-9-]+\?at=allowed$/);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

@@ -24,7 +24,7 @@
   ],
   "summary": {
     "message": "See which drafts in Ghost are waiting to go out.",
-    "keeps": "The drafts, scheduled posts and last post last read from Ghost, and when they were read, are kept in the app.",
+    "keeps": "The drafts, scheduled posts and last post read from Ghost are kept in the app with the time they were read.",
     "reaches": "",
     "findings": [
       {

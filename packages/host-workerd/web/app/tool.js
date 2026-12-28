@@ -166,7 +166,7 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   if (!create && c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
   // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), says: (v) => said.has(v) };
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), addText: (t) => intake?.addText(t), says: (v) => said.has(v) };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */
@@ -275,7 +275,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   };
   if (q.get("change") === "1") open();
   /** Open the drawer (if it isn't), with `text` in the composer when given; without, what's typed stays. */
-  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.setText(text));
+  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.addText(text));
   // The box for a new tool, in a drawer of its own (Get started's Build path): "done" once a build starts from it,
   // "not-now" when it's closed before one did. The tool's own Change drawer steps aside meanwhile; asked again, the one
   // open goes (as closed).
@@ -422,6 +422,25 @@ const installSheetOpen = async (open) => {
   }
 };
 
+/** The most an app's page may put in its Change box (hewn.change). */
+const CHANGE_TEXT_MAX = 500;
+
+/**
+ * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
+ * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
+ * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
+ * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
+ */
+async function answerChange(m, frame, asShipped, drawerApi) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
+  if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
+  const text = typeof m.text === "string" ? m.text.trim() : "";
+  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (!(await asShipped())) return answer("refused");
+  drawerApi.open(text);
+  answer("done");
+}
+
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
  * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
@@ -523,7 +542,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -535,6 +554,15 @@ async function appPage(id, q) {
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);
     return now?.getStarted === true && now.version === was.version;
+  };
+  // An Official App as shipped, for its page's hewn.change: the same gate, for any Official App unchanged since.
+  // `settled`: the page that asks once its load is counted (a probe right after a Reload in place), as Get started's setup.
+  const asShipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
+    if (!was?.asShipped) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.asShipped === true && now.version === was.version;
   };
   const [all, way] = await Promise.all([caps(true), openUrl()]);
   const url = way.url;
@@ -663,6 +691,8 @@ async function appPage(id, q) {
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
+    // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
+    if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
