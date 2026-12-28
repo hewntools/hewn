@@ -39,9 +39,15 @@ Share…'s **License** row says what others may do with your app, one of five:
 - **CC0:** public domain: anyone may do anything with it, no credit needed.
 - **All rights reserved:** no license. Others may install it, but not change it or pass it on without asking you.
 
-An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 2.0. An app that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, and Hewn remembers your choice for that app. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the app when it's fetched, and the install sheet shows the license an app comes with.
+An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 2.0. An app that came from elsewhere starts at the license it came with, or at all rights reserved when it came without one (the row says so). You can always change it, except on a fork (below), and Hewn remembers your choice for that app. Choosing one never makes a new version: Hewn writes it into the file when you download it or someone fetches a link, as the manifest's `license` and a `LICENSE` file with the license's text and a copyright line, "Copyright (c) 2026 the Running Log authors" (CC0's says the rights are waived instead). All rights reserved writes neither. A link serves the license you've chosen for the app when it's fetched, and the install sheet shows the license an app comes with.
 
 **Your name** in the field under it goes on the apps built on your Hewn, all of them, links already made included. An app that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
+
+**A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". The license of a fork is the one the original came with, locked, and the row says so. When the manifest of the original names none, it's the license its `LICENSE` file is (MIT or Apache 2.0), or all rights reserved. When a `LICENSE` is written, the original's author and you are both named:
+
+- The line "Forked from Daily Brief by Hewn" comes right above your copyright line.
+- The author is Hewn for one of the Official Apps. For another app, the author is the name on the first copyright line of the `LICENSE` it came with. When that names no one, the line is "Forked from Plant Care".
+- A `LICENSE` the original came with travels on after yours, as it was.
 
 ## Links
 
