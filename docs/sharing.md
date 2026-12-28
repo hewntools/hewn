@@ -126,7 +126,6 @@ Some Official Apps suggest a schedule. Aurora Watch, for example, suggests fetch
 Info › Data › **Remove sample data** deletes the sample entries an app started with, and nothing you added. It shows while some are left, with how many, and asks first.
 
 - An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
-- A copy of the data from before is kept aside first, as Start over keeps one (the newest three).
 - It shows before the app is ready too, such as Plant Log before a model is set up.
 - It covers sample data put in from Hewn 0.5.0 on. Sample entries an older Hewn put in carry no mark, so **Remove sample data** doesn't count them.
   - [Start over](#start-over) with **Install sample data** puts the sample data in again, marked.
@@ -136,7 +135,7 @@ Info › Data › **Remove sample data** deletes the sample entries an app start
 
 ## Start over
 
-Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **Install sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
+Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, can tick **Install sample data** (when it has some), and press **Delete the data**. From the terminal: `hewn data reset <id> [--sample]`.
 
 <a id="is-it-safe-to-install-a-tool-from-someone-else"></a>
 

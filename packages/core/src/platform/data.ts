@@ -237,7 +237,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}${backup ? ", a backup kept" : ""}`, owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
     this.logger(`${capabilityId}: sample data removed by ${owner.id} (${removed} rows, backup ${backup})`);
     return { removed, backup };
   }
@@ -379,7 +379,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
     return backup;
   }
