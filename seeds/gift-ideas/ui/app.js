@@ -730,7 +730,7 @@ function openOccasion(id) {
       <span class="head-actions">
         <span class="more-wrap">
           <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
-          <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-occasion"><span>Delete&nbsp;</span><span class="cut">${esc(o.name)}</span></button></div>
+          <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-occasion"><span>Delete&nbsp;</span><span class="cut">${esc(o.name)}</span><span>…</span></button></div>
         </span>
         <button type="button" class="ghost sm" data-close>Close</button>
       </span>
@@ -743,8 +743,12 @@ function openOccasion(id) {
   birthdayFields($("[data-birthday]", form), o.date, "Occasion");
   form.addEventListener("submit", (e) => e.preventDefault());
   $("[data-close]", dialog).addEventListener("click", () => dialog.close());
-  // The ⋯ menu: Delete goes at once, with Undo in a toast, as the ✕ on the row does.
-  bindMenu($("#delete-occasion"), async (b) => { dialog.close(); await deleteOccasions(b, [o.id]); });
+  // The ⋯ menu: Delete… asks first, as a person's does, then goes with Undo in a toast.
+  bindMenu($("#delete-occasion"), async (b) => {
+    if (!(await askConfirm({ title: `Delete ${o.name}?`, text: "", ok: "Delete" }))) return;
+    dialog.close();
+    await deleteOccasions(b, [o.id]);
+  });
   saveOnLeave($('[data-save="name"]', form), {
     read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
     save: async (name) => {
