@@ -72,6 +72,7 @@ on:
       - "test/upgrade-notice.test.ts"
       - "test/visual.test.ts"
       - "test/update-fail-title.test.ts"
+      - "test/phone-rows.test.ts"
   workflow_dispatch:
 
 concurrency:

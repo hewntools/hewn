@@ -501,13 +501,14 @@ async function infoPage(id, { at = null } = {}) {
     let saving = null;
     let later = false;
     let kept = String(own ?? "");
+    const clear = () => (row.classList.remove("failed"), text.querySelector(".field-error")?.remove());
     const store = () => {
       if (saving) return void (later = true);
       if (!input.validity.valid) return void (input.value = kept);
       const v = input.value.trim();
-      if (v === kept) return;
-      row.classList.remove("failed");
-      text.querySelector(".field-error")?.remove();
+      // The cap there is, typed back after a failed save: nothing to save, and nothing failed.
+      if (v === kept) return void clear();
+      clear();
       saving = saveOwnCap(c, m, v, { quiet: true })
         .then(
           () => {
@@ -515,11 +516,11 @@ async function infoPage(id, { at = null } = {}) {
             kept = v;
             const again = later;
             later = false;
-            // The one typed meanwhile is saved next: that save draws the page again.
+            // The one typed meanwhile is saved next. The page isn't drawn again: the box keeps focus and what's in it.
             if (again && input.validity.valid && input.value.trim() !== kept) return store();
-            refresh();
           },
-          (e) => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+          // The server's own line (an app id in it) isn't for the owner: "Couldn't save" and Try again, as DESIGN-SYSTEM says.
+          () => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, "Couldn't save"), h("button", { type: "button", onclick: () => store() }, "Try again")))),
         );
     };
     input.addEventListener("blur", store);

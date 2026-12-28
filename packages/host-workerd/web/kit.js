@@ -950,7 +950,7 @@ export const sheetHead = (icon, title, sub) =>
 /**
  * A Request's rows: a kind pill, what it is (and a sub-line), and an optional control. The pills sit in a column of
  * one width (app.css), so every row's words start at the same place; a second pill (hitl) goes beside the first, or
- * under it where the two don't fit across.
+ * under it where the two don't fit across (on a phone, always under it).
  */
 export const requestRows = (rows) =>
   h("ul", { class: "list request-rows" }, rows.filter(Boolean).map((r) => h("li", {}, h("span", { class: "pill-col" }, r.pill), h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
