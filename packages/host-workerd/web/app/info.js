@@ -14,7 +14,7 @@ import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
-import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
+import { askFix, changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
 import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
@@ -84,19 +84,23 @@ function statusPills(c, cap, all) {
   );
 }
 
-/** U2 Start over: the Confirm pattern with the id typed, as purge; replays the sample data when asked. */
+/** U2 Start over: the Confirm pattern with the id typed, as purge, and no line under the title (option A, the owner on round 2); replays the sample data when asked. */
 function startOverDialog(c, hasSample) {
   return modal(
     (close) => {
       const typed = h("input", { type: "text", autocomplete: "off", placeholder: c.id, "aria-label": `Type ${c.id} to confirm` });
       const replay = h("input", { type: "checkbox" });
-      const go = h("button", { class: "danger", disabled: true }, "Start over");
+      const go = h("button", { class: "danger", disabled: true }, "Delete the data");
       typed.addEventListener("input", () => (go.disabled = typed.value.trim() !== c.id));
       go.addEventListener("click", async () => {
         go.disabled = true;
         try {
           const r = await api(`/capabilities/${enc(c.id)}/start-over`, { method: "POST", body: { confirm: typed.value.trim(), sample: hasSample && replay.checked } });
-          toast(r.sample?.failed ? `${c.name} started over, but the sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
+          // The sample data that stopped is the builder's to fix: the toast says what happened, and the operation and its error
+          // go into the Change box when the owner asks (the steward on round 2). No backup named: nothing shows or restores it.
+          const failed = r.sample?.failed;
+          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => askFix(c, { caller: "user", operation: failed.operation, error: failed.error })], ms: 10_000 });
+          else toast(r.sample ? `${c.name} started over with the sample data.` : `${c.name} started over.`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -105,7 +109,6 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
         hasSample && h("label", { class: "check" }, replay, " Install sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
@@ -483,7 +486,7 @@ async function infoPage(id) {
     const ok = await confirmDialog({
       title: "Remove sample data?",
       // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
-      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted, with a backup kept.`,
+      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
       confirm: "Remove",
       danger: true,
     });
@@ -520,7 +523,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty the app, with a backup kept.")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Delete the data and keep the app.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
