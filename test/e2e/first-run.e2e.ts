@@ -10592,6 +10592,8 @@ export const operations = {
       await page.goto(`${web}/#/b/${own.buildId}`);
       await page.locator(".small.muted", { hasText: line }).waitFor({ timeout: 20_000 });
       await page.getByText(/^You asked for a change to\s*(WR)?\s*Whole Review$/).first().waitFor();
+      // Read as the agent's card is: the code under it is mostly the agent's.
+      await page.getByText("What the code does", { exact: true }).waitFor({ timeout: 20_000 });
       await shoot(own.buildId, "whole-review-owner-card");
       await page.getByRole("button", { name: "Allow", exact: true }).click();
       for (let i = 0; i < 100 && (await okJson("build", ownerApi(`/builds/${own.buildId}`))).status !== "promoted"; i++) await page.waitForTimeout(200);

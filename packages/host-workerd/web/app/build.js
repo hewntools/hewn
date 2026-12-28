@@ -747,7 +747,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       };
       // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
       const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
-      const reading = b.builder === "submitted" && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
+      // A review of all of it (#823, `whole`) is read too: the code under it is mostly an agent's, never seen.
+      const reading = (b.builder === "submitted" || b.review?.whole) && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
       if (!reading) underChecks();
       put(
         card,

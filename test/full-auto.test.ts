@@ -345,6 +345,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const own = await modify(WEB_USER, addHitl, "ui-counter");
     assert.equal(own.status, "review", own.log.join("\n"));
     assert.deepEqual([own.review!.hitl, own.review!.whole], [undefined, "has"]);
+    assert.ok(t.platform.registry.buildContext(own.buildId)?.reading, "read as a submission is: the code under it is mostly the agent's");
     assert.equal(own.review!.newOperations.length, ops + 1);
     assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
     // Its first: once live, a change waits by rule 2 alone, on a normal review.

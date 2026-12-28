@@ -60,6 +60,7 @@ An agent also starts at most 30 builds and hand-overs an hour.
 Once an app an agent wrote itself passes its checks, the agent that builds your apps reads its code, as for an [app from a file](sharing.md#installing-a-tool-someone-shared), and says what it does with your data. Its card has that in a section of its own, **What the code does**, folded to one row: who read it and when, and how many warnings it found, or **All clear** (**Read in part** when it left files out, with how many). **Show** opens it: what the app does, what it keeps and where data goes, and each warning with why. It stays open until you reload the page.
 
 - The reading is yours: the agent that wrote the app never sees it.
+- A change that waits for a review of all of an app (HITL after an agent changed it without your review) is read the same way, your own change too.
 - A read that fails, or **Reading code: When I ask** in Settings › AI ([models](models.md#building-tools)), leaves the card saying the code wasn't read, with **Run a scan**. Either way nothing waits on it.
 - Once it's live, its build's page shows the reading too, with **Run a scan** if the code wasn't read.
 
@@ -68,7 +69,7 @@ Once an app an agent wrote itself passes its checks, the agent that builds your 
 A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only what asks for new access or a new setting waits, and a change to an app with HITL operations (below). Its card shows:
 
 - any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a secret, say) fails the build, so nothing waiting for you has one
-- for an app the agent wrote itself, [What the code does](#what-the-code-does)
+- for an app the agent wrote itself, or a review of all of an app, [What the code does](#what-the-code-does)
 - what it adds, what else changes, the page after the change (desktop and phone, light and dark), and the files it changes, which open in a wide sheet, as an app's source code does before you install it
 
 **Allow** makes it live, and **Don't allow** leaves the app as it is. Opening the app shows the card too.

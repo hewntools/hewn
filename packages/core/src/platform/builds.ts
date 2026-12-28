@@ -1740,6 +1740,12 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
+        // A review of all of it (#823, the owner's pick B), the owner's own change or a builder's: the code under it is
+        // mostly an agent's the owner never saw, so it's read as a submission is. Cancelled meanwhile: no more.
+        if (r.review.whole && build.builder !== "submitted") {
+          await this.readSubmission(build, candidate, step);
+          if (this.mustBuild(build.id).status === "cancelled") return { log };
+        }
         step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
@@ -2269,7 +2275,9 @@ export class Builds extends Domain {
         step("reading the code (usually under a minute)");
         const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
         const changed = candidate.base ? changedPaths(candidate.base.files, candidate.files) : undefined;
-        reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } });
+        // What an agent handed over, and what it says it is (a build Hewn's builder made has no such words of an agent's).
+        const submitted = build.builder === "submitted" ? { submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } } : {};
+        reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, ...submitted });
       }
     } catch (e) {
       reading = { unread: `the read didn't finish: ${(e as Error).message.slice(0, 200)}`, at };
