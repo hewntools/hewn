@@ -17,6 +17,7 @@ import {
   formSheet,
   h,
   kindTag,
+  hitlTag,
   modal,
   opWords,
   pickerSheet,
@@ -75,7 +76,7 @@ const SCOPES = [
 /** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
-  ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
+  ["live", "Auto Mode", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
 ];
 /** Scopes as a sentence's end, for Activity: "see your apps, use apps and read your inbox". */
 const scopeSentence = (scopes) => {
@@ -605,7 +606,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
