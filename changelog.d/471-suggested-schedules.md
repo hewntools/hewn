@@ -1,3 +1,3 @@
 ### New
 
-- **Official Apps can suggest schedules.** The install sheet lists each schedule an app suggests, with when it runs and a switch that starts on. A schedule left on is set up once the app is installed, under Info › Schedules. Aurora Watch suggests fetching tonight's forecast each evening, so you no longer add that schedule by hand. See [Official Apps](docs/sharing.md#official-tools).
+- **Official Apps can suggest schedules.** The install sheet lists each schedule an app suggests, with when it runs, why in a fold, and a switch that starts on. A schedule left on is set up once the app is installed, under Info › Schedules. Aurora Watch suggests fetching tonight's forecast each evening, so you no longer add that schedule by hand. See [Official Apps](docs/sharing.md#official-tools).

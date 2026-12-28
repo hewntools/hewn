@@ -338,12 +338,18 @@ describe("platform-assigned builder", () => {
 
   test("a renewal another run left partway, or the Keychain not answering, is tried again; the last attempt's words stay whole (#900)", async () => {
     for (const e of [renewalHeld(), keychainUnclear()]) {
+      // It says when it clears: each next try waits for it (cut short here), the last one doesn't wait for nothing.
+      assert.ok((e as { retryAfterMs?: number }).retryAfterMs! > 0);
+      const at: number[] = [];
       useBuilder(fakeBuilder("fake", () => {
+        at.push(Date.now());
         throw e;
       }));
+      platform.maxRetryWaitMs = 30;
       const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" })).buildId);
       assert.equal(done.status, "failed");
       assert.equal(builder.jobs.length, 3, "a passing fault: every attempt runs");
+      assert.ok(at[1] - at[0] >= 25 && at[2] - at[1] >= 25, `the tries came ${at[1] - at[0]}ms and ${at[2] - at[1]}ms apart`);
       assert.equal(done.log.at(-1), "FAILED: no valid candidate after 3 attempts");
       assert.deepEqual(explainFailure(done.log), { title: "The builder stopped", detail: e.message, attempt: 3, maxAttempts: 3 }, "both lines, what to do too");
     }

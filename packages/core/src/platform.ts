@@ -190,6 +190,8 @@ export class Platform {
   heartbeatMs = 10_000;
   /** How long a build waits after losing its builder connection before counting the attempt. */
   interruptWaitMs = 10_000;
+  /** The longest a build waits before its next try after a passing fault that says when it clears (`retryAfterMs`). */
+  maxRetryWaitMs = 120_000;
   /** What the owner and their agents are doing, for a host's idle report (platform/activity.ts). */
   activity: Activity;
   /** What changed in tools' data and in the tool list, for an open Home's question (platform/changes.ts). */

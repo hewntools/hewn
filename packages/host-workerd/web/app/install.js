@@ -231,19 +231,47 @@ function refusal(e) {
 /** "5 operations", "1 operation". */
 const opCount = (ops) => `${ops.length} ${ops.length === 1 ? "operation" : "operations"}`;
 
+/** A reason, as a fold says it: a sentence of its own (a listing writes it as a "so …" clause), its capital and its period. */
+const asSentence = (why) => {
+  const s = why.trim().replace(/^so\s+/i, "");
+  return `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
+};
+
+/**
+ * The calls another app's would make, under their count behind a quiet fold: one a line, each with its kind (read, write,
+ * destructive) from that app, yours if you have it, else Official Apps' copy. One it doesn't name counts as write.
+ */
+function opsFold(x) {
+  const list = h("ul", { class: "list ops-fold" });
+  const draw = (known) =>
+    put(
+      list,
+      x.operations.map((op) => {
+        const [name, v] = op.split("@");
+        const kind = known.find((o) => o.name === name && (!v || o.version === undefined || o.version === Number(v)))?.sideEffect ?? "write";
+        return h("li", {}, kindTag(kind[0].toUpperCase() + kind.slice(1), kind === "destructive" ? "danger" : ""), h("span", {}, opWords(name)));
+      }),
+    );
+  draw([]);
+  api(`/capabilities/${enc(x.id)}`)
+    .then((c) => c.operations ?? [], () => api(`/hub/${enc(x.id)}`).then((t) => t.operations ?? []))
+    .then(draw, () => {});
+  return h("details", { class: "small op-more" }, h("summary", {}, "Operations"), list);
+}
+
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
   // Tagged as Info and the Allow sheet tag them, in sentence case: a host is a Site.
   const tagWord = (tag) => (tag === "host" ? "Site" : tag[0].toUpperCase() + tag.slice(1));
   // A destructive call is tagged as on its banner. Whether a call is hitl shows on the operation's own row, not here.
   const tone = (tag) => (tag === "model" ? "accent" : tag === "destructive" ? "danger" : "");
-  const row = (tag, main, sub) => h("li", {}, kindTag(tagWord(tag), tone(tag)), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)));
+  const row = (tag, main, sub, more) => h("li", {}, kindTag(tagWord(tag), tone(tag)), h("div", { class: "grow" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub), more));
   const rows = [
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
     // Its pill says what the calls do, from the tool you have: the strongest of read, write and destructive; use until you have it.
-    // How many of its calls, not their names in a row: the grants sheet names each one after install.
-    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${opCount(x.operations)}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], opCount(x.operations)))),
+    // How many of its calls, not their names in a row; each one a line in the fold under the count, with its kind.
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${opCount(x.operations)}`, opsFold(x)) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], opCount(x.operations), opsFold(x)))),
     ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
@@ -497,8 +525,8 @@ async function installSheet(p, opts = {}) {
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            // When each runs, alone: the app's own why is a "so …" clause, not a line by itself.
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`)), x.on))),
+            // When each runs; the app's own reason under it, behind a Why fold, never joined to the line.
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, asSentence(x.why)))), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
         // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.
