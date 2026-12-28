@@ -1081,6 +1081,9 @@ try {
       if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
     } finally {
       page.off("request", onRequest);
+      // Off Habits' page first (the next step finds its app's frame by address), then Habits goes.
+      await page.goto(`${web}/#/`);
+      await page.locator(".app-frame").waitFor({ state: "detached" }).catch(() => {});
       await page.evaluate(async (h: Record<string, string>) => {
         await fetch("/api/capabilities/habits", { method: "DELETE", headers: h, body: JSON.stringify({ confirm: "habits" }) });
         await fetch("/api/capabilities/habits/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "habits" }) });
