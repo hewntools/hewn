@@ -171,9 +171,9 @@ A command run this way starts as root and runs as the hewn user. `docker compose
 
 ## Builder
 
-Pick the one that builds your apps in Settings › AI › Builds apps. It's downloaded into the `builders` volume: the row says "Downloading…", then how to sign it in. When a download fails, the row says why (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
+Pick the one that builds your apps in Settings › AI › Builds apps. It's downloaded into the `builders` volume: the row says "Claude Code in Docker is downloading…", then "Claude Code in Docker is not signed in." with the command to sign it in under it. When a download fails, the row says "Claude Code in Docker didn't download." (most often, the container can't reach the npm registry), with **Try again**. From the terminal, `docker compose exec hewn hewn builder fetch codex` (or `claude`, `opencode`) does the same.
 
-Sign it in once, on the machine that runs Docker. The command for the one you picked is in Settings, and the row says "signed in" once it is:
+Sign it in once, on the machine that runs Docker. The command for the one you picked is in Settings, and the row names the model once it is:
 - **Claude Code:** `docker compose exec hewn hewn builder sign-in claude`
 - **Codex:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth` (it shows a code to enter in any browser)
 - **OpenCode:** `docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login`. Without a sign-in, OpenCode runs on its free models, or with a provider's API key set in the container's environment.

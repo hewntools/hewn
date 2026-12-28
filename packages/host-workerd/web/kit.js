@@ -202,14 +202,22 @@ function fill(el, props, children) {
 let signInCommand;
 const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
 /**
- * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
- * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
- * log): anything else shows as the words it is.
+ * Words that end with the command Hewn made to sign Claude Code in (after ": ", or on a line of its own under a line that
+ * ends with ":"): the words, then that command to copy. Only Hewn's own command, matched whole, gets the block: a command
+ * is never taken out of the words themselves (they may come from a build's log). Words on several lines show a line each.
  */
 export const withCommand = (text) => {
-  const el = h("span", {}, text);
+  // Hewn's own words put the fact and what to do on lines of their own ("The Claude Code keychain is damaged.\nRun this…:\n<command>"): a line each.
+  const lines = String(text).split("\n");
+  const el = lines.length > 1 ? h("span", { class: "stack-sm grow" }, ...lines.map((l) => h("span", {}, l))) : h("span", {}, text);
   madeCommand().then((command) => {
-    if (!command || !text.endsWith(`: ${command}`)) return;
+    if (!command) return;
+    if (lines.length > 1 && lines.at(-1) === command && lines.at(-2)?.endsWith(":")) {
+      // The block holds the command: the line above it keeps where to run it (from a phone, it isn't here).
+      el.replaceChildren(...lines.slice(0, -1).map((l) => h("span", {}, l)), commandBlock(command));
+      return;
+    }
+    if (!text.endsWith(`: ${command}`)) return;
     el.className = "stack-sm grow";
     el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
   });
