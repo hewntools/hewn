@@ -114,11 +114,13 @@ async function shareSheet(c, { version } = {}) {
                 h(
                   "div",
                   { class: "grow stack-xs" },
+                  // The name first, and the notice under it shows what it makes (the steward on #851).
+                  !l.elsewhere && h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
                   // A fork's notice names both authors: the original's line above the owner's copyright line, as the LICENSE has them.
                   l.fork && h("span", { class: "sub mono" }, l.fork.line),
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
-                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
+                  l.elsewhere && h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it."),
                 ),
               ),
           ),
