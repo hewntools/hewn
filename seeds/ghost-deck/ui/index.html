@@ -22,6 +22,7 @@
     <div class="notice danger" id="fetch-error" role="alert" hidden>
       <p id="fetch-error-text"></p>
       <button type="button" class="sm" id="retry">Try again</button>
+      <a class="btn sm open-ghost" id="open-ghost" href="/#/c/ghost" hidden>Go to Ghost connection</a>
     </div>
 
     <section class="group" aria-labelledby="drafts-title">
@@ -34,6 +35,7 @@
 
     <footer class="foot">
       <p class="fetched" id="fetched"></p>
+      <a class="admin" id="admin" target="_blank" rel="noopener" hidden>Ghost Admin<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg></a>
       <button type="button" class="sm" id="refresh">Refresh</button>
     </footer>
     <div class="toasts" id="toasts" aria-live="polite"></div>

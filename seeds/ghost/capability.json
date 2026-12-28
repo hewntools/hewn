@@ -179,6 +179,14 @@
                     "string",
                     "null"
                   ]
+                },
+                "words": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "description": "How many words the post has; null when Ghost didn't say"
                 }
               }
             }
@@ -191,6 +199,10 @@
           },
           "total": {
             "type": "integer"
+          },
+          "admin_url": {
+            "type": "string",
+            "description": "Where the owner opens Ghost Admin for the site"
           }
         }
       }
