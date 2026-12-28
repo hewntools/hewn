@@ -51,7 +51,7 @@
   ],
   "summary": {
     "message": "Get one short message a day on Telegram with lines from your apps.",
-    "keeps": "Which lines you turned off, and every brief sent or tried (the text, when it went, and the chat it went to) are kept in the app.",
+    "keeps": "The lines you turned off and every brief sent or tried, with the text, time and chat of each, are kept in the app.",
     "reaches": "",
     "findings": [
       {

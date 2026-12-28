@@ -25,7 +25,7 @@
   "summary": {
     "message": "Connect your Notion databases to Hewn.",
     "keeps": "Your secret is kept in the secret store.",
-    "reaches": "Requests go to Notion's API (api.notion.com) with your secret, to read databases and items, mark items done or not done again, and add items.",
+    "reaches": "Requests go to the Notion API (api.notion.com) with your secret to read, add and complete items.",
     "findings": [
       {
         "kind": "warn",

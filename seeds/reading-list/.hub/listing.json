@@ -33,8 +33,8 @@
   ],
   "summary": {
     "message": "Keep track of the books you're reading.",
-    "keeps": "Your books, with title, author, pages, ISBN, your page, status, rating and finish date, and their covers, are kept in the app.",
-    "reaches": "The ISBN of a book goes to Open Library (covers.openlibrary.org) for the cover, which comes from archive.org, where Open Library keeps covers.",
+    "keeps": "Your books are kept in the app with your page, status, rating and cover.",
+    "reaches": "The ISBN of a book goes to Open Library (covers.openlibrary.org and archive.org) for the cover.",
     "findings": [
       {
         "kind": "ok",

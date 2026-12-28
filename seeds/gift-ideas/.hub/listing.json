@@ -33,7 +33,7 @@
   ],
   "summary": {
     "message": "Keep gift ideas ready for the birthdays coming up.",
-    "keeps": "The people you buy for (relation, birthday and notes), gift ideas, what was bought and given, dated wishes and occasions are kept in the app.",
+    "keeps": "The people you buy for are kept in the app with their gift ideas, wishes, occasions and past gifts.",
     "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [
       {
