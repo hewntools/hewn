@@ -385,6 +385,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
     // relay's hitl ran on the yes, and poster's reset, destructive, waits for the owner as the agent's call would.
     assert.equal(out?.error?.code, "awaiting_confirmation", String(out?.error?.message));
     assert.deepEqual(waiting().map((w) => [w.agentId, w.capabilityId, w.operation]), [["claude-code", "poster", "reset@1"]]);
+    // What waits now, for the owner's toast and its Review.
+    assert.deepEqual(out?.waiting, { id: waiting()[0].id, capabilityId: "poster", operation: "reset@1" });
     assert.equal(await count(), at, "nothing below the allowed call ran without its own ask");
     clear();
     // Its log entry is the agent's, with the waiting call's id, for the agent to find how it went.
