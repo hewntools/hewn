@@ -29,7 +29,7 @@
   ],
   "summary": {
     "message": "Get messages from your apps on Telegram.",
-    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app.",
+    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app, with the Telegram secret in the secret store.",
     "reaches": "Requests go to the Telegram Bot API (api.telegram.org) with your secret to find the pairing message once and send to your chat.",
     "findings": [
       {

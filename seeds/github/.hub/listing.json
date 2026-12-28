@@ -23,14 +23,14 @@
     },
     {
       "version": 4,
-      "line": "Health and sign-in lines say only what happened, and the two secrets are named GitHub secret (Token) and GitHub secret (Post)",
+      "line": "Health and sign-in lines say only what happened, the two secrets are named GitHub secret (Token) and GitHub secret (Post), and Renew the GitHub secret (Post) before it runs out sums up post_access",
       "date": "2026-12-28"
     }
   ],
   "summary": {
     "message": "Connect your GitHub repositories to Hewn.",
-    "keeps": "Both GitHub secrets are kept in the secret store.",
-    "reaches": "Requests go to api.github.com with either GitHub secret and to github.com for the sign-in to post.",
+    "keeps": "The GitHub secret (Token) and the GitHub secret (Post) are kept in the secret store.",
+    "reaches": "Requests go to api.github.com to read issues with the GitHub secret (Token) and to post an issue on hewntools/hewn with the GitHub secret (Post), and to github.com for the sign-in that gives the GitHub secret (Post).",
     "findings": [
       {
         "kind": "warn",
