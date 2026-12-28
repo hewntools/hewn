@@ -728,8 +728,6 @@ async function connectionPage(c, cap, all, agents, calls) {
   const signIn = fills.size > 0 && !(cap.requires?.secrets ?? []).some((s) => s.signIn);
   const refresh = () => (invalidateCaps(), again());
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
-  // Its health check among the operations only when it fails: connected, the line under its name says it all (#673).
-  const healthRow = h("li", { hidden: true });
   const items = cap.authorization?.items ?? [];
   const missingSecrets = new Set(cap.status.missingSecrets ?? []);
   const declined = new Set(cap.status.declinedGrants ?? []);
@@ -880,8 +878,8 @@ async function connectionPage(c, cap, all, agents, calls) {
             h(
               "ul",
               { class: "list" },
+              // The health check is the line under its name, said once there (#673), so it isn't listed here too.
               ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
-              healthRow,
             ),
             { order: 1 },
           ),
@@ -907,9 +905,14 @@ async function connectionPage(c, cap, all, agents, calls) {
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
       // Refused: a red Refused under the name. With one secret, it's that one the service refused: its row says who
-      // refused it, and Replace… is its main button (#674). With more, the health line under Operations says which.
+      // refused it, and Replace… is its main button (#674). With more, what the check said follows, with when it ran.
       if (refused) {
-        put(healthLine, h("span", { class: "pill danger with-dot" }, "Refused"));
+        put(
+          healthLine,
+          keyRows.size === 1 || !hl.detail
+            ? h("span", { class: "pill danger with-dot" }, "Refused")
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+        );
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";
@@ -923,20 +926,15 @@ async function connectionPage(c, cap, all, agents, calls) {
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
         put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
       } else
-        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
-        // word and what it reaches.
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line), said only here.
+        // What it says shows whole, as it can carry something to act on (Telegram's pairing link). Connected: the word and
+        // what it reaches.
         put(
           healthLine,
           ok
             ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
-            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
         );
-      // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
-      if (!ok && hl.status !== "needs_setup") {
-        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
-        healthRow.hidden = false;
-      } else healthRow.hidden = true;
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }
