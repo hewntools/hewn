@@ -72,6 +72,14 @@
     </section>
 
   </main>
+  <dialog id="confirm-post" role="alertdialog" aria-labelledby="confirm-post-title" aria-describedby="confirm-post-text">
+    <h2 id="confirm-post-title">Post this issue on hewntools/hewn?</h2>
+    <p id="confirm-post-text" class="muted"></p>
+    <div class="actions">
+      <button type="button" class="ghost" data-answer="no">Cancel</button>
+      <button type="button" class="primary" data-answer="yes">Post</button>
+    </div>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="/_platform/cap-ref.js"></script>
   <script src="app.js"></script>

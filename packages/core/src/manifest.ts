@@ -102,7 +102,7 @@ export const opKey = (name: string, version: number) => `${name}@${version}`;
 const HIDDEN_CHARS = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /**
- * One line of a call's input for Hewn's confirm sheet: its words on one line, without characters that hide or reorder
+ * One line of a call's input for the confirm words in Hewn: its words on one line, without characters that hide or reorder
  * text, cut to `max` characters (whole characters: never half of a surrogate pair).
  */
 const oneLine = (v: unknown, max: number) => {
@@ -112,7 +112,7 @@ const oneLine = (v: unknown, max: number) => {
 };
 
 /**
- * Hewn's confirm sheet for a call (ABI 2.9 `confirm`): its title, summary and button word, each `{name}` filled with the
+ * The confirm words in Hewn for a waiting call (ABI 2.9 `confirm`): its title, summary and button word, each `{name}` filled with the
  * input's own value of that name on one line. Without `confirm`: the operation's name as a question ("Post issue?"), and Run.
  */
 export function confirmWords(op: OperationManifest, input: unknown): { title: string; summary: string | null; action: string } {
@@ -237,11 +237,11 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   const seen = new Set<string>();
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
-    // hitl acts in the owner's name outside Hewn: a read changes nothing, so it can't be hitl.
-    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name outside Hewn; this one reads: make it "write", or remove "hitl"`);
+    // hitl acts in the owner's name: a read changes nothing, so it can't be hitl.
+    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name; this one reads: make it "write", or remove "hitl"`);
     if (op.confirm) {
-      // Only a hitl call is drawn on Hewn's confirm sheet: an agent's destructive call is confirmed on the banner.
-      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose calls the owner confirms on Hewn's confirm sheet: add "hitl": true, or remove "confirm"`);
+      // Only a hitl call shows confirm words when it waits: an agent's destructive call is confirmed by its name.
+      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose waiting calls the owner confirms in Hewn: add "hitl": true, or remove "confirm"`);
       const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
       for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}]*)\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
     }

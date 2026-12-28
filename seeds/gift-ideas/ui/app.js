@@ -940,7 +940,7 @@ function bindMore(p, data) {
     });
     if (!ok) return;
     try {
-      await call("delete_person", { id: p.id });
+      await call("delete_person", { id: p.id }, 2);
       dialog.close();
       toast(`${p.name} deleted`);
       await refresh();

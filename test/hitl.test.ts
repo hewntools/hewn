@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// hitl operations (ABI 2.9): they act in the owner's name outside Hewn, so only the owner's own start runs one at once
-// (their first call, or a hitl call inside one they started or allowed). Every other start waits for the owner each
-// time: an agent, a schedule, a call through a write, another tool's page, and the tool's own page, whose call the owner
-// allows on Hewn's confirm sheet (the owner's route, never the page's). And a connection's second secret (ABI 2.9):
+// hitl operations (ABI 2.9): they act in the owner's name, so only the owner's own start runs one at once (their first
+// call, the tool's own page included, or a hitl call inside one they started or allowed). Every other start waits for
+// the owner each time: an agent, a schedule, a call through a write and another tool's page, allowed in the Inbox (the
+// owner's route, never the page's). And a connection's second secret (ABI 2.9):
 // optional, given to the operations it names alone, filled by its sign-in step.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -330,7 +330,7 @@ describe("hitl in the manifest", () => {
     delete write.operations[0].hitl;
     write.operations[0].confirm = { title: "Post?" };
     assert.match(validateManifest(write, "x").join("\n"), /post@1: "confirm" is only for an operation with "hitl": true, .*add "hitl": true, or remove "confirm"/);
-    // An agent's destructive call is confirmed on the banner, not Hewn's confirm sheet: no confirm words for it either.
+    // An agent's destructive call is confirmed by its name: no confirm words for it either.
     const destructive = base();
     delete destructive.operations[0].hitl;
     destructive.operations[0].sideEffect = "destructive";
@@ -348,7 +348,7 @@ describe("hitl in the manifest", () => {
   test("a read can't be hitl: refused, with what to do instead", () => {
     const read = base();
     read.operations[0].sideEffect = "read";
-    assert.deepEqual(validateManifest(read, "x"), ['post@1: "hitl" is only for a write or destructive operation, one that acts in the owner\'s name outside Hewn; this one reads: make it "write", or remove "hitl"']);
+    assert.deepEqual(validateManifest(read, "x"), ['post@1: "hitl" is only for a write or destructive operation, one that acts in the owner\'s name; this one reads: make it "write", or remove "hitl"']);
   });
   test("confirm words: filled on one line, cut short; without them the operation's words and Run", () => {
     const op = { name: "post_issue", description: "", version: 1, sideEffect: "write", hitl: true, inputSchema: {}, outputSchema: {} } as never;

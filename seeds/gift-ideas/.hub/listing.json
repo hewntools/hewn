@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
       "version": 3,
       "line": "A person's sheet saves as you edit, a row is deleted with its ✕ and Undo, a web link alone shows as a link, and an occasion of your own and the sample data can be deleted too",
       "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A delete an agent asks for waits for you each time, one call at a time",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

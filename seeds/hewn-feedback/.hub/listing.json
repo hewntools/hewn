@@ -4,7 +4,7 @@
     "Hewn",
     "Code"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "A posted draft is matched to the issue it became, and closed issues fold away",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "Post asks first on the page, with the subject",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
@@ -25,7 +30,7 @@
       {
         "kind": "ok",
         "title": "Nothing is posted without your yes",
-        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm it on a sheet in Hewn, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
+        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm it on the page, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
       },
       {
         "kind": "warn",

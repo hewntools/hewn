@@ -11,8 +11,6 @@
   const POSTED_MS = 30 * 60_000;
   /** While Post can't post from here, the page asks this often (check_posting, nothing else) whether it can now. */
   const LOOK_FOR_POSTING_MS = 60_000;
-  /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
-  const POST_WAITS = 8;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
   /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
@@ -237,9 +235,9 @@
   }
 
   /**
-   * Post from here (post_issue), with the GitHub connection's secret for posting. Hewn shows its own sheet over the page
-   * for the owner's yes; the call waits for it, and is asked again while the sheet is still open. Posted: the box
-   * clears, and the issue heads the list.
+   * Post from here (post_issue), with the GitHub connection's secret for posting. post_issue is hitl (ABI 2.9): a call
+   * from this page is the owner's own, and runs at once, so the page asks first, with the subject, and Post there posts.
+   * Posted: the box clears, and the issue heads the list.
    */
   async function postDirect() {
     const { title } = typed();
@@ -250,6 +248,7 @@
       return;
     }
     if (state.posting) return;
+    if (!(await askToPost(title))) return;
     state.posting = true;
     $("post-direct").textContent = "Posting…";
     drawBox();
@@ -260,10 +259,7 @@
       const id = state.ids[box] ?? null;
       const kept = state.data?.drafts.find((d) => d.id === id);
       if (id === null || !kept) return void toast("The draft couldn't be kept.");
-      for (let ask = 0; ask < POST_WAITS; ask++) {
-        out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
-        if (out?.error !== "awaiting_confirmation") break;
-      }
+      out = await hewn.call("post_issue", { id, title: kept.title, body: kept.body }).catch(() => null);
     } finally {
       state.posting = false;
       $("post-direct").textContent = "Post";
@@ -272,9 +268,6 @@
     if (!out) return void toast("Hewn couldn't be reached.");
     if (out.error) {
       console.warn("post_issue", out.message);
-      // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
-      if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
-      if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
       // This app's own line, after the platform's words.
       const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
       return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);
@@ -283,6 +276,28 @@
     if (state.box === box && !state.dirty) newDraft();
     toast(`Posted as #${issue.number}.`, { label: "Open", run: () => window.open(issue.url, "_blank", "noopener,noreferrer") });
     await load();
+  }
+
+  /** The ask before a post: the subject as it goes, Cancel or Post. Resolves true for Post. */
+  function askToPost(title) {
+    const dialog = $("confirm-post");
+    $("confirm-post-text").textContent = title;
+    return new Promise((resolve) => {
+      const done = (answer) => {
+        dialog.removeEventListener("close", onClose);
+        dialog.removeEventListener("click", onClick);
+        if (dialog.open) dialog.close();
+        resolve(answer);
+      };
+      const onClose = () => done(false);
+      const onClick = (e) => {
+        const b = e.target.closest("[data-answer]");
+        if (b) done(b.dataset.answer === "yes");
+      };
+      dialog.addEventListener("close", onClose);
+      dialog.addEventListener("click", onClick);
+      dialog.showModal();
+    });
   }
 
   // ---------- Loading ----------

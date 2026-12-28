@@ -2380,10 +2380,12 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post asks first on the page, with
+      // the subject (#845). Cancel posts nothing, and Post there posts, and the box clears.
+      let posts = 0;
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
-        if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
+        if (operation === "post_issue") return posts++, route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
         if (operation !== "list_feedback") return route.fallback();
         const res = await route.fetch();
         const body = await res.json();
@@ -2394,8 +2396,16 @@ try {
       await page.goto(`${web}/#/app/hewn-feedback`);
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
       await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
+      const ask = fb.getByRole("alertdialog", { name: "Post this issue on hewntools/hewn?" });
       await fb.getByRole("button", { name: "Post", exact: true }).click();
+      await ask.getByText("Pin a tool to the top of Home", { exact: true }).waitFor();
+      await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+      await ask.waitFor({ state: "hidden" });
+      if (posts) throw new Error("Cancel on the ask posted the issue");
+      await fb.getByRole("button", { name: "Post", exact: true }).click();
+      await ask.getByRole("button", { name: "Post", exact: true }).click();
       await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
+      if (posts !== 1) throw new Error(`Post on the ask posted ${posts} times`);
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "") throw new Error("the box kept its text after the post");
     } finally {
       await page.context().unroute("**/api/invoke");
@@ -2908,7 +2918,7 @@ try {
 
   await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
-    // 2026-12-28). An agent's call waits for the owner (hitl.test).
+    // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => {
@@ -2930,6 +2940,20 @@ try {
       if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
       await page.waitForTimeout(500);
       if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page's own call");
+
+      // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
+      const client = new Client({ name: "e2e", version: "0" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      const sheet = page.locator("dialog[open]", { hasText: "wants to increment" });
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      const r: any = await call;
+      await client.close();
+      if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
