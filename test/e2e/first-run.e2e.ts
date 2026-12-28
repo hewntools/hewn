@@ -994,6 +994,7 @@ try {
       // secret next, and it doesn't take Get started on past its door as an app does.
       const invokeGs = (operation: string) => page.evaluate((op: string) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: op, operationVersion: 1, input: {} }) }).then((r) => r.json()), operation);
       const progressBefore = JSON.stringify((await invokeGs("get_progress")).result);
+      if (!progressBefore) throw new Error("get_progress answered nothing");
       try {
         await conGroup.locator(".hub-card", { hasText: "Telegram" }).getByRole("button", { name: "Install Telegram" }).click();
         const tSheet = page.locator("dialog[open]", { hasText: "Install Telegram" });

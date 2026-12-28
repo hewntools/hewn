@@ -333,7 +333,8 @@ const guideStrip = (gs) =>
  * `guide`: opened from Get started (`stay`'s callers there): a build's page it goes to leads back to Get started, as
  * `open`'s does.
  */
-async function installSheet(p, { from, open = false, stay = false, steps = null, guide = false }) {
+async function installSheet(p, opts = {}) {
+  const { from, open = false, stay = false, steps = null, guide = false } = opts;
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
@@ -422,8 +423,9 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
   ).then(async (live) => {
     if (checking) {
       const read = await readingSheet(p, { from });
-      if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps, guide });
-      if (read === "anyway") return installSheet(p, { from, open, stay, steps, guide });
+      // The same options again, so the sheet after a scan keeps all of them (Get started's way back too).
+      if (read && read !== "anyway") return installSheet(read, opts);
+      if (read === "anyway") return installSheet(p, opts);
     } else if (installed) return live ?? null;
     // Cancelled: the staged file goes (it would anyway, after a day).
     api(`/bundles/${enc(p.token)}`, { method: "DELETE" }).catch(() => {});
