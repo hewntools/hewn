@@ -495,7 +495,7 @@ async function infoPage(id, { at = null } = {}) {
     h(
       "ul",
       { class: "list" },
-      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
+      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
       blocked.map(blockedRow),
       !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
