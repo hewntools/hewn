@@ -193,14 +193,16 @@ async function hubPage(q) {
   const names = { all, shelf: tools };
   if (!here()) return;
   const guide = guided(q, all);
-  // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
-  // above it), not a connection (it holds a service's sign-in, and opens from Connections), and not one that needs a
-  // tool you don't have yet (Issue Tracker without GitHub's connection): its Install would wait.
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection" && !t.missing.length) : tools;
+  // Under Get started's card, every Official App but Get started itself (it's the card above it): the apps, then the
+  // connections in a group of their own (round 2). One that needs another first says so on its card, as anywhere.
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
   const grid = h("div", { class: "hub-grid" });
+  // From Get started: the connections' own group, under the apps, with no paging (all of them show).
+  const connGrid = h("div", { class: "hub-grid" });
+  const connGroup = h("section", { class: "hub-group", "aria-labelledby": "hub-conn-h", hidden: true }, h("h2", { id: "hub-conn-h" }, "Connections"), connGrid);
   const paging = h("div", { class: "row between hub-paging" });
   const chips = h("div", { class: "row tight wrap grow" });
   // Popular tags: the ones on the most tools.
@@ -213,7 +215,18 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Apps matches that."));
+    const card = (c) => hubCard(c, { modelReady, names, guide: !!guide });
+    const none = h("div", { class: "muted hub-none" }, "None of the Official Apps matches that.");
+    if (guide) {
+      const apps = shown.filter((t) => t.kind !== "connection");
+      const conns = shown.filter((t) => t.kind === "connection");
+      put(grid, apps.length ? apps.map(card) : conns.length ? null : none);
+      grid.hidden = !apps.length && !!conns.length;
+      put(connGrid, conns.map(card));
+      connGroup.hidden = !conns.length;
+      return put(paging);
+    }
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map(card) : none);
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -229,6 +242,7 @@ async function hubPage(q) {
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
+    guide && connGroup,
     paging,
   );
 }
