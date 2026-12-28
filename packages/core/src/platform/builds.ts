@@ -1740,6 +1740,12 @@ export class Builds extends Domain {
       if (this.mustBuild(build.id).status === "cancelled") return { log };
       const r = await this.d.validation.promote(build, candidate, step);
       if ("review" in r) {
+        // A review of all of it (#845, the owner's pick B), the owner's own change or a builder's: the code under it is
+        // mostly an agent's the owner never saw, so it's read as a submission is. Cancelled meanwhile: no more.
+        if (r.review.whole && build.builder !== "submitted") {
+          await this.readSubmission(build, candidate, step);
+          if (this.mustBuild(build.id).status === "cancelled") return { log };
+        }
         step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
         return { review: r.review, log };
       }
@@ -2269,7 +2275,9 @@ export class Builds extends Domain {
         step("reading the code (usually under a minute)");
         const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
         const changed = candidate.base ? changedPaths(candidate.base.files, candidate.files) : undefined;
-        reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } });
+        // What an agent handed over, and what it says it is (a build Hewn's builder made has no such words of an agent's).
+        const submitted = build.builder === "submitted" ? { submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } } : {};
+        reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, ...submitted });
       }
     } catch (e) {
       reading = { unread: `the read didn't finish: ${(e as Error).message.slice(0, 200)}`, at };
@@ -3453,13 +3461,28 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
  * Why a build waits for the owner, as its log and the agent read it: never naming an agent's approval mode (another
  * agent may have retried this one's build), only what holds it.
  */
-const reviewReason = (r: BuildReview, fix = false) =>
+// What comes only from a tool the agent can't see (`unseen`) isn't said: the agent reads this.
+const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix);
+const reasonOf = (r: BuildReview, fix: boolean) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : r.moved
+    : r.whole
+      ? [
+          // Never that an agent's version went live unreviewed: that would name another agent's approval mode.
+          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call its first operation that acts"} in the owner's name (hitl): the owner reviews all of it`,
+          r.moved && "the tool was rolled back, changed or deleted while this was built and checked",
+        ]
+          .filter(Boolean)
+          .join("; ")
+      : r.moved
       ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
-      : r.asks
-      ? `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`
+      : r.asks || r.hitl
+      ? [
+          r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
+          r.hitl && (r.hitl === "has" ? "the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner" : "the tool can call operations that act in the owner's name (hitl), so changes to it wait for the owner"),
+        ]
+          .filter(Boolean)
+          .join("; ")
       : "an agent's new tools and changes wait for the owner's approval";
 
 /** The line a held build's log says why in (`reviewReason`, in parentheses). */
@@ -3469,7 +3492,7 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
 
 /**
  * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
- * card weighs (`approval`, `asks`, `moved`: another agent in its retry chain may be on another mode). Its own build
+ * card weighs (`approval`, `asks`, `moved`, `hitl`: another agent in its retry chain may be on another mode). Its own build
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
@@ -3478,7 +3501,7 @@ function seenBy(agent: Agent, view: BuildView): BuildView {
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {
-    const { approval: _approval, asks: _asks, moved: _moved, allow, ...review } = view.review;
+    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
     // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
     const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;

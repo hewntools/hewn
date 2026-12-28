@@ -97,6 +97,23 @@ export interface BuildReview {
   /** Held in Auto Mode because the tool's live version moved while this was built on it (a rollback, another change). */
   moved?: true;
   /**
+   * Held in Auto Mode because the tool acts in the owner's name (#845): "has" when it has a hitl operation (live, or in
+   * this change), "uses" when it may call another tool's (it asks for that, or holds a grant to it). Its page counts as
+   * the owner, so its code is the owner's, Official, or reviewed by the owner.
+   */
+  hitl?: "has" | "uses";
+  /**
+   * Held for the owner's review of all of the tool (listed as a new tool's), whoever asked: this change makes it act in
+   * the owner's name for the first time ("has": a hitl operation, "uses": another tool's), and an agent's version of it
+   * went live without review (#845, the owner's pick B).
+   */
+  whole?: "has" | "uses";
+  /**
+   * `hitl` when it comes only from a tool the agent can't see: the owner's card has it, the agent's reason not. (`whole`
+   * is never such: it's by what the agent can see alone, as it changes what the agent sees of its build.)
+   */
+  unseen?: "hitl"[];
+  /**
    * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
    * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
    * values, and keys), which Allow takes on the same card for any not set yet. A connection that signs in gets its keys
@@ -1621,6 +1638,38 @@ export class Registry {
         const x = r as Row;
         return { version: x.version as number, builder: (x.builder as string | null) ?? null, baseVersion: (x.base_version as number | null) ?? null, request: x.request ? JSON.parse(x.request as string) : null };
       });
+  }
+
+  /**
+   * Whether a version of the tool went live from an agent's build that the owner didn't approve on review (#845, the
+   * owner's pick B): an agent in its retries (an owner's Retry of an agent's build is that agent's), and no
+   * build_approved for it. Read from the builds Hewn keeps; nothing is stored for it.
+   */
+  agentVersionUnreviewed(capabilityId: string): boolean {
+    const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved' AND capability_id = ?").all(capabilityId) as Row[]).map((r) => r.detail));
+    const build = this.db.prepare("SELECT id, requested_by, request FROM builds WHERE id = ?");
+    const fromAgent = (id: string) => {
+      const seen = new Set<string>();
+      for (let b = build.get(id) as Row | undefined; b; ) {
+        if (seen.has(b.id) || seen.size >= 2000) return true;
+        seen.add(b.id);
+        if (b.requested_by !== "user" && b.requested_by !== "web") return true;
+        let from: string | undefined;
+        try {
+          const r = JSON.parse(b.request ?? "{}") as { retryOf?: string; autoRetryOf?: string };
+          from = r.retryOf ?? r.autoRetryOf;
+        } catch {
+          return true;
+        }
+        if (!from) return false;
+        b = build.get(from) as Row | undefined;
+        // A retry of a build Hewn no longer has: it can't be said to be the owner's.
+        if (!b) return true;
+      }
+      return true;
+    };
+    const versions = this.db.prepare("SELECT build_id FROM capability_versions WHERE capability_id = ?").all(capabilityId) as Row[];
+    return versions.some((v) => !approved.has(v.build_id) && fromAgent(v.build_id));
   }
 
   /** Implementation history with the build that produced each version, and whether it kept a conversation. */
