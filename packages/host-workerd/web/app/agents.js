@@ -107,7 +107,7 @@ const toolWords = (a, all) => {
  * Agents Hewn knows about. `where`: local (a CLI or app on this computer), cloud, or any (another MCP
  * client). `connect`: how to connect it (a harness id, "cloud", "other"), absent = coming soon.
  * `tool`: the CLI Hewn runs for its jobs (local agents only); `buildSoon`: could, later.
- * `apps`: it draws widgets in the chat (MCP Apps).
+ * `apps`: it draws widgets in the chat (MCP Apps). `soon`: named in the connect sheet's Coming soon line, in this order.
  */
 const AGENT_CATALOG = [
   { id: "claude-code", label: "Claude Code", where: "local", connect: "claude-code", tool: "claude" },
@@ -116,7 +116,9 @@ const AGENT_CATALOG = [
   { id: "opencode", label: "OpenCode", where: "local", connect: "opencode", tool: "opencode" },
   { id: "claude-desktop", label: "Claude Desktop", where: "local", connect: "cloud-desktop", shares: "claude", match: /^claude(-ai)?$/, apps: true },
   { id: "gemini-cli", label: "Gemini CLI", where: "local", buildSoon: true },
-  { id: "cursor", label: "Cursor", where: "local", apps: true },
+  { id: "antigravity", label: "Antigravity", where: "local", soon: true },
+  { id: "pi-harness", label: "Pi Harness", where: "local", soon: true },
+  { id: "cursor", label: "Cursor", where: "local", apps: true, soon: true },
   { id: "vscode", label: "VS Code (Copilot)", where: "local", apps: true },
   { id: "claude", label: "claude.ai", where: "cloud", connect: "cloud", match: /^claude(-ai)?$/, apps: true },
   { id: "chatgpt", label: "ChatGPT", where: "cloud", connect: "cloud", apps: true },
