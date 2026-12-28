@@ -727,7 +727,13 @@ function openOccasion(id) {
   $("#pd-body").innerHTML = `
     <div class="dialog-head plain">
       <h2 id="pd-name">${esc(o.name)}</h2>
-      <button type="button" class="ghost sm" data-close>Close</button>
+      <span class="head-actions">
+        <span class="more-wrap">
+          <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+          <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-occasion"><span>Delete&nbsp;</span><span class="cut">${esc(o.name)}</span><span>…</span></button></div>
+        </span>
+        <button type="button" class="ghost sm" data-close>Close</button>
+      </span>
     </div>
     <form id="occasion-form" class="form-grid" novalidate autocomplete="off">
       <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(o.name)}"></label>
@@ -737,6 +743,12 @@ function openOccasion(id) {
   birthdayFields($("[data-birthday]", form), o.date, "Occasion");
   form.addEventListener("submit", (e) => e.preventDefault());
   $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+  // The ⋯ menu: Delete… asks first, as a person's does, then goes with Undo in a toast.
+  bindMenu($("#delete-occasion"), async (b) => {
+    if (!(await askConfirm({ title: `Delete ${o.name}?`, text: "", ok: "Delete" }))) return;
+    dialog.close();
+    await deleteOccasions(b, [o.id]);
+  });
   saveOnLeave($('[data-save="name"]', form), {
     read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
     save: async (name) => {
@@ -979,20 +991,24 @@ function bindAddLine(input, add) {
   });
 }
 
-// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+// The sheet's ⋯ menu (#pd-more, #pd-menu) with its one item: opens and closes, Escape goes back to ⋯. Returns show.
 let closeMenu = null;
-function bindMore(p, data) {
+function bindMenu(item, onPick) {
   const btn = $("#pd-more");
   const menu = $("#pd-menu");
   const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
-  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) $("#delete-person").focus(); });
-  // One listener for the sheet, whichever person it shows.
+  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) item.focus(); });
+  // One listener for the sheet, whichever person or occasion it shows.
   if (closeMenu) dialog.removeEventListener("click", closeMenu);
   closeMenu = (e) => { if (!menu.contains(e.target)) show(false); };
   dialog.addEventListener("click", closeMenu);
   menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); show(false); btn.focus(); } });
-  $("#delete-person").addEventListener("click", async () => {
-    show(false);
+  item.addEventListener("click", () => { show(false); onPick(item); });
+}
+
+// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+function bindMore(p, data) {
+  bindMenu($("#delete-person"), async () => {
     const gifts = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
     const notes = data.notes_log.length;
     const what = [gifts && plural(gifts, "gift", "gifts"), notes && plural(notes, "note", "notes")].filter(Boolean);

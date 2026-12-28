@@ -1,5 +1,5 @@
 {
-  "line": "Water, feed, photos and what's due",
+  "line": "See which houseplants need water today.",
   "tags": [
     "Home"
   ],
@@ -22,12 +22,12 @@
     },
     {
       "version": 4,
-      "line": "A delete an agent asks for waits for you each time, one call at a time",
+      "line": "A shorter description, and a delete an agent asks for waits for you each time, one call at a time",
       "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
+    "message": "See which houseplants need water today.",
     "keeps": "Your plants, where they stand and how often they need water, a log of watering, feeding and notes, and the photo each plant was identified from are kept in the app.",
     "reaches": "When you ask what a plant is called, the photo you choose goes to the model.",
     "findings": [

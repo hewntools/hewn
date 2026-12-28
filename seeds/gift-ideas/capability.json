@@ -1,7 +1,7 @@
 {
   "id": "gift-ideas",
   "name": "Gift Ideas",
-  "purpose": "Jot down gift ideas for family and friends, and see whose birthday is next.",
+  "purpose": "Keep gift ideas ready for the birthdays coming up.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 340,
