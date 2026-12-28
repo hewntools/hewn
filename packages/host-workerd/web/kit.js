@@ -474,16 +474,13 @@ export async function caps(refresh = false, { poll = false } = {}) {
     // The deleted apps come with it (a page can't tell one from another app it never had otherwise), never holding it
     // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come. They're
     // read once, and again only after a delete, a restore or a removal for good (invalidateDeleted), not on every refresh.
-    // An answer to a read made before an invalidateDeleted is dropped: it may predate the delete or restore.
-    const gen = deletedGen;
-    const gone = (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(
-      (list) => gen === deletedGen && rememberDeleted(list),
-      () => gen === deletedGen && (deletedCache = null),
-    ));
-    const shortly = Promise.race([gone, new Promise((r) => setTimeout(r, 1000))]);
-    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly]).then(([list]) => {
-      // One live again that the deleted list still holds (restored in another tab, or by an agent): read them again.
-      if (list.some((c) => deleted.get(c.id)?.id === c.id)) deletedCache = null;
+    const shortly = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 1000))]);
+    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly(readDeleted(false))]).then(async ([list]) => {
+      // Deleted or restored somewhere else (another tab, an agent, the CLI): one live that the deleted list still holds,
+      // or one an app needs that is said to be deleted and the list doesn't have. Read them again, briefly waited for.
+      const live = list.some((c) => deleted.get(c.id)?.id === c.id);
+      const unknown = list.some((c) => (c.notReady?.notInstalled ?? []).some((t) => t.deleted && !deleted.has(t.answeredBy ?? t.id)));
+      if (live || unknown) await shortly(readDeleted(true));
       return new Map(list.map((c) => [c.id, c]));
     });
   }
@@ -500,6 +497,18 @@ export const invalidateCaps = () => (capCache = null);
 /** The deleted apps as last read: a promise, kept until an app is deleted, restored or removed for good. */
 let deletedCache = null;
 let deletedGen = 0;
+/**
+ * The deleted apps, read once and kept (`again`: read anew). An answer to a read made before a newer one, or before an
+ * invalidateDeleted, is dropped: it may predate the delete or restore.
+ */
+const readDeleted = (again) => {
+  if (again) (deletedGen += 1), (deletedCache = null);
+  const gen = deletedGen;
+  return (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(
+    (list) => gen === deletedGen && rememberDeleted(list),
+    () => gen === deletedGen && (deletedCache = null),
+  ));
+};
 /** After a delete, a restore or a removal for good: the deleted apps are read again with the next list. */
 export const invalidateDeleted = () => ((deletedGen += 1), (deletedCache = null), invalidateCaps());
 /** The deleted apps by id, and by the Official tool one installed under another id answers for (`standsFor`), as caps() last read them. */

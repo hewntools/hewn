@@ -9,13 +9,15 @@ test("the web client's tools list: an answer that never comes is given up on, an
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
   let answer = false;
+  // What the server holds: the live tools, and the deleted ones.
+  let live: Record<string, unknown>[] = [{ id: "running-log", name: "Running Log" }];
+  let gone: Record<string, unknown>[] = [];
   globalThis.fetch = ((url: string, init?: RequestInit) => {
     asked.push(url);
     // The first request is lost on the way: it never answers, until it's given up on.
     if (!answer)
       return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(Object.assign(new Error("aborted"), { name: "AbortError" }))));
-    // The deleted apps: none (one the live list held would be read again, as restored meanwhile).
-    const body = url.includes("archived=1") ? [] : [{ id: "running-log", name: "Running Log" }];
+    const body = url.includes("archived=1") ? gone : live;
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
   }) as typeof fetch;
   try {
@@ -48,6 +50,19 @@ test("the web client's tools list: an answer that never comes is given up on, an
     (kit as unknown as { invalidateDeleted: () => void }).invalidateDeleted();
     await kit.caps();
     assert.deepEqual([lists(), deleted()], [4, 3]);
+    // Deleted somewhere else (the CLI, an agent): an app needs one said to be deleted that the list doesn't hold, so the
+    // deleted apps are read again with that list; once they hold it, a refresh doesn't read them.
+    gone = [{ id: "telegram", name: "Telegram" }];
+    live = [{ id: "daily-brief", name: "Daily Brief", notReady: { notInstalled: [{ id: "telegram", name: "Telegram", deleted: true }] } }];
+    await kit.caps(true);
+    assert.deepEqual([lists(), deleted()], [5, 4]);
+    await kit.caps(true);
+    assert.deepEqual([lists(), deleted()], [6, 4]);
+    // Restored somewhere else: one live that the deleted list still holds is read again too.
+    live = [{ id: "telegram", name: "Telegram" }];
+    gone = [];
+    await kit.caps(true);
+    assert.deepEqual([lists(), deleted()], [7, 5]);
   } finally {
     globalThis.fetch = realFetch;
   }
