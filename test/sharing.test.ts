@@ -270,7 +270,7 @@ describe("sharing: a tool as a file", () => {
     // The first call's row went in, and is gone again: it starts empty, and Activity says so.
     const { result } = await t.platform.invoke(USER, { capabilityId: "picky", operation: "count" });
     assert.deepEqual(result, { n: 0 });
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && e.detail === "No sample data kept after it stopped"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && e.detail === "Data emptied after sample data stopped"));
   });
 
   test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
