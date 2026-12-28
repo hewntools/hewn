@@ -10394,7 +10394,7 @@ export const operations = {
 
 
   // Moved here from part 1, so the four parts take about the same time (each has its own timeout in ci.yml).
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, says so, and its result waits for the agent's call again (#823)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
@@ -10434,21 +10434,27 @@ export const operations = {
       const r: any = await call;
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
+      await client.close();
+
       // Allowed after the agent stopped waiting (about 25 seconds, #823): the allow runs it, once, as the owner saw it, and a
-      // toast says it ran. The agent's call again waits again.
+      // toast says it ran. The agent's call again with the same input gets that result, and nothing runs again (#845).
+      // A call after that asks again.
       const agent = new Client({ name: "e2e", version: "0" });
       await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
       const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
-      if (!gaveUp.isError || !/don't call it again/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
+      if (!gaveUp.isError || !/Call it again with the same input to get its result/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
       if ((await count()) !== 1) throw new Error("the call ran before the allow");
       await page.reload();
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
       await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
-      await page.locator(".toast", { hasText: /^Increment ran on\s*(HC)?\s*Hitl Counter$/ }).waitFor();
+      await page.locator(".toast", { hasText: /^Increment in\s*(HC)?\s*Hitl Counter ran$/ }).waitFor();
+      if (await page.locator(".toast", { hasText: /Hitl Counter ran$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
+      const kept: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      if (kept.isError || !/"count":\s*2/.test(kept.content?.[0]?.text ?? "") || (await count()) !== 2) throw new Error(`the call again after the late allow: ${kept.content?.[0]?.text}, count ${await count()}`);
       const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
