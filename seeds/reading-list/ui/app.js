@@ -62,7 +62,7 @@
     set_isbn: "The ISBN couldn't be saved.",
     add_book: "The book couldn't be added.",
     finish_book: "The book couldn't be marked as finished.",
-    remove_book: "The book couldn't be removed.",
+    remove_book: "The book couldn't be deleted.",
     restore_book: "The book couldn't be put back.",
   };
 
@@ -96,6 +96,14 @@
     return false;
   }
   function showErr(node, msg) { node.textContent = msg || ""; node.hidden = !msg; }
+  /**
+   * A field that couldn't save (DESIGN-SYSTEM, "Forms that save as you edit"): what was typed stays, the box turns red,
+   * and the line under it says "Couldn't save." with a Try again link. A wrong value says why, with no Try again.
+   */
+  function failLine(node, msg, retry) {
+    node.replaceChildren(el("span", { text: msg }), ...(retry ? [el("button", { type: "button", onclick: retry }, "Try again")] : []));
+    node.hidden = false;
+  }
 
   // ---------- state ----------
   let books = [];
@@ -209,51 +217,84 @@
     );
   }
 
+  // Three pixel dots, centred, for the ⋯ menu.
+  function moreGlyph() {
+    const g = svg("svg", { viewBox: "0 0 5 5", "shape-rendering": "crispEdges", "aria-hidden": "true", class: "more-glyph" });
+    for (const x of [0, 2, 4]) g.append(svg("rect", { x, y: 2, width: 1, height: 1 }));
+    return g;
+  }
+
+  // A book on the nightstand (D5): the cover, title and author, and the page as the big number, which is the field:
+  // tap it, type, and it saves on Enter or when you leave it. With a page count, a thin bar and "of 412" under it.
+  // Finished it is the one button, and Delete sits in the ⋯ menu.
   function nowCard(b, pace) {
     const p = pct(b);
     const atEnd = p === 100;
-    const err = el("p", { class: "notice danger", role: "alert", hidden: true });
+    const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `page-${b.bookId}-err` });
     const input = el("input", {
-      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`,
-      max: b.pages || null, "aria-describedby": `of-${b.bookId}`,
+      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`, class: "page-big",
+      max: b.pages || null, "aria-label": "Page", "aria-describedby": [b.pages ? `of-${b.bookId}` : "", `page-${b.bookId}-err`].join(" ").trim(),
+      style: `--digits:${Math.max(1, String(b.page).length)}`,
       onfocus: (e) => e.target.select(),
+      oninput: (e) => e.target.style.setProperty("--digits", Math.max(1, e.target.value.length)),
     });
-    const save = el("button", { type: "submit" }, "Save");
-    const form = el("form", { class: "page-form", novalidate: true },
-      el("label", { for: `page-${b.bookId}`, text: "Page" }),
-      input,
-      b.pages ? el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }) : null,
-      save,
-    );
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    let busy = false;
+    const savePage = async () => {
+      if (busy) return;
       const page = Number(input.value);
       if (input.value.trim() === "" || !Number.isInteger(page) || page < 0) {
         input.setAttribute("aria-invalid", "true");
-        showErr(err, "Enter a whole page number.");
-        input.focus();
+        failLine(err, "Enter a whole page number.");
         return;
       }
+      if (b.pages && page > b.pages) {
+        input.setAttribute("aria-invalid", "true");
+        failLine(err, `The book has ${num.format(b.pages)} pages.`);
+        return;
+      }
+      if (page === b.page) { input.removeAttribute("aria-invalid"); showErr(err, ""); return; }
       input.removeAttribute("aria-invalid");
       showErr(err, "");
-      save.disabled = true;
-      save.textContent = "Saving…";
+      busy = true;
       const r = await api("set_progress", { bookId: b.bookId, page });
+      busy = false;
       if (r.error) {
-        save.disabled = false;
-        save.textContent = "Save";
-        showErr(err, r.error);
+        // What was typed stays, so Try again sends it again.
+        input.setAttribute("aria-invalid", "true");
+        // Try again puts focus back in the box first, so it's there whether the save goes through or not.
+        failLine(err, "Couldn't save.", () => { input.focus(); savePage(); });
         return;
       }
+      // Only this card is drawn again, so the other cards stay as they are: a page typed there, and a save that failed
+      // with Try again. Focus stays where it went (this card's Finished it or ⋯, or another card).
+      const card = input.closest(".now-card");
+      const focusId = card?.contains(document.activeElement) ? document.activeElement.id : null;
       b.page = r.result.page;
-      render();
-      toast(r.result.percent != null ? `${b.title}: page ${num.format(b.page)}, ${r.result.percent}%` : `${b.title}: page ${num.format(b.page)}`);
-      const again = document.getElementById(`page-${b.bookId}`);
-      if (again) again.focus();
-    });
+      // Nothing says it saved: the bar and the pace line show the new page.
+      if (!card?.isConnected) return render();
+      const fresh = nowCard(b, pace);
+      card.replaceWith(fresh);
+      fitCovers(fresh);
+      paintCovers();
+      if (focusId) document.getElementById(focusId)?.focus();
+    };
+    const form = el("form", { class: "page-field", novalidate: true },
+      el("span", { class: "unit", "aria-hidden": "true", text: "page" }),
+      input,
+    );
+    form.addEventListener("submit", (e) => { e.preventDefault(); savePage(); });
+    input.addEventListener("change", savePage);
 
     const left = b.pages ? b.pages - b.page : null;
-    const eta = pace && left > 0 ? `${spanWords(Math.ceil(left / pace))} at your pace` : null;
+    // The bar and "of 304" say how far: under them, only how long at your pace, once there is a pace.
+    const span = pace && left > 0 ? spanWords(Math.ceil(left / pace)) : null;
+    const eta = span ? `${span[0].toUpperCase()}${span.slice(1)} to go at your pace.` : atEnd ? "Last page reached." : null;
+    // A card with an ISBN changes it from ⋯; one without has Add ISBN… on the card.
+    const isbn = isbnLine(b, { link: !b.isbn });
+    const more = moreMenu(b, [
+      b.isbn && ["Change ISBN…", (_, back) => { isbn.back = back; isbn.open(); }],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
+    ].filter(Boolean));
     return el("article", { class: "now-card" + (atEnd ? " at-end" : ""), style: `--cloth:${cloth(b)}`, "aria-label": b.title },
       el("div", { class: "cover", "aria-hidden": "true", "data-cover": b.bookId },
         el("span", { class: "cover-t", text: b.title }),
@@ -263,80 +304,113 @@
         el("div", { class: "titles" },
           el("h3", { text: b.title }),
           b.author ? el("p", { class: "author", text: b.author }) : null,
+          isbn,
         ),
-        p != null
-          ? el("div", { class: "pct", "aria-label": `${p} percent read` }, el("span", { class: "big", text: String(p) }), el("span", { class: "unit", text: "%" }))
-          : el("div", { class: "pct" }, el("span", { class: "unit", text: "page" }), el("span", { class: "big", text: num.format(b.page) })),
-      ),
-      b.pages ? bookmark(b, p) : null,
-      left == null ? null : el("p", { class: "togo" },
-        el("strong", { text:
-          atEnd ? "Last page reached."
-            : b.page === 0 ? `Not started, ${num.format(b.pages)} pages ahead`
-            : `${num.format(left)} ${left === 1 ? "page" : "pages"} to go` }),
-        eta ? el("span", { class: "eta", text: eta }) : null,
-      ),
-      el("div", { class: "controls" },
         form,
-        el("span", { class: "spacer" }),
-        el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
-        delX(b),
       ),
       err,
-      b.isbn ? null : isbnLine(b),
+      b.pages ? el("div", { class: "thin" },
+        el("div", { class: "thin-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
+          el("i", { style: `width:${p}%` })),
+        el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }),
+      ) : null,
+      eta ? el("p", { class: "pace", text: eta }) : null,
+      el("div", { class: "controls" },
+        el("button", { type: "button", id: `finish-${b.bookId}`, class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
+        more,
+      ),
     );
   }
 
-  /** A book without an ISBN: "Add ISBN…" opens a box for one, with a Save like the Page row's and a Cancel; its cover follows. */
-  function isbnLine(b) {
+  /**
+   * A box for the ISBN, saved on Enter or when it's left; the cover follows. On a card without one, "Add ISBN…" opens
+   * it. From a ⋯ menu (Change ISBN… or Add ISBN…), `wrap.open()` opens it with no link of its own, and Esc goes back
+   * to `back`.
+   */
+  function isbnLine(b, { link = true, back = null } = {}) {
     const wrap = el("div", { class: "isbn-line" });
-    const open = el("button", { type: "button", class: "link sm", onclick: () => {
+    // The box saves as it goes, as the page number does: on Enter or when it's left. Esc, or leaving it empty or
+    // unchanged, puts it back as it was. No Save button.
+    const openForm = () => {
       const id = `isbn-${b.bookId}`;
-      const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
-      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err` });
-      const save = el("button", { type: "submit" }, "Save");
-      const close = () => { wrap.replaceChildren(open); open.focus(); };
+      const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", enterkeyhint: "done", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
+      let done = false;
+      const close = (refocus = true) => {
+        done = true;
+        // Emptied, not taken away: a second Change ISBN… opens it again.
+        wrap.replaceChildren(...(open ? [open] : []));
+        if (refocus) (open ?? wrap.back ?? back)?.focus();
+      };
       const form = el("form", { class: "page-form isbn-form", novalidate: true },
         el("label", { for: id, text: "ISBN" }),
         input,
-        save,
-        el("button", { type: "button", class: "link sm", onclick: close }, "Cancel"),
       );
       let saving = false;
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
+      // `left`: the box lost focus, so focus stays where it went.
+      const save = async (left) => {
+        if (done || saving) return;
         const isbn = input.value.trim();
-        if (saving) return;
-        if (!isbn || !isbnOk(isbn)) {
+        if (!isbn || isbn === (b.isbn || "")) return close(!left);
+        if (!isbnOk(isbn)) {
           input.setAttribute("aria-invalid", "true");
-          showErr(err, isbn ? ISBN_BAD : "Enter an ISBN.");
-          input.focus();
+          showErr(err, ISBN_BAD);
+          if (!left) input.focus();
           return;
         }
         saving = true;
         showErr(err, "");
-        save.disabled = true;
-        save.textContent = "Saving…";
+        input.setAttribute("aria-busy", "true");
         const r = await api("set_isbn", { bookId: b.bookId, isbn });
+        saving = false;
+        input.removeAttribute("aria-busy");
         if (r.error) {
-          saving = false;
-          save.disabled = false;
-          save.textContent = "Save";
-          showErr(err, r.error);
+          input.setAttribute("aria-invalid", "true");
+          failLine(err, "Couldn't save.", () => { input.focus(); save(false); });
           return;
         }
+        done = true;
         b.isbn = r.result.isbn;
-        // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it.
+        // The old ISBN's cover goes: the new one's is fetched as the page loads.
+        coverSrc.delete(b.bookId);
+        asked.delete(b.bookId);
+        // The page fetches a cover it doesn't have yet once it loads. Focus goes to the card's Finished it, or a finished
+        // book's ⋯, unless it went somewhere else.
+        const went = left ? document.activeElement?.id : null;
         await load();
-        $(`#page-${CSS.escape(b.bookId)}`)?.closest(".now-card")?.querySelector(".controls > button:not(.del-x)")?.focus();
-      });
+        (went ? document.getElementById(went) : document.getElementById(`finish-${b.bookId}`) ?? document.getElementById(`more-${b.bookId}`))?.focus();
+      };
+      form.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+      input.addEventListener("blur", () => save(true));
       form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
       wrap.replaceChildren(form, err);
       input.focus();
-    } }, "Add ISBN…");
-    wrap.append(open);
+    };
+    const open = link ? el("button", { type: "button", class: "link sm", onclick: openForm }, "Add ISBN…") : null;
+    if (open) wrap.append(open);
+    wrap.open = openForm;
     return wrap;
+  }
+
+  /** A book's ⋯ menu: each item a [label, onPick, danger] that runs with the menu closed. */
+  function moreMenu(b, items) {
+    const more = el("details", { class: "book-more" });
+    const summary = el("summary", { id: `more-${b.bookId}`, "aria-label": `More for ${b.title}` }, moreGlyph());
+    more.append(summary, el("div", { class: "menu book-menu" },
+      ...items.map(([label, onPick, danger]) => el("button", { type: "button", class: danger ? "danger" : "", onclick: (e) => { more.open = false; onPick(e.currentTarget, summary); } }, label)),
+    ));
+    more.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { e.preventDefault(); more.open = false; summary.focus(); } });
+    // A press outside, Tab past it, or another ⋯ opening shuts it.
+    more.addEventListener("focusout", (e) => { if (e.relatedTarget && !more.contains(e.relatedTarget)) more.open = false; });
+    more.addEventListener("toggle", () => {
+      if (!more.open) return;
+      for (const d of document.querySelectorAll("details.book-more[open]")) if (d !== more) d.open = false;
+      const outside = (e) => { if (!more.contains(e.target)) more.open = false; };
+      document.addEventListener("pointerdown", outside, true);
+      more.addEventListener("toggle", () => document.removeEventListener("pointerdown", outside, true), { once: true });
+    });
+    return more;
   }
 
   // shrink a cover's title until its longest word fits whole instead of breaking mid-word
@@ -350,13 +424,6 @@
         t.style.fontSize = `${size}px`;
       }
     }
-  }
-
-  function bookmark(b, p) {
-    return el("div", { class: "bookmark", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
-      el("div", { class: "edge" }, el("div", { class: "read", style: `width:${p}%` })),
-      el("div", { class: "ribbon", style: `left:${p}%` }),
-    );
   }
 
   // ---------- want to read: the pile ----------
@@ -401,9 +468,24 @@
     }
   }
 
+  // A finished book's ⋯: its ISBN (added or changed, for the cover on the shelf) and Delete, which asks first.
+  function doneMore(b) {
+    const more = moreMenu(b, [
+      [b.isbn ? "Change ISBN…" : "Add ISBN…", (_, back) => {
+        const li = more.closest("li");
+        li.querySelector(".isbn-line")?.remove();
+        const line = isbnLine(b, { link: false, back });
+        li.append(line);
+        line.open();
+      }],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
+    ]);
+    return more;
+  }
+
   // A row's pixel ✕ (#666): the book goes at once, with Undo in a toast.
   function delX(b) {
-    return el("button", { type: "button", class: "del-x", "aria-label": `Remove ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
+    return el("button", { type: "button", class: "del-x", "aria-label": `Delete ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
   }
 
   async function startBook(b, btn) {
@@ -548,7 +630,7 @@
           b.finishedOn ? el("span", { class: "abs", text: dateLabel(b.finishedOn) }) : null,
           b.finishedOn ? el("span", { class: "rel", text: relDay(b.finishedOn) }) : null,
         ),
-        delX(b),
+        doneMore(b),
       ));
     }
     wrap.append(ul);
@@ -699,12 +781,29 @@
     await load();
   });
 
+  // A book from its ⋯ is a record: it asks first, saying what goes with it beyond the row, then goes with Undo.
+  async function deleteBook(b, btn, back) {
+    const d = $("#confirmDlg");
+    $("#cdTitle").textContent = `Delete ${b.title}?`;
+    const more = b.finishedOn
+      ? (b.rating ? `The ${b.rating}-star rating is deleted too.` : "")
+      : (b.page > 0 ? `Progress to page ${num.format(b.page)} is deleted too.` : "");
+    $("#cdText").textContent = more;
+    $("#cdText").hidden = !more;
+    d.returnValue = "";
+    d.showModal();
+    $("#cdCancel").focus();
+    const ok = await new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+    if (!ok) { back?.focus(); return; }
+    await removeBook(b, btn);
+  }
+
   async function removeBook(b, btn) {
     btn.disabled = true;
     const r = await api("remove_book", { bookId: b.bookId });
     if (r.error) { btn.disabled = false; toast(r.error); return; }
     const was = r.result.book;
-    toast(`${b.title} removed`, was && {
+    toast(`${b.title} deleted`, was && {
       label: "Undo",
       run: async () => {
         const back = await api("restore_book", { book: was });

@@ -1,5 +1,5 @@
 {
-  "line": "Messages to you on Telegram, from your own bot",
+  "line": "Get messages from your apps on Telegram.",
   "tags": [
     "Connection",
     "Messages"
@@ -23,9 +23,9 @@
     }
   ],
   "summary": {
-    "message": "Your apps and agents send messages to your own Telegram chat through this connection, from a bot you make.",
-    "keeps": "Your chat with the bot (the chat number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set, and the Telegram secret is kept in the secret store.",
-    "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with the Telegram secret, to find the message with the pairing code once and to send to your chat.",
+    "message": "Get messages from your apps on Telegram.",
+    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app.",
+    "reaches": "Requests go to the Telegram Bot API (api.telegram.org) with your secret to find the pairing message once and send to your chat.",
     "findings": [
       {
         "kind": "ok",

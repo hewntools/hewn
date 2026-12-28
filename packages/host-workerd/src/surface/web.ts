@@ -7,7 +7,7 @@ import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@he
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
-import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
+import { ABI, actsInOwnersName, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
@@ -131,7 +131,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "docs-button", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
@@ -326,6 +326,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
           blockedSites: platform.blockedSites(owner, id),
           usedBy: platform.usedBy(id),
+          waitsOnPage: waitsOnPage(platform, id),
         };
       }
       // A blocked site: Allow saves a version that declares it (its next call reaches it); Ignore puts the row away.
@@ -376,9 +377,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
       case "POST renew": {
         platform.get(owner, id); // visibility
-        const ticket = platform.createUiRenewal(id);
+        const renewBody = await readJson(req).catch(() => ({}));
+        // What the frame was opened at (the open's `version` and `liveCount`): the new session keeps it (#869).
+        const ticket = platform.createUiRenewal(id, Number.isInteger(renewBody?.version) && Number.isInteger(renewBody?.liveCount) ? { version: renewBody.version, liveCount: renewBody.liveCount } : undefined);
         // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
-        const load = (await readJson(req).catch(() => ({})))?.load;
+        const load = renewBody?.load;
         if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
         return { ticket };
       }
@@ -387,10 +390,20 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
         const ticket = platform.createUiTicket(id);
-        // The version the frame opens at, and whether it's Get started as shipped: the page's gates hold to this load.
+        // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
+        // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
-        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
-        return { url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`, version, getStarted: shippedGetStarted(platform, id), load: loadOfTicket(ticket) };
+        const opened = platform.registry.getCapability(id);
+        const version = opened?.activeVersion ?? null;
+        return {
+          url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
+          version,
+          // How many times a version went live then: a renewal keeps it with the version (#869).
+          liveCount: opened?.liveCount ?? null,
+          getStarted: shippedGetStarted(platform, id),
+          asShipped: platform.madeByOfficialTools(id) !== null,
+          load: loadOfTicket(ticket),
+        };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -441,6 +454,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return { ok: true };
       case "POST rollback":
         return platform.rollback(owner, id, (await readJson(req)).version);
+      // OK this version (#869): the owner's OK for the live version, so its page's hitl calls run at once.
+      case "POST ok-version": {
+        const version = (await readJson(req)).version;
+        if (!Number.isInteger(version)) throw new PlatformError("invalid_request", "send { version: N }, the live version");
+        platform.okVersion(owner, id, version);
+        return { ok: true };
+      }
       case "POST purge":
         await platform.purge(owner, id, String((await readJson(req)).confirm ?? ""));
         return { ok: true };
@@ -568,7 +588,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "hub-updates") {
     const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
     if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
-    if (id && !sub && method === "POST") return platform.hubUpdate(owner, shelf, id);
+    // `after`: the build of the update it waits for (Update all: GitHub's, then the app that calls it).
+    if (id && !sub && method === "POST") {
+      const b = await readJson(req);
+      if (b.after !== undefined && typeof b.after !== "string") throw new PlatformError("invalid_request", "after must be a build id");
+      return platform.hubUpdate(owner, shelf, id, b.after);
+    }
     // Not now: out of the Inbox until Official Tools have a newer version of it.
     if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
     // Updates on or off for this tool (Info has the way back on).
@@ -1374,7 +1399,10 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       ui: !!m.ui?.available,
       // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
       getStarted: shippedGetStarted(platform, c.id),
+      // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
+      asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
+      waitsOnPage: waitsOnPage(platform, c.id),
       // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
       // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
       // (verOf, forkOf), #672. Null for any other.
@@ -1748,6 +1776,8 @@ export async function inboxList(platform: Platform, host: SurfaceHost, origin?: 
           detail: n.detail,
           severity: n.severity,
           ...(n.at ? { at: n.at } : {}),
+          // A line that ends "Run this…:" comes with the command it points at (Claude Code's sign-in).
+          ...(n.command ? { command: n.command } : {}),
           link: `${origin ?? ""}${inboxLink(n)}`,
           cut: false,
         },
@@ -1811,8 +1841,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, from a page
-  // (for when its page closed before Hewn's sheet there was answered), from the owner's own Run, or from a schedule.
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too: from another
+  // app's page, from a schedule, or from its own page on a version without the owner's OK (#869), for when that page
+  // closed before the sheet over it was answered. (On a version the owner OKed, its own page's call runs at once.)
   // An agent asks itself. Anything else is no actor: the call is the subject, with where it came from, never "You"
   // (the owner hasn't said yes to it yet). The web client names the app with its glyph from `agentId` and `schedule`;
   // `detail` says the same in words (`inbox_list`).
@@ -1865,18 +1896,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
   // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
-  // Tally secret (Webhook token)"), and one with a label by the label ("the GitHub secret for posting").
+  // Tally secret (Webhook token)"). A `label` (ABI 2.9) names nothing: "the GitHub secret (Post)".
   const secretInWords = (capId: string, name: string) => {
     const app = nameOf(capId);
     const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
-    const label = all.find((x) => x.name === name)?.label;
-    if (label) {
-      // Lower case as grants.js inSentence has it: a plain first word, never a name or a word of the app name.
-      const first = label.split(/\s/)[0];
-      const said = /^\p{Lu}[\p{Ll}']*$/u.test(first) && !app.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
-      return label.includes(app) ? `the ${said}` : `the ${app} ${said}`;
-    }
-    return `the ${app} secret${all.filter((x) => !x.label).length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
+    return `the ${app} secret${all.length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
   };
   // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
   const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -1903,7 +1927,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? ", and can do without" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1939,7 +1963,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
     // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
-    // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
+    // signsIn, so GitHub's pasted secret, beside the GitHub secret (Post), is Refused).
     const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
     // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
@@ -2029,7 +2053,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in on this Hewn, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in on this Hewn, so builds stop until you sign it in.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:" : "Claude Code is not signed in.\nSign in Claude Code on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {
@@ -2139,4 +2163,15 @@ function toolPage(platform: Platform, raw: string | null): string | undefined {
   const id = /^[a-z0-9][a-z0-9-]{0,63}$/.exec(raw ?? "")?.[0];
   if (!id || !platform.registry.getCapability(id)?.activeVersion) return undefined;
   return `${platform.activeManifest(id).ui?.available ? "app" : "run"}/${id}`;
+}
+
+/**
+ * Whether the page of the app asks Hewn first for its hitl calls (#869): its live version went live without the owner's
+ * OK (an agent's change in Auto Mode, or a change built on one), and it has a page and an operation that acts in the
+ * owner's name. Info offers OK this version then, and the sheet over the page says why. The live version, or null.
+ */
+function waitsOnPage(platform: Platform, id: string): number | null {
+  const live = platform.registry.getCapability(id)?.activeVersion;
+  const v = live ? platform.registry.getVersion(id, live) : undefined;
+  return v && !v.ownerOk && v.manifest.ui?.available && v.manifest.operations.some((o) => actsInOwnersName(v.manifest, o)) ? v.version : null;
 }

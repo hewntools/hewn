@@ -140,7 +140,7 @@ describe("service and doctor", () => {
       assert.match(by.Sandbox.fix!, /bubblewrap|sandbox-exec/);
       assert.equal(by["Secrets key"].state, "warn");
       // An older split setting: one line, from the builder (it talks it through too).
-      assert.match(by["Builds apps"].detail, /Claude Code isn't signed in on this Hewn: its builds stop until it is/);
+      assert.match(by["Builds apps"].detail, /^Claude Code is not signed in\.$/);
       assert.match(by["Builds apps"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "its own sign-in, in the terminal, this Hewn's home in front");
       assert.ok(!by.Builds && !by["Talks it through"], "no line for the old intake setting");
       assert.equal(by["Visual check"].state, "warn");
@@ -197,7 +197,7 @@ describe("service and doctor", () => {
       assert.match(both.find((c) => c.name === "Builder sandbox")!.detail, /^Claude Code and OpenCode run in their sandbox/);
       // One agent does both: one line, with the model it builds on.
       const builds = healthy.find((c) => c.name === "Builds apps");
-      assert.match(builds!.detail, /Claude Code found, signed in on this Hewn · fable, high effort/);
+      assert.match(builds!.detail, /Claude Code found, signed in · fable, high effort/);
       assert.ok(!healthy.some((c) => c.name === "Builds" || c.name === "Talks it through"));
     } finally {
       t.cleanup();
@@ -275,7 +275,7 @@ describe("service and doctor", () => {
       assert.equal(muteLine.fix, "run hewn doctor again in a moment");
 
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
-      assert.match(running.find((c) => c.name === "Builds apps")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
+      assert.match(running.find((c) => c.name === "Builds apps")!.detail, /^Claude Code found, signed in/, "the one Hewn uses, not platform.json's");
       assert.ok(!/codex/i.test(JSON.stringify(running)));
       // A running Hewn says where its key came from: handed in at start, never in a file of the home.
       const given = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });

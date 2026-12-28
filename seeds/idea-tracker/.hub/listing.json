@@ -1,5 +1,5 @@
 {
-  "line": "Ideas with a pitch, a status and a gut rating",
+  "line": "Rate your ideas so the best ones come first.",
   "tags": [
     "Work",
     "Writing"
@@ -23,12 +23,12 @@
     },
     {
       "version": 4,
-      "line": "Best bet and Ideas are two widgets, so each goes on Home by itself, and a delete an agent asks for waits for you each time",
+      "line": "Best bet and Ideas are two widgets, so each goes on Home by itself",
       "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Capture ideas quickly, each with a pitch, a status and a rating, and see the best ones first.",
+    "message": "Rate your ideas so the best ones come first.",
     "keeps": "Your ideas, with their pitch, link, tags, status, rating and notes, are kept in the app.",
     "reaches": "",
     "findings": [

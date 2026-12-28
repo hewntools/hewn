@@ -78,7 +78,10 @@ export interface SecretRequirement {
   steps?: SecretStep[];
   /** One sentence under the paste box (or the sign-in's last step), for what's left once it's saved. */
   afterSave?: string;
-  /** Its name on the connection's page ("Secret for posting"), for one of several. */
+  /**
+   * Kept for its maker, never shown: with two or more secrets each is named from its key in words ("GitHub secret
+   * (Post)"), with one "GitHub secret".
+   */
   label?: string;
   /** The connection is ready without it: nothing asks for it, and it's added when the owner chooses. */
   optional?: boolean;

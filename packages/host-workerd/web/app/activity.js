@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen } from "../kit.js";
 import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
@@ -147,13 +147,13 @@ function activityRow(g, all, showCap) {
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    // The operation and the cadence in words, as the browser writes a time: "Fetch tonight, daily at 6:00 PM" (#653).
+    // The operation and the cadence in words, as the browser writes a time: "for Fetch tonight daily at 6:00 PM" (#653).
     const said = (rest) => {
       const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
-      return m ? [opWords(m[1]), m[2] && cadenceWords(m[2])].filter(Boolean).join(", ") : rest;
+      return m ? [opWords(m[1]), m[2] && runsWhen(m[2])].filter(Boolean).join(" ") : rest;
     };
     // One that paused itself says why in words of its own ("after 3 failures"), not an operation and a cadence.
-    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? `: ${said(sm[2])}` : ""}`;
+    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? ` for ${said(sm[2])}` : ""}`;
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
     const op = opWords(stallOp);
@@ -176,8 +176,10 @@ function activityRow(g, all, showCap) {
       agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
       agent_capabilities: () => {
         if (g.detail === "*") return on(`${subject} sees every app`);
-        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
-        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
@@ -185,6 +187,8 @@ function activityRow(g, all, showCap) {
       config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
+      // OK this version (#869): the owner's OK for a version that went live without it.
+      version_ok: () => ((dot = "ok"), on(`Approved ${g.subject} of`, ref ?? "an app")),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
       // A call that waited (an agent's destructive one, or a hitl one from a page, the owner's Run or a schedule): named
       // for where it came from, as its sheet named it, not "You".

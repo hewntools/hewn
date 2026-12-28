@@ -1,8 +1,8 @@
 {
   "id": "github",
   "name": "GitHub",
-  "purpose": "Follow issues and pull requests in your repositories.",
-  "description": "A connection to GitHub's API with the GitHub secret, a fine-grained token that reads every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says which account the secret belongs to. A second secret, for posting, is optional: you add it by signing in to GitHub through the Hewn Feedback GitHub App, and only create_issue and post_access are given it. create_issue is the one operation that creates anything on GitHub, an issue on hewntools/hewn, and it is hitl: it runs only when you start it or confirm it, which is how Hewn Feedback's Post works. Nothing here changes or deletes anything on GitHub.",
+  "purpose": "Connect your GitHub repositories to Hewn.",
+  "description": "A connection to GitHub's API with the GitHub secret (Token), a fine-grained token that reads every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says which account the secret belongs to. A second secret, for posting, is optional: you add it by signing in to GitHub through the Hewn Feedback GitHub App, and only create_issue and post_access are given it. create_issue is the one operation that creates anything on GitHub, an issue on hewntools/hewn, and it is hitl: it runs only when you start it or confirm it, which is how Hewn Feedback's Post works. Nothing here changes or deletes anything on GitHub.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "link": "https://github.com",
@@ -237,7 +237,7 @@
     },
     {
       "name": "connect",
-      "description": "Sign in for the secret for posting, with GitHub's device sign-in for the Hewn Feedback GitHub App: the first call gives a code to type on GitHub's device page, and each next call (with state) asks GitHub whether it was used. Only the owner runs it, in Hewn.",
+      "description": "Sign in for the GitHub secret (Post), with GitHub's device sign-in for the Hewn Feedback GitHub App: the first call gives a code to type on GitHub's device page, and each next call (with state) asks GitHub whether it was used. Only the owner runs it, in Hewn.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "state": { "type": "string", "maxLength": 4000 } } },
@@ -256,7 +256,7 @@
     },
     {
       "name": "post_access",
-      "description": "Renew the secret for posting when it runs out soon, and see whether it works and which GitHub account it posts as. Renewing keeps a new secret, so it is a write and can't run from a widget. ready is false without it, or when GitHub refuses it.",
+      "description": "Renew the GitHub secret (Post) when it runs out soon, and see whether it works and which GitHub account it posts as. Renewing keeps a new secret, so it is a write and can't run from a widget. ready is false without it, or when GitHub refuses it.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -266,7 +266,7 @@
         "properties": {
           "ready": { "type": "boolean" },
           "login": { "type": ["string", "null"] },
-          "expires": { "type": ["string", "null"], "description": "When the secret for posting runs out (it renews itself), or null." }
+          "expires": { "type": ["string", "null"], "description": "When the GitHub secret (Post) runs out (it renews itself), or null." }
         }
       }
     },

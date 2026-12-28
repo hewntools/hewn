@@ -145,6 +145,7 @@
     .later { list-style: none; margin: 0; padding: 0; }
     .later li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 40px; padding: 4px 8px; margin: 0 -8px; border-radius: 10px; font-size: var(--fs-sm); }
     .later li.link { cursor: pointer; }
+    .later .who { display: block; font-size: var(--fs-xs); color: var(--text-2); }
     .later li.link:hover { background: var(--surface-2); }
     .later .d { color: var(--text-2); font-variant-numeric: tabular-nums; }
     .later .t { overflow-wrap: anywhere; }
@@ -207,6 +208,7 @@
     .dialog-head { margin-bottom: var(--s4); }
     /* A shared occasion's sheet has no avatar: its name, then Close. */
     .dialog-head.plain { grid-template-columns: minmax(0, 1fr) auto; }
+    .head-actions { display: flex; align-items: center; gap: 14px; }
     .more-wrap { position: relative; }
     .more-menu { max-width: min(300px, 80vw); }
     .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }

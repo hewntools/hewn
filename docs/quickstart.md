@@ -61,7 +61,7 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds apps   Claude Code found, signed in on this Hewn
+✔ Builds apps   Claude Code found, signed in
 ✔ Claude -p     uses Claude Code's sign-in
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
@@ -79,7 +79,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
   - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
-  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on what the app can do without opens it with that way back too.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. When the app you installed asks for an optional app, **Not now** opens the app you installed, with that way back too.
   - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
 - **Build an app**:
   - Choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
@@ -92,7 +92,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
 
 ![Get started: Apps for you and your agents. You and your agents on either side of Hewn, wired to the same apps, then three ways in: Start with something ready, Build an app, and Connect something you use](images/get-started.png)
 
-A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done (five on a Hewn run for you, which has no Backups). Pick a part to go back to it. After the first view, each step has **Back** and **Later** (to Home) at its foot, and **Next** until the last. After the way you picked, the same steps come for everyone, one at a time:
+A bar on top shows the steps in six parts: Start, First app, Agents, Approvals, Backups and Done (five on a Hewn run for you, which has no Backups). Pick a part to go back to it. After the first view, each step has **Back** at its foot, with **Later** (to Home) and **Next** until the last. After the way you picked, the same steps come for everyone, one at a time:
 - **Let an agent use your apps**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through the address in the next step.
 - **Reach Hewn from outside**: an address of your own, for your phone and agents in the cloud.
 - **When an agent changes an app**: the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval.

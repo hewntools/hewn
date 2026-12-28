@@ -207,7 +207,7 @@ const OUT = {
       capabilityId: text(),
       entries: list(
         result(
-          { at: text(), caller: text(), via: texts(), operation: text(), outcome: text("ok, or ERROR <code>: <message>"), ms: { type: "number" }, lines: texts("\"| \" for console.log, info and debug, \"! \" for warn and error") },
+          { at: text(), caller: text(), via: texts(), operation: text(), confirmationId: text("A call an allow ran after it stopped waiting: the id of the call that waited"), outcome: text("ok, or ERROR <code>: <message>"), ms: { type: "number" }, lines: texts("\"| \" for console.log, info and debug, \"! \" for warn and error") },
           ["at", "caller", "via", "operation", "outcome", "ms", "lines"],
         ),
         "Newest first",
@@ -343,6 +343,7 @@ export const AGENT_TOOLS: AgentTool[] = [
         capabilityId,
         n: { type: "integer", minimum: 1, maximum: 100, description: "How many calls, newest first (default 20)" },
         operation: str("Only this operation's calls: \"name\", or \"name@2\" for the calls that asked for version 2"),
+        confirmationId: str("Only the call an allow ran after it stopped waiting: the confirmationId its awaiting_confirmation gave"),
       },
       ["capabilityId"],
     ),

@@ -1,10 +1,10 @@
 {
-  "line": "See how your training and recovery are trending over four weeks, from Garmin.",
+  "line": "See how your training trends over four weeks, from Garmin.",
   "tags": [
     "Health",
     "Training"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,11 +15,16 @@
       "version": 2,
       "line": "Dates in your language and time zone, and a read that fails says which part of Garmin failed",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "See how your training and recovery are trending over four weeks, from Garmin.",
-    "keeps": "The last 28 days read from Garmin, a row a day: sleep and sleep stages, steps, overnight HRV, Body Battery charged and drained, and each day's activities added up by kind.",
+    "message": "See how your training trends over four weeks, from Garmin.",
+    "keeps": "The last 28 days read from Garmin are kept in the app, a row a day with sleep, steps, HRV, Body Battery and activities.",
     "reaches": "",
     "findings": [
       {

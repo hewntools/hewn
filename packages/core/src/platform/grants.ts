@@ -7,7 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { abiOf, abiUnsupported, actsInOwnersName, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -266,7 +266,7 @@ export class Grants extends Domain {
     const signIn = signInSecrets(manifest);
     for (const s of req.secrets ?? []) {
       // An optional secret (ABI 2.9) is nothing to allow: the owner adds it on the connection's page, when they choose.
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.label ? { secretLabel: s.label } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);
@@ -573,7 +573,7 @@ export class Grants extends Domain {
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: calling it again asks again.
-    const then = this.waitingOperation(capabilityId, operation)?.hitl && c.codeHash
+    const then = this.waitingHitl(capabilityId, operation) && c.codeHash
       ? "Tell them; once they allow it, it runs then, so don't call it again (a call again waits for them again)."
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
@@ -581,13 +581,19 @@ export class Grants extends Domain {
 
   /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingOperation(capabilityId, operation)?.hitl ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
     const [name, v] = operation.split("@");
     if (!this.registry.getCapability(capabilityId)?.activeVersion) return undefined;
     return this.activeManifest(capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
+  }
+
+  /** Whether the waiting call acts in the owner's name: hitl, or deprecated for a hitl operation (actsInOwnersName). */
+  private waitingHitl(capabilityId: string, operation: string): boolean {
+    const op = this.waitingOperation(capabilityId, operation);
+    return !!op && actsInOwnersName(this.activeManifest(capabilityId), op);
   }
 
   /**
@@ -599,7 +605,7 @@ export class Grants extends Domain {
     requireOwner(owner);
     return this.registry.pendingConfirmations().map((c) => {
       const op = this.waitingOperation(c.capabilityId, c.operation);
-      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: !!op?.hitl, confirm: op ? confirmWords(op, c.input) : null };
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null };
     });
   }
 
@@ -615,7 +621,7 @@ export class Grants extends Domain {
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
     // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
-    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.hitl) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    if (calls.length > 1 && this.waitingHitl(first.capabilityId, first.operation)) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
     // A late allow (decideConfirmation's `ran`) is the one call's own: one by itself here runs, and its result is given.
     if (calls.length === 1) {
       const { ran } = this.decideConfirmation(owner, first.id, true);
@@ -645,21 +651,28 @@ export class Grants extends Domain {
     return { ok: true };
   }
 
-  /** A late allow's run (see decideConfirmation): the owner's own call, on the code the call was asked for. Never throws. */
+  /**
+   * A late allow's run (see decideConfirmation): the agent's own call, as it would have run on an allow in time (the
+   * owner's yes for that one call, on the code it was asked for; anything it calls is asked for as the agent's would
+   * be), with the waiting call's id in the tool's log. Never throws.
+   */
   private async runAllowed(owner: Agent, c: Confirmation): Promise<{ result?: unknown; error?: { code: string; message: string } }> {
     try {
       const cap = this.registry.getCapability(c.capabilityId);
       if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${cap?.displayName ?? cap?.name ?? c.capabilityId} isn't installed now, so the call wasn't run`);
       const code = (await this.loadVersion(c.capabilityId, cap.activeVersion)).code.hash;
       if (code !== c.codeHash) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
+      const agent = this.agentStore.get(c.agentId);
+      if (!agent) throw new PlatformError("not_found", `the agent that asked isn't connected now, so the call wasn't run`);
       const [name, v] = c.operation.split("@");
       // expectCode: the code checked here is the code that runs, even if a version goes live in between.
-      const out = await this.d.invocation.invoke(owner, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [owner.id], undefined, { expectCode: c.codeHash! });
+      const out = await this.d.invocation.invoke(agent, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [agent.id], undefined, { expectCode: c.codeHash!, confirmed: { op: c.operation, code: c.codeHash! }, confirmationId: c.id });
       return { result: out.result };
     } catch (e) {
       const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
       // One refused before it ran leaves no call in Activity: Hewn's log has it.
       if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "awaiting_confirmation") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
       return { error };
     }
   }

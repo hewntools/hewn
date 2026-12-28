@@ -57,21 +57,21 @@ export const claudeSignInCommand = (platformHome: string) => {
 const shArg = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : shWord(p));
 
 /** What a build or a talk says when Claude Code isn't signed in on this Hewn: where to go, and the command to run there. */
-export const notSignedInWords = (platformHome: string) => `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`;
+export const notSignedInWords = (platformHome: string) => `Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:\n${claudeSignInCommand(platformHome)}`;
 
 /** A build or a talk stops with this when Claude Code isn't signed in on this Hewn: retrying won't help. */
 export const notSignedIn = (platformHome: string) => Object.assign(new Error(notSignedInWords(platformHome)), { unavailable: true, notSignedIn: true });
 
 /** Signed in, as Claude Code says, but the run's login failed all the same: expired, or signed out elsewhere. */
 export const signInFailed = (platformHome: string) =>
-  Object.assign(new Error(`Claude Code's sign-in on this Hewn didn't work (it may have expired). Sign it in again, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`), { unavailable: true, notSignedIn: true });
+  Object.assign(new Error(`The Claude Code sign-in stopped working.\nRun this in a terminal on the machine that runs Hewn:\n${claudeSignInCommand(platformHome)}`), { unavailable: true, notSignedIn: true });
 
 /**
  * Its sign-in due for renewal while another run's lock on that stood: one stopped partway through a renewal leaves it,
- * and Claude Code takes it over a minute or so later (traced on 2.1.339). Trying again then works.
+ * and Claude Code takes it over a minute or so later (traced on 2.1.339). Trying again then works: a passing fault, so
+ * the build tries again (no `unavailable`), and its words are the last attempt's if none gets through.
  */
-export const renewalHeld = () =>
-  new Error("Claude Code's sign-in on this Hewn was being renewed by another of its runs, which stopped partway. Claude Code takes the renewal over within a minute or two: try again then.");
+export const renewalHeld = () => new Error("A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.");
 
 /**
  * Signed in, but `claude -p` didn't use the sign-in, and Claude Code's own help says `--bare` (which "never reads OAuth
@@ -187,17 +187,18 @@ export const forgetKeychainPasswords = () => passwords.clear();
 
 /** Claude Code's keychain on this Hewn couldn't be opened, or isn't intact (its link, its password): sign in again. */
 export const keychainBroken = (platformHome: string) =>
-  Object.assign(new Error(`Claude Code's sign-in on this Hewn can't be opened (its keychain isn't intact). Sign it in again, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`), { unavailable: true, notSignedIn: true });
+  Object.assign(new Error(`The Claude Code keychain is damaged.\nRun this in a terminal on the machine that runs Hewn:\n${claudeSignInCommand(platformHome)}`), { unavailable: true, notSignedIn: true });
 
 /** Its keychain's folder holds what Hewn didn't make (a link, another file in the keychain's place): Hewn leaves it alone. */
 export const keychainForeign = (platformHome: string) =>
-  Object.assign(new Error(`Claude Code's sign-in on this Hewn can't be opened: its keychain's folder holds files from elsewhere, and they're left as they are. Sign it in again, in a terminal on the machine that runs Hewn, which says what to do: ${claudeSignInCommand(platformHome)}`), {
+  Object.assign(new Error(`The Claude Code keychain folder holds files from elsewhere.\nRun this in a terminal on the machine that runs Hewn to see what to do:\n${claudeSignInCommand(platformHome)}`), {
     unavailable: true,
     notSignedIn: true,
   });
 
 /** The Keychain didn't answer (a timeout, an error that isn't "not there" or "wrong password"): nothing Hewn can tell is wrong. */
-export const keychainUnclear = () => new Error("Claude Code's keychain on this Hewn couldn't be opened just now: the Keychain didn't answer. Try again in a moment.");
+// A passing fault, like renewalHeld: the build tries again.
+export const keychainUnclear = () => new Error("The Keychain didn't answer when the Claude Code keychain was opened.\nTry again in a moment.");
 
 /**
  * "open": there, intact and unlocked; "missing": none yet (never signed in); "broken": Hewn's own but not intact (the
@@ -325,9 +326,11 @@ export async function makeClaudeKeychain(platformHome: string): Promise<Keychain
   return claudeKeychain(platformHome);
 }
 
-/** What Hewn tells you when Claude Code's keychain folder holds what Hewn didn't make: in the terminal only. */
-export const keychainForeignHelp = (platformHome: string) =>
-  `Claude Code's keychain folder on this Hewn (${claudeKeychainDir(platformHome)}) holds files from elsewhere, and they're left as they are. Look at what's there and move it away yourself, then sign in again: ${claudeSignInCommand(platformHome)}`;
+/** The fact when Claude Code's keychain folder holds what Hewn didn't make: one line (doctor shows its fix beside it). */
+export const keychainForeignFact = (platformHome: string) => `The Claude Code keychain folder (${claudeKeychainDir(platformHome)}) holds files from elsewhere.`;
+
+/** What Hewn tells you when Claude Code's keychain folder holds what Hewn didn't make: in the terminal only, the fact, then what to do. */
+export const keychainForeignHelp = (platformHome: string) => `${keychainForeignFact(platformHome)}\nMove those files away, then run:\n${claudeSignInCommand(platformHome)}`;
 
 /**
  * Uninstall: Claude Code's keychain on this Hewn and its link, where Hewn can tell they're its own, and its password in
@@ -340,8 +343,8 @@ export async function removeClaudeKeychain(platformHome: string) {
   const removed = keychainFolders(platformHome) === "none" || removeKeychainFiles(platformHome);
   const deleted = await security(["delete-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE, "-a", keychainAccount(platformHome), yourLoginKeychain()]);
   // 44: it wasn't there.
-  if (deleted.status !== 0 && deleted.status !== 44) throw new Error(`The password of Claude Code's keychain on this Hewn couldn't be removed from your login keychain ("Hewn: Claude Code's keychain"): the Keychain didn't answer. Remove it in Keychain Access.`);
-  if (!removed) throw new Error(`Claude Code's keychain folder on this Hewn (${claudeKeychainDir(platformHome)}) holds files from elsewhere, and they were left as they are: look at what's there and remove it yourself.`);
+  if (deleted.status !== 0 && deleted.status !== 44) throw new Error(`The Keychain didn't answer when the password of the Claude Code keychain was removed.\nRemove "Hewn: Claude Code's keychain" in Keychain Access.`);
+  if (!removed) throw new Error(`The Claude Code keychain folder (${claudeKeychainDir(platformHome)}) holds files from elsewhere.\nRemove those files yourself.`);
 }
 
 /** A home a run replaced with a link (or a file) is removed, never followed: Claude Code is then not signed in. */
@@ -520,22 +523,22 @@ export async function claudeSignIn(platformHome: string, o: { io: SignInIO; extr
   // place goes; never one whose folder holds what Hewn didn't make.
   const keychain = await makeClaudeKeychain(platformHome);
   if (keychain !== "open") {
-    o.io.print(keychain === "foreign" ? `✖ ${keychainForeignHelp(platformHome)}` : keychain === "unclear" ? `✖ The Keychain didn't answer just now. Try again: ${claudeSignInCommand(platformHome)}` : "✖ Claude Code's keychain on this Hewn couldn't be made. Run hewn doctor.");
+    o.io.print(keychain === "foreign" ? `✖ ${keychainForeignHelp(platformHome)}` : keychain === "unclear" ? `✖ The Keychain didn't answer just now.\nTry again:\n${claudeSignInCommand(platformHome)}` : "✖ The Claude Code keychain couldn't be made.\nRun hewn doctor.");
     return false;
   }
   const code = await (o.run ?? runAttached)(claude, ["auth", "login", ...(o.extra ?? [])], claudeEnv(platformHome, process.env), home);
   if (code !== 0) {
     // Its keychain was made afresh for this sign-in: whatever login was there is gone.
-    o.io.print(`\n✖ The sign-in didn't finish${code === 127 ? ` (${claude} didn't start)` : ""}, so Claude Code is now signed out on this Hewn: its builds wait until you sign in again: ${claudeSignInCommand(platformHome)}`);
+    o.io.print(`\n✖ The sign-in didn't finish${code === 127 ? ` because ${claude} didn't start` : ""}.\nBuilds stop until you sign Claude Code in again:\n${claudeSignInCommand(platformHome)}`);
     return false;
   }
   const ok = await claudeSignedIn(platformHome, o.ask, true);
   if (ok === undefined) {
     o.io.print(`\n✖ It isn't clear whether the sign-in took: asked, Claude Code didn't answer yes or no (${claudeSignInUnclear(platformHome)}).`);
-    o.io.print(`  Ask again: hewn builder status. If it still can't tell, run hewn doctor; if it says not signed in: ${claudeSignInCommand(platformHome)}`);
+    o.io.print(`  Ask again with hewn builder status.\n  If the answer is still unclear, run hewn doctor.\n  If hewn doctor says Claude Code is not signed in, run:\n  ${claudeSignInCommand(platformHome)}`);
     return false;
   }
-  o.io.print(ok ? "\n✔ Claude Code is signed in for this Hewn." : `\n✖ Claude Code isn't signed in for this Hewn. Try again: ${claudeSignInCommand(platformHome)}`);
+  o.io.print(ok ? "\n✔ Claude Code is signed in." : `\n✖ Claude Code is not signed in.\nTry again:\n${claudeSignInCommand(platformHome)}`);
   return ok;
 }
 

@@ -4,7 +4,7 @@ Everything lives in the Hewn home folder, `~/.hewn` (or wherever `HEWN_HOME` poi
 
 Settings › Data has most of this page in one place:
 
-![Settings › Data: a warning that backups are on the same disk as your data; Backups, last made just now, every night, keeping 7 daily and 4 weekly, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Data per app, 100 MB; Install from a file or link; and Deleted apps, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
+![Settings › Data: a warning that backups are on the same disk as the data; Backups, last made just now, every night, keeping 7 daily and 4 weekly, with Back up now; the backup folder, ~/.hewn-backups, with Change; Keep call logs, 2 weeks; Data per app, 100 MB; Install from a file or link; and Deleted apps, Gift Ideas, with Delete forever and Restore](images/settings-data.png)
 
 ## Backups
 

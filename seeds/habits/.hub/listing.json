@@ -1,5 +1,5 @@
 {
-  "line": "Check off a few daily habits and keep your streaks going.",
+  "line": "Keep a streak going on a few daily habits.",
   "tags": [
     "Health",
     "Daily"
@@ -28,12 +28,12 @@
     },
     {
       "version": 5,
-      "line": "A delete an agent asks for waits for you each time, one call at a time, and the brief line no longer names Habits twice",
+      "line": "A delete an agent asks for waits for you each time",
       "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Check off a few daily habits and keep your streaks going.",
+    "message": "Keep a streak going on a few daily habits.",
     "keeps": "Your habits, when each was added and the days you checked each one off are kept in the app.",
     "reaches": "",
     "findings": [

@@ -290,6 +290,7 @@ export class Platform {
 
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
   rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
+  okVersion(owner: Agent, capabilityId: string, version: number): void { this.d.data.okVersion(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
   exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
@@ -328,7 +329,7 @@ export class Platform {
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
   hubUpdates(owner: Agent, shelf: ShelfTool[]): HubUpdate[] { return this.d.sharing.hubUpdates(owner, shelf); }
-  hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId); }
+  hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string, after?: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId, after); }
   hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
   setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
   /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
@@ -412,7 +413,7 @@ export class Platform {
 
   createUiTicket(capabilityId: string): string { return this.d.sessions.createUiTicket(capabilityId); }
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiTicket(ticket, capabilityId); }
-  createUiRenewal(capabilityId: string): string { return this.d.sessions.createUiRenewal(capabilityId); }
+  createUiRenewal(capabilityId: string, opened?: { version: number; liveCount: number }): string { return this.d.sessions.createUiRenewal(capabilityId, opened); }
   redeemUiRenewal(renewal: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiRenewal(renewal, capabilityId); }
   uiAgent(session: string | undefined, capabilityId: string): Agent | undefined { return this.d.sessions.uiAgent(session, capabilityId); }
   createWebTicket(owner: Agent): string { return this.d.sessions.createWebTicket(owner); }
@@ -477,7 +478,7 @@ export class Platform {
   invoke(agent: Agent, req: InvokeRequest, trace?: string[], within?: Deadline | number, opts?: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent }) { return this.d.invocation.invoke(agent, req, trace, within, opts); }
   recentFailures(owner: Agent, capabilityId: string) { return this.d.invocation.recentFailures(owner, capabilityId); }
   logLines(capabilityId: string, n: number): string[] { return this.d.invocation.logLines(capabilityId, n); }
-  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
+  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string; confirmationId?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
   callLogHeadsFor(owner: Agent, capabilityId: string, n: number) { return this.d.invocation.callLogHeadsFor(owner, capabilityId, n); }
   callLogEntryFor(owner: Agent, capabilityId: string, id: number) { return this.d.invocation.callLogEntryFor(owner, capabilityId, id); }
 

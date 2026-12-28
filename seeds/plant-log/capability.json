@@ -1,7 +1,7 @@
 {
   "id": "plant-log",
   "name": "Plant Log",
-  "purpose": "Keep track of when your houseplants were watered and fed, and see which ones need water today.",
+  "purpose": "See which houseplants need water today.",
   "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 160,
@@ -159,7 +159,7 @@
         "required": ["deleted"],
         "properties": { "deleted": { "type": "boolean" } }
       },
-      "confirm": { "title": "Delete this plant?", "summary": "The history and photo of the plant are deleted too.", "action": "Delete" }
+      "confirm": { "title": "Delete a plant?", "summary": "The history and photo of the plant are deleted too.", "action": "Delete" }
     },
     {
       "name": "log_event",

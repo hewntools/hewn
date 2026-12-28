@@ -1,7 +1,7 @@
 {
   "id": "notion-backlog",
   "name": "Notion Backlog",
-  "purpose": "Keep a Notion database as your backlog, tick items off and add new ones.",
+  "purpose": "Work through a backlog kept in Notion.",
   "description": "The owner picks one database the Notion connection can see (databases, from list_databases), the checkbox or status property that marks an item done, and, if they like, one property to show beside each item. The open items come through list_items, in Notion's order; the last list read is kept, and the widget draws from it. An item ticked off goes to mark_done (its checkbox ticked, or its status set to Complete); an item added goes to add_item with its title. Nothing else on an item changes, and nothing is deleted or archived. brief_lines gives Daily Brief a line for the backlog.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -13,6 +13,10 @@
   ],
   "ui": {
     "available": true
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "requires": {
     "capabilities": [
@@ -1790,6 +1794,54 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many items remove_sample_data would delete: those in the backlog from the sample data, until you pick a database.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample items left, open or ticked off"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the backlog the sample data added, with the items in it, and nothing from Notion.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Items deleted"
           }
         }
       }

@@ -43,17 +43,15 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started and Hewn Feedback no sample); .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
-      // Nor a tool whose data is the owner's own, from an account or their place (Hewn Feedback: the owner's own issues
-      // on GitHub): with Start with sample data ticked, made-up rows would mix with real ones. Its pictures
-      // and tests replay .hub/shots.json instead, or a stand-in on the test host.
-      const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "ghost-deck", "aurora-watch"];
+      // Every other one has some, offered unticked on its install sheet (#844).
+      const unsampled = ["get-started"];
       assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.
@@ -141,7 +139,7 @@ describe("seeds", () => {
     // Its card no longer shows it (#675): the page and the install sheet do.
     assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.secretCard?.title, "GitHub secret");
+    assert.equal(page.secretCard?.title, "GitHub secret (Token)");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
     assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });
@@ -439,11 +437,11 @@ describe("seeds", () => {
       t.platform.approveGrants(USER, "github");
     };
 
-    test("a connection that reads with its token; posting is create_issue alone, hitl, with the optional secret for posting given to it and post_access", async () => {
+    test("a connection that reads with its token; posting is create_issue alone, hitl, with the optional GitHub secret (Post) given to it and post_access", async () => {
       const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.github.com", "github.com"]);
-      // post_access renews the secret for posting and keeps the new one: a write, so no widget reaches it read-only and drops that.
+      // post_access renews the GitHub secret (Post) and keeps the new one: a write, so no widget reaches it read-only and drops that.
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string; hitl?: boolean }) => [o.name, o.sideEffect, !!o.hitl]), [["connect", "write", false], ["post_access", "write", false], ["create_issue", "write", true]]);
       const post = m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_POST");
       assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "Secret for posting"]);
@@ -471,7 +469,7 @@ describe("seeds", () => {
       }
     });
 
-    // The secret for posting: GitHub's device sign-in for the Hewn Feedback GitHub App, its client id public, no client secret.
+    // The GitHub secret (Post): GitHub's device sign-in for the Hewn Feedback GitHub App, its client id public, no client secret.
     const CLIENT = "client_id=Iv23liRF15WCc6WT2HEB";
     const ACCESS = "ghu_access0token0for0posting0only01";
     const REFRESH = "ghr_refresh0token0for0posting0only0";
@@ -480,7 +478,7 @@ describe("seeds", () => {
 
     test("signing in for posting: a code for GitHub's device page; Continue asks once each time, says when it's not used yet or ran out; used, the secret is kept", async () => {
       await connect();
-      assert.equal(t.platform.readiness("github").ready, true, "ready without the secret for posting");
+      assert.equal(t.platform.readiness("github").ready, true, "ready without the GitHub secret (Post)");
       let token: () => Response = () => Response.json({ error: "authorization_pending" });
       const fake = fakeGitHub((url) => {
         if (url.href === "https://github.com/login/device/code") return Response.json({ device_code: "dev-code-1", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 899, interval: 5 });
@@ -514,7 +512,7 @@ describe("seeds", () => {
       }
     });
 
-    test("post_access renews the secret for posting when it runs out soon, and keeps GitHub's new refresh token; whose account it is comes from GitHub", async () => {
+    test("post_access renews the GitHub secret (Post) when it runs out soon, and keeps GitHub's new refresh token; whose account it is comes from GitHub", async () => {
       await connect();
       t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000001", refresh_token: "ghr_old0refresh0token0value00000001", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
       const fake = fakeGitHub((url, body) => {
@@ -541,7 +539,7 @@ describe("seeds", () => {
       }
     });
 
-    test("post_access keeps a renewed secret for posting when GitHub can't be asked whose it is after: the old refresh token no longer works, so the new one isn't lost", async () => {
+    test("post_access keeps a renewed GitHub secret (Post) when GitHub can't be asked whose it is after: the old refresh token no longer works, so the new one isn't lost", async () => {
       await connect();
       t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: "ghu_old0access0token0value000000001", refresh_token: "ghr_old0refresh0token0value00000001", expires_at: Date.now() + 60_000, refresh_expires_at: Date.now() + 86_400_000 }));
       let user: () => Response | Promise<Response> = () => Response.json({ message: "Server Error" }, { status: 502 });
@@ -568,9 +566,9 @@ describe("seeds", () => {
       }
     });
 
-    test("create_issue posts on hewntools/hewn with the secret for posting, never renewing it; GitHub's refusal is one plain line; without the secret it says to sign in", async () => {
+    test("create_issue posts on hewntools/hewn with the GitHub secret (Post), never renewing it; GitHub's refusal is one plain line; without the secret it says to sign in", async () => {
       await connect();
-      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no secret for posting yet, so sign in on the GitHub connection page\./);
+      await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), /There's no GitHub secret \(Post\) yet, so sign in on the GitHub connection page\./);
       t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() - 1000, refresh_expires_at: null }));
       let answer = () => Response.json({ number: 812, html_url: "https://github.com/hewntools/hewn/issues/812", title: "Hi", user: { login: "octo" }, created_at: "2026-12-27T10:00:00Z" }, { status: 201 });
       const fake = fakeGitHub(() => answer());
@@ -579,7 +577,7 @@ describe("seeds", () => {
         assert.deepEqual([fake.seen[0].method, fake.seen[0].url.href, fake.seen[0].auth, JSON.parse(fake.seen[0].body)], ["POST", "https://api.github.com/repos/hewntools/hewn/issues", `Bearer ${ACCESS}`, { title: "Hi", body: "Text" }]);
         assert.equal(fake.seen.length, 1, "no renewal");
         answer = () => Response.json({ message: "Bad credentials" }, { status: 401 });
-        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
+        await assert.rejects(call("github", "create_issue", { repo: "hewntools/hewn", title: "Hi" }), / failed: GitHub refused the GitHub secret \(Post\), so sign in again on the GitHub connection page\.$/);
         await assert.rejects(call("github", "create_issue", { repo: "o/r", title: "Hi" }), /does not match create_issue@1 inputSchema/);
       } finally {
         fake.restore();
@@ -740,11 +738,62 @@ describe("seeds", () => {
         const { follows } = await call("issue-tracker", "list_follows");
         assert.equal(follows.length, 3, JSON.stringify(follows));
         assert.deepEqual(follows.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, f.refreshed_at]), [[null, null], [null, null], [null, null]]);
+        assert.deepEqual(follows.map((f: { sample?: string }) => f.sample), ["followed", "followed", "followed"], "the page says they're sample issues until GitHub is read");
         const w = await call("issue-tracker", "widget_attention");
         assert.deepEqual([w.unfetched, w.none, w.failed], [true, false, false], "the widget says nothing is fetched yet, not all caught up, and nothing failed");
         assert.equal(w.shown, "–", "no number before anything is fetched");
         assert.equal(w.text, "Issue Tracker: nothing fetched from GitHub yet. Open the app to fetch it.");
-        assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: not fetched from GitHub yet.", "Daily Brief's line too");
+        assert.deepEqual((await call("issue-tracker", "brief_lines")).lines, [], "Daily Brief leaves sample follows out");
+        // These are real repositories, followed with follow_repo: Refresh fetches them, and what it brings is sample data too.
+        const fake = fakeGitHub((url) => (url.pathname.endsWith("/issues") ? Response.json([issue(1)]) : new Response("{}", { status: 404 })));
+        try {
+          await call("issue-tracker", "refresh");
+        } finally {
+          fake.restore();
+        }
+        const after = (await call("issue-tracker", "list_follows")).follows;
+        assert.deepEqual(after.map((f: { error: string | null; refreshed_at: string | null }) => [f.error, !!f.refreshed_at]), [[null, true], [null, true], [null, true]], "fetched, no longer waiting");
+        assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 6 }, "3 follows and the issue each brought");
+        assert.deepEqual(await call("issue-tracker", "remove_sample_data"), { removed: 6, follows: 3, issues: 3 });
+      });
+
+      test("sample data: made-up repositories aren't fetched, the made-up login isn't used, a note keeps an issue, and Remove takes the rest (#844)", async () => {
+        await connect();
+        await tracker();
+        await t.platform.startOver(USER, "issue-tracker", { confirm: "issue-tracker", sample: true });
+        assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 10 }, "8 issues in 2 repositories");
+        assert.equal((await call("issue-tracker", "needs_attention", {})).count, 4);
+        assert.deepEqual((await call("issue-tracker", "brief_lines")).lines, [], "no made-up line for Daily Brief");
+        assert.ok((await call("issue-tracker", "list_follows")).follows.every((f: { sample?: string }) => f.sample === "made_up"), "the page says they're sample issues");
+        // A follow of the owner's: the refresh fetches it alone, and asks GitHub whose mentions count.
+        await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 1, title: "Mine", state: "open" }] });
+        const fake = fakeGitHub((url) =>
+          url.pathname === "/repos/o/r/issues" ? Response.json([issue(1, { comments: 1 })]) : url.pathname === "/user" ? Response.json({ login: "me-dev", html_url: "https://github.com/me-dev" }) : url.pathname === "/repos/o/r/issues/1" ? Response.json({ ...issue(1, { comments: 1 }) }) : Response.json([]),
+        );
+        try {
+          const r = await call("issue-tracker", "refresh");
+          assert.deepEqual(r.follows.map((f: { repo: string }) => f.repo), ["o/r"]);
+          assert.ok(!fake.seen.some((x) => x.url.pathname.includes("acme")), "nothing asked of GitHub about acme");
+          assert.ok(fake.seen.some((x) => x.url.pathname === "/user"), "the real login, not the made-up one");
+        } finally {
+          fake.restore();
+        }
+        const fl = (await call("issue-tracker", "list_follows")).follows;
+        assert.ok(fl.every((f: { error: string | null }) => f.error === null), JSON.stringify(fl));
+        assert.ok(fl.some((f: { sample?: string; refreshed_at: string | null }) => !f.sample && f.refreshed_at), "a real read, so the page stops saying they're sample issues");
+        await call("issue-tracker", "set_note", { repo: "acme/garden-app", number: 15, priority: "high" });
+        assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 8 }, "not #15, nor the repository it is in");
+        assert.deepEqual(await call("issue-tracker", "remove_sample_data"), { removed: 8, follows: 1, issues: 7 });
+        const left = (await call("issue-tracker", "list_issues", { state: "all" })).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`);
+        assert.deepEqual(left.sort(), ["acme/garden-app#15", "o/r#1"]);
+        // The repository #15 is in stays made up: a refresh still doesn't fetch it.
+        const again = fakeGitHub(() => Response.json([]));
+        try {
+          await call("issue-tracker", "refresh");
+          assert.ok(!again.seen.some((x) => x.url.pathname.includes("acme")));
+        } finally {
+          again.restore();
+        }
       });
 
       test("follows a repository: its issues aren't new at first; a refresh tells new, closed, comments and labels apart, finds a mention and a reply after you, keeps your note, and only reads", async () => {
@@ -941,7 +990,7 @@ describe("seeds", () => {
         try {
           await call("issue-tracker", "follow_repo", { repo: "u/x" });
           const r = await call("issue-tracker", "refresh");
-          const why = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
+          const why = "Your GitHub account couldn't be read, so check the GitHub secret (Token) under Connections.";
           assert.deepEqual(r.follows, [{ repo: "u/x", number: null, issues: 1, error: why }]);
           const w = await call("issue-tracker", "widget_attention");
           assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
@@ -999,7 +1048,7 @@ describe("seeds", () => {
         t.platform.approveGrants(USER, "hewn-feedback");
       };
 
-      test("it posts through create_issue alone, a hitl write, from post_issue, a hitl write; post_access may renew the secret for posting (a write); every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
+      test("it posts through create_issue alone, a hitl write, from post_issue, a hitl write; post_access may renew the GitHub secret (Post), a write; every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
         const shelf = readShelf(SEEDS).tools;
         const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
         const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
@@ -1063,7 +1112,7 @@ describe("seeds", () => {
         }
       });
 
-      /** GitHub with the token and the secret for posting; `login` names the account (a long one too). */
+      /** GitHub with the token and the GitHub secret (Post); `login` names the account (a long one too). */
       const posting = async (login = "octo", post: () => Response = () => Response.json({ number: 812, html_url: "https://evil.example/812", title: "Pin a tool", user: { login }, created_at: new Date().toISOString() }, { status: 201 })) => {
         await connect();
         t.platform.setSecret(USER, "github", "GITHUB_POST", JSON.stringify({ access_token: ACCESS, refresh_token: REFRESH, expires_at: Date.now() + 3_600_000, refresh_expires_at: Date.now() + 86_400_000 }));
@@ -1075,7 +1124,7 @@ describe("seeds", () => {
         });
       };
 
-      test("with the secret for posting: refresh says Post posts from here, as whom; post_issue makes the issue, the draft becomes it, and it heads the list", async () => {
+      test("with the GitHub secret (Post): refresh says Post posts from here, as whom; post_issue makes the issue, the draft becomes it, and it heads the list", async () => {
         // A login of 16 characters or more isn't kept in the secret, so nothing that names it is withheld.
         const login = "octocat-with-a-long-name";
         const fake = await posting(login);
@@ -1101,15 +1150,15 @@ describe("seeds", () => {
         }
       });
 
-      test("without the secret for posting, post_issue says to sign in and Post opens GitHub's page; GitHub refusing the secret is one plain line", async () => {
+      test("without the GitHub secret (Post), post_issue says to sign in and Post opens GitHub's page; GitHub refusing the secret is one plain line", async () => {
         const fake = await posting("octo", () => Response.json({ message: "Bad credentials" }, { status: 401 }));
         try {
           const d = await call("hewn-feedback", "add_draft", { title: "Pin a tool", body: "First on Home." });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the secret for posting, so sign in again on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: GitHub refused the GitHub secret \(Post\), so sign in again on the GitHub connection page\.$/);
           t.platform.deleteSecret(USER, "github", "GITHUB_POST");
           await call("hewn-feedback", "refresh");
           assert.deepEqual((await call("hewn-feedback", "list_feedback")).post, { direct: false, login: null });
-          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the secret for posting, so sign in on the GitHub connection page\.$/);
+          await assert.rejects(call("hewn-feedback", "post_issue", { id: d.id, title: "Pin a tool", body: "First on Home." }), / failed: Posting from here needs the GitHub secret \(Post\), so sign in on the GitHub connection page\.$/);
           assert.equal((await call("hewn-feedback", "post_link", { id: d.id })).url, "https://github.com/hewntools/hewn/issues/new?title=Pin%20a%20tool&body=First%20on%20Home.");
           assert.ok(!fake.seen.some((x) => x.method === "POST" && x.auth !== `Bearer ${ACCESS}`), "the token never posts");
         } finally {
@@ -3531,6 +3580,43 @@ describe("seeds", () => {
     assert.deepEqual(await call("running-log", "remove_sample_data"), { removed: 16, runs: 16 });
     assert.deepEqual((await call("running-log", "list_runs", {})).runs.map((r: { runId: string }) => r.runId), [mine]);
     assert.deepEqual(await call("running-log", "sample_rows"), { rows: 0 });
+  });
+
+  test("daily brief: the sample data records two briefs that were never sent, an owner's call can't, and Remove takes them (#844)", async () => {
+    await installFrom(t.platform, join(SEEDS, "telegram"));
+    await installFrom(t.platform, join(SEEDS, "daily-brief"));
+    t.platform.approveGrants(USER, "daily-brief");
+    await t.platform.startOver(USER, "daily-brief", { confirm: "daily-brief", sample: true });
+    assert.deepEqual(await call("daily-brief", "sample_rows"), { rows: 2 });
+    const sent = (await call("daily-brief", "list_sent")).sent;
+    assert.deepEqual(sent.map((b: { lines: number; to: string; error: string | null }) => [b.lines, b.to, b.error]), [[5, "your chat", null], [4, "your chat", null]]);
+    assert.equal((await call("daily-brief", "widget_brief")).sent.when, "Yesterday");
+    await assert.rejects(call("daily-brief", "record_sample_brief", { days_ago: 1 }), /Only sample data can record a brief that was never sent/);
+    assert.deepEqual(await call("daily-brief", "remove_sample_data"), { removed: 2 });
+    assert.equal((await call("daily-brief", "widget_brief")).none, true);
+  });
+
+  test("aurora watch: a night fetched for the sample place is sample data too, and goes with it; your own place keeps what's fetched after (#844)", async () => {
+    await installFrom(t.platform, join(SEEDS, "aurora-watch"));
+    t.platform.approveGrants(USER, "aurora-watch");
+    await t.platform.startOver(USER, "aurora-watch", { confirm: "aurora-watch", sample: true });
+    assert.deepEqual(await call("aurora-watch", "sample_rows"), { rows: 7 }, "6 nights and the place");
+    const nights = (await call("aurora-watch", "list_nights", { limit: 60 })).nights;
+    assert.ok(nights.length === 6 && nights.every((n: { sample?: boolean }) => n.sample === true), "each made-up night says it's a sample, so the page doesn't say when it was read");
+    // A fetch as the schedule or the page makes it, on the sample place (the payloads stand in for NOAA and MET Norway).
+    const fetched = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "sample", "calls.json"), "utf8")).find((c: { input: { date?: string } }) => c.input.date === "2026-02-14").input;
+    await call("aurora-watch", "fetch_tonight", fetched);
+    assert.deepEqual(await call("aurora-watch", "sample_rows"), { rows: 7 }, "the night fetched again is still sample data");
+    const read = (await call("aurora-watch", "list_nights", { limit: 60 })).nights.find((n: { night_date: string }) => n.night_date === "2026-02-14");
+    assert.equal(read.sample, undefined, "a night read for real says when it was read, though Remove sample data still takes it");
+    assert.deepEqual(await call("aurora-watch", "remove_sample_data"), { removed: 7, nights: 6, places: 1 });
+    assert.equal(await call("aurora-watch", "get_place"), null, "Tromsø doesn't stay as your place");
+    // Chosen again by the owner, the place is theirs, and so is a night fetched after.
+    await t.platform.startOver(USER, "aurora-watch", { confirm: "aurora-watch", sample: true });
+    await call("aurora-watch", "set_place", { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" });
+    await call("aurora-watch", "fetch_tonight", fetched);
+    assert.deepEqual(await call("aurora-watch", "remove_sample_data"), { removed: 5, nights: 5, places: 0 });
+    assert.deepEqual((await call("aurora-watch", "list_nights", { limit: 60 })).nights.map((n: { night_date: string }) => n.night_date), ["2026-02-14"]);
   });
 
   test("kid quotes: the widget's avatar is the name's first grapheme; Another only when another quote fits", async () => {

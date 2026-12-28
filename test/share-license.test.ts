@@ -8,7 +8,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { USER } from "@hewntools/core/auth.ts";
 import { packBundle, unpackBundle } from "@hewntools/core/bundle.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
-import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, licenseIdOf } from "@hewntools/core/licenses.ts";
+import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile } from "@hewntools/core/licenses.ts";
 import { ABI_FEATURES, validateManifest } from "@hewntools/core/manifest.ts";
 import { editJson, installFrom, SEED, setup } from "./helpers.ts";
 
@@ -86,7 +86,7 @@ describe("a license on a shared tool", () => {
     // Shared as all rights reserved, it arrives without a license: another Hewn's sheet starts at all rights reserved, and says why.
     other = setup();
     const preview = await other.platform.stageBundle(USER, bundle);
-    assert.equal(preview.license, null);
+    assert.deepEqual([preview.license, preview.licenseFile], [null, false]);
     await other.platform.settle((await other.platform.installBundle(USER, preview.token, { name: "Running Log", sample: true })).buildId);
     assert.deepEqual(((x) => [x.id, x.why])((await other.platform.shareCheck(USER, "running-log")).license), ["none", "arrived-without"]);
     // A purge forgets the choice.
@@ -184,7 +184,7 @@ describe("a license on a shared tool", () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "none" });
     const o = await forked((await t.platform.shareBundle(USER, "running-log")).bundle, true);
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn" }], "the owner's changes are theirs");
+    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn", kept: false }], "the owner's changes are theirs");
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: Apache-2\.0/);
     assert.equal((await o.platform.setShareLicense(USER, "running-log", { license: "Apache-2.0" })).id, "Apache-2.0", "its own license is no change");
     const shared = (await o.platform.shareBundle(USER, "running-log")).bundle;
@@ -237,13 +237,112 @@ describe("a license on a shared tool", () => {
     assert.ok(!license.includes("Someone Else"), "the fork's edit to the LICENSE it came with isn't the notice that travels on");
   });
 
-  test("a fork of an app whose manifest names no license keeps the license its LICENSE file is (#825)", async () => {
+  /** A fork of Running Log, its manifest naming no license, that came with `license` as its LICENSE. */
+  const forkWith = async (license: string) => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    return forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(license) }, sidecar));
+  };
+
+  test("a fork of an app whose manifest names MIT is locked at MIT (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const o = await forked((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why], ["MIT", "fork"]);
+    await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "GPL-3.0-or-later" }), /a fork keeps the license of Running Log: MIT/);
+  });
+
+  test("a fork of an app whose manifest names no license is locked at all rights reserved, though its LICENSE is MIT, and that LICENSE goes as it came (#825)", async () => {
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    const o = await forkWith(theirs);
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why, l.fork], ["none", "fork", { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper", kept: true }]);
+    await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: none/);
+    // Both authors are named, above the original's LICENSE, which goes as it came.
+    const year = new Date().getUTCFullYear();
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.\n\n${KEPT_LICENSE}\n\n${theirs}`);
+  });
+
+  test("a fork locked at all rights reserved names both authors with no LICENSE to carry, the owner's name included (#825)", async () => {
+    const o = await forkWith("  \n");
+    await o.platform.setShareLicense(USER, "running-log", { holder: "Ada Lovelace" });
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    const year = new Date().getUTCFullYear();
+    assert.deepEqual([l.id, l.fork?.line, l.copyright], ["none", "Forked from Running Log", `Copyright (c) ${year} Ada Lovelace`]);
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.`);
+  });
+
+  test("an install sheet for a bundle with a LICENSE and no license named shows the file, never an id read from it", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    other = setup();
+    const p = await other.platform.stageBundle(USER, packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    assert.deepEqual([p.license, p.licenseFile], [null, true]);
+  });
+
+  test("a LICENSE never gives a fork a license, whatever it says: restricted texts, other licenses, BSD, ISC (#825)", async () => {
+    for (const license of [
+      TEXT_MIT("Copyright (c) 2025 Grace Hopper, commercial use prohibited"),
+      `Forked from X by Y who forbids redistribution\n${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}`,
+      "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n",
+      "ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n",
+    ]) {
+      const o = await forkWith(license);
+      assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none", license.slice(0, 60));
+      other?.cleanup();
+      other = undefined;
+    }
+  });
+
+  test("a fork whose original came with a blank LICENSE is locked at all rights reserved, with no file to carry (#825)", async () => {
+    const o = await forkWith("  \n\n \t\n");
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why, l.fork?.kept], ["none", "fork", false]);
+  });
+
+  test("a fork locked at all rights reserved shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const theirs = `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nThe logo is mine.\n`;
+    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "All mine now.\n"));
+    assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none");
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}`), license);
+    assert.doesNotMatch(license, /All mine now/);
+  });
+
+  test("a fork whose original can't be read shares its own LICENSE as it is (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    const o = await forked(packBundle({ ...files, LICENSE: bytes(theirs) }, sidecar));
+    // The stored files of the version it came from, gone.
+    const sharing = (o.platform as any).d.sharing;
+    const load = sharing.loadVersion.bind(sharing);
+    sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.ok(license.includes("Grace Hopper"), "the notice of the original author stays");
+    assert.ok(license.endsWith(theirs), license.slice(-200));
+  });
+
+  test("a fork whose original can't be read, from an app whose manifest names no license, is credited by its own LICENSE and locked at all rights reserved (#825)", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
     const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    const sharing = (o.platform as any).d.sharing;
+    const load = sharing.loadVersion.bind(sharing);
+    sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.arrivedWithout], ["MIT", "fork", false]);
+    // Its own copy travels, not the original's: Share… doesn't say the original's goes unchanged.
+    assert.deepEqual([l.id, l.why, l.fork?.by, l.fork?.kept], ["none", "fork", "Grace Hopper", false]);
+    // Both authors are named above it, as in every fork's LICENSE.
+    const year = new Date().getUTCFullYear();
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.\n\n${KEPT_LICENSE}\n\n${theirs}`);
   });
 
   test("a license's author is the name on its first copyright line", () => {
@@ -274,7 +373,6 @@ test("a LICENSE is read by its head, so a huge one with a long padded line answe
   const started = performance.now();
   assert.equal(licenseAuthor(padded), null, "a line past its cap names no one");
   licenseAuthor(huge);
-  assert.equal(licenseIdOf(huge), undefined);
   assert.ok(performance.now() - started < 200, `${Math.round(performance.now() - started)} ms`);
 });
 

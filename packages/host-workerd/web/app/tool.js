@@ -7,7 +7,7 @@ import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
-import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
+import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
@@ -30,7 +30,7 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
 function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
     const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
-    return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+    return { el: bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
@@ -49,7 +49,7 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
       c.kind === "connection"
         ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`)
         : guide
-          ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
+          ? [homeMark(), h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))]
           : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, forked),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
@@ -166,7 +166,7 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false, creat
   if (!create && c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
   // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), says: (v) => said.has(v) };
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), addText: (t) => intake?.addText(t), says: (v) => said.has(v) };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */
@@ -275,7 +275,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   };
   if (q.get("change") === "1") open();
   /** Open the drawer (if it isn't), with `text` in the composer when given; without, what's typed stays. */
-  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.setText(text));
+  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.addText(text));
   // The box for a new tool, in a drawer of its own (Get started's Build path): "done" once a build starts from it,
   // "not-now" when it's closed before one did. The tool's own Change drawer steps aside meanwhile; asked again, the one
   // open goes (as closed).
@@ -422,6 +422,25 @@ const installSheetOpen = async (open) => {
   }
 };
 
+/** The most an app's page may put in its Change box (hewn.change). */
+const CHANGE_TEXT_MAX = 500;
+
+/**
+ * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
+ * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
+ * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
+ * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
+ */
+async function answerChange(m, frame, asShipped, drawerApi) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
+  if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
+  const text = typeof m.text === "string" ? m.text.trim() : "";
+  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (!(await asShipped())) return answer("refused");
+  drawerApi.open(text);
+  answer("done");
+}
+
 /**
  * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): "builder" (who builds
  * tools), "new" (the box for a new tool, in a drawer), "usage-counts" (the usage counts' question), "connect", or "install" and
@@ -501,6 +520,8 @@ async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/** How long the Post (or other) button of a page's hitl sheet stays off once the sheet shows (as browsers do for permission prompts). */
+const HITL_HOLD_MS = 500;
 /** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
 const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
@@ -521,7 +542,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, liveCount: Number.isInteger(o.liveCount) ? o.liveCount : null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -533,6 +554,15 @@ async function appPage(id, q) {
     invalidateCaps();
     const now = (await caps(true).catch(() => new Map())).get(id);
     return now?.getStarted === true && now.version === was.version;
+  };
+  // An Official App as shipped, for its page's hewn.change: the same gate, for any Official App unchanged since.
+  // `settled`: the page that asks once its load is counted (a probe right after a Reload in place), as Get started's setup.
+  const asShipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
+    if (!was?.asShipped) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.asShipped === true && now.version === was.version;
   };
   const [all, way] = await Promise.all([caps(true), openUrl()]);
   const url = way.url;
@@ -608,7 +638,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null, liveCount: gate.opened?.liveCount ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -619,6 +649,29 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
+  // A hitl call from a page whose version went live without the owner's OK (an agent's change in Auto Mode, #869) waits
+  // for the owner; the page of one the owner did OK runs its own at once. The page nudges (session.js, "waiting"), and Hewn draws its
+  // own small sheet from its record of the call (/confirmations, the owner's session), never from the page's words: the
+  // page can't draw or press it. Its button allows that one call, Cancel says no. A nudge with nothing waiting does
+  // nothing. The record may be a moment behind the nudge: a few looks, half a second apart. The page picks when the
+  // sheet opens, so its button waits half a second, and takes only a press that went down on it after that (`hold`).
+  const confirmed = new Set();
+  let looking = null;
+  const confirmWaiting = () =>
+    (looking ??= (async () => {
+      for (let look = 0; look < 4; look++) {
+        const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
+        for (const x of waiting) {
+          confirmed.add(x.id);
+          // Why Hewn asks, not the page (#869): this version went live without the owner's OK.
+          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " went live without your approval.");
+          const yes = await confirmDialog({ title: x.confirm.title, body: [x.confirm.summary && h("div", {}, x.confirm.summary), why], confirm: x.confirm.action, hold: HITL_HOLD_MS });
+          await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
+        }
+        if (waiting.length) return;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    })().finally(() => (looking = null)));
   // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
   let allowStart = null;
   const onMessage = (e) => {
@@ -641,6 +694,8 @@ async function appPage(id, q) {
     if (m.type === "open") openFromTool(m, frame);
     // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
+    // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
+    if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
@@ -654,6 +709,8 @@ async function appPage(id, q) {
     }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
+    // A call that may wait for the owner (session.js): Hewn's own confirm sheet, from Hewn's record.
+    if (m.type === "waiting") confirmWaiting();
     if (m.type === "ready") {
       loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
@@ -795,7 +852,8 @@ const latestOps = (operations) => {
 /** Operations the owner can run from a form. A connection's sign-in step isn't one: it takes a password, so it has its own sheet (Sign in) and never goes into the form's saved inputs. */
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
-const sidePill = (sideEffect, hitl = false) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus: false })];
+// The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
+const sidePill = (sideEffect, hitl = false, { focus = true } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus })];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -824,7 +882,7 @@ async function runPage(id, q) {
     { class: "side-list", "aria-label": "Operations" },
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
-      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl));
+      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false }));
       rows.set(op.name, b);
       return b;
     }),

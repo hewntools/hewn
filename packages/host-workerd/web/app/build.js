@@ -6,7 +6,7 @@ import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
 import { goAfter, goWith, hues, moment, onLeave, put, rewriter, sandboxNotice, settings, stillHere, topBar, view } from "./frame.js";
 import { grantsSheet, setUpText } from "./grants.js";
-import { guideStrip, sourceSheet } from "./install.js";
+import { guideStrip, sourceSheet, wentLive } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { route } from "./router.js";
@@ -125,7 +125,7 @@ async function buildPage(id, q) {
   const gs = q?.get("guide") === GET_STARTED ? await caps().then((all) => all.get(GET_STARTED), () => null) : null;
   const guide = gs?.version ? gs : null;
   const panel = buildPanel(id, guide ? { guide: GET_STARTED } : {});
-  const strip = guide && guideStrip(guide);
+  const strip = guide && guideStrip(guide, id);
   view(...moment({ left: "-60px", bottom: "-20px" }, topBar(""), sandboxNotice(), h("div", { class: "build-center" }, strip ? h("div", { class: "guide-return" }, strip, panel.el) : panel.el)));
 }
 
@@ -171,7 +171,7 @@ async function tryPage(id, q) {
   view(header, strip, frame);
   // A preview reads none of Hewn's setup and opens none of its sheets (session.js hewn.setup, hewn.ask, hewn.allow):
   // each is answered "refused" at once, so the screen in it doesn't wait.
-  const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed" };
+  const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed", change: "answer" };
   const onMessage = (e) => {
     const m = e.data;
     if (e.source !== frame.contentWindow || m?.hewn !== 1 || !Object.hasOwn(ANSWERS, m.type)) return;
@@ -338,6 +338,10 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
     // failed. Not a link in the change drawer: the tool is beside it there. The comma after it stays on its line.
     const toolLink = (after) => {
       const ref = capRef(cap(), b.capabilityId, { size: 16 });
+      // The glyph stays with the first word of the name: a long name wraps after that word, never right after the glyph.
+      const [icon, name] = ref.children;
+      const [first, ...rest] = name.textContent.split(" ");
+      if (rest.length) ref.replaceChildren(h("span", { class: "cap-ref-lead" }, icon, first), h("span", {}, ` ${rest.join(" ")}`));
       return keepWith(!compact && b.kind !== "create" && all.has(b.capabilityId) ? h("a", { href: `#/${cap().ui ? "app" : "run"}/${enc(b.capabilityId)}` }, ref) : ref, after);
     };
     if (!compact) setWallpaper(await hues([tintOf(cap()), 125]));
@@ -417,6 +421,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
     let allowedHere = false;
     // Each step goes on only while the card is still there: an owner who has gone on gets no sheet over the next page.
     const ready = async () => {
+      // An install from Get started's ready way in: Get started goes past its door the moment it shows ready here.
+      wentLive(id);
       const detail = await api(`/capabilities/${enc(b.capabilityId)}`).catch(() => null);
       if (gone) return;
       invalidateCaps();
@@ -440,7 +446,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
           const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
-          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], allSecrets: items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7)), settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
+          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], allSecrets: items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7)), settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
           return put(
             card,
             head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, connection ? null : "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, connection ? "Set up…" : "Allow…")),
@@ -503,6 +509,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         // Where it went, alone; its tests only when some failed, on a line of their own.
         head(appIcon(c, { size: 64 }), `${c.name} is ready`, b.kind === "create" ? `Added to ${connection ? "Connections" : "Home"}` : (updated(b) && b.request?.source?.version) || b.resultVersion ? ["Updated to ", verChip(updated(b) && b.request?.source?.version ? b.request.source.version : b.resultVersion, { of: updated(b) ? null : c })] : "Updated", h("button", { class: "primary lg", onclick: () => openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail) }, "Open")),
         b.tests && b.tests.passed < b.tests.total && h("div", { class: "small", style: { color: "var(--warn)" } }, `${b.tests.total - b.tests.passed} of ${b.tests.total} tests failed`),
+        // Its sample data stopped, so it starts empty: the builder's to fix, as on Start over.
+        b.sampleFailed && h("div", { class: "row tight" }, h("span", { class: "small grow", style: { color: "var(--warn)" } }, "The sample data didn't go in."), h("button", { class: "sm", onclick: () => openChange(c, { m: `The sample data stopped${b.sampleFailed.operation ? ` at ${b.sampleFailed.operation}` : ""}:\n${b.sampleFailed.error}\n\nFix it so the sample data goes in.` }) }, "Ask builder to fix")),
         reading,
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: `${c.name}, as rendered during validation` })),
@@ -612,7 +620,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(","), ` ${kindWord(b)}${attempt}`]),
-        f.detail && h("div", { class: "notice danger" }, f.notSignedIn ? withCommand(f.detail) : h("span", {}, f.detail)),
+        f.detail && h("div", { class: "notice danger" }, withCommand(f.detail)),
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" })),
         b.widgetSheet && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id, "widgets"), alt: "The widgets in every size, as drawn during the checks" })),

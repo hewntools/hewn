@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The intake (a page, or in the change drawer), its proposal card, and kept conversations.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, refList, setWallpaper, toast, verChip } from "../kit.js";
+import { actorLabel, ago, api, appIcon, officialLines, builderLabel, capRef, caps, clock, confirmDialog, dayLabel, enc, errorBox, fail, h, invalidateCaps, kindTag, markdown, menuGlyph, opWords, postStream, setWallpaper, toast, verChip } from "../kit.js";
 import { agentTile } from "./agents.js";
 import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
@@ -813,6 +813,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     inThread: threadMode,
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
+    // Words an app's page asks for (hewn.change): a draft already in the box stays, with the words under it, once.
+    addText: (t) => ((input.value = !input.value.trim() ? t : input.value.includes(t) ? input.value : `${input.value.trimEnd()}\n\n${t}`), syncSend(), input.focus(), grow()),
   };
 }
 
@@ -828,7 +830,7 @@ function officialNote(ids) {
       const cards = ids.map((id) => (r.tools ?? []).find((t) => t.id === id)).filter(Boolean);
       if (!cards.length) return;
       const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
-      put(box, h("span", { class: "grow" }, "In Official Apps: ", refList(cards.map(named), ".")));
+      put(box, h("span", { class: "grow" }, officialLines(cards, named).map((l) => h("div", {}, ...l))));
       box.hidden = false;
     },
     () => {},
@@ -869,12 +871,13 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // V2: "Claude Code, Fable" and "high": who builds, on what, how hard.
+  // "Claude Code with Fable" and "at high effort": who builds, on what, how hard, as Settings › AI says it.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
+    const model = m.model ? labelOf(ctx.bCat, m.model) : null;
     // Hosted builds on one builder: its name goes without saying.
-    name.textContent = [ctx.s.builder !== "remote" && builderLabel(ctx.s.builder), labelOf(ctx.bCat, m.model)].filter(Boolean).join(", ");
-    effortEl.textContent = m.effort ?? "";
+    name.textContent = ctx.s.builder !== "remote" ? `${builderLabel(ctx.s.builder)} with ${model ?? "the default model"}` : (model ?? "Default model");
+    effortEl.textContent = m.effort ? `at ${m.effort} effort` : "";
   };
   load().then(paint).catch(() => (chip.hidden = true));
   // The setting may have changed in another tab: when this one is looked at again, the chip reads it again.
@@ -916,7 +919,7 @@ function modelChip() {
     h(
       "button",
       { type: "button", role: "menuitemradio", "aria-checked": String(checked), class: "mm-row", onclick: (e) => (e.stopPropagation(), onClick?.()) },
-      h("span", { class: "grow col" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)),
+      h("span", { class: "grow col" }, h("span", {}, main), ...(sub ?? []).map((line) => h("span", { class: "sub" }, line))),
       checked && h("span", { class: "model-tick", "aria-hidden": "true" }, "✓"),
     );
   /** The current model, the effort slider, then the other models. */
@@ -938,7 +941,8 @@ function modelChip() {
     const other = !cat.other ? null : h("input", { type: "text", class: "mono sm", placeholder: cat.otherHint ? `Another: ${cat.otherHint}` : "Another model, by name", "aria-label": "Another model, by name" });
     other?.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), other.value.trim() && pick(other.value.trim())));
     // A model that failed lately says so (the list can't tell on its own).
-    const sub = (m) => [m.description?.replace(/\.$/, ""), m.failed && `didn't run ${ago(m.failed.at)}`].filter(Boolean).join(". ");
+    // A sentence a line, each with its capital and period.
+    const sub = (m) => [m.description && `${m.description[0].toUpperCase()}${m.description.slice(1)}${/[.!?]$/.test(m.description) ? "" : "."}`, m.failed && `Didn't run ${ago(m.failed.at)}.`].filter(Boolean);
     return [
       row(curModel.label, sub(curModel), { checked: true }),
       efforts.length > 0 && h("label", { class: "mm-effort" }, h("span", { class: "row between" }, h("span", {}, "Effort"), value), slider),
