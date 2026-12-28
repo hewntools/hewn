@@ -3,7 +3,7 @@
   "tags": [
     "Reading"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -23,6 +23,11 @@
     {
       "version": 4,
       "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A book you're reading shows the page as the big number, which saves as you leave it, and a finished book can get a new ISBN",
       "date": "2026-12-28"
     }
   ],

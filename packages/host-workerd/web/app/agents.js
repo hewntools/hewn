@@ -93,14 +93,18 @@ const scopeWords = (a, all) => {
   const onApps = verbs.length ? `${andList(verbs)} ${toolWords(a, all) || "apps"}` : "";
   const parts = [onApps, s.has("create") && (onApps ? "makes new ones" : "makes new apps"), s.has("inbox") && "reads your inbox"].filter(Boolean);
   if (!parts.length) return "No access.";
-  const said = parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(", and ");
+  const said = andList(parts);
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
 };
-/** Its apps in words: "every app except Aurora Watch and Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
+/**
+ * Its apps in words: "only Running Log", "only 3 apps", "every app except Gift Ideas", "every app except 2 apps", or "" for
+ * every tool. One app by name, more as how many: the names are in the sheet's Only some apps list. Deleted tools aren't counted.
+ */
 const toolWords = (a, all) => {
-  const names = andList((a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name));
-  if (a.capabilities === "*") return names && `every app except ${names}`;
-  return names ? `only ${names}` : "no apps";
+  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
+  const said = names.length > 1 ? `${names.length} apps` : names[0] ?? "";
+  if (a.capabilities === "*") return said && `every app except ${said}`;
+  return said ? `only ${said}` : "no apps";
 };
 
 /**
@@ -374,7 +378,8 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all), a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}.` : "Not used yet."].filter(Boolean).join(" ")),
+        // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", scopeWords(a, all)].filter(Boolean).map((l) => h("div", {}, l)), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );

@@ -61,7 +61,7 @@ On a healthy install, `hewn doctor` says:
 ✔ workerd       installed
 ✔ Sandbox       Seatbelt: workerd and builders are confined
 ✔ Secrets key   in the macOS Keychain
-✔ Builds apps   Claude Code found, signed in on this Hewn
+✔ Builds apps   Claude Code found, signed in
 ✔ Claude -p     uses Claude Code's sign-in
 ✔ Visual check  chrome-headless-shell
 ✔ Claude Code   Hewn registered (if it asks to sign in: hewn setup --agents claude-code)
@@ -79,7 +79,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
   - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
-  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on an optional app opens it with that way back too.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. When the app you installed asks for an optional app, **Not now** opens the app you installed, with that way back too.
   - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
 - **Build an app**:
   - Choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
