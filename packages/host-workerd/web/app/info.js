@@ -651,7 +651,7 @@ function updateBand(u) {
       { class: "grow" },
       h("span", { class: "upd-line" }, h("b", {}, verChip(u.official.to), " is available")),
       u.line && h("span", { class: "upd-sub" }, u.line),
-      needs ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
+      u.missing?.length > 0 ? firstNotice(u.missing, undefined, { subject: verChip(u.official.to), cls: "upd-sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }) : h("span", { class: "upd-sub" }, "Data, secrets, settings and schedules stay as they are."),
     ),
     // What changed: this update in the Updates sheet, in Official Apps' numbers, with what each Official version since brings.
     h("span", { class: "row tight" }, h("button", { class: "link sm", onclick: () => updatesSheet(u.capabilityId) }, "What changed ›"), update),

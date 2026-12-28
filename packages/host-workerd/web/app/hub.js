@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
@@ -410,7 +410,7 @@ async function updatesSheet(only) {
             h("span", {}, `${u.name} `, verChip(u.official.from), " → ", verChip(u.official.to)),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
-            needs && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }),
+            u.missing?.length > 0 && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }),
             !only && off,
           ),
           update,
@@ -427,7 +427,7 @@ async function updatesSheet(only) {
           if (u.missing?.length && !waitsOnUpdates(u) && !after) continue;
           try {
             builds.set(u.id, (await startUpdate(u, after)).buildId);
-            started.push(u.name);
+            started.push(capRef(all.get(u.capabilityId), u.capabilityId, { size: 16 }));
           } catch (e) {
             fail(e);
           }
@@ -436,7 +436,8 @@ async function updatesSheet(only) {
         close(true);
         // Started: out of the Inbox's Updates row at once.
         pollInbox();
-        if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
+        // Each named as everywhere else, glyph and name.
+        if (started.length) toast([...refList(started), ` ${started.length === 1 ? "is" : "are"} updating`]);
       });
       draw();
       return [
