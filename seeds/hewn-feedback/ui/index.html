@@ -71,8 +71,9 @@
   </main>
   <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title"></h2>
-    <p id="confirm-text" class="muted"></p>
-    <div class="confirm-body" id="confirm-body" hidden></div>
+    <!-- The title and the text as the owner wrote them: app names in them are their words, with no glyph (data-bare-name). -->
+    <p id="confirm-text" class="muted" data-bare-name></p>
+    <div class="confirm-body" id="confirm-body" data-bare-name hidden></div>
     <div class="actions">
       <button type="button" class="ghost" data-answer="no">Cancel</button>
       <button type="button" class="primary" id="confirm-yes" data-answer="yes"></button>

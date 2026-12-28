@@ -2322,7 +2322,7 @@ try {
     try {
       await page.goto(`${web}/#/app/hewn-feedback`);
       const fb = page.frameLocator(".app-frame");
-      await fb.getByText("Following your issues needs the GitHub connection and your yes for Hewn Feedback to read it.", { exact: true }).waitFor();
+      await fb.getByText("Your issues show here once the GitHub connection is installed and allowed.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Open Info", exact: true }).waitFor();
       if ((await drafts()).length) throw new Error("a fresh install isn't empty");
       // A body with no subject yet is kept too, titled by its first line; Post asks for a subject and opens nothing.
@@ -2510,7 +2510,7 @@ try {
       const fb = page.frameLocator(".app-frame");
       await fb.getByLabel("Subject").waitFor();
       // GitHub is there and waits for a yes: the same line, since the page can't tell that from GitHub missing.
-      await fb.getByText("Following your issues needs the GitHub connection and your yes for Hewn Feedback to read it.", { exact: true }).waitFor();
+      await fb.getByText("Your issues show here once the GitHub connection is installed and allowed.", { exact: true }).waitFor();
       await fb.getByRole("link", { name: "Open Info", exact: true }).waitFor();
       const ask = await okJson("the inbox", ownerApi("/inbox"));
       if (!ask.needs.some((n: { capabilityId?: string }) => n.capabilityId === "hewn-feedback")) throw new Error(`the ask isn't in the Inbox: ${JSON.stringify(ask.needs)}`);
@@ -2523,7 +2523,7 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
       await fb.getByText("The GitHub connection has no secret yet.", { exact: true }).waitFor();
-      if (await fb.getByText(/^Following your issues needs/).count()) throw new Error("the page still says following needs GitHub once it's allowed");
+      if (await fb.getByText(/^Your issues show here once/).count()) throw new Error("the page still says following needs GitHub once it's allowed");
     } finally {
       for (const id of ["hewn-feedback", "github"]) {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});

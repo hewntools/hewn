@@ -442,7 +442,7 @@
     if (github.status === "missing") {
       // Not installed, or not allowed yet: the page can't tell them apart (Hewn tells a tool nothing of another until it's
       // allowed to call it), so one line names both, and Info has the way to each (Works with, and the grants).
-      box.replaceChildren(h("p", {}, "Following your issues needs ", githubConnection(), " and your yes for Hewn Feedback to read it."), h("a", { class: "btn sm", href: "/#/c/hewn-feedback" }, "Open Info"));
+      box.replaceChildren(h("p", {}, "Your issues show here once ", githubConnection(), " is installed and allowed."), h("a", { class: "btn sm", href: "/#/c/hewn-feedback" }, "Open Info"));
     } else if (github.status === "not_ready") {
       box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
     } else if (github.status === "failed") {

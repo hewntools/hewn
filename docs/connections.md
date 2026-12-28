@@ -76,7 +76,7 @@ It writes nothing to GitHub.
 
 ### Hewn Feedback
 
-Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that following needs the GitHub connection and your yes, with **Open Info** to set both. A fresh install starts empty.
+Hewn Feedback, in Official Apps, is for feedback on Hewn itself: you write it, post it as an issue on hewntools/hewn on GitHub, and follow it. It works with this connection but doesn't need it. Without it, the app says that your issues show there once the GitHub connection is installed and allowed, with **Open Info** to do both. A fresh install starts empty.
 - **Write:** a **Subject** and a **Body**, as on GitHub. What you type is kept as a draft until you post it, and a draft opens again into the boxes. **Delete draft** deletes the draft in the boxes, with **Undo**. An agent can write one for you (`add_draft`).
 - **Post:** two ways, by whether the GitHub connection has its [secret for posting](#hewns-github-connection). Issues on GitHub are public: anyone can read what you post.
   - With it, **Post** posts the issue from Hewn, and the line under it says which account posts. The app asks you first, with the title and the whole text, and **Post** there posts it. The box clears, and the new issue heads the list.

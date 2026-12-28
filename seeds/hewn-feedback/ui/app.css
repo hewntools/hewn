@@ -116,7 +116,8 @@ button.tick:hover { color: var(--open); background: var(--surface-2); }
 }
 
 /* ---------- The post confirm: the text that goes public, whole, folded when long ---------- */
-.confirm-body { margin: 0 0 var(--s4); max-height: 40vh; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: var(--fs-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The text as it posts, quoted: a rule at its start and no field look, so it reads as what goes, not a box to type in. */
+.confirm-body { margin: 0 0 var(--s4); max-height: 40vh; overflow: auto; padding: 2px 0 2px 14px; border-inline-start: 3px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* In a button, the connection's name takes the button's own size and weight. */
 :is(.btn, button) .cap-ref { font: inherit; }
