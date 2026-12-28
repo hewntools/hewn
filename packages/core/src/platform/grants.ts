@@ -637,7 +637,7 @@ export class Grants extends Domain {
    * gives its result or why it failed, and the record is spent, so the caller calling again asks again. Any other
    * allowed call runs when its caller calls again with the same input.
    */
-  decideConfirmation(owner: Agent, id: string, approve: boolean): { ok: true; ran?: Promise<{ result?: unknown; error?: { code: string; message: string } }> } {
+  decideConfirmation(owner: Agent, id: string, approve: boolean): { ok: true; ran?: Promise<LateRun> } {
     requireOwner(owner);
     const c = this.registry.getConfirmation(id);
     if (!c || c.status !== "pending") throw new PlatformError("not_found", "no such call waiting for confirmation");
@@ -656,7 +656,7 @@ export class Grants extends Domain {
    * owner's yes for that one call, on the code it was asked for; anything it calls is asked for as the agent's would
    * be), with the waiting call's id in the tool's log. Never throws.
    */
-  private async runAllowed(owner: Agent, c: Confirmation): Promise<{ result?: unknown; error?: { code: string; message: string } }> {
+  private async runAllowed(owner: Agent, c: Confirmation): Promise<LateRun> {
     try {
       const cap = this.registry.getCapability(c.capabilityId);
       if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${cap?.displayName ?? cap?.name ?? c.capabilityId} isn't installed now, so the call wasn't run`);
@@ -672,11 +672,22 @@ export class Grants extends Domain {
       const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
       // One refused before it ran leaves no call in Activity: Hewn's log has it.
       if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
-      if (error.code === "awaiting_confirmation") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
+      if (error.code === "awaiting_confirmation") {
+        this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
+        const id = (e as PlatformError).details && ((e as PlatformError).details as { confirmationId?: unknown }).confirmationId;
+        const w = typeof id === "string" ? this.registry.getConfirmation(id) : undefined;
+        if (w?.status === "pending") return { error, waiting: { id: w.id, capabilityId: w.capabilityId, operation: w.operation } };
+      }
       return { error };
     }
   }
 }
+
+/**
+ * How a late allow's run went: its result, or why it failed. `waiting`: it stopped at a call of its own that waits for
+ * the owner (a destructive call further down), the one the owner answers now.
+ */
+export type LateRun = { result?: unknown; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;
