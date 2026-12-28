@@ -3833,7 +3833,9 @@ export const operations = {
   });
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen; its fork keeps the license it came with, and the install's can be picked", async () => {
-    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
+    // An MIT LICENSE, with no license in the manifest: all rights reserved, by design, and the file goes along as it came.
+    const mit = "MIT License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n";
+    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])), LICENSE: Buffer.from(mit) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3852,6 +3854,10 @@ export const operations = {
     await sheet.getByText(/^A fork keeps the license of .+\.$/).waitFor();
     await sheet.getByText("All rights reserved", { exact: true }).waitFor();
     if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
+    // Why it's all rights reserved: the file of the original goes along, as it came; and both authors are named.
+    await sheet.getByText(/^The license file from .+ is shared unchanged\.$/).waitFor();
+    await sheet.getByText(/^Forked from .+ by Grace Hopper$/).waitFor();
+    await sheet.getByText(/^Copyright \(c\) \d{4} /).waitFor();
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -4860,6 +4866,16 @@ export const operations = {
       await page.goto(`${web}/#/c/reading-list`);
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       await settles("•••", "Info on a phone");
+      // On a version's page, •••'s Share… opens on the version on screen, as the bar's Share… does on a desktop.
+      const v = (await okJson("Reading List", ownerApi("/capabilities/reading-list"))).versions[0].version;
+      await page.goto(`${web}/#/c/reading-list/v/${v}`);
+      await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
+      const asked = page.waitForRequest((r: { url(): string }) => r.url().includes("/capabilities/reading-list/share"), { timeout: 5000 });
+      await page.getByRole("menuitem", { name: "Manage" }).click();
+      await page.getByRole("menuitem", { name: "Share…" }).click();
+      if (!(await asked).url().endsWith(`/share?version=${v}`)) throw new Error(`•••'s Share… on version ${v}'s page asked for ${(await asked).url()}`);
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();

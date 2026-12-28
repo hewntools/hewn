@@ -47,11 +47,11 @@ An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 
 
 An install sheet for an app whose manifest names no license, but that comes with a `LICENSE` file, says the license is in the `LICENSE` file, which opens from there.
 
-When a `LICENSE` is written, the original's author and you are both named:
+A fork's `LICENSE` names the original's author and you, at all rights reserved too:
 
-- The line "Forked from Daily Brief by Hewn" comes right above your copyright line.
+- The line "Forked from Daily Brief by Hewn" comes right above your copyright line. At all rights reserved, "All rights reserved." follows it.
 - The author is Hewn for one of the Official Apps. For another app, the author is the name on the first copyright line of the `LICENSE` it came with. When that names no one, the line is "Forked from Plant Care".
-- A `LICENSE` the original came with travels on after yours, as it was.
+- A `LICENSE` the original came with travels on after yours, as it was, and Share… says so. When the files of the original can't be read, the fork's own `LICENSE` travels on in its place.
 
 ## Links
 

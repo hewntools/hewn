@@ -66,7 +66,7 @@ async function load(id) {
 }
 
 /** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
-const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }) }), { named: version !== undefined });
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }), version }), { named: version !== undefined });
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {

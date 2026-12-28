@@ -110,8 +110,9 @@ const askFixLatest = async (c, match, fallback) => askFix(c, (await api(`/capabi
 const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "button", onclick }, "Ask builder to fix this");
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
-function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename }) }, "•••");
+function toolActions(c, { rename, extra, version } = {}) {
+  // `version`: the version on screen (a version's page), which •••'s Share… opens on, as the bar's own Share… does.
+  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename, version }) }, "•••");
   // On a phone ••• alone, with Change… and Share… inside it, as on the app page (D8).
   return h("div", { class: "glass-bar tool-actions" }, wideOnly(h("a", { href: changeHref(c) }, "Change…")), extra && wideOnly(extra), more);
 }
@@ -196,7 +197,7 @@ async function setOnHome(c, on, undo = true) {
  * submenu; `outOfFolder`; `editHome`. `onHome` and `setOnHome`: Show on Home, a switch, with what arranges Home: on
  * while the tool is on Home; away from Home (its page, Info) it is how a hidden tool comes back, as it has no tile there.
  */
-function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder, version } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   const home = [
@@ -213,7 +214,7 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
   const nameAndShare = [
     rename && ["Rename", rename, { icon: "rename" }],
     ["Set icon…", () => iconDialog(c).catch(fail), { icon: "seticon" }],
-    ["Share…", () => shareSheet(c).catch(fail), { icon: "share" }],
+    ["Share…", () => shareSheet(c, { version }).catch(fail), { icon: "share" }],
     ["Export data", () => download(`/api/capabilities/${id}/export`), { icon: "export" }],
   ];
   return [

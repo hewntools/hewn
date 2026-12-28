@@ -118,7 +118,8 @@ async function shareSheet(c, { version } = {}) {
                   ),
                 )
               : h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
-            l.id !== "none" &&
+            // A fork names both authors, at all rights reserved too: the original's line above the owner's copyright line.
+            (l.id !== "none" || l.fork) &&
               h(
                 "li",
                 {},
