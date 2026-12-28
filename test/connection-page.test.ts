@@ -102,7 +102,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
         cols,
         head: line.innerText,
         link: document.querySelector(".info-head .connection-link")?.textContent ?? null,
-        key: key && { name: key.querySelector(".grow > :first-child")?.textContent, sub: key.querySelector(".sub")?.textContent, button: key.querySelector("button")?.textContent, primary: !!key.querySelector("button.primary") },
+        key: key && { name: key.querySelector(".grow > :first-child")?.textContent, sub: key.querySelector(".sub")?.textContent, button: [...key.querySelectorAll("button")].at(-1)?.textContent, primary: !!key.querySelector("button.primary"), revoke: [...key.querySelectorAll("button")].some((b) => b.textContent === "Revoke") },
         site: allowed?.querySelector(".list > li:nth-child(2) .grow")?.innerText ?? null,
         boxes: [...(settings?.querySelectorAll(".form-grid > label.field") ?? [])].map((f) => [f.querySelector(".label")?.textContent, f.querySelector("input")?.value]),
         buttons: [...(settings?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
@@ -127,7 +127,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.match(ok.head, /^Connected/);
       assert.equal(ok.key.name, "Site Connection secret");
       assert.match(ok.key.sub, /^Set \d{1,2} \w+|^Set \w+ \d{1,2}/);
-      assert.deepEqual([ok.key.button, ok.key.primary], ["Replace…", false]);
+      assert.deepEqual([ok.key.button, ok.key.primary, ok.key.revoke], ["Replace…", false, true], "Revoke beside Replace…");
       assert.equal(ok.site, "example.com");
       assert.deepEqual(ok.boxes, [["The site's base URL", "https://example.com"]], "named by its description, not its variable");
       assert.deepEqual(ok.buttons, []);
@@ -173,6 +173,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     t.platform.setConfig(USER, "two-sites", "SITE_URL", "https://example.com");
     t.platform.approveGrant(USER, "two-sites", "host:config:SITE_URL");
     t.platform.setSecret(USER, "two-sites", "API_KEY", "good-key-1");
+    // Set as Set up sets it: allowed too (a stored secret that isn't allowed says "Not allowed", with Allow).
+    t.platform.approveGrant(USER, "two-sites", "secret:API_KEY");
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -219,6 +221,29 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await phone.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
       const order = await phone.eval<string[]>(`[...document.querySelectorAll(".info-section")].map((s) => [s.getBoundingClientRect().top, s.querySelector(".eyebrow").textContent]).sort((a, b) => a[0] - b[0]).map((x) => x[1])`);
       assert.deepEqual(order, ["Operations", "Allowed to", "Agents", "Settings", "Used by", "Recent calls"]);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("Revoke beside Replace…: the value is kept, the row says Not allowed with Allow, and Allow gives it back", async () => {
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
+      const key = rowWith("Two Sites secret");
+      await page.eval(until(`${key}?.querySelector("button")`));
+      await page.eval(press(key, "Revoke"));
+      await page.eval(until(`${key}?.textContent.includes("Not allowed")`));
+      assert.ok(!t.platform.granted("two-sites").has("secret:API_KEY"));
+      assert.equal(t.platform.authorization("two-sites").items.find((i) => i.grant === "secret:API_KEY")?.set, true, "the value is kept");
+      assert.deepEqual(await page.eval<string[]>(`[...${key}.querySelectorAll("button")].map((b) => b.textContent)`), ["Allow"]);
+      await page.eval(press(key, "Allow"));
+      await page.eval(until(`${key}?.textContent.includes("Set ")`));
+      assert.ok(t.platform.granted("two-sites").has("secret:API_KEY"));
+      assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
     }

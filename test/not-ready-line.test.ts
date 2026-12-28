@@ -30,6 +30,16 @@ test("notReadyLine: each reason its own line, the dot only when it waits on the 
   assert.deepEqual([telegram.words, telegram.waits, telegram.act, telegram.id], ["Needs an app that isn't installed.", true, "install", "telegram"]);
   const deleted = notReadyLine({ ...gone, notInstalled: [{ id: "telegram", name: null, deleted: true }] });
   assert.deepEqual([deleted.words, deleted.waits, deleted.act], ["Needs an app that isn't installed.", true, "restore"]);
+  // Named, a connection reads "the ◎ Telegram connection", an app as itself ("Needs ◎ Habits."), as Official Apps say it.
+  const el = (tag: string) => ({ tag, kids: [] as unknown[], append(...c: unknown[]) { this.kids.push(...c); }, appendChild(c: unknown) { this.kids.push(c); return c; }, setAttribute() {}, addEventListener() {}, classList: { add() {}, toggle() {} }, style: { setProperty() {} }, dataset: {}, querySelector: () => null });
+  Object.assign(globalThis, { Node: class {} });
+  Object.assign(globalThis.document, { createElement: el, createElementNS: (_: string, tag: string) => el(tag), createTextNode: (t: string) => t });
+  const lead = (st: object) => (notReadyLine(st).words as unknown[])[0];
+  assert.equal(lead({ ...gone, notInstalled: [{ id: "telegram", name: "Telegram", connection: true, official: true }] }), "Needs the ");
+  assert.equal(lead({ ...base, missingDependencies: ["habits/list@1"], notInstalled: [{ id: "habits", name: "Habits", official: true }] }), "Needs ");
+  const goneLead = (st: object) => ((notReadyLine(st) as Line & { gone?: unknown[] }).gone ?? [])[0];
+  assert.equal(goneLead({ ...gone, notInstalled: [{ id: "telegram", name: "Telegram", connection: true, deleted: true }] }), "The ");
+  assert.equal(goneLead({ ...base, missingDependencies: ["habits/list@1"], notInstalled: [{ id: "habits", name: "Habits", deleted: true }] }), "");
   // Not in Official Apps and gone for good: nowhere to get it from, so a change fixes it.
   assert.deepEqual(notReadyLine({ ...gone, notInstalled: [{ id: "telegram", name: null, official: false }] }).act, "fix");
   // One an installed app no longer offers: a change fixes it.
