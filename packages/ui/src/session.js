@@ -245,7 +245,8 @@
    * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal),
    * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
    * or in the Inbox), `connected`: the kinds of agent connected ("claude-code", "claude", "other"…), never a name, and
-   * `apps`: each Official App installed or on its way, by its id on the shelf ({ habits: "installed" }).
+   * `apps`: each Official App installed or on its way, by its id on the shelf ({ habits: "installed" }), and `names`:
+   * those apps' names and glyphs as Official Apps shows them, the same on every Hewn ({ habits: { name, glyph, hue, s } }).
    * "refused" for any other tool, and outside the web client.
    */
   const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked", "hosted"];
@@ -277,6 +278,25 @@
               ...(Array.isArray(r.connected) ? { connected: r.connected.filter((k) => typeof k === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(k)).slice(0, 32) } : {}),
               ...(r.apps && typeof r.apps === "object" && !Array.isArray(r.apps)
                 ? { apps: Object.fromEntries(Object.entries(r.apps).filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && ["installed", "installing"].includes(v)).slice(0, 64)) }
+                : {}),
+              // A shelf name, plain text; a glyph as five rows of five; a hue and a saturation as Home colours a tile.
+              ...(r.names && typeof r.names === "object" && !Array.isArray(r.names)
+                ? {
+                    names: Object.fromEntries(
+                      Object.entries(r.names)
+                        .filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && v && typeof v.name === "string" && /^[^\p{Cc}]{1,64}$/u.test(v.name))
+                        .slice(0, 64)
+                        .map(([k, v]) => [
+                          k,
+                          {
+                            name: v.name,
+                            ...(typeof v.glyph === "string" && /^[.#]{5}(\/[.#]{5}){4}$/.test(v.glyph) ? { glyph: v.glyph } : {}),
+                            ...(Number.isInteger(v.hue) && v.hue >= 0 && v.hue < 360 ? { hue: v.hue } : {}),
+                            ...(typeof v.s === "number" && v.s >= 0 && v.s <= 2 ? { s: v.s } : {}),
+                          },
+                        ]),
+                    ),
+                  }
                 : {}),
             }
           : "refused",
