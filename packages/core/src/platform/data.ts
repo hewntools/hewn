@@ -68,23 +68,6 @@ export class Data extends Domain {
   }
 
   /**
-   * OK this version (#869, the owner's ruling, 2026-12-28): the owner's OK for the live version of a tool, one that went
-   * live without it (an agent's change in Auto Mode, or a change built on one). The page of that version then acts in
-   * the owner's name: its hitl calls run at once. Owner only, the live version only, and it stays with that version.
-   */
-  okVersion(owner: Agent, capabilityId: string, version: number): void {
-    requireOwner(owner);
-    const cap = this.visibleActive(owner, capabilityId);
-    if (cap.activeVersion !== version) throw new PlatformError("conflict", `v${version} of ${capabilityId} isn't the live version`);
-    if (this.registry.getVersion(capabilityId, version)?.ownerOk) return;
-    this.registry.setOwnerOk(capabilityId, version);
-    // Named by the number the owner sees ("v4" of an installed app), as Info's confirm names it.
-    const shown = this.platform.versionLabels(capabilityId)?.get(version)?.number ?? String(version);
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "version_ok", subject: `v${shown}`, capabilityId, detail: String(version) });
-    this.logger(`${capabilityId} v${version} OKed by ${owner.id}`);
-  }
-
-  /**
    * Make an earlier version active again (default: the one before the active version). Refused if
    * the newer migrations aren't safe for older code, or if a capability that uses this one relies
    * on an operation the target version doesn't have. State is kept as is (migrations are additive).
