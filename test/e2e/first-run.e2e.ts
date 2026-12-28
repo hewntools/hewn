@@ -160,10 +160,15 @@ const OFFICIAL = new Map(
 );
 const bare: string[] = [];
 let names: { at: number; list: Promise<Named[]> } = { at: 0, list: Promise.resolve([]) };
-const toolNames = () => {
-  if (Date.now() - names.at > 1000) {
-    const installed = sv.admin("call", { method: "list", args: [] }).then((r: any) => r.result as Named[]).catch(() => [] as Named[]);
-    names = { at: Date.now(), list: installed.then((mine) => [...new Map([...OFFICIAL.values(), ...mine].map((c) => [c.name, { name: c.name, kind: c.kind }])).values()]) };
+/** The tools' names, asked for at most once a second; `fresh`: asked for now (a name just installed or renamed). */
+const toolNames = (fresh = false) => {
+  if (fresh || Date.now() - names.at > 1000) {
+    // Asked for afresh and not answered: the names had before stay, so a name looked at again isn't checked against
+    // the Official ones alone.
+    const before = names;
+    const installed = sv.admin("call", { method: "list", args: [] }).then((r: any) => r.result as Named[]);
+    const merged = (mine: Named[]) => [...new Map([...OFFICIAL.values(), ...mine].map((c) => [c.name, { name: c.name, kind: c.kind }])).values()];
+    names = { at: Date.now(), list: installed.then(merged, () => (fresh ? ((names = before), before.list) : merged([]))) };
   }
   return names.list;
 };
@@ -172,13 +177,13 @@ const guardNames = async (ctx: any) => {
   if (guarded.has(ctx)) return;
   guarded.add(ctx);
   // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
-  await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string) => {
+  await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
     const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
     if (tool && !OFFICIAL.has(tool)) return null;
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
-    return (await toolNames()).filter((n) => n.name !== own);
+    return (await toolNames(fresh)).filter((n) => n.name !== own);
   });
   await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
   await ctx.addInitScript(() => {
@@ -190,9 +195,9 @@ const guardNames = async (ctx: any) => {
       for (let e: Element | null = el; e && e !== document.body && path.length < 4; e = e.parentElement) path.unshift(e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(""));
       return `${location.pathname}${location.hash} ${path.join(" > ")}`;
     };
-    const scan = async () => {
-      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
-      if (!list?.length || !document.body) return;
+    // What the page names bare by `list`, each as it's reported.
+    const bareIn = (list: { name: string; kind?: string }[]) => {
+      const found: string[] = [];
       const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const words = new RegExp(`(?<![\\p{L}\\p{N}-])(${list.map((n) => (n.kind === "connection" ? `${esc(n.name)} connection` : esc(n.name))).join("|")})(?![\\p{L}\\p{N}-])`, "u");
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -207,8 +212,18 @@ const guardNames = async (ctx: any) => {
         let ok = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
         const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
         for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
-        if (!ok) (window as any).__hewnBare(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
+        if (!ok) found.push(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
       }
+      return found;
+    };
+    const scan = async () => {
+      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
+      if (!list?.length || !document.body) return;
+      if (!bareIn(list).length) return;
+      // Looked again with the names asked for now: the list is a second old at most, and a tool installed or renamed
+      // in that second ("Long Host Counter") isn't in it yet, so a name inside its name ("Host Counter") looked bare.
+      const fresh: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href, true).catch(() => null);
+      for (const seen of bareIn(fresh?.length ? fresh : list)) (window as any).__hewnBare(seen);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => (clearTimeout(timer), (timer = setTimeout(scan, 200)));
