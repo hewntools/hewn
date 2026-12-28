@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, whenWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, runsWhen, whenWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -13,8 +13,6 @@ export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, 
 // ---------- K: schedules ----------
 
 /** "daily 07:00" → "Daily at 7:00 AM" (as this browser writes a time), "weekly mon 07:00" → "Weekly on Monday at 7:00 AM"; cron stays as it is. */
-/** A cadence after a verb: "on weekdays at 7:00 AM", "daily at 6:00 PM", "every hour". */
-const runsWhen = (c) => whenWords(c).replace(/^(weekdays|weekends) /, "on $1 ");
 const cadenceText = (c = "") => { const w = cadenceWords(c); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** "in 3 h", "in 12 min", "tomorrow": how far off a run is. */
 const inFuture = (iso) => {
@@ -172,7 +170,7 @@ async function proposalSheet(x) {
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
     title: `${who} wants to run ${opWords(opName)} ${when}`,
-    sub: "It runs as you, with what it's already allowed to do",
+    sub: h("span", {}, "The schedule runs as you, with what ", capRef(c, x.capabilityId), " may already do."),
     quote: x.note,
     rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), runsWhen(x.cadence), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
     decline: "Decline",

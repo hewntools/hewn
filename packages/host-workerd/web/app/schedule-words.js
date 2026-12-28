@@ -13,6 +13,8 @@ export const whenWords = (cadence, locale) => {
   const w = cadenceWords(cadence, locale);
   return w === "hourly" ? "every hour" : w === String(cadence ?? "").trim() ? `on “${w}”` : w;
 };
+/** A cadence after a verb: "on weekdays at 7:00 AM", "daily at 6:00 PM", "every hour". */
+export const runsWhen = (cadence, locale) => whenWords(cadence, locale).replace(/^(weekdays|weekends) /, "on $1 ");
 /**
  * A schedule row in the Inbox, one sentence: "Codex wants to run Fetch tonight daily at 6:00 PM", and one that
  * stopped, "Fetch tonight stopped running daily at 6:00 PM after 3 failures in a row". The operation as its name reads,

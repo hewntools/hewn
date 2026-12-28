@@ -9,7 +9,7 @@ export const BRAND = "Hewn";
 export { CHANGELOG_URL, changelogAt } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
-export { opWords, scheduleDetail, whenWords } from "./app/schedule-words.js";
+export { opWords, runsWhen, scheduleDetail, whenWords } from "./app/schedule-words.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
