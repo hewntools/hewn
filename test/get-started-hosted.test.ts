@@ -367,6 +367,8 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     const p = await open({ ...SELF, apps }, at("open", ["ready-habits", "ready-idea-tracker"]));
     try {
       assert.equal(await h1(p), "Your new app is ready");
+      // Its first step counts as done: an app is installed.
+      assert.ok(await p.eval<boolean>(`!!document.querySelector('.side li.ok [aria-label="Install an app"]')`));
       // No pictures of another app, and Open is for this one.
       assert.equal(await p.eval<number>("document.querySelectorAll('.explain img').length"), 0);
       await click(p, ".act button", "Open the app");
@@ -391,6 +393,15 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual(await change.eval<unknown[]>("window.__askedWith"), [["open", { app: "idea-tracker" }]]);
     } finally {
       await change.close();
+    }
+    // Deleted meanwhile: Open says so about the new app, not about the one the step is about now.
+    const deleted = await open({ ...SELF, apps }, at("open", ["ready-habits", "ready-idea-tracker"]), { open: "refused" });
+    try {
+      await click(deleted, ".act button", "Open the app");
+      await settle();
+      assert.equal(await deleted.eval<string>("document.querySelector('.main .said').innerText"), "Your new app isn't installed now.");
+    } finally {
+      await deleted.close();
     }
     // Gone since: the steps are about one of the three again.
     const gone = await open({ ...SELF, apps: { habits: "installed" } }, at("open", ["ready-habits", "ready-idea-tracker"]));

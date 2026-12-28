@@ -486,7 +486,7 @@ async function installSheet(p, opts = {}) {
           installed = true;
           // Every install but one in place opens its build's page at once (B5), Get started's too: a tool that
           // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
-          // One of the three apps Get started offers becomes the app its steps are about (ready-<id>).
+          // The app installed becomes the one Get started's steps are about (ready-<id>), from More in Official Apps too.
           if (!stay) {
             if (open) {
               // Get started goes past its door only while the owner is still where this install started (pastDoorSave):

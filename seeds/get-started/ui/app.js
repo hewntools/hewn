@@ -204,11 +204,13 @@ const installed = (a) => appState(a.id) === "installed";
  * Another Official App, installed from More in Official Apps: the steps after are about it in general words, since Get
  * started knows only the three above by name (`other`).
  */
-const otherApp = (id) => ({ id, other: true, name: "Your new app", glyph: "#####/#...#/#.#.#/#...#/#####", hue: OWN.hue });
+const otherApp = (id) => ({ id, other: true, name: "Your new app", glyph: "#####/#...#/#.#.#/#...#/#####", hue: 0 });
 /**
  * The app the later steps are about: the one installed here last that still is (another Official App too), else any
  * of the three installed, else Habits (the first step skipped).
  */
+/** One of the apps installed: one of the three, or another installed here from More in Official Apps. */
+const anyInstalled = () => READY.some(installed) || progress.done.some((d) => d.startsWith("ready-") && appState(d.slice("ready-".length)) === "installed");
 const chosen = () => {
   const last = progress.done.filter((d) => d.startsWith("ready-")).map((d) => d.slice("ready-".length)).reverse().find((id) => appState(id) === "installed");
   return READY.find((a) => a.id === last) ?? (last ? otherApp(last) : (READY.find(installed) ?? READY[0]));
@@ -269,18 +271,18 @@ const open = async (a) => {
   if ((await window.hewn.ask("open", { app: a.id })) !== "refused") return;
   gone.add(a.id);
   // The app named with its glyph, as everywhere a tool is named.
-  said = a.other ? "The app isn't installed now." : [appRef(a, 16), " isn't installed now."];
+  said = a.other ? "Your new app isn't installed now." : [appRef(a, 16), " isn't installed now."];
   draw();
 };
 /** An Install button with Install's glyph. */
 const installButton = (a, primary, words = "Install") =>
   el("button", { class: primary ? "primary sm" : "sm", disabled: READY.some((x) => appState(x.id) === "installing"), onclick: () => install(a) }, installGlyph(), el("span", {}, words));
 /**
- * Step 2 for another Official App (otherApp): the same three parts in general words, with no pictures, and Open for the
- * app itself.
+ * Step 2 for another Official App (otherApp), always one installed (chosen): the same three parts in general words,
+ * with no pictures, and Open for the app itself.
  */
-const openOther = (a, has) => [
-  el("div", { class: "title-row" }, tile(a.glyph, a.hue, 44), el("h1", {}, has ? "Your new app is ready" : "Your new app")),
+const openOther = (a) => [
+  el("div", { class: "title-row" }, grey(a.glyph, 44), el("h1", {}, "Your new app is ready")),
   el("p", { class: "lede" }, "Every app has three parts."),
   el(
     "div",
@@ -289,7 +291,7 @@ const openOther = (a, has) => [
     el("div", {}, el("b", {}, "A widget on Home"), el("span", {}, kw("Home", "using-hewn.md#home"), " is the first page of Hewn, where your apps live.")),
     el("div", {}, el("b", {}, "Operations"), el("span", {}, "Your agents can run every one of them.")),
   ),
-  el("div", { class: "act" }, has ? el("button", { class: "primary", onclick: () => open(a) }, "Open the app") : installButton(a, true)),
+  el("div", { class: "act" }, el("button", { class: "primary", onclick: () => open(a) }, "Open the app")),
   el("p", { class: "said", role: "status" }, said),
   foot("install", "agent"),
 ];
@@ -310,7 +312,7 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 function side(at, links) {
   const now = STEPS.findIndex(([k]) => k === at);
   // Ticked: a step the owner went on from, and the first one once an app is installed, wherever it was installed.
-  const ticked = (key, i) => i !== now && (progress.done.includes(`seen-${key}`) || (key === "install" && READY.some(installed)));
+  const ticked = (key, i) => i !== now && (progress.done.includes(`seen-${key}`) || (key === "install" && anyInstalled()));
   return el(
     "aside",
     { class: "side" },
@@ -392,7 +394,7 @@ const SCREENS = {
         // Where the owner is (this step) is kept already: Hewn opens the link, and the shelf's card leads back here.
         el("p", { class: "small center" }, el("a", { class: "more", href: SHELF }, "More in Official Apps ›")),
         el("p", { class: "said", role: "status" }, said),
-        foot(null, "open", READY.some(installed)),
+        foot(null, "open", anyInstalled()),
       ];
     },
   },
@@ -403,7 +405,7 @@ const SCREENS = {
     draw: () => {
       const a = chosen();
       const has = installed(a);
-      if (a.other) return openOther(a, has);
+      if (a.other) return openOther(a);
       return [
         el("div", { class: "title-row" }, tile(a.glyph, a.hue, 44), el("h1", {}, has ? `${a.name} is ready` : a.name)),
         el("p", { class: "lede" }, "Every app has three parts."),
@@ -530,7 +532,7 @@ const SCREENS = {
           arrow(),
           node(logo("claude", 32), "Scan", "Your builder reads the code"),
           arrow(),
-          node(tile(a.glyph, a.hue, 32), "Live", "You promote it"),
+          node(a.other ? grey(a.glyph, 32) : tile(a.glyph, a.hue, 32), "Live", "You promote it"),
         ),
         // Another Official App: no changes written for it, so the app opens, where Change… takes the owner's own words.
         a.other
