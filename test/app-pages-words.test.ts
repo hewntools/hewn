@@ -313,6 +313,63 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
+  /** Hewn Feedback's page with Post from Hewn shown, `answer` taking calls first; what post_issue was called with. */
+  const feedback = async (answer: (op: string, input: any) => Promise<unknown> | undefined = () => undefined) => {
+    await installFrom(t.platform, resolve(SEEDS, "hewn-feedback"));
+    t.platform.approveGrants(USER, "hewn-feedback");
+    const posts: any[] = [];
+    const site = await serve("hewn-feedback", (op, input) => {
+      const own = answer(op, input);
+      if (own) return own;
+      if (op === "post_issue") return posts.push(input), Promise.resolve({ error: "operation_failed", message: "not here" });
+      if (op === "list_feedback") return call("hewn-feedback", op, {}).then((r) => ({ result: { ...r, post: { ...r.post, direct: true } } }));
+      return undefined;
+    });
+    return { site, posts };
+  };
+  /** Types into one of the boxes as the owner does. */
+  const type = (id: string, value: string) => `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`;
+
+  test("Hewn Feedback: the confirm shows a title as it is, $& and $1 too", { skip, timeout: TEST_MS }, async () => {
+    const { site } = await feedback();
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!document.querySelector("#post-direct").hidden`));
+      await page.eval(type("subject", "Price $& and $1 b"));
+      await page.eval(`document.querySelector("#post-direct").click()`);
+      await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
+      assert.deepEqual(await page.eval<string[]>(`[document.querySelector("#confirm-title").textContent, document.querySelector("#confirm-text").textContent]`), ["Post issue on hewntools/hewn?", "“Price $& and $1 b”"]);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
+  test("Hewn Feedback: a draft that couldn't be kept as the confirm showed it posts nothing, not the older text kept before", { skip, timeout: TEST_MS }, async () => {
+    // The first title is kept; keeping the change fails, so the stored draft is the older one.
+    const { site, posts } = await feedback((op) => (op === "update_draft" ? Promise.resolve({ error: "operation_failed", message: "disk full" }) : undefined));
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!document.querySelector("#post-direct").hidden`));
+      await page.eval(type("subject", "Older title"));
+      await until(async () => (await call("hewn-feedback", "list_feedback", {})).drafts.some((d: any) => d.title === "Older title"));
+      await page.eval(type("subject", "Newer title"));
+      await page.eval(`document.querySelector("#post-direct").click()`);
+      await until(() => page.eval<boolean>(`document.querySelector("#confirm").open`));
+      await page.eval(`document.querySelector("#confirm-yes").click()`);
+      await until(() => page.eval<boolean>(`[...document.querySelectorAll("#toasts .toast")].some((t) => t.textContent.includes("The draft couldn't be kept."))`));
+      assert.deepEqual(posts, [], "nothing posts");
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Open Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");

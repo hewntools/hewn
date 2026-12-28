@@ -1,10 +1,10 @@
 {
-  "line": "Record your runs and see distance, time and pace for any week or month.",
+  "line": "Log your runs to see how far you go each week.",
   "tags": [
     "Health",
     "Running"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,10 +20,15 @@
       "version": 3,
       "line": "Delete a run with its ✕ and undo it, bring in your runs from Garmin, see your week on Home, and remove the sample data in one step",
       "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Record your runs and see distance, time and pace for any week or month.",
+    "message": "Log your runs to see how far you go each week.",
     "keeps": "Your runs, each with a date, distance, duration and a note, are kept in the app, and for a run from Garmin, which activity it came from.",
     "reaches": "",
     "findings": [
