@@ -276,7 +276,7 @@
     const isbn = isbnLine(b, { link: !b.isbn });
     const more = moreMenu(b, [
       b.isbn && ["Change ISBN…", (_, back) => { isbn.back = back; isbn.open(); }],
-      ["Remove", (btn) => removeBook(b, btn), true],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
     ].filter(Boolean));
     return el("article", { class: "now-card" + (atEnd ? " at-end" : ""), style: `--cloth:${cloth(b)}`, "aria-label": b.title },
       el("div", { class: "cover", "aria-hidden": "true", "data-cover": b.bookId },
@@ -448,7 +448,7 @@
         li.append(line);
         line.open();
       }],
-      ["Remove", (btn) => removeBook(b, btn), true],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
     ]);
     return more;
   }
@@ -751,12 +751,29 @@
     await load();
   });
 
-  async function removeBook(b, btn) {
+  // A book from its ⋯ is a record: it asks first, saying what goes with it beyond the row, then goes with Undo.
+  async function deleteBook(b, btn, back) {
+    const d = $("#confirmDlg");
+    $("#cdTitle").textContent = `Delete ${b.title}?`;
+    const more = b.finishedOn
+      ? (b.rating ? `The ${b.rating}-star rating is deleted too.` : "")
+      : (b.page > 0 ? `Progress to page ${num.format(b.page)} is deleted too.` : "");
+    $("#cdText").textContent = more;
+    $("#cdText").hidden = !more;
+    d.returnValue = "";
+    d.showModal();
+    $("#cdCancel").focus();
+    const ok = await new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+    if (!ok) { back?.focus(); return; }
+    await removeBook(b, btn, "deleted");
+  }
+
+  async function removeBook(b, btn, word = "removed") {
     btn.disabled = true;
     const r = await api("remove_book", { bookId: b.bookId });
     if (r.error) { btn.disabled = false; toast(r.error); return; }
     const was = r.result.book;
-    toast(`${b.title} removed`, was && {
+    toast(`${b.title} ${word}`, was && {
       label: "Undo",
       run: async () => {
         const back = await api("restore_book", { book: was });

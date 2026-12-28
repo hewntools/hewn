@@ -186,6 +186,11 @@
 
 /* ---------- dialogs ---------- */
 dialog { background: var(--surface-solid); }
+/* Delete <title>? asks first, with Cancel and a danger solid Delete. */
+dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--display); overflow-wrap: anywhere; }
+dialog.confirm p { margin: 0; }
+dialog.confirm .actions { display: flex; gap: var(--s2); justify-content: flex-end; margin-top: var(--s5); }
 .dlg-book { margin: -6px 0 var(--s4); color: var(--text-2); overflow-wrap: anywhere; }
 .rate { border: 0; padding: 0; margin: 0 0 var(--s2); }
 .rate legend { padding: 0; font-size: var(--fs-sm); font-weight: 600; margin-bottom: 6px; }

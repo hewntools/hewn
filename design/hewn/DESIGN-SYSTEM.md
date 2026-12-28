@@ -353,7 +353,6 @@ One look across the Official Apps.
   - A row is deleted at once, with Undo in a toast ("Note deleted"). It never asks first.
 - **A record** (an idea, a person, a plant) is deleted from the ⋯ menu in its heading. The item is red and ends in "…" ("Delete Anna…").
   - It always asks first (`confirmDialog`). The confirm names what goes with it ("Anna's 4 gift ideas and 2 notes are deleted too"), with Cancel and a `danger solid` Delete.
-- A book in Reading List is a row, even where its Remove sits in a ⋯ menu (on the card being read and on a finished book). Remove goes at once, with Undo in a toast, and the item has no "…" (#842).
 - A tag's small ✕ only takes the tag off the record. It is not a delete.
 - No word buttons ("Delete") on rows, no stroke ✕ icons, and no browser `confirm()`.
 
