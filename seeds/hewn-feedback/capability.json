@@ -222,7 +222,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many drafts remove_sample_data would delete: those from the sample data, but not one you changed, opened on GitHub or posted.",
+      "description": "How many drafts remove_sample_data would delete: those from the sample data, but not one you changed, linked to an issue or posted.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -246,7 +246,7 @@
     },
     {
       "name": "remove_sample_data",
-      "description": "Delete the drafts the sample data added, and nothing you added. A sample draft you changed, opened on GitHub or posted stays.",
+      "description": "Delete the drafts the sample data added, and nothing you added. A sample draft you changed, linked to an issue or posted stays.",
       "version": 1,
       "sideEffect": "destructive",
       "inputSchema": {

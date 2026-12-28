@@ -895,7 +895,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many nights and places remove_sample_data would delete: those from the sample data, but not a place you chose again or fetched a night for.",
+      "description": "How many nights and places remove_sample_data would delete: the place the sample data chose, unless you chose it again, and every night stored for it, fetched or not.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -919,7 +919,7 @@
       "name": "remove_sample_data",
       "version": 1,
       "sideEffect": "destructive",
-      "description": "Delete the place and the nights the sample data added, and nothing you added. A sample place you chose again or fetched a night for stays.",
+      "description": "Delete the place the sample data chose and every night stored for it, and nothing you added. A sample place you chose again stays as yours, and so do the nights fetched after that.",
       "inputSchema": {
         "type": "object",
         "properties": {},

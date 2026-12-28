@@ -203,7 +203,7 @@
     },
     {
       "name": "refresh",
-      "description": "Fetch what you follow again through the GitHub connection. It fetches every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues, and when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`. Those not reached in time are counted in `left`, and the next refresh starts with them. A repository from the sample data isn't fetched, as it isn't on GitHub.",
+      "description": "Fetch what you follow again through the GitHub connection. It fetches every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues, and when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`. Those not reached in time are counted in `left`, and the next refresh starts with them. A made-up repository that the sample data saved isn't fetched, as it isn't on GitHub, but one the sample data followed is fetched like any.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -777,7 +777,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many follows and issues remove_sample_data would delete: those from the sample data, but not an issue you gave a priority or note, nor a follow you made again.",
+      "description": "How many follows and issues remove_sample_data would delete: those from the sample data, and what a refresh fetched for them, but not an issue you gave a priority or note, nor a follow you made again.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -792,7 +792,7 @@
           "rows": {
             "type": "integer",
             "minimum": 0,
-            "description": "Sample follows, issues and logins left"
+            "description": "Sample follows and issues left"
           }
         }
       }
@@ -801,7 +801,7 @@
       "name": "remove_sample_data",
       "version": 1,
       "sideEffect": "destructive",
-      "description": "Delete the follows and issues the sample data added, and the made-up GitHub login with them, and nothing you added. An issue you gave a priority or note stays, and so does the repository it is in.",
+      "description": "Delete the follows and issues the sample data added, and what a refresh fetched for them, and nothing you added. The made-up GitHub login goes with them. An issue you gave a priority or note stays, and so does the repository it is in.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -818,7 +818,7 @@
           "removed": {
             "type": "integer",
             "minimum": 0,
-            "description": "Follows, issues and logins deleted"
+            "description": "Follows and issues deleted"
           },
           "follows": {
             "type": "integer",
@@ -1630,7 +1630,7 @@
     },
     {
       "name": "brief_lines",
-      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention@2, and the first of them with why.",
+      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention@2, and the first of them with why. Sample follows and issues are left out.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

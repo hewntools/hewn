@@ -495,10 +495,17 @@
     await load();
   }
 
-  /** A draft's ✕: gone at once, with Undo in the toast, which writes it again (#718's delete). */
+  /**
+   * A draft's ✕: gone at once, with Undo in the toast, which writes it again (#718's delete). A sample draft has no Undo:
+   * written again it would be the owner's, made-up text that could be posted and that Remove sample data would leave.
+   */
   async function remove(d) {
     const r = await call("delete_draft", { id: d.id });
     if (r.error) return void toast(r.error);
+    if (d.sample) {
+      toast("Draft deleted");
+      return void (await load());
+    }
     toast("Draft deleted", {
       label: "Undo",
       run: async () => {

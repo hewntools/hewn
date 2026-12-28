@@ -50,6 +50,11 @@ export function readPlace(db: Db): Place | null {
 }
 
 /** `sample`: written by a sample replay (ctx.sample). A place the owner sets, even the same one again, is theirs. */
+/** Whether the place is still the one the sample data chose: a night fetched for it is sample data too. */
+export function placeIsSample(db: Db): boolean {
+  return !!db.prepare("SELECT 1 FROM place WHERE id = 1 AND sample = 1").get();
+}
+
 export function writePlace(db: Db, p: Place, sample = false): void {
   db.prepare(
     `INSERT INTO place (id, name, latitude, longitude, timezone, sample) VALUES (1, ?, ?, ?, ?, ?)
@@ -75,7 +80,7 @@ export function readNight(db: Db, date: string): Forecast | null {
   return row ? toForecast(row) : null;
 }
 
-/** `sample`: written by a sample replay (ctx.sample). A night fetched again for real is the owner's from then on. */
+/** `sample`: written by a sample replay (ctx.sample), or fetched for the sample place. Else a night is the owner's. */
 export function writeNight(db: Db, f: Forecast, sample = false): void {
   db.prepare(
     `INSERT INTO forecasts (night_date, fetched_at, dark_start, dark_end, kp_max, kp_slots, cloud_avg_pct, cloud_slots, rating, reason, best_hour, moon_brightness, moon_label, verdict, sample)
@@ -106,8 +111,8 @@ export function writeNight(db: Db, f: Forecast, sample = false): void {
 }
 
 /**
- * What Remove sample data deletes: the nights the sample data rated, and the sample place when no night of the
- * owner's is rated for it (one fetched there for real keeps the place, now theirs).
+ * What Remove sample data deletes: the nights the sample data rated or a fetch stored for the sample place, and that
+ * place, unless a night of the owner's is stored.
  */
 function sampleWhat(db: Db): { nights: number; place: number } {
   const nights = db.prepare("SELECT COUNT(*) AS n FROM forecasts WHERE sample = 1").get().n as number;
