@@ -260,7 +260,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 | Builds apps | builder | an agent CLI on this machine | your subscription |
 | Thinks inside apps | model port | provider API | your API key, metered |
 
-Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your tools" accent; "builds tools", "writes the spec" link to Settings › AI). "Add…" offers the three ways in. A model is a grant row with a tier select; with no provider, the key goes in the same sheet.
+Agents (inbound MCP) show one row per identity, with what the agent may do as one line per thing ("Sees and uses every app except ◎ Gift Ideas.", "Makes new apps.", #882) and "Used …" last. `.role-chips` holds one chip, "builds apps", on the agent that is Hewn's builder, as a link to Settings › AI. No other row and no connect sheet has a chip (2026-12-28). "Add…" offers the three ways in. A model is a grant row with a tier select. With no provider, the secret goes in the same sheet.
 
 ### New classes (`packages/ui/src/ui.css`, from `ui-additions.css`)
 `.inbox-btn`, `.inbox-count(.danger)`, `.inbox-panel`, `.inbox-row`, `.blocking-banner`, `.with-drawer`, `.drawer(-main|-head|-body)`, `.home-grid.editing`, `.edit-x`, `.size-tag`, `.jw-mark` (20px corner), `.jw-stale-note`, `.settings-layout`, `.role-chips`, `.milestones`, `.sheet-steps`, `.command-block` (a command or address to copy, on the log surface).
