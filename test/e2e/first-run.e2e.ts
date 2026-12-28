@@ -4608,7 +4608,7 @@ export const operations = {
     if (notes !== 1) throw new Error(`${notes} Stopped. notes`);
     await page.unroute("**/api/intake");
   });
-  await step("on a phone, an open tool's bar keeps ••• alone, which holds Change… (the drawer) and Share…, and the tool's name has the room (#116)", async () => {
+  await step("on a phone, an open tool's bar keeps ••• alone, which holds Change… (the drawer) and Share…, and the tool's name has the room (#116); Info's bar folds the same way (D8)", async () => {
     // What each tool bar shows (its items not hidden by the phone rule).
     const shown = () => page.locator(".tool-actions").first().locator(":scope > *").evaluateAll((els: Element[]) => els.filter((e) => getComputedStyle(e).display !== "none").map((e) => (e.textContent ?? "").trim()));
     // The bar is drawn, then drawn again once the tool's state arrives: what it shows once that has held for 300 ms.
@@ -4637,9 +4637,10 @@ export const operations = {
       await page.getByRole("menuitem", { name: "Change", exact: true }).click();
       await page.locator(".drawer").waitFor();
       if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("•••'s Change… opened a new page");
-      // Info's bar is as it was (no name in it to make room for).
+      // Info's bar folds the same way, beside the Hewn mark and its Back (D8).
       await page.goto(`${web}/#/c/reading-list`);
-      await page.getByRole("link", { name: "Change…" }).waitFor();
+      await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
+      await settles("•••", "Info on a phone");
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();
@@ -10175,7 +10176,7 @@ export const operations = {
     const p = await ctx.newPage();
     try {
       await p.goto(`${web}/#/c/reading-list`);
-      await p.getByRole("link", { name: "Change…" }).waitFor();
+      await p.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       // Beside the icon and Open, a long name and its purpose had half the screen (366 / 174 / 80 px).
       const head = await p.locator(".info-page > .info-head").evaluate((e: Element) => {
         const r = (x: Element | null) => x!.getBoundingClientRect();
