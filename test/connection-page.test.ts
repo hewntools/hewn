@@ -224,7 +224,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     }
   });
 
-  test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one too until its box is left, and no example in an empty box; saved, the mark goes", async () => {
+  test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one Not saved yet until its box is left, and no example in an empty box; saved, the mark goes", async () => {
     const dir2 = mkdtempSync(join(tmpdir(), "hewn-settings-"));
     cpSync(join(FIXTURES, "site-connection"), dir2, { recursive: true });
     const m = JSON.parse(readFileSync(join(dir2, "capability.json"), "utf8"));
@@ -249,7 +249,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.equal(secret, "dot warn | Not set yet | true", "the words in the dot's warn colour, not a row's grey");
       assert.deepEqual(await boxes(), [
         ["The site's base URL", "https://example.com", "https://example.com", "", false],
-        ["The account's region", "eu", "", "Not set yet", true],
+        ["The account's region", "eu", "", "Not saved yet", true],
         ["The team to read", "", "", "Not set yet", true],
       ]);
       // Saved, each line goes: the suggestion as the box is left, the other once it's filled in.
@@ -260,6 +260,35 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = ${box(2)}; i.value = "docs"; i.dispatchEvent(new Event("change")); })()`);
       await page.eval(until(`document.querySelectorAll(".info-section .form-grid .setting-missing, .info-section .form-grid .dot").length === 0 && document.querySelectorAll(".info-section .form-grid > label.field").length === 3`));
       assert.deepEqual(t.platform.registry.config("three-settings"), { SITE_URL: "https://example.com", REGION: "eu", TEAM: "docs" });
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("a connection that signs in: the Sign-in row, where the owner acts, has the mark; the secret it fills is left plain", async () => {
+    const dir3 = mkdtempSync(join(tmpdir(), "hewn-signs-in-"));
+    cpSync(join(FIXTURES, "site-connection"), dir3, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir3, "capability.json"), "utf8"));
+    const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
+    writeFileSync(join(dir3, "capability.json"), JSON.stringify({ ...m, id: "signs-in", name: "Signs In", abi: "2.9", operations: [...m.operations, connect] }));
+    const src = readFileSync(join(dir3, "src", "index.ts"), "utf8");
+    writeFileSync(join(dir3, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
+    await installFrom(t.platform, dir3);
+    rmSync(dir3, { recursive: true, force: true });
+    t.platform.setConfig(USER, "signs-in", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "signs-in");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/signs-in`, 1000);
+      await page.eval<any>(read);
+      const mark = (li: string) =>
+        page.eval<string>(`(() => { const li = ${li}; const sub = li.querySelector(".sub"); return [!!li.querySelector(":scope > .dot.warn"), sub.textContent, sub.classList.contains("warn-text")].join(" | "); })()`);
+      assert.equal(await mark(rowWith("Signs In secret")), "false | Not set yet | false", "the secret the sign-in fills: plain, nothing to press there");
+      assert.equal(await mark(rowWith("Sign-in")), "true | Not signed in | true", "Sign-in: the warn dot, its words in warn text");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
