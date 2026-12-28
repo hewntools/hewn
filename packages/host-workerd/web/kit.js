@@ -444,7 +444,7 @@ export function callerOf(c, caps, { size = 14, name: agentName, words = String }
 }
 /**
  * Whether a connection signs in for every secret it has (Accounts' rows): then "expired" is a sign-in that ran out,
- * Expired. One that signs in for some only (GitHub's secret for posting, ABI 2.9 `signIn`) has a pasted secret, and
+ * Expired. One that signs in for some only (the GitHub secret (Post), ABI 2.9 `signIn`) has a pasted secret, and
  * the service refusing that is Refused. `secrets`: Accounts' list, each with `signIn` when its sign-in fills it.
  */
 export const signsIn = (secrets = []) => secrets.length > 0 && secrets.every((s) => s.signIn);

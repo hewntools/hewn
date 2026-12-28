@@ -1280,7 +1280,7 @@ try {
       try {
         await field.fill("github_pat_e2e");
         await key.getByRole("button", { name: "Save" }).click();
-        await key.locator(".small.muted", { hasText: "GitHub secret saved, and the GitHub page in Connections shows what's left." }).waitFor();
+        await key.locator(".small.muted", { hasText: "GitHub secret (Token) saved, and the GitHub page in Connections shows what's left." }).waitFor();
         if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
         // Saved: what Save allows is said no more.
         if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
@@ -1300,7 +1300,7 @@ try {
       try {
         await replacing.locator('input[type="password"]').fill("github_pat_e2e_2");
         await replacing.getByRole("button", { name: "Save" }).click();
-        await page.locator(".toast", { hasText: "GitHub secret saved" }).waitFor();
+        await page.locator(".toast", { hasText: "GitHub secret (Token) saved" }).waitFor();
         await replacing.waitFor({ state: "detached" });
       } finally {
         await page.unroute("**/api/capabilities/github/health");
@@ -2252,7 +2252,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("GitHub secret", { exact: true }).waitFor();
+    await key.getByText("GitHub secret (Token)", { exact: true }).waitFor();
     // Where to paste it is the Set up sheet's to say, not this card's (#730).
     if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
@@ -2617,7 +2617,7 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
@@ -2737,7 +2737,7 @@ try {
       await page.goto(build);
       await page.locator(".card", { hasText: "Hewn Feedback is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor();
       if (await page.locator("dialog[open]").count()) throw new Error("the sheet opened again on the build's page");
-      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret), not that the connection is missing.
+      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret (Token)), not that the connection is missing.
       await okJson("allow", ownerApi("/capabilities/hewn-feedback/grants/approve", "POST"));
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
@@ -2810,7 +2810,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret (Token).", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();

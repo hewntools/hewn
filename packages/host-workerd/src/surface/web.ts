@@ -1870,18 +1870,11 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
   // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
-  // Tally secret (Webhook token)"), and one with a label by the label ("the GitHub secret for posting").
+  // Tally secret (Webhook token)"). A `label` (ABI 2.9) names nothing: "the GitHub secret (Post)".
   const secretInWords = (capId: string, name: string) => {
     const app = nameOf(capId);
     const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
-    const label = all.find((x) => x.name === name)?.label;
-    if (label) {
-      // Lower case as grants.js inSentence has it: a plain first word, never a name or a word of the app name.
-      const first = label.split(/\s/)[0];
-      const said = /^\p{Lu}[\p{Ll}']*$/u.test(first) && !app.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
-      return label.includes(app) ? `the ${said}` : `the ${app} ${said}`;
-    }
-    return `the ${app} secret${all.filter((x) => !x.label).length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
+    return `the ${app} secret${all.length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
   };
   // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
   const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -1944,7 +1937,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const setup = x.health.status === "needs_setup";
     // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
     // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
-    // signsIn, so GitHub's pasted secret, beside its secret for posting, is Refused).
+    // signsIn, so GitHub's pasted secret, beside the GitHub secret (Post), is Refused).
     const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
     const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
     // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
