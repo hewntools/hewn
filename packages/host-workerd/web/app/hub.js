@@ -6,7 +6,7 @@
 import { api, appIcon, buttonWaits, caps, enc, fail, h, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
-import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
+import { brandTile, go, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, settings, stillHere, topBar, view } from "./frame.js";
 import { bundleTile, firstNeeded, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolRef } from "./install.js";
 import { isDark } from "./appearance.js";
 import { pollInbox } from "./inbox.js";
@@ -256,6 +256,8 @@ async function hubToolPage(id, q) {
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
   const install = oneAtATime(() => installFromHub(t.id, guidedInstall(t, guide)).catch(fail));
+  // One it needs that isn't installed: the primary installs that one first, and the page shows again after (#838).
+  const needFirst = t.missing.length > 0 ? firstNeeded(t.missing, shelf) : null;
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -284,7 +286,7 @@ async function hubToolPage(id, q) {
         { class: "info-head" },
         bundleTile(t, 64),
         h("div", { class: "grow col" }, h("h1", { class: "title-xl" }, t.name), h("div", { class: "row tight wrap hub-pills" }, h("span", { class: "pill accent" }, "Official"), verChip(t.version), mine && h("span", { class: "pill ok hub-installed" }, "Installed"))),
-        mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
+        mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : (needFirst ? installFirstButton(needFirst, shelf, { guide: !!guide, cls: "primary lg", back: () => go(location.hash) }) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 })),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
       !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide }),

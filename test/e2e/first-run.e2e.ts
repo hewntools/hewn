@@ -1914,18 +1914,24 @@ try {
     if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheetFor.getByRole("button", { name: "Cancel" }).click();
     await sheetFor.waitFor({ state: "detached" });
-    // Its own page says it the same way, and its button does what the card's does.
+    // Its own page says it the same way, with the name plain, and its primary installs GitHub in place of an Install that's
+    // off. Closing GitHub's sheet leaves the page as it was, its primary the same.
     await page.goto(`${web}/#/new/tools/issue-tracker`);
     const first = page.locator(".install-first");
-    await first.getByRole("button", { name: "Install GitHub connection" }).waitFor();
-    if ((await first.locator(".grow").textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
-    if (await first.locator(".install-first-btn svg.btn-glyph").count()) throw new Error("Install GitHub has the install mark besides the glyph");
-    await first.getByRole("button", { name: "Install GitHub connection" }).click();
+    await first.waitFor();
+    if ((await first.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
+    if (await first.locator("a, button").count()) throw new Error("the line on Issue Tracker's page has a link or a button");
+    const primary = page.getByRole("button", { name: "Install GitHub connection" });
+    if (await primary.locator("svg.btn-glyph").count()) throw new Error("Install GitHub has the install mark besides the glyph");
+    if (await page.getByRole("button", { name: /^Install( Issue Tracker)?$/ }).count()) throw new Error("Issue Tracker's page has an Install of its own while GitHub is missing");
+    await primary.click();
     await sheetFor.waitFor();
     await sheetFor.getByRole("button", { name: "Cancel" }).click();
     await sheetFor.waitFor({ state: "detached" });
+    await primary.waitFor();
     // Its install sheet (reached from a file or a link that needs GitHub, opened here as the web client opens it): the same
-    // line and button, which closes this sheet and opens GitHub's, one sheet at a time.
+    // line, and its primary installs GitHub. That closes this sheet and opens GitHub's, one sheet at a time, and once
+    // GitHub's is done this one is back.
     await page.evaluate(async () => {
       const kit = await import("/kit.js" as string);
       const { installSheet } = await import("/app/install.js" as string);
@@ -1933,7 +1939,7 @@ try {
     });
     const itsSheet = page.locator("dialog[open]", { hasText: "Install Issue Tracker" });
     await itsSheet.locator(".install-first").getByText("Needs the GitHub connection.").waitFor();
-    if (!(await itsSheet.getByRole("button", { name: "Install", exact: true }).isDisabled())) throw new Error("Issue Tracker's own Install is on without GitHub");
+    if (await itsSheet.getByRole("button", { name: "Install", exact: true }).count()) throw new Error("Issue Tracker's sheet has an Install that's off");
     await itsSheet.getByRole("button", { name: "Install GitHub connection" }).click();
     await itsSheet.waitFor({ state: "detached" });
     // GitHub's sheet: its heading leads its words.
@@ -1942,6 +1948,9 @@ try {
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`${await page.locator("dialog[open]").count()} sheets open after Install GitHub`);
     await github.getByRole("button", { name: "Cancel" }).click();
     await github.waitFor({ state: "detached" });
+    await itsSheet.getByRole("button", { name: "Install GitHub connection" }).waitFor();
+    await itsSheet.getByRole("button", { name: "Cancel" }).click();
+    await itsSheet.waitFor({ state: "detached" });
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.
