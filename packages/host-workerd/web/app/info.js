@@ -507,8 +507,9 @@ async function infoPage(id, { at = null } = {}) {
             kept = v;
             const again = later;
             later = false;
-            // The one typed meanwhile is saved next. The page isn't drawn again: the box keeps focus and what's in it.
-            if (again && input.validity.valid && input.value.trim() !== kept) return store();
+            // The one typed meanwhile goes through the same rules: saved next, or (one the box can't hold as a cap) the cap
+            // there is shown again. The page isn't drawn again: the box keeps focus and what's in it.
+            if (again) return store();
           },
           // The server's own line (an app id in it) isn't for the owner: "Couldn't save" and Try again, as DESIGN-SYSTEM says.
           () => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, "Couldn't save"), h("button", { type: "button", onclick: () => store() }, "Try again")))),

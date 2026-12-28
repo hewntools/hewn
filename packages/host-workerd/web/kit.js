@@ -1100,10 +1100,11 @@ export function tipFor(control, id, words) {
 // Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
-  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+  // A Connections row with the focus shows the line of its status square (app.css): the row is that tip's control.
+  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover, .account-row:focus-visible .account-px > .tip")) {
     // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
     if (tip.hidden) continue;
-    const control = tip.previousElementSibling;
+    const control = tip.closest(".account-row:focus-visible") ?? tip.previousElementSibling;
     // Where the tooltip stood, with the strip above and below it that keeps it under the pointer (the part's ::before).
     const stood = tip.getBoundingClientRect();
     tip.hidden = true;
