@@ -297,9 +297,10 @@ function side(at, links) {
 /** "In the docs" and a link for each of `links` ([words, path]). */
 const docsList = (cls, links) => el("div", { class: cls }, el("span", { class: "eyebrow" }, "In the docs"), links.map(([t, p]) => el("a", { href: DOCS_BASE + p, target: "_blank", rel: "noopener" }, `${t} ›`)));
 
-/** Back and Next at the foot of every step; the last step has no Next (its band has Go to Home). */
-function foot(back, next) {
-  return el("div", { class: "gsfoot" }, back && el("button", { class: "ghost", onclick: to(back) }, "‹ Back"), el("span", { class: "grow" }), next && el("button", { onclick: to(next) }, "Next ›"));
+/** Back and Next at the foot of every step; the last step has no Next (its band has Go to Home). Next is the primary once
+ * the step is done (`done`). */
+function foot(back, next, done = false) {
+  return el("div", { class: "gsfoot" }, back && el("button", { class: "ghost", onclick: to(back) }, "‹ Back"), el("span", { class: "grow" }), next && el("button", { class: done ? "primary" : false, onclick: to(next) }, "Next ›"));
 }
 
 /** A command to copy, with Copy beside it. */
@@ -353,9 +354,9 @@ const SCREENS = {
         el("p", { class: "lede" }, "An ", kw("app", "concepts.md#apps"), " is a program of your own that does a job for you."),
         el("ul", { class: "ocards", "aria-label": "Official Apps" }, READY.map(card)),
         // Where the owner is (this step) is kept already: Hewn opens the link, and the shelf's card leads back here.
-        el("p", { class: "small" }, el("a", { class: "more", href: SHELF }, "More in Official Apps ›")),
+        el("p", { class: "small center" }, el("a", { class: "more", href: SHELF }, "More in Official Apps ›")),
         el("p", { class: "said", role: "status" }, said),
-        foot(null, "open"),
+        foot(null, "open", READY.some(installed)),
       ];
     },
   },
@@ -440,7 +441,7 @@ const SCREENS = {
           el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, el("span", { class: "call" }, a.try.call), "\n", el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
         ),
         el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
-        foot("open", "change"),
+        foot("open", "change", kinds.size > 0),
       ];
     },
   },
@@ -548,7 +549,7 @@ const SCREENS = {
           ),
         ),
         status,
-        el("p", { class: "small muted" }, "Each run of your builder uses some of your plan."),
+        el("p", { class: "small muted plan" }, "Each run of your builder uses some of your plan."),
         foot("change", "finish"),
       ];
     },
@@ -625,7 +626,7 @@ function settingsList() {
   let timer = 0;
   let watchUntil = 0;
   const ck = (on) => el("span", { class: "ck", "aria-hidden": "true" }, on ? "✓" : "");
-  const left = (key, label, line, control, on = false) => el("li", { class: on ? "ok" : false, "data-step": key }, ck(on), el("div", { class: "col grow" }, label && el("span", { class: "lbl" }, label), line && el("span", { class: "small" }, line)), control);
+  const left = (key, label, line, control, on = false) => el("li", { class: on ? "ok" : false, "data-step": key }, ck(on), el("div", { class: "col grow" }, label && el("span", { class: "lbl" }, label), label ? (Array.isArray(line) ? line : [line]).map((l) => l && el("span", { class: "small" }, l)) : line && el("span", {}, line)), control);
   const fill = async () => {
     clearTimeout(timer);
     // Gone from the screen (another one drawn in its place): it looks no more.
@@ -666,7 +667,7 @@ function settingsList() {
     if (setup.publicAddress === true || hosted)
       rows.push(setup.passkey ? left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "A passkey is set up.", null, true) : left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "Signs you in from your phone and other devices.", el("button", { class: "sm", onclick: askHewn("passkey") }, "Add…")));
     // The usage counts' question, until it's asked (#492): in Hewn's own dialog, never answered here.
-    if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage")) rows.push(left("usage", kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", el("a", { class: "sends", href: `${DOCS_BASE}what-hewn-sends.md`, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton()));
+    if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage")) rows.push(left("usage", kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["The counts help decide what to build and fix.", "They're sent once a day as numbers alone.", el("a", { class: "sends", href: `${DOCS_BASE}what-hewn-sends.md`, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton()));
     if (skipped.includes("background") && setup.background === false)
       rows.push(el("li", { class: "skipped", "data-step": "background" }, el("span", { class: "grow small" }, "You skipped “Hewn stops when the terminal it runs in closes.”"), el("button", { class: "sm ghost", "aria-label": "Undo the skip", onclick: () => skip("background", false) }, "Undo")));
     // Drawn again only when something changed: a command being selected or copied stays as it is.

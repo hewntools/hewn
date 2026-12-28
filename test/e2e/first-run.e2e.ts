@@ -834,7 +834,8 @@ try {
     });
     await page.reload();
     await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
-    await usageRow().getByText("The counts help decide what to build and fix, and they're sent once a day as numbers alone.").waitFor();
+    await usageRow().getByText("The counts help decide what to build and fix.", { exact: true }).waitFor();
+    await usageRow().getByText("They're sent once a day as numbers alone.", { exact: true }).waitFor();
     await usageRow().getByRole("button", { name: "Answer…" }).click();
     const dlg = page.locator("dialog[open]", { hasText: "Send anonymous usage counts?" });
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
