@@ -813,6 +813,8 @@ function intakeView({ mode, cap, q, embedded = false, connection = null, onBuilt
     inThread: threadMode,
     focus: () => (input.focus(), grow()),
     setText: (t) => ((input.value = t), syncSend(), input.focus(), grow()),
+    // Words an app's page asks for (hewn.change): a draft already in the box stays, with the words under it, once.
+    addText: (t) => ((input.value = !input.value.trim() ? t : input.value.includes(t) ? input.value : `${input.value.trimEnd()}\n\n${t}`), syncSend(), input.focus(), grow()),
   };
 }
 

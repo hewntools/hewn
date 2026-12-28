@@ -171,7 +171,7 @@ async function tryPage(id, q) {
   view(header, strip, frame);
   // A preview reads none of Hewn's setup and opens none of its sheets (session.js hewn.setup, hewn.ask, hewn.allow):
   // each is answered "refused" at once, so the screen in it doesn't wait.
-  const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed" };
+  const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed", change: "answer" };
   const onMessage = (e) => {
     const m = e.data;
     if (e.source !== frame.contentWindow || m?.hewn !== 1 || !Object.hasOwn(ANSWERS, m.type)) return;
