@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { hitlTag, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { hitlTag, keepWith, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -417,11 +417,15 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const wontRun = !needed.length ? [] : [", so ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}`];
           // A no to one app or site says what the owner just made happen: "◎ Maybe Counter may not write to ◎ Reading List".
           const one = left.length === 1 ? pending.find((i) => i.grant === left[0]) : null;
-          const noTo = one && (one.kind === "capability" || one.kind === "host") ? [capRef(c, c.id), " may not ", grantText(one, all, { inSentence: true })] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
+          // Inline, the app with its glyph keeping the full stop beside it when the sentence ends there.
+          const verb = one?.sideEffect === "read" ? "read" : one?.sideEffect === "destructive" ? "change" : "write to";
+          const ends = saidNo && !wontRun.length;
+          const target = one?.kind === "capability" && capRef(all.get(one.target), one.target);
+          const noTo = target ? [capRef(c, c.id), ` may not ${verb} `, ends ? keepWith(target, ".") : target] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
           const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
           const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, saidNo || left.length || rest ? "." : ""].flat(), { dot: yes ? "ok" : "" });
+          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);
