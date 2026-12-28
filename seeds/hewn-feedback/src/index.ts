@@ -211,7 +211,7 @@ function failure(e: unknown): { status: "missing" | "not_ready" | "failed"; erro
   return { status: "failed", error: said };
 }
 
-/** What post_issue says when the secret for posting isn't there or doesn't work. */
+/** What post_issue says when the GitHub secret (Post) isn't there or doesn't work. */
 const NOT_SIGNED_IN = "Posting from here needs the GitHub secret (Post).";
 
 /**

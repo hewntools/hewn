@@ -473,7 +473,7 @@
       // allowed to call it), so one line names both, and Info has the way to each (Works with, and the grants).
       box.replaceChildren(h("p", {}, "Your issues show here once ", githubConnection(), " is installed and allowed."), h("a", { class: "btn sm", href: "/#/c/hewn-feedback" }, "Open Info"));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), goToGithub());
+      box.replaceChildren(h("p", {}, "There's no ", window.hewnCapRef("GitHub", GITHUB), " secret (Token) yet."), goToGithub());
     } else if (github.status === "failed") {
       box.className = "notice danger";
       box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh() }, "Try again"), goToGithub());

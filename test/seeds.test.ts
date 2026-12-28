@@ -446,7 +446,7 @@ describe("seeds", () => {
       // post_access renews the GitHub secret (Post) and keeps the new one: a write, so no widget reaches it read-only and drops that.
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string; hitl?: boolean }) => [o.name, o.sideEffect, !!o.hitl]), [["connect", "write", false], ["post_access", "write", false], ["create_issue", "write", true]]);
       const post = m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_POST");
-      assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "Secret for posting"]);
+      assert.deepEqual([post.optional, post.signIn, post.operations, post.label], [true, true, ["create_issue@1", "post_access@1"], "GitHub secret (Post)"]);
       assert.deepEqual(m.requires.secrets.find((x: { name: string }) => x.name === "GITHUB_TOKEN").operations, undefined, "the token is pasted, for every operation");
     });
 

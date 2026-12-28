@@ -399,6 +399,23 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   /** Types into one of the boxes as the owner does. */
   const type = (id: string, value: string) => `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 
+  test("Hewn Feedback: GitHub with no GitHub secret (Token) says which secret, with Go to GitHub connection", { skip, timeout: TEST_MS }, async () => {
+    const { site } = await feedback((op) =>
+      op === "list_feedback" ? call("hewn-feedback", op, {}).then((r) => ({ result: { ...r, github: { status: "not_ready", error: null, refreshed_at: null } } })) : op === "refresh" ? Promise.resolve({ result: { github: { status: "not_ready", error: null }, issues: 0, changed: 0, matched: 0 } }) : undefined,
+    );
+    const b = await launchIn("en-GB");
+    try {
+      const page = await b.page(DESK);
+      await page.goto(site.url, 800);
+      await until(() => page.eval<boolean>(`!document.querySelector("#github").hidden || null`));
+      assert.deepEqual(await page.eval<string[]>(`[document.querySelector("#github p").textContent, document.querySelector("#github .cap-ref") ? "glyph" : "bare", document.querySelector("#github a").textContent]`), ["There's no GitHub secret (Token) yet.", "glyph", "Go to GitHub connection"]);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      await site.close();
+    }
+  });
+
   test("Hewn Feedback: the confirm shows a title as it is, $& and $1 too", { skip, timeout: TEST_MS }, async () => {
     const { site } = await feedback();
     const b = await launchIn("en-GB");
