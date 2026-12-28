@@ -191,7 +191,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many kids and quotes remove_sample_data would delete: those from the sample data, but not a quote you edited, nor a kid with a quote of yours.",
+      "description": "How many kids and quotes Remove sample data would take away. A quote you edited stays. A kid with a quote of yours stays too.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": {

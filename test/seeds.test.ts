@@ -72,7 +72,7 @@ describe("seeds", () => {
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null, ops: GITHUB_READS }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: "read", ops: GITHUB_READS }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
@@ -1494,7 +1494,7 @@ describe("seeds", () => {
         assert.equal((await health()).status, "connected");
         // The owner pastes the token of another bot of theirs.
         username = "other_bot";
-        assert.deepEqual(await health(), { status: "expired", detail: "The secret is for @other_bot, but your chat is with @hewn_test_bot. Paste the secret of @hewn_test_bot, or forget the chat in Info and pair it with @other_bot." });
+        assert.deepEqual(await health(), { status: "expired", detail: "The secret is for @other_bot, not for @hewn_test_bot of your chat." });
         // Pairing again with the new bot sets it right.
         await call("telegram", "forget_chat");
         code = (await call("telegram", "pairing_code")).code;

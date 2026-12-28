@@ -1,32 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Get started's Connect path (#489): a service's connection from Official Tools, its key, then the Official tool made
-// for it, each in Hewn's own sheet over Get started. The key goes into Hewn's sheet only: Get started hears "done" or
-// "not-now", never a value.
-import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, failFold, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
+// A connection's key in one sheet (a connection's page, Replace…), and Get started's asks for one of the Official Apps:
+// installed in place, opened, or opened with words in its Change box, each in Hewn's own sheets. Get started hears
+// "done" or "not-now", never a value.
+import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, failFold, h, invalidateCaps, modal, sheetActions, sheetHead, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
-import { openCapability } from "./tool-actions.js";
+import { openCapability, openChange } from "./tool-actions.js";
 
-export { connectService, installReady, keySheet, openReady, readyMadeFor };
-
-/** The Official tool made for a connection: one on the shelf that needs it, and nothing else that isn't installed. */
-const readyMadeFor = (tools, service) =>
-  tools.find((t) => t.kind !== "connection" && t.needs.tools.includes(service) && t.needs.tools.every((x) => x === service || tools.find((y) => y.id === x)?.installed)) ?? null;
-
-/**
- * One of the Official Tools, installed and live: the one already there (under whatever name), or installed from its
- * sheet now. Its id, or null when the sheet closed or it didn't go live (then its build's page shows why).
- */
-async function fromShelf(id, steps = null) {
-  const t = await api(`/hub/${enc(id)}`);
-  if (t.installedAs) return t.installedAs;
-  const p = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const live = await installSheet(p, { from: "From Official Apps", stay: true, steps, guide: true });
-  invalidateCaps();
-  return live?.capabilityId ?? null;
-}
+export { changeReady, installReady, keySheet, openReady };
 
 /** A link in a key's description ("… (github.com/settings/personal-access-tokens/new)"): its address, or null. */
 const linkIn = (text) => {
@@ -124,44 +107,6 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
   ).then(Boolean);
 }
 
-/** The connection set up: its grants and key, in the key sheet when that's all it needs, else Hewn's usual sheet. */
-async function setUp(capId, steps) {
-  const health = await api(`/capabilities/${enc(capId)}/health`).catch(() => null);
-  if (health?.status === "connected") return true;
-  const cap = await api(`/capabilities/${enc(capId)}`);
-  // A secret it needs that its sign-in fills (an optional one, ABI 2.9, isn't needed): Hewn's usual sheet, then Sign in.
-  const fills = signInNames(cap);
-  const signIn = cap.status.missingSecrets.some((n) => fills.has(n));
-  const keyOnly = !signIn && !cap.status.missingConfig.length && (cap.requires?.secrets?.length ?? 0) > 0 && !cap.requires?.model;
-  return keyOnly ? keySheet(cap, { steps, tile: (await caps(true)).get(capId) }) : grantsSheet(capId);
-}
-
-/**
- * Get started's ask "connect" (tool.js): the service's connection from Official Tools, its key, then the tool made for
- * it, each step skipped when it's done already. "done" once all are; "not-now" when the owner stopped at one (what's
- * done stays done); "refused" for a service whose connection isn't one of the Official Tools.
- */
-async function connectService(service) {
-  const { tools } = await api("/hub");
-  const conn = tools.find((t) => t.id === service && t.kind === "connection");
-  if (!conn) return "refused";
-  const tool = readyMadeFor(tools, service);
-  // In a pill: the glyph small, no "The" (the design steward, #642).
-  const ref = (id) => toolRef(id, { shelf: tools }, { size: 14 });
-  const labels = [() => [ref(conn.id), " connection"], "Secret", tool && (() => ref(tool.id))].filter(Boolean);
-  const connId = await fromShelf(conn.id, sheetSteps(labels, 0));
-  if (!connId) return "not-now";
-  if (!(await setUp(connId, sheetSteps(labels, 1)))) return "not-now";
-  if (tool) {
-    const toolId = await fromShelf(tool.id, sheetSteps(labels, 2));
-    if (!toolId) return "not-now";
-    const cap = await api(`/capabilities/${enc(toolId)}`);
-    if (!cap.status.ready && !(await grantsSheet(toolId))) return "not-now";
-  }
-  invalidateCaps();
-  return "done";
-}
-
 /** One of the Official apps Get started offers: on the shelf, not a connection. */
 const readyApp = async (id) => {
   const t = await api(`/hub/${enc(id)}`).catch(() => null);
@@ -223,6 +168,20 @@ async function installOne(id, sheet, here) {
   // What it asks for, allowed or not now: it's installed either way, and opening it asks again. Not over another page.
   const cap = await api(`/capabilities/${enc(capId)}`);
   if (!cap.status.ready && cap.status.pendingGrants?.length && here()) await sheet(() => grantsSheet(capId));
+  return "done";
+}
+
+/**
+ * Get started's ask "change" (tool.js): one of the Official Apps, installed, opened with `text` in its Change box, sent
+ * only by the owner's own Send. `pickFirst`: who builds, asked once the app is known to be there (false: not now).
+ * "refused" for an app that isn't installed, before anything is asked.
+ */
+async function changeReady(id, text, pickFirst = async () => true) {
+  const capId = (await readyApp(id))?.installedAs;
+  const cap = capId && (await caps(true)).get(capId);
+  if (!cap) return "refused";
+  if (!(await pickFirst())) return "not-now";
+  openChange(cap, { m: text, guide: "get-started" });
   return "done";
 }
 

@@ -110,7 +110,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many habits remove_sample_data would delete: those from the sample data, but not one you renamed or checked in.",
+      "description": "How many habits Remove sample data would take away. Habits you renamed or checked in stay.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },

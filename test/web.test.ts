@@ -1325,6 +1325,7 @@ describe("web client (owner surface)", () => {
         assert.equal(gone.iconKind, "glyph", JSON.stringify(gone));
         assert.equal(gone.hue, platform.hueOf("telegram"));
         assert.equal(gone.standsFor, undefined, "installed under its own id");
+        assert.equal(gone.connection, true, "said to be a connection where it's named as deleted");
         const icon = await http("/api/capabilities/telegram/icon", { headers: { "x-hewn-ui": "1" } });
         assert.equal(icon.status, 200, icon.body);
         assert.equal(icon.headers["content-type"], "image/svg+xml");

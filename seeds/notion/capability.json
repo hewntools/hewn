@@ -340,7 +340,7 @@
     },
     {
       "name": "mark_undone",
-      "description": "Mark an item not done, the undo of mark_done. Its checkbox is cleared, or its status set back to `to` (the option mark_done said it had before), else to the first option in the status's To-do group, and nothing else on it changes. An item not done is left as it is. `property` works as for mark_done.",
+      "description": "Mark an item not done again. It undoes mark_done. Its checkbox is cleared, or its status set back to `to` (the option mark_done said it had before), else to the first option in the status's To-do group, and nothing else on it changes. An item not done is left as it is. `property` works as for mark_done.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

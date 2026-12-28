@@ -1,6 +1,6 @@
 ### Fixes
 
-- **Open in Start with something ready** opens an installed app while another app installs. Before, it said the app wasn't installed now.
+- **Open on Get started's first step** opens an installed app while another app installs. Before, it said the app wasn't installed now.
 - **A slow install from Get started** keeps showing Installing until it's done, while you can still open your apps and set things up. Leave Get started and come back, and Install waits for the same install. Before, Install came back after a minute, and a tap started the install again.
 - **An install that didn't go live** says so in a message with **See why** and a close button. Before, See why was the only way to close it.
 - **Not now on what a new app can do without** opens the app with its back button to Get started, when the install began there. Before, its back button went to Home.

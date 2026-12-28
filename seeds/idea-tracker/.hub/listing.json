@@ -4,7 +4,7 @@
     "Work",
     "Writing"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "Best bet and Ideas are two widgets, so each goes on Home by itself",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Info says what Remove sample data would take away in plain words",
       "date": "2026-12-28"
     }
   ],

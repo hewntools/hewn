@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, signsIn, skeleton } from "../kit.js";
+import { ago, api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, signsIn, skeleton } from "../kit.js";
 import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
 import { buildingLabel } from "./home.js";
 
@@ -20,6 +20,26 @@ const HEALTH = {
  * Expired (kit.js signsIn).
  */
 const healthWords = (status, { signIn = false } = {}) => (status === "expired" && !signIn ? ["danger", "Refused"] : (HEALTH[status] ?? null));
+
+/**
+ * The status pixel of a connection on Connections (#846, the steward's D3): a dot in the colour of its status, pulsing
+ * while it builds, and on hover the line from the top of its Info (what it reaches, or when it was checked), with the
+ * detail of a failed check under it. A phone has no hover, and a tap opens the page, which says it all. A screen reader
+ * hears the line as the pixel's label.
+ */
+function statusPixel(x, { building, held, signIn }) {
+  const hl = x.health;
+  const [tone, word] = building ? ["live", buildingLabel(building)] : held ? ["warn", "Waits for your approval"] : (healthWords(hl?.status, { signIn }) ?? ["warn", "Needs setup"]);
+  const checked = hl && !building && !held && hl.status !== "connected" && hl.status !== "needs_setup" && hl.checkedAt;
+  const line = checked ? `${word}, checked ${ago(hl.checkedAt)}` : hl?.detail && !building && !held && (hl.status === "connected" || hl.status === "needs_setup") ? `${word}, ${hl.detail}` : word;
+  const detail = checked && hl.detail;
+  return h(
+    "span",
+    { class: "tip-anchor account-px" },
+    h("span", { class: "account-px-hit", role: "img", "aria-label": detail ? `${line}. ${detail}` : line }, h("span", { class: `dot ${tone}` })),
+    h("span", { class: "tip account-px-tip", "aria-hidden": "true" }, h("span", { class: "row tight" }, h("span", { class: `dot ${tone}` }), line), detail && h("span", { class: "faint" }, detail)),
+  );
+}
 
 /** I1 Connections (Accounts until 0.5.0): one line per connection, its state only when it needs you, the apps that use it as glyphs (#673); the rest is on its page. */
 /** `auto`: redrawn by the page's own poll (a connection's build moved on), not by the owner: its requests are the page's own. */
@@ -51,11 +71,13 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
     return h(
       "li",
       { class: "link account-row", tabindex: 0, "data-id": x.id, ...(x.id === focus ? { "aria-current": "true" } : {}), onclick: () => go(href), onkeydown: (e) => e.key === "Enter" && go(href) },
+      statusPixel(x, { building: b, held, signIn: signsIn(x.secrets) }),
       appIcon(c, { size: 32, progress: lit, waiting: b && !lit }),
       // Its name, at the start of the row.
       h("span", { class: "grow strong" }, x.name),
-      // At the right, before the row's arrow: its state when it needs you, else the apps that use it.
-      word ? h("span", { class: `pill ${tone} with-dot account-state` }, word) : users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
+      // At the right, before the row's arrow: its state when it needs you, else the apps that use it. The pill has no dot
+      // of its own: the pixel at the start of the row is it.
+      word ? h("span", { class: `pill ${tone} account-state` }, word) : users.length > 0 && h("span", { class: "row tight account-users", role: "group", "aria-label": "Used by" }, users),
     );
   };
   const newOnes = unbuilt.map((c) => ({ id: c.id, name: c.name, usedBy: [] }));

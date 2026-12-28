@@ -300,7 +300,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many people, gifts, occasions and notes remove_sample_data would delete: those from the sample data, but not one you edited, nor a person with something of yours.",
+      "description": "How many people, gifts, occasions and notes Remove sample data would take away. Anything you edited stays. A person with something of yours stays too.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample people, gifts, occasions and notes left" } } }
