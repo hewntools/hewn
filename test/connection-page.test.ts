@@ -166,7 +166,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     const m = JSON.parse(readFileSync(join(one, "capability.json"), "utf8"));
     writeFileSync(join(one, "capability.json"), JSON.stringify({ ...m, id: "one-key", name: "One Key" }));
     const src = join(one, "src", "index.ts");
-    writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "This is the secret of @new_bot. Paste the secret of @old_bot, or forget the chat to pair again." }`));
+    writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The secret is for @new_bot, not for @old_bot of your chat." }`));
     await installFrom(t.platform, one);
     rmSync(one, { recursive: true, force: true });
     t.platform.setConfig(USER, "one-key", "SITE_URL", "https://example.com");
@@ -179,7 +179,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
       await page.goto(`http://hewn.localhost:${port}/#/c/one-key`, 1000);
       const seen = await page.eval<any>(read);
-      assert.match(seen.head, /^Refused\nThis is the secret of @new_bot\. Paste the secret of @old_bot, or forget the chat to pair again\.\nChecked .+$/);
+      assert.match(seen.head, /^Refused\nThe secret is for @new_bot, not for @old_bot of your chat\.\nChecked .+$/);
       assert.equal(seen.key.sub, "Refused by One Key");
       assert.deepEqual(page.errors, []);
     } finally {
@@ -520,6 +520,20 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "5"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
       await settle(5);
       assert.equal(own(), 5);
+      // The page drawn again after that save, with the cap saved.
+      await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => (${box}?.value === "5" ? done(true) : setTimeout(look, 50)); look(); })`);
+      // One Hewn refuses (above the most a cap can be): a red border, and "Couldn't save" with Try again under it; the box
+      // keeps what was typed.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2000000"); i.blur(); })()`);
+      await page.eval(`new Promise((done, fail) => { const end = Date.now() + 8000; const look = () => (${box}.closest("li").classList.contains("failed") ? done(true) : Date.now() > end ? fail(new Error("no failure shown")) : setTimeout(look, 50)); look(); })`);
+      const failed = await page.eval<any>(`(() => { const li = ${box}.closest("li"); return { error: li.querySelector(".field-error")?.textContent ?? "", retry: [...li.querySelectorAll(".field-error button")].map((b) => b.textContent), value: ${box}.value }; })()`);
+      assert.match(failed.error, /^Couldn't save/);
+      assert.deepEqual([failed.retry, failed.value, own()], [["Try again"], "2000000", 5]);
+      // Fixed and left: saved, and the failure is gone.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "6"); i.blur(); })()`);
+      await settle(6);
+      assert.equal(own(), 6);
       // Saved without a word, as a form that saves as you edit is.
       assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("At most"))`), false);
       assert.deepEqual(page.errors, []);

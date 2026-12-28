@@ -490,20 +490,30 @@ async function infoPage(id, { at = null } = {}) {
     // nothing shows while it saves. A value the box can't hold as a cap (below 0, part of a cent, "3e") isn't saved, and
     // the box shows the cap there is again. One that couldn't save keeps what was typed, with a red border and "Couldn't
     // save" with Try again under it. The spin arrows save nothing until the box is left.
+    // One typed while a save is on its way is saved after it.
     let saving = null;
+    let later = false;
+    let kept = String(own ?? "");
     const store = () => {
-      if (saving) return;
-      if (!input.validity.valid) return void (input.value = own ?? "");
+      if (saving) return void (later = true);
+      if (!input.validity.valid) return void (input.value = kept);
       const v = input.value.trim();
-      if (v === String(own ?? "")) return;
+      if (v === kept) return;
       row.classList.remove("failed");
       text.querySelector(".field-error")?.remove();
       saving = saveOwnCap(c, m, v, { quiet: true })
         .then(
-          () => refresh(),
-          (e) => (row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
-        )
-        .finally(() => (saving = null));
+          () => {
+            saving = null;
+            kept = v;
+            const again = later;
+            later = false;
+            // The one typed meanwhile is saved next: that save draws the page again.
+            if (again && input.validity.valid && input.value.trim() !== kept) return store();
+            refresh();
+          },
+          (e) => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+        );
     };
     input.addEventListener("blur", store);
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));

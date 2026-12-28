@@ -119,7 +119,7 @@ async function toolModelSheet(c, { replace = false } = {}) {
       // This month: what it spent, and its own cap (inline).
       // Hosted: in the host's unit, from what it charged this tool's model calls.
       const own = ownCap(m, c.id);
-      const capInput = h("input", { type: "number", min: 0, step: 0.01, value: own ?? "", placeholder: "No cap", class: "model-cap", "aria-label": m.host ? `Cap in ${unit} a month` : "Cap in USD a month" });
+      const capInput = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "No cap", class: "model-cap", "aria-label": m.host ? `Cap in ${unit} a month` : "Cap in USD a month" });
       capInput.addEventListener("input", () => sync());
       ok.addEventListener("click", async () => {
         const goOn = goAfter({ ignoreQuery: true });
