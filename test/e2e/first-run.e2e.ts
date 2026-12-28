@@ -10183,7 +10183,7 @@ export const operations = {
         const dark = url.searchParams.get("theme") === "dark";
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
           const q = new URLSearchParams(location.search);
-          window.log = { sizes: [], calls: [], first: null };
+          window.log = { sizes: [], calls: [], first: null, answered: 0 };
           const f = document.createElement("iframe");
           f.setAttribute("sandbox", "allow-scripts");
           f.style.cssText = "display:block;border:0;width:100%;height:40px";
@@ -10211,7 +10211,8 @@ export const operations = {
                 send({ method: "ui/notifications/tool-result", params: await call("widgets_show", { capabilityId: "chat-count", widget: "count" }) });
                 await new Promise((r) => setTimeout(r, 300));
               }
-              return void send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              log.answered++;
             }
           });
           document.getElementById("slot").append(f);
@@ -10330,7 +10331,20 @@ export const operations = {
             // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
             // nothing ran; allowed, it runs and the widget redraws.
             const decide = async (name: string) => {
+              // Once Hewn has the call waiting, loaded afresh: the Inbox asks as a page loads, then every 15 s, and a hash
+              // change alone waits for the next ask.
+              for (let i = 0; ; i++) {
+                const waiting = await page.evaluate(() =>
+                  fetch("/api/inbox", { headers: { "x-hewn-ui": "1" } })
+                    .then((r) => r.json())
+                    .then((x: { needs: { kind: string }[] }) => x.needs.some((n) => n.kind === "confirmation")),
+                );
+                if (waiting) break;
+                if (i >= 100) throw new Error(`${where}: the call never waited for the owner in Hewn's Inbox`);
+                await page.waitForTimeout(100);
+              }
               await page.goto(`${web}/#/accounts`);
+              await page.reload();
               const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
               await banner.waitFor({ timeout: 20_000 });
               await banner.getByRole("button", { name: "Review" }).click();
@@ -10374,7 +10388,9 @@ export const operations = {
             // And when a newer result comes in before the page's own call is answered, the answer is dropped: the newer stays.
             view = await open(`race&strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
             await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
-            await p.waitForTimeout(1500);
+            // The page's own call answered (after the newer result), and a moment for the page to take that answer.
+            await p.waitForFunction(() => (window as any).log.answered > 0, null, { timeout: 10_000 });
+            await p.waitForTimeout(200);
             const raced = await view.evaluate(() => [document.querySelectorAll("#w .jw-own").length, !!document.querySelector("#w .jw .jw-value")]);
             if (JSON.stringify(raced) !== "[0,true]") throw new Error(`${where}: a page-made answer that came after a newer result left ${JSON.stringify(raced)}`);
 
