@@ -243,12 +243,13 @@
   const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();
   let setupAsked = 0;
-  const setup = () =>
+  // `{ poll: true }`: only `apps`, as the page's own look again while an app installs.
+  const setup = ({ poll = false } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++setupAsked;
       setups.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "setup", id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "setup", id, ...(poll === true ? { poll: true } : {}) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {

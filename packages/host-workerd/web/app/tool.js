@@ -331,8 +331,22 @@ function openFromTool(m, frame) {
 async function answerSetup(m, frame, shipped) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "setup", id: m.id, result }, "*");
   if (!(await shipped())) return answer("refused");
+  // `poll`: Get started looking again while an app installs: only `apps`, read as the page's own refresh (it doesn't
+  // count as the owner's doing, and waits in a hidden tab).
+  if (m.poll === true) return answer(await appsState({ refresh: true }).then((apps) => (apps ? { apps } : "refused"), () => "refused"));
   answer(await setupState().catch(() => "refused"));
 }
+
+/** The Official Apps installed ("installed") or on their way ("installing"), by shelf id; null when the shelf can't be read. */
+function appsOf(hub, builds) {
+  if (!Array.isArray(hub?.tools)) return null;
+  const going = Array.isArray(builds) ? builds : [];
+  return Object.fromEntries(hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installed ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])));
+}
+const appsState = async (o) => {
+  const [hub, builds] = await Promise.all([api("/hub", o).catch(() => null), api("/builds?n=50&brief=1", o).catch(() => null)]);
+  return appsOf(hub, builds);
+};
 
 /** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
 async function setupState() {
@@ -352,12 +366,8 @@ async function setupState() {
   // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
   // The Official Apps installed or on their way: Start with something ready shows each as it is.
-  if (Array.isArray(hub?.tools)) {
-    const going = Array.isArray(builds) ? builds : [];
-    state.apps = Object.fromEntries(
-      hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installed ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])),
-    );
-  }
+  const apps = appsOf(hub, builds);
+  if (apps) state.apps = apps;
   // Which kinds of agent are connected (F4): Get started marks their rows Connected.
   if (Array.isArray(agents)) state.connected = [...new Set(agents.map((a) => (a && typeof a.id === "string" ? catalogOf(a) : null)).map((c) => (c ? c.shares ?? c.id : "other")))];
   // Hosted: models, the address and backups are the host's.

@@ -94,8 +94,27 @@ const appState = (id) => {
   if (setup.apps) return setup.apps[id] ?? null;
   return progress.done.includes(`ready-${id}`) ? "installed" : null;
 };
-/** While an app installs that this screen isn't waiting on (started before a reload), Hewn is asked again now and then. */
+/**
+ * While an app installs that this screen isn't waiting on (started before a reload), Hewn is asked again every 3 s
+ * (only `apps`, as the page's own look), while the screen shows and for up to 10 minutes.
+ */
 let lookAgain = 0;
+let lookUntil = 0;
+/** An app this screen isn't waiting on that Hewn says is installing. */
+const installingElsewhere = () => READY.some((a) => !installing.has(a.id) && appState(a.id) === "installing");
+/** Look again in 3 s: drawn again only when something changed, so a button isn't swapped under a click. */
+const poll = () => {
+  clearTimeout(lookAgain);
+  lookAgain = setTimeout(async () => {
+    if (stepOf(progress.screen) !== "ready" || document.visibilityState !== "visible" || Date.now() > lookUntil) return;
+    const was = JSON.stringify(setup.apps);
+    const r = await window.hewn.setup({ poll: true });
+    if (r && typeof r === "object" && r.apps) setup = { ...setup, apps: r.apps };
+    if (stepOf(progress.screen) !== "ready") return;
+    if (JSON.stringify(setup.apps) !== was) draw();
+    else poll();
+  }, 3000);
+};
 /** The apps marked installed whose Open found none (deleted since): they show Install again, on this visit. */
 const gone = new Set();
 /** What Start with something ready says under its list, kept across draws. */
@@ -306,7 +325,7 @@ const hewnBox = (apps, { named = true, size = 48 } = {}) =>
   );
 
 /** First app is done once an app from Start with something ready is installed: its segment fills (679-install-done). */
-const firstDone = () => progress.done.some((d) => d.startsWith("ready-"));
+const firstDone = () => (setup.apps ? READY.some((a) => appState(a.id) === "installed") : progress.done.some((d) => d.startsWith("ready-")));
 /** The segment a step is in, and the step a segment opens at. */
 const segmentOf = (screen) => SEGMENTS.find(([, , steps]) => steps.includes(stepOf(screen))) ?? SEGMENTS[0];
 const opens = (key) => (key === "start" ? "start" : key === "first" ? wayIn() : key === "done" ? (applies("usage") ? "usage" : "done") : key);
@@ -378,7 +397,7 @@ const here = () => (setup.mac ? "this Mac" : "this computer");
 
 /** Where the secrets key is kept, as the rest of a sentence that starts "Secrets are locked with the secrets key". */
 const KEY_KEPT = {
-  keychain: " kept in this Mac's Keychain.",
+  keychain: " kept in the Keychain on this Mac.",
   libsecret: " kept in the keyring of this computer.",
   file: " kept in a file in the Hewn home folder (master.key).",
   given: " that you give Hewn each time it starts.",
@@ -440,7 +459,7 @@ const SCREENS = {
         : now === "installing"
           ? el("span", { class: "busy", role: "status" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing")
           : // One at a time: Hewn installs one app from here at once (#679).
-            el("button", { class: "sm", disabled: installing.size > 0, onclick: () => install(a) }, "Install");
+            el("button", { class: "sm", disabled: READY.some((x) => appState(x.id) === "installing"), onclick: () => install(a) }, "Install");
       // As its card in Official Apps draws it (hub.js hubCard): the glyph and name, Installed beside them once it is, its
       // line, then Official and its button at the foot.
       return el(
@@ -471,12 +490,10 @@ const SCREENS = {
       readySaid = `${a.name} isn't installed now.`;
       draw();
     };
-    clearTimeout(lookAgain);
-    if (READY.some((a) => !installing.has(a.id) && appState(a.id) === "installing"))
-      lookAgain = setTimeout(async () => {
-        await readSetup();
-        if (stepOf(progress.screen) === "ready") draw();
-      }, 3000);
+    if (installingElsewhere()) {
+      lookUntil ||= Date.now() + 10 * 60_000;
+      poll();
+    } else lookUntil = 0;
     return [
       progressBar(),
       el("h1", {}, "Start with something ready"),
@@ -991,8 +1008,11 @@ function draw() {
 const again = async () => {
   document.querySelector(".left")?.refresh?.();
   if (stepOf(progress.screen) !== "ready") return;
+  const was = JSON.stringify(setup.apps);
   await readSetup();
-  if (stepOf(progress.screen) === "ready") draw();
+  if (stepOf(progress.screen) !== "ready") return;
+  if (JSON.stringify(setup.apps) !== was) draw();
+  else if (installingElsewhere()) ((lookUntil = Date.now() + 10 * 60_000), poll());
 };
 addEventListener("pageshow", (e) => e.persisted && again());
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());

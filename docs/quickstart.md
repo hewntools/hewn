@@ -77,7 +77,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
-  - If you open an app or reload while an install is on its way, the app shows **Install** again. Pressing it waits for the install already on its way, and starts no second one.
+  - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
   - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on what the app can do without opens it with that way back too.
 - **Build an app**:
