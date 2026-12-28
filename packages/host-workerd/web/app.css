@@ -841,7 +841,6 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 /* Design pass 2, round 2 */
 .dialog:focus { outline: none; }
 /* Hewn's Allow (#497): a tool's ask for some of Hewn's settings, each change from → to, in Hewn's words. */
-.allow-from { font-size: var(--fs-sm); }
 .allow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
 .allow-list li:first-child { border-top: 0; }

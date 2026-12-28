@@ -924,6 +924,18 @@ try {
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
       await habits.getByRole("button", { name: "Install" }).click();
+      // A reload while it installs (#847): once Hewn has its build, the card is as Hewn says it is, Installing or already
+      // Installed, never Install again, and it goes on to Installed by itself.
+      for (let i = 0; i < 100; i++) {
+        const b = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.text()));
+        if (b.includes('"habits"')) break;
+        if (i === 99) throw new Error("Habits' install didn't start");
+        await page.waitForTimeout(100);
+      }
+      await page.reload();
+      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      await habits.waitFor();
+      if (await habits.getByRole("button", { name: "Install" }).count()) throw new Error("Habits shows Install again after a reload while it installs");
       await habits.getByText("Installed").waitFor({ timeout: 60_000 });
       if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
       if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
@@ -980,6 +992,30 @@ try {
       await appsGrid.locator(".hub-card").first().waitFor();
       if (!(await conGroup.isVisible())) throw new Error("the Connections group didn't come back");
       await page.screenshot({ path: shot("get-started-install") });
+      // A connection installed from there (#852): its build's page keeps the way back to Get started and asks for its
+      // secret next, and it doesn't take Get started on past its door as an app does.
+      const invokeGs = (operation: string) => page.evaluate((op: string) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: op, operationVersion: 1, input: {} }) }).then((r) => r.json()), operation);
+      const progressBefore = JSON.stringify((await invokeGs("get_progress")).result);
+      if (!progressBefore) throw new Error("get_progress answered nothing");
+      try {
+        await conGroup.locator(".hub-card", { hasText: "Telegram" }).getByRole("button", { name: "Install Telegram" }).click();
+        const tSheet = page.locator("dialog[open]", { hasText: "Install Telegram" });
+        await tSheet.getByRole("button", { name: "Install", exact: true }).click();
+        await page.waitForURL(/#\/b\/[^?]+\?guide=get-started$/, { timeout: 60_000 });
+        await page.locator(".guide-strip").getByRole("link", { name: /Back to .*Get started ›/ }).waitFor();
+        // It asks for its secret next, by itself, with no Set up… to press first.
+        await page.locator("dialog[open]", { hasText: "Telegram secret" }).waitFor({ timeout: 60_000 });
+        if (JSON.stringify((await invokeGs("get_progress")).result) !== progressBefore) throw new Error("a connection installed from Official Apps took Get started on");
+      } finally {
+        await page.keyboard.press("Escape");
+        await page.evaluate(async () => {
+          const h = { "x-hewn-ui": "1", "content-type": "application/json" };
+          await fetch("/api/capabilities/telegram", { method: "DELETE", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
+          await fetch("/api/capabilities/telegram/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
+        });
+      }
+      await page.goto(`${web}/#/new/tools?guide=get-started`);
+      await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
       await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
@@ -1195,8 +1231,8 @@ try {
       if (unclicked !== "refused" || (await sheet.count())) throw new Error(`an ask without a click: ${unclicked}`);
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
-      // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "wants to change how agents work." }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      // Get started is named with its glyph in the note under the list, not as the one that acts at the top.
+      if (await sheet.getByText(/wants to change/).count()) throw new Error("the Allow sheet has Get started as the one that acts");
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
