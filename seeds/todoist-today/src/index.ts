@@ -4,8 +4,11 @@
 // edits or deletes a task.
 import type { DatabaseSync } from "node:sqlite";
 
-/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
+/**
+ * What an operation gets: its database, calls to the connection, the owner's time zone and language, and `sample` on a
+ * sample replay's calls, whose list is marked for Remove sample data (ABI 2.9).
+ */
+type Ctx = { db: DatabaseSync; sample?: boolean; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 /** A task as the Todoist connection gives it. */
 type TodoistTask = {
@@ -133,6 +136,12 @@ function kept(db: DatabaseSync) {
   return { rows: JSON.parse(r.tasks) as Row[], done: (JSON.parse(r.done) as Done[]).filter((d) => d.done_on === date), refreshed_at: r.refreshed_at, error: r.error, saved: !!r.saved };
 }
 
+/** The tasks of the sample list, open and ticked off: 0 when the list kept isn't the sample data's. */
+function sampleTasks(db: DatabaseSync): number {
+  const r = db.prepare("SELECT tasks, done, sample FROM list WHERE one = 1").get() as { tasks: string; done: string; sample: number };
+  return r.sample ? (JSON.parse(r.tasks) as Row[]).length + (JSON.parse(r.done) as Done[]).length : 0;
+}
+
 /** The list's order: overdue first (oldest first), then today's; within a day, by priority (p1 first), then time, then name. */
 const order = (a: Task, b: Task) => Number(b.overdue) - Number(a.overdue) || (a.overdue ? a.due_date.localeCompare(b.due_date) : 0) || b.priority - a.priority || (a.time ?? "99").localeCompare(b.time ?? "99") || a.content.localeCompare(b.content);
 
@@ -172,10 +181,11 @@ function view(db: DatabaseSync) {
 
 /**
  * Keep `list` as the day's tasks, with project names from `projects`, in place of what was kept. `saved`: a list
- * saved here, not read from Todoist (see kept). A task ticked off today stays off: a refresh that read Todoist before
- * the tick reached it doesn't bring it back. A recurring task back with a later due date is shown again.
+ * saved here, not read from Todoist (see kept). `sample`: saved by the sample data, so Remove sample data takes it; a
+ * list kept any other way, read from Todoist or saved, is the owner's. A task ticked off today stays off: a refresh
+ * that read Todoist before the tick reached it doesn't bring it back. A recurring task back with a later due date is shown again.
  */
-function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, string>, saved = false) {
+function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, string>, saved = false, sample = false) {
   // Ticked off on another day: not today's any more. Ticks on a saved list don't carry over to Todoist's, or back.
   const k = kept(db);
   const done = k.saved === saved ? k.done : [];
@@ -183,7 +193,7 @@ function keep(db: DatabaseSync, list: TodoistTask[], projects: Map<string, strin
   const rows: Row[] = list
     .filter((t) => t.due?.date && !off(t))
     .map((t) => ({ id: t.id, content: t.content, description: t.description ?? "", project: (t.project_id && projects.get(t.project_id)) ?? null, labels: JSON.stringify(t.labels ?? []), priority: t.priority ?? 1, due_date: t.due!.date, due_string: t.due!.string ?? "", recurring: t.due!.is_recurring ? 1 : 0, due_tz: t.due!.timezone ?? null }));
-  db.prepare("UPDATE list SET tasks = ?, done = ?, refreshed_at = ?, saved = ?, error = NULL WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(done), saved ? null : now(), saved ? 1 : 0);
+  db.prepare("UPDATE list SET tasks = ?, done = ?, refreshed_at = ?, saved = ?, sample = ?, error = NULL WHERE one = 1").run(JSON.stringify(rows), JSON.stringify(done), saved ? null : now(), saved ? 1 : 0, sample ? 1 : 0);
 }
 
 /** Today's and overdue tasks from Todoist, all pages up to PAGES. */
@@ -279,7 +289,7 @@ const ops = {
     return { added: { id: added.id, content: added.content, due_date: date, today: listed }, ...view(ctx.db) };
   },
 
-  "save_tasks@1"(input: { tasks: (Omit<TodoistTask, "due"> & { project?: string; due: { date?: string; in_days?: number; time?: string; string?: string; is_recurring?: boolean } })[] }, { db }: Ctx) {
+  "save_tasks@1"(input: { tasks: (Omit<TodoistTask, "due"> & { project?: string; due: { date?: string; in_days?: number; time?: string; string?: string; is_recurring?: boolean } })[] }, { db, sample }: Ctx) {
     const projects = new Map<string, string>();
     const date = today(db);
     const list = input.tasks.map((t, i): TodoistTask => {
@@ -292,8 +302,20 @@ const ops = {
       const due = day ? { date: t.due.in_days !== undefined && t.due.time ? `${day}T${t.due.time}:00` : day, string: t.due.string ?? "", is_recurring: t.due.is_recurring ?? false } : null;
       return { ...t, project_id: pid, due };
     });
-    keep(db, list, projects, true);
+    keep(db, list, projects, true, sample);
     return view(db);
+  },
+
+  // The sample list is one row, kept whole: its tasks, open and ticked off, are what Remove sample data counts.
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { rows: sampleTasks(db) };
+  },
+
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    const removed = sampleTasks(db);
+    // Back to a list never read, as before the sample data. What a refresh said went wrong stays.
+    if (removed) db.prepare("UPDATE list SET tasks = '[]', done = '[]', refreshed_at = NULL, saved = 0, sample = 0 WHERE one = 1 AND sample = 1").run();
+    return { removed };
   },
 
   // Lines for the daily brief: what's overdue, and what's due today, read from Todoist as the brief is made. When

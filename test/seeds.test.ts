@@ -43,17 +43,17 @@ describe("seeds", () => {
     });
   }
 
-  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started and Hewn Feedback no sample); .hub/ never enters a version", () => {
+  test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
       const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
-      // Nor a tool whose data is the owner's own, from an account or their place (Hewn Feedback: the owner's own issues
+      // Nor a tool whose data is the owner's own, from an account (Issue Tracker: the owner's own issues
       // on GitHub): with Start with sample data ticked, made-up rows would mix with real ones. Its pictures
       // and tests replay .hub/shots.json instead, or a stand-in on the test host.
-      const unsampled = ["get-started", "hewn-feedback", "issue-tracker", "todoist-today", "garmin-trend", "notion-backlog", "ghost-deck", "aurora-watch"];
+      const unsampled = ["get-started", "issue-tracker", "ghost-deck"];
       assert.equal(!!readSample(t.files)?.length, !connection && !unsampled.includes(t.id), `${t.id}: sample data`);
       assert.ok(t.listing.line && t.listing.summary.message && t.listing.versions.length, `${t.id}: listing`);
       // Show opens the code at a finding's line: the file is the tool's, and the line is in it.

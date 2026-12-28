@@ -14,6 +14,8 @@ type Ctx = {
   /** The owner's time zone and language (ABI 2.9): the brief's day and times are written in them. */
   timeZone?: string;
   locale?: string;
+  /** True on a sample replay's calls (ABI 2.9): the briefs they record are marked, for Remove sample data. */
+  sample?: boolean;
 };
 type Line = { tool: string; tool_name: string; id: string; label: string; text: string; on: boolean };
 type SentRow = { id: number; at: string; text: string; lines: number; by: string; to_name: string | null; error: string | null };
@@ -97,6 +99,17 @@ async function linesOf(ctx: Ctx, tool: { id: string; name: string }): Promise<{ 
   return kept;
 }
 
+/** The first line of a brief: its day, in the owner's language and time zone. */
+const heading = (d: Date, ctx: Ctx) => `Your brief for ${d.toLocaleDateString(ctx.locale, { weekday: "long", day: "numeric", month: "long", timeZone: ctx.timeZone })}.`;
+
+/** The instant `hh:00` falls at on `day` (YYYY-MM-DD) in `timeZone`. */
+function atLocal(day: string, hh: number, timeZone?: string): Date {
+  const guess = Date.parse(`${day}T${String(hh).padStart(2, "0")}:00:00Z`);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess));
+  const part = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  return new Date(guess - (Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute")) - guess));
+}
+
 /** The brief as it would go now: every line the tools give, on or off, and the message made of the ones on. */
 async function build(ctx: Ctx) {
   const now = new Date();
@@ -108,9 +121,8 @@ async function build(ctx: Ctx) {
     return { id: t.id, name: t.name, answered: answers[i] !== null };
   });
   const on = lines.filter((l) => l.on);
-  const day = now.toLocaleDateString(ctx.locale, { weekday: "long", day: "numeric", month: "long", timeZone: ctx.timeZone });
   // Each row twice: as Telegram shows it (`text`, what's kept and counted) and as it's sent (`html`).
-  const rows: Row[] = [plain(`Your brief for ${day}.`), plain("")];
+  const rows: Row[] = [plain(heading(now, ctx)), plain("")];
   // A Telegram message holds 4096 characters, counted as it shows them (tags don't count, an entity is one): whole
   // lines go in while they fit, each app's name above its own, and the rest are counted.
   let used = shownLength(rows);
@@ -217,6 +229,38 @@ export const operations = {
     if (!TOOLS.some((t) => t.id === input.tool)) throw new Error(`The brief has no lines from ${input.tool}.`);
     db.prepare("INSERT INTO line_settings (tool, line, is_on, changed_at) VALUES (?, ?, ?, ?) ON CONFLICT (tool, line) DO UPDATE SET is_on = excluded.is_on, changed_at = excluded.changed_at").run(input.tool, input.line, input.on ? 1 : 0, new Date().toISOString());
     return { tool: input.tool, line: input.line, on: input.on };
+  },
+
+  // Sample data only (ctx.sample): a brief as the morning schedule would have sent it `days_ago` days ago, kept as
+  // sent and marked, so the page and the widget show one. Nothing goes to Telegram. Any other call is refused, so
+  // what list_sent shows stays a true record of what went.
+  "record_sample_brief@1"(input: { days_ago?: number; lines?: { tool: string; text: string }[] }, ctx: Ctx) {
+    if (ctx.sample !== true) throw Object.assign(new Error("Only sample data can record a brief that was never sent."), { code: "invalid_request" });
+    const today = dayIn(new Date(), ctx.timeZone);
+    const day = new Date(Date.parse(`${today}T12:00:00Z`) - (input.days_ago ?? 1) * 86_400_000).toISOString().slice(0, 10);
+    const at = atLocal(day, 7, ctx.timeZone);
+    const lines = (input.lines ?? []).map((l) => ({ tool: TOOLS.find((t) => t.id === l.tool), text: oneLine(l.text, MAX_TEXT) })).filter((l) => l.tool && l.text);
+    const rows = [heading(at, ctx), ""];
+    let tool = "";
+    for (const l of lines) {
+      if (l.tool!.id !== tool) rows.push(...(tool ? [""] : []), l.tool!.name);
+      rows.push(`• ${l.text}`);
+      tool = l.tool!.id;
+    }
+    if (!lines.length) rows.push("Nothing from your apps today.");
+    const text = rows.join("\n");
+    ctx.db
+      .prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error, sample) VALUES (?, ?, ?, 'schedule', 'your chat', NULL, NULL, 1)")
+      .run(at.toISOString(), text, lines.length);
+    return { at: at.toISOString(), text, lines: lines.length };
+  },
+
+  "sample_rows@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { rows: (db.prepare("SELECT COUNT(*) AS n FROM sent WHERE sample = 1").get() as { n: number }).n };
+  },
+
+  "remove_sample_data@1"(_input: Record<string, never>, { db }: Ctx) {
+    return { removed: Number(db.prepare("DELETE FROM sent WHERE sample = 1").run().changes) };
   },
 
   "list_sent@1"(input: { limit?: number }, { db }: Ctx) {

@@ -24,9 +24,10 @@ import {
   type Place,
 } from "./aurora.ts";
 import { widgetData } from "./widget.ts";
-import { forgetPlace, listNights, readNight, readPlace, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
+import { countSample, forgetPlace, listNights, readNight, readPlace, removeSample, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
 
-type Ctx = { db: Db };
+/** `sample` is true on a sample replay's calls (ABI 2.9): the place and nights they write are marked, for Remove sample data. */
+type Ctx = { db: Db; sample?: boolean };
 
 const NOAA_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json";
 // MET Norway asks for coordinates of at most four decimals; two (about a kilometre) is plenty here.
@@ -214,7 +215,7 @@ export const operations = {
       // Nights rated for somewhere else, or dated in another time zone, say nothing about the new place;
       // the old place's coordinates go with them. A new name alone keeps them.
       if (before && (before.latitude !== latitude || before.longitude !== longitude || before.timezone !== place.timezone)) forgetPlace(ctx.db);
-      writePlace(ctx.db, place);
+      writePlace(ctx.db, place, ctx.sample);
     });
     return placeView(place);
   },
@@ -249,6 +250,10 @@ export const operations = {
   },
 
   "dark_window@1": (input: NightInput, ctx: Ctx) => darkWindowOp(input, ctx),
+
+  "sample_rows@1": (_input: unknown, ctx: Ctx) => ({ rows: countSample(ctx.db) }),
+
+  "remove_sample_data@1": (_input: unknown, ctx: Ctx) => removeSample(ctx.db),
 
   "widget_aurora@1": (input: { date?: string }, ctx: Ctx) => {
     // Only the resolved night's record counts; an older night shows what's known offline.
@@ -305,7 +310,7 @@ async function fetchTonight(input: NightInput & { noaa?: unknown; met?: unknown 
     moon_label: moon.label,
     verdict: verdictFor(rating.rating, moon),
   };
-  writeNight(ctx.db, forecast);
+  writeNight(ctx.db, forecast, ctx.sample);
   return forecast;
 }
 

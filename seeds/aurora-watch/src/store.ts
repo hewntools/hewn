@@ -35,8 +35,9 @@ export type Forecast = {
 
 /** A stored row as the operations return it (writeNight is the only writer). */
 export function toForecast(row: any): Forecast {
+  const { sample: _sample, ...rest } = row;
   return {
-    ...row,
+    ...rest,
     kp_slots: JSON.parse(row.kp_slots),
     cloud_slots: JSON.parse(row.cloud_slots),
     best_hour: row.best_hour ? JSON.parse(row.best_hour) : null,
@@ -48,12 +49,13 @@ export function readPlace(db: Db): Place | null {
   return row ? { name: row.name, latitude: row.latitude, longitude: row.longitude, timezone: row.timezone } : null;
 }
 
-export function writePlace(db: Db, p: Place): void {
+/** `sample`: written by a sample replay (ctx.sample). A place the owner sets, even the same one again, is theirs. */
+export function writePlace(db: Db, p: Place, sample = false): void {
   db.prepare(
-    `INSERT INTO place (id, name, latitude, longitude, timezone) VALUES (1, ?, ?, ?, ?)
+    `INSERT INTO place (id, name, latitude, longitude, timezone, sample) VALUES (1, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET name = excluded.name, latitude = excluded.latitude,
-       longitude = excluded.longitude, timezone = excluded.timezone`,
-  ).run(p.name, p.latitude, p.longitude, p.timezone);
+       longitude = excluded.longitude, timezone = excluded.timezone, sample = excluded.sample`,
+  ).run(p.name, p.latitude, p.longitude, p.timezone, sample ? 1 : 0);
 }
 
 /** Moving: the nights rated for the old place, and the cached answers that carry its coordinates (MET Norway's URLs). */
@@ -73,15 +75,17 @@ export function readNight(db: Db, date: string): Forecast | null {
   return row ? toForecast(row) : null;
 }
 
-export function writeNight(db: Db, f: Forecast): void {
+/** `sample`: written by a sample replay (ctx.sample). A night fetched again for real is the owner's from then on. */
+export function writeNight(db: Db, f: Forecast, sample = false): void {
   db.prepare(
-    `INSERT INTO forecasts (night_date, fetched_at, dark_start, dark_end, kp_max, kp_slots, cloud_avg_pct, cloud_slots, rating, reason, best_hour, moon_brightness, moon_label, verdict)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO forecasts (night_date, fetched_at, dark_start, dark_end, kp_max, kp_slots, cloud_avg_pct, cloud_slots, rating, reason, best_hour, moon_brightness, moon_label, verdict, sample)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(night_date) DO UPDATE SET fetched_at = excluded.fetched_at, dark_start = excluded.dark_start,
        dark_end = excluded.dark_end, kp_max = excluded.kp_max, kp_slots = excluded.kp_slots,
        cloud_avg_pct = excluded.cloud_avg_pct, cloud_slots = excluded.cloud_slots,
        rating = excluded.rating, reason = excluded.reason, best_hour = excluded.best_hour,
-       moon_brightness = excluded.moon_brightness, moon_label = excluded.moon_label, verdict = excluded.verdict`,
+       moon_brightness = excluded.moon_brightness, moon_label = excluded.moon_label, verdict = excluded.verdict,
+       sample = excluded.sample`,
   ).run(
     f.night_date,
     f.fetched_at,
@@ -97,5 +101,33 @@ export function writeNight(db: Db, f: Forecast): void {
     f.moon_brightness,
     f.moon_label,
     f.verdict,
+    sample ? 1 : 0,
   );
+}
+
+/**
+ * What Remove sample data deletes: the nights the sample data rated, and the sample place when no night of the
+ * owner's is rated for it (one fetched there for real keeps the place, now theirs).
+ */
+function sampleWhat(db: Db): { nights: number; place: number } {
+  const nights = db.prepare("SELECT COUNT(*) AS n FROM forecasts WHERE sample = 1").get().n as number;
+  const place = db.prepare("SELECT COUNT(*) AS n FROM place WHERE sample = 1 AND NOT EXISTS (SELECT 1 FROM forecasts WHERE sample = 0)").get().n as number;
+  return { nights, place };
+}
+
+export function countSample(db: Db): number {
+  const { nights, place } = sampleWhat(db);
+  return nights + place;
+}
+
+/** Deletes what the sample data wrote, and only that. A sample place with a night of the owner's stays, unmarked. */
+export function removeSample(db: Db): { removed: number; nights: number; places: number } {
+  return db.transaction(() => {
+    const nights = db.prepare("DELETE FROM forecasts WHERE sample = 1").run().changes;
+    db.prepare("UPDATE place SET sample = 0 WHERE sample = 1 AND EXISTS (SELECT 1 FROM forecasts)").run();
+    const places = db.prepare("DELETE FROM place WHERE sample = 1").run().changes;
+    // The sample place's cached cloud forecasts go with it.
+    if (places) db.prepare("DELETE FROM http_cache WHERE url LIKE 'https://api.met.no/%'").run();
+    return { removed: nights + places, nights, places };
+  });
 }

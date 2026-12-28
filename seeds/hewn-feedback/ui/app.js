@@ -111,6 +111,21 @@
   const boxDraft = () => state.ids[state.box] ?? null;
 
   /**
+   * The box holds a draft the sample data wrote, as it was written: made up, so it isn't posted. Once changed it is the
+   * owner's (update_draft), and posts as any other.
+   */
+  function sampleInBox() {
+    const d = state.data?.drafts.find((x) => x.id === boxDraft());
+    if (!d?.sample) return false;
+    const { title, body } = toKeep();
+    return title === d.title && body === d.body;
+  }
+  function refuseSample() {
+    $("after").textContent = "Change this sample draft before posting it, or remove the sample data.";
+    $("after").hidden = false;
+  }
+
+  /**
    * Keep what's typed: a new draft, the box's draft changed, or gone when the box is emptied. What's in the box is read
    * now; the saves run one after the other, each for the box it was typed in, so a late one never lands in the next box.
    */
@@ -220,6 +235,10 @@
       $("subject").focus();
       return;
     }
+    if (sampleInBox()) {
+      e.preventDefault();
+      return refuseSample();
+    }
     const link = postLink(parts);
     $("post").href = link.url;
     if (!link.fits) navigator.clipboard?.writeText(link.text).catch(() => toast("The text couldn't go on the clipboard: copy it from the box."));
@@ -250,6 +269,7 @@
       return;
     }
     if (state.posting) return;
+    if (sampleInBox()) return refuseSample();
     state.posting = true;
     $("post-direct").textContent = "Posting…";
     drawBox();

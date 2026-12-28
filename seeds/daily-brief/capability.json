@@ -59,6 +59,10 @@
       }
     ]
   },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
+  },
   "operations": [
     {
       "name": "preview",
@@ -337,6 +341,120 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "name": "record_sample_brief",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Record a brief that was never sent, for sample data. Only the sample data an install or Start over replays can call it, and any other call is refused, so the list of sent briefs stays true. Nothing goes to Telegram. The brief is kept as the morning schedule would have sent it at 07:00, days_ago days ago, with the lines given, and remove_sample_data deletes it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "days_ago": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How many days ago it went, 1 (yesterday) by default."
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "tool",
+                "text"
+              ],
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "habits",
+                    "issue-tracker",
+                    "todoist-today",
+                    "garmin-trend",
+                    "notion-backlog"
+                  ],
+                  "description": "The id of the app the line comes from."
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "at",
+          "text",
+          "lines"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many briefs remove_sample_data would delete: those from the sample data.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample briefs left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the briefs the sample data added, and nothing you sent.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Briefs deleted"
           }
         }
       }
