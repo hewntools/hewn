@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // An update's failure title in the web client: the app it names by glyph and name (capRef), on the build page and in Activity.
 
 import assert from "node:assert/strict";
