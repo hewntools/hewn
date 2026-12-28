@@ -463,7 +463,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "PUT share": {
         if (arg !== "license") throw new PlatformError("not_found", `no route PUT /api/capabilities/${id}/share/${arg ?? ""}`);
         const b = await readJson(req);
-        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}) });
+        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}), ...(b.version !== undefined ? { version: Number(b.version) } : {}) });
       }
       // Share… › Link: one version, for anyone with the link, until it expires or is revoked. Needs a public address.
       case "POST links": {

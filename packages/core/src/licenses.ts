@@ -31,13 +31,26 @@ const GPL_LATER = "This program is free software: you can redistribute it and/or
  * The LICENSE file for one of the four licenses Hewn ships, starting with its notice line. Undefined for all rights
  * reserved and for an id Hewn has no text for.
  */
-export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string }): string | undefined {
-  const line = noticeLine(id, o);
+export function licenseFile(id: string, o: { year: number; toolName: string; holder?: string; forkedFrom?: string }): string | undefined {
+  // A fork's: "Forked from Daily Brief by Hewn" above its own copyright line, so both authors are named.
+  const line = `${o.forkedFrom ? `${o.forkedFrom}\n` : ""}${noticeLine(id, o)}`;
   // A function, so a name with "$&" in it is written as it is.
   if (id === "MIT") return TEXTS.MIT.replace("Copyright (c) [year] [fullname]", () => line);
   if (id === "GPL-3.0-or-later") return `${line}\n\n${GPL_LATER}\n\n${TEXTS[id]}`;
   const text = TEXTS[id as keyof typeof TEXTS];
   return text ? `${line}\n\n${text}` : undefined;
+}
+
+/**
+ * A fork's credit line, above its own copyright line: "Forked from Daily Brief by Hewn", or "Forked from Plant Care"
+ * when the original names no author.
+ */
+export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
+
+/** The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any. */
+export function licenseAuthor(license: string | undefined): string | null {
+  const m = /^\s*Copyright\s+(?:\(c\)|©)\s*\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(.+?)\s*$/im.exec(license ?? "");
+  return m ? m[1].slice(0, 80) : null;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

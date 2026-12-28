@@ -3589,7 +3589,7 @@ export const operations = {
     }
   });
 
-  await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
+  await step("a tool from a file: Share… shows its sample data, and opens on the version on screen; its fork keeps the license it came with, and the install's can be picked", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
@@ -3605,14 +3605,10 @@ export const operations = {
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Info's Share… isn't on the live version");
     if (await sheet.getByRole("button", { name: "Download" }).isDisabled()) throw new Error("Download is off");
-    // From a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
-    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
-    if ((await sheet.getByLabel("License").inputValue()) !== "none") throw new Error("a tool from a file without a license isn't at all rights reserved");
-    await sheet.getByLabel("License").selectOption("MIT");
-    await sheet.getByText(/^Copyright \(c\) \d{4} the .+ authors$/).waitFor();
-    await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
-    await sheet.getByLabel("License").selectOption("none");
-    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
+    // A fork (#825): the license of the app it was forked from, locked, so the row says so and has no picker.
+    await sheet.getByText(/^A fork keeps the license of .+\.$/).waitFor();
+    await sheet.getByText("All rights reserved", { exact: true }).waitFor();
+    if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -3622,6 +3618,14 @@ export const operations = {
     sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "1") throw new Error("a version page's Share… isn't on that version");
+    // The install itself, from a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
+    if ((await sheet.getByLabel("License").inputValue()) !== "none") throw new Error("a tool from a file without a license isn't at all rights reserved");
+    await sheet.getByLabel("License").selectOption("MIT");
+    await sheet.getByText(/^Copyright \(c\) \d{4} the .+ authors$/).waitFor();
+    await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
+    await sheet.getByLabel("License").selectOption("none");
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
     // No public address yet: the Link row says so, and where to set one up.
     await sheet.getByText("Links need a public address").waitFor();
     await sheet.getByRole("button", { name: "Set up remote access ›" }).waitFor();
