@@ -240,7 +240,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       assert.equal(await where(), "Goes to your own chat on Telegram.");
       // Outside the web client (no frame), Change can't open from here: one line says how, with the app bar's Change…, and
       // no button that can't.
-      assert.equal(await page.eval<string>(`[document.querySelector("#suggest-band").hidden, document.querySelector("#suggest").hidden, document.querySelector("#suggest-line").textContent].join(" | ")`), "false | true | Add lines from your other apps with Change….");
+      assert.equal(await page.eval<string>(`[document.querySelector("#suggest-band").hidden, document.querySelector("#suggest").hidden, document.querySelector("#suggest-line").textContent].join(" | ")`), "false | true | Add lines from your other apps with Change…");
       sent = [
         { id: 2, at: "2026-12-27T09:40:00.000Z", text: "Your brief\n\n• b", lines: 1, by: "schedule", to: null, error: "The brief wasn't sent." },
         { id: 1, at: "2026-12-27T12:00:00.000Z", text: "Your brief\n\n• a", lines: 1, by: "you", to: "Ada", error: null },

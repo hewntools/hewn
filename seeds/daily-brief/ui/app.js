@@ -296,7 +296,8 @@
   // band stays as one line that says how, with the app bar's own Change…, rather than a button that can't.
   const plain = () => {
     $("suggest").hidden = true;
-    $("suggest-line").replaceChildren("Add lines from your other apps with ", el("b", "", "Change…"), ".");
+    // Ends on the button's own ellipsis: no period after it.
+    $("suggest-line").replaceChildren("Add lines from your other apps with ", el("b", "", "Change…"));
     $("suggest-band").hidden = false;
   };
   (hewn.canChange?.() ?? Promise.resolve(false)).then((ok) => (ok ? ($("suggest-band").hidden = false) : plain()));
