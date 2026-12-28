@@ -460,7 +460,9 @@ function renderAgenda(allGroups) {
       // One occasion for several people: the title is the occasion alone ("Christmas Eve"), and the line under it says how
       // many ("3 people"), not a list of names in a heading.
       const names = g.items.map((u) => u.person_name).filter(Boolean);
-      const who = !solo && names.length ? `<span class="who">${names.length === 1 ? `For ${esc(names[0])}` : `${names.length} people`}</span>` : "";
+      // One person: "For Ada" under the occasion, unless the title already names them ("Ada's birthday").
+      const named = g.kind === "birthday" && solo;
+      const who = names.length && !named ? `<span class="who">${names.length === 1 ? `For ${esc(names[0])}` : `${names.length} people`}</span>` : "";
       const occ = sharedOccasion(g);
       const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>

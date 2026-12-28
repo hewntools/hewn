@@ -260,7 +260,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 | Builds apps | builder | an agent CLI on this machine | your subscription |
 | Thinks inside apps | model port | provider API | your API key, metered |
 
-Agents (inbound MCP) show one row per identity with `.role-chips` ("uses your tools" accent; "builds tools", "writes the spec" link to Settings › AI). "Add…" offers the three ways in. A model is a grant row with a tier select; with no provider, the key goes in the same sheet.
+Agents (inbound MCP) show one row per identity, with what the agent may do as one line per thing ("Sees and uses every app except ◎ Gift Ideas.", "Makes new apps.", #882) and "Used …" last. `.role-chips` holds one chip, "builds apps", on the agent that is Hewn's builder, as a link to Settings › AI. No other row and no connect sheet has a chip (2026-12-28). "Add…" offers the three ways in. A model is a grant row with a tier select. With no provider, the secret goes in the same sheet.
 
 ### New classes (`packages/ui/src/ui.css`, from `ui-additions.css`)
 `.inbox-btn`, `.inbox-count(.danger)`, `.inbox-panel`, `.inbox-row`, `.blocking-banner`, `.with-drawer`, `.drawer(-main|-head|-body)`, `.home-grid.editing`, `.edit-x`, `.size-tag`, `.jw-mark` (20px corner), `.jw-stale-note`, `.settings-layout`, `.role-chips`, `.milestones`, `.sheet-steps`, `.command-block` (a command or address to copy, on the log surface).
@@ -419,6 +419,12 @@ Right-click on Home gives three lines, each with its glyph beside its word: Add 
 - **Done stays in place.** A ticked item keeps its card and its place in the list: the card is tinted leaf, its words stay readable in leaf with no strike, and its box fills leaf. Unticking puts it back. No "Done today" section. (Notion Backlog and Todoist Today, #682)
 - **Subject and body.** An editor for something posted elsewhere has a Subject box and a Body box, as GitHub has. What you type is kept as a draft. (Hewn Feedback, #683)
 - **Sample data.** An app that reads a service ships sample data, and its pictures show it, never an error.
+- **Refresh, the same in every app that reads a service** (the maintainer, 2026-12-28: "Have them all in the same place and work in the same way"; Ghost Deck, #893):
+  - *Where:* the foot row, the last thing on the page. One quiet line on the left, `.fetched`, and **Refresh** as a small button on the right. Another foot action (Notion Backlog's Change database) sits left of Refresh. The foot row stays one row on a phone, and the line wraps above the button when it's long.
+  - *While it reads:* the button is disabled and reads **Reading…**, then turns back to **Refresh**. Nothing else moves, so there's no spinner and no toast.
+  - *The line:* empty while the data is fresh. It says "<Service> read <time ago>." once the last read is older than twice the schedule (three hours for an hourly read). With sample data it says "These are sample <things> until <Service> is read." With saved data it says "These <things> were saved here, not read from <Service>."
+  - *A failed read,* by hand or on its own: a notice above the content, never a toast. It holds the reason the connection gave, or "<Service> couldn't be read." Then **Try again** and **Go to ◎ <Service> connection** as small buttons, on one row on desktop and stacked full width on a phone, Try again first. What was read last stays on the page under the notice.
+  - *On open:* an app reads quietly when its data is older than the schedule. A quiet read that fails shows the same notice.
 
 ### Get started (#679)
 - The first view shows who uses the apps: you (the face glyph) and your agents on either side of a box for Hewn, both wired to the same apps inside it.

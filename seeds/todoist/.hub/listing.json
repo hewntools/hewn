@@ -25,7 +25,7 @@
   "summary": {
     "message": "Connect your Todoist tasks to Hewn.",
     "keeps": "Your secret is kept in the secret store.",
-    "reaches": "Requests go to Todoist's API (api.todoist.com) with your secret, to read tasks and projects, complete a task and add one.",
+    "reaches": "Requests go to the Todoist API (api.todoist.com) with your secret to read tasks and projects, complete a task and add one.",
     "findings": [
       {
         "kind": "warn",
