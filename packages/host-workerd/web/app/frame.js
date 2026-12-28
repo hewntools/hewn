@@ -6,7 +6,7 @@ import { closeInbox, inboxBtn, inboxPanel, toggleInbox } from "./inbox.js";
 import { docsBtn } from "./docs-button.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
-import { backTo, tabTrail } from "./trail.js";
+import { backTo, pageOf, tabTrail } from "./trail.js";
 
 export {
   backLink,
@@ -21,6 +21,7 @@ export {
   zoneWords,
   forgetHanded,
   glassBack,
+  homeMark,
   go,
   goAfter,
   goWith,
@@ -311,6 +312,8 @@ const GLYPH = ["##..#", ".#..#", ".####", ".#..#", ".#..#"];
 const brandGlyph = () => pixelGlyph(rowCells(GLYPH));
 const brandTile = (size = 28) => h("span", { class: `app-icon brand${size < 24 ? " mini" : ""}`, style: { "--size": `${size}px` } }, brandGlyph());
 const brand = () => h("a", { class: "brand-link", href: "#/" }, brandTile(), h("span", { class: "brand-name" }, BRAND));
+/** The Hewn mark alone, at the far left of every page's top bar but Home's own pages (D8): one press goes Home. */
+const homeMark = () => h("a", { class: "home-mark", href: "#/", "aria-label": "Home", title: "Home" }, brandTile());
 
 /** Where Official Tools are: one step into + New. */
 const HEWNS_TOOLS = "#/new/tools";
@@ -342,7 +345,8 @@ const backLink = (label, href, attrs = {}, { named = false } = {}) => {
   const to = backTo(pageTrail.read(), label, href);
   return h("a", { ...attrs, href: to.href }, "‹ ", named ? label : to.label);
 };
-const glassBack = (label, href, opts) => h("div", { class: "glass-bar" }, backLink(label, href, {}, opts));
+/** Back beside the Hewn mark (D8). Back that would only go Home isn't shown: the mark does that. */
+const glassBack = (label, href, opts) => [homeMark(), pageOf(backTo(pageTrail.read(), label, href).href) !== "#/" && h("div", { class: "glass-bar" }, backLink(label, href, {}, opts))];
 
 /**
  * Main pages: brand left; the tabs, the Docs button and the Inbox right. On a phone the tabs fold into a ☰ menu

@@ -49,6 +49,7 @@ describe("Reading List's page (#842): fields that save as you edit, ISBNs from â
     const kindred = (await call("add_book", { title: "Kindred", author: "Octavia E. Butler", pages: 300, status: "reading", isbn: A })).bookId;
     await call("set_progress", { bookId: kindred, page: 50 });
     const dune = (await call("add_book", { title: "Dune", pages: 600, status: "reading" })).bookId;
+    const circe = (await call("add_book", { title: "Circe", pages: 400, status: "reading" })).bookId;
     const piranesi = (await call("add_book", { title: "Piranesi", pages: 272, status: "reading", isbn: B })).bookId;
     await call("finish_book", { bookId: piranesi, rating: 4 });
 
@@ -101,6 +102,27 @@ describe("Reading List's page (#842): fields that save as you edit, ISBNs from â
       assert.equal((await book("Kindred"))?.page, 130);
       await ev(`document.getElementById("page-${kindred}-err").querySelector("button").click()`);
       await until(async () => (await book("Kindred"))?.page === 200);
+
+      // Two cards: a save on one leaves the other as it is, with its failed save and Try again, and a page typed there
+      // saves when that box is left.
+      failNext = true;
+      await ev(`(() => { const i = document.getElementById("page-${dune}"); i.value = "50"; i.dispatchEvent(new Event("change")); })()`);
+      await until(() => ev<boolean>(`!document.getElementById("page-${dune}-err").hidden`));
+      await ev(`(() => { const i = document.getElementById("page-${kindred}"); i.value = "210"; i.form.requestSubmit(); })()`);
+      await until(async () => (await book("Kindred"))?.page === 210);
+      await sleep(300);
+      assert.equal(
+        await ev<string>(`(() => { const i = document.getElementById("page-${dune}"); const e = document.getElementById("page-${dune}-err"); return [i.value, i.getAttribute("aria-invalid"), e.hidden ? "" : e.textContent].join(" | "); })()`),
+        "50 | true | Couldn't save.Try again",
+        "the other card keeps its failed save",
+      );
+      await ev(`(() => { const i = document.getElementById("page-${circe}"); i.value = "33"; })()`);
+      await ev(`(() => { const i = document.getElementById("page-${kindred}"); i.value = "215"; i.form.requestSubmit(); })()`);
+      await until(async () => (await book("Kindred"))?.page === 215);
+      await sleep(300);
+      assert.equal(await ev<string>(`document.getElementById("page-${circe}").value`), "33", "a page typed in another card stays typed");
+      await ev(`document.getElementById("page-${circe}").dispatchEvent(new Event("change"))`);
+      await until(async () => (await book("Circe"))?.page === 33);
 
       // Change ISBNâ€¦ from the card's â‹¯: the new ISBN's cover takes the old one's place.
       const pick = (id: string, label: string) =>
