@@ -431,7 +431,7 @@
     },
     {
       "name": "reopen_task",
-      "description": "Reopen a completed task, the undo of complete_task. A recurring task has already moved on to its next date: reopening it doesn't move it back.",
+      "description": "Reopen a completed task. It undoes complete_task. A recurring task has already moved on to its next date: reopening it doesn't move it back.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {

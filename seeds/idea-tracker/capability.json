@@ -740,7 +740,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many ideas and notes remove_sample_data would delete: those from the sample data, but not an idea you changed or added a note to.",
+      "description": "How many ideas and notes Remove sample data would take away. An idea you changed or added a note to stays.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample ideas and notes left" } }, "required": ["rows"] }
     },
