@@ -1946,10 +1946,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
 
   // A model key the owner said stops working: a week before, and once it has.
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
-    // A day, not a moment (UTC midnight of it), in the owner's way of writing dates.
-    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString(localOf({ locale: platform.locale() }).locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    // The days left, not the date: the date is on the Models page (the steward on round 2).
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? `The ${k.label} secret expired on ${when}, so apps can't call models until you replace it.` : days === 0 ? `The ${k.label} secret expires today, so replace it to keep apps calling models.` : `The ${k.label} secret expires on ${when}, in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? "Apps can't call models until you replace it." : days === 0 ? "Expires today, so replace it to keep apps calling models." : `Expires in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1957,17 +1956,17 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const m = platform.models(owner);
     const { totalUsd, capUsd, rows } = m.spend;
     if (capUsd > 0 && totalUsd >= capUsd)
-      needs.push({ kind: "spend", id: "all", title: "Models", detail: `All ${usdText(capUsd)} of the model cap is used, so calls to models are refused until you raise it.`, severity: "danger", action: "Raise cap…" });
+      needs.push({ kind: "spend", id: "all", title: "Models", detail: `Calls to models are refused until you raise the ${usdText(capUsd)} cap.`, severity: "danger", action: "Raise cap…" });
     else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of the ${usdText(capUsd)} for this month is used.`, severity: "warn", action: "Open" });
     // Hosted: a tool over its own cap (in the host's unit).
     for (const [id, cap] of Object.entries(m.host ? m.capabilityCapsHost : {})) {
       const { spent, unit } = m.hostCapUse[id] ?? { spent: 0, unit: "Credits" };
       // As for the USD caps: 0 is "none for this tool", not something to flag.
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the cap of ${cap} ${unit}, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the cap of ${cap} ${unit}.`, severity: "danger", action: "Raise cap…" });
     }
     for (const [id, cap] of Object.entries(m.capabilityCapsUsd)) {
       const spent = rows.filter((r) => r.capabilityId === id).reduce((n, r) => n + r.costUsd, 0);
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `${nameOf(id)} is over the ${usdText(cap)} cap, so calls to it are refused until you raise the cap.`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the ${usdText(cap)} cap.`, severity: "danger", action: "Raise cap…" });
     }
   }
   needs.push(...(await modelNotices(host)));
