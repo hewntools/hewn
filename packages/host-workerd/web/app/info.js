@@ -885,8 +885,11 @@ async function connectionPage(c, cap, all, agents, calls) {
           row.btn.className = "sm primary";
         }
       } else if (hl.status === "needs_setup") {
-        // Needs setup is worked out now, not checked: one status, what it waits on after it.
-        put(healthLine, h("span", { class: `dot ${dot}` }), hl.detail ? `${word}, ${hl.detail}` : word);
+        // Needs setup is worked out now, not checked: one state, the one Set up acts on. What it waits on is in the
+        // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
+        // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
+        const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
+        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
       } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
