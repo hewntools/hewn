@@ -266,7 +266,7 @@ export class Grants extends Domain {
     const signIn = signInSecrets(manifest);
     for (const s of req.secrets ?? []) {
       // An optional secret (ABI 2.9) is nothing to allow: the owner adds it on the connection's page, when they choose.
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.label ? { secretLabel: s.label } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);

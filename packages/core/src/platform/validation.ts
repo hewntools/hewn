@@ -1391,9 +1391,9 @@ const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildRevi
   // An optional key is added later, when the owner chooses; one the sign-in step fills comes by signing in.
   keys: (m.requires?.secrets ?? []).filter((s) => !s.optional && !signInSecrets(m).has(s.name)).map((s) => ({ name: s.name, description: s.description })),
   ...((m.requires?.secrets ?? []).some((s) => !s.optional && signInSecrets(m).has(s.name)) ? { signIn: true as const } : {}),
-  // Every secret it declares that has no name of its own (`label`), when there are two or more: the card names each
-  // of them in words among all of them, even one asked for alone.
-  ...((m.requires?.secrets ?? []).filter((s) => !s.label).length > 1 ? { secretNames: (m.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name) } : {}),
+  // Every secret it declares, when there are two or more: the card names each of them by its key in words among all
+  // of them, even one asked for alone (the owner's ruling, 2026-12-26: "Tally secret (Webhook token)").
+  ...((m.requires?.secrets ?? []).length > 1 ? { secretNames: (m.requires?.secrets ?? []).map((s) => s.name) } : {}),
   ...(m.requires?.model ? { model: m.requires.model } : {}),
 });
 

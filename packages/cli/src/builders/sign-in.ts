@@ -68,10 +68,10 @@ export const signInFailed = (platformHome: string) =>
 
 /**
  * Its sign-in due for renewal while another run's lock on that stood: one stopped partway through a renewal leaves it,
- * and Claude Code takes it over a minute or so later (traced on 2.1.339). Trying again then works.
+ * and Claude Code takes it over a minute or so later (traced on 2.1.339). Trying again then works: a passing fault, so
+ * the build tries again (no `unavailable`), and its words are the last attempt's if none gets through.
  */
-export const renewalHeld = () =>
-  Object.assign(new Error("A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two."), { unavailable: true, signIn: true });
+export const renewalHeld = () => new Error("A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.");
 
 /**
  * Signed in, but `claude -p` didn't use the sign-in, and Claude Code's own help says `--bare` (which "never reads OAuth
@@ -197,7 +197,8 @@ export const keychainForeign = (platformHome: string) =>
   });
 
 /** The Keychain didn't answer (a timeout, an error that isn't "not there" or "wrong password"): nothing Hewn can tell is wrong. */
-export const keychainUnclear = () => Object.assign(new Error("The Keychain didn't answer when the Claude Code keychain was opened.\nTry again in a moment."), { unavailable: true, signIn: true });
+// A passing fault, like renewalHeld: the build tries again.
+export const keychainUnclear = () => new Error("The Keychain didn't answer when the Claude Code keychain was opened.\nTry again in a moment.");
 
 /**
  * "open": there, intact and unlocked; "missing": none yet (never signed in); "broken": Hewn's own but not intact (the

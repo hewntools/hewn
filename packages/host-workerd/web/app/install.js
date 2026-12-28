@@ -228,6 +228,9 @@ function refusal(e) {
   );
 }
 
+/** "5 operations", "1 operation". */
+const opCount = (ops) => `${ops.length} ${ops.length === 1 ? "operation" : "operations"}`;
+
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
   // Tagged as Info and the Allow sheet tag them, in sentence case: a host is a Site.
@@ -239,7 +242,8 @@ function asksRows(a, names) {
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
     // Its pill says what the calls do, from the tool you have: the strongest of read, write and destructive; use until you have it.
-    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.map(opWords).join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.map(opWords).join(", ")))),
+    // How many of its calls, not their names in a row: the grants sheet names each one after install.
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${opCount(x.operations)}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], opCount(x.operations)))),
     ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
@@ -323,9 +327,11 @@ function named(ref, conn) {
  * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
  * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
  * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
- * update's band has it).
+ * update's band has it). `behind`: those of them the owner has at an older version (an update's): when that's all of
+ * them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by `behindAs`), or, when their
+ * updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
-function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, cards: known = null } = {}) {
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, cards: known = null, behind = [], behindAs = {}, updating = [] } = {}) {
   // Drawn at once with the Official Apps known (`cards`, else the last list this page read), so it takes its place in the
   // first paint. With none known yet, its place is kept but nothing shows until they answer, so a connection reads as one
   // ("the ◎ GitHub connection"), not as its id; only when they don't answer at all does it show with the ids.
@@ -344,6 +350,9 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       return h("span", {}, ...words);
     };
     const one = ids.length === 1;
+    const ref = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
+    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
+    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
     if (!subject) {
       // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
       // installs it (goToNeeded), so the name isn't a link besides.
@@ -513,7 +522,8 @@ async function installSheet(p, opts = {}) {
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
+            // When each runs, alone: the app's own why is a "so …" clause, not a line by itself.
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
         // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.

@@ -128,22 +128,27 @@ describe("Reading List's page (#842): fields that save as you edit, ISBNs from �
       const pick = (id: string, label: string) =>
         ev(`(() => { const s = document.getElementById("more-${id}"); s.click(); [...s.parentElement.querySelectorAll(".book-menu button")].find((x) => x.textContent.startsWith(${JSON.stringify(label)})).click(); })()`);
       const box = (id: string) => `document.getElementById("isbn-${id}")`;
-      await pick(kindred, "Change ISBN…");
+      // The box is drawn as the menu closes: wait for it, never read it at once (CI read it before it was there).
+      const changeIsbn = async (id: string) => {
+        await pick(id, "Change ISBN…");
+        return until(() => ev<boolean>(`!!${box(id)}`));
+      };
+      await changeIsbn(kindred);
       assert.equal(await ev<string>(`${box(kindred)}.value`), A, "the box opens with the ISBN it has");
       await ev(`(() => { const i = ${box(kindred)}; i.value = "${C}"; i.form.requestSubmit(); })()`);
       await until(async () => (await book("Kindred"))?.isbn === C);
       assert.match(await until(async () => ((await coverOf(kindred)).includes(C) ? coverOf(kindred) : "")), new RegExp(C), "the cover follows the new ISBN");
       // Esc puts the box away, and Change ISBN… opens it again, as often as wanted.
-      await pick(kindred, "Change ISBN…");
+      await changeIsbn(kindred);
       await ev(`${box(kindred)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       assert.equal(await ev<boolean>(`!${box(kindred)}`), true, "Esc closes it");
-      await pick(kindred, "Change ISBN…");
+      await changeIsbn(kindred);
       assert.equal(await ev<boolean>(`!!${box(kindred)}`), true, "a second Change ISBN… opens it");
       await ev(`${box(kindred)}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       assert.equal((await book("Kindred"))?.isbn, C, "Esc saved nothing");
 
       // A finished book: Change ISBN… from its ⋯, saved as the box is left.
-      await pick(piranesi, "Change ISBN…");
+      await changeIsbn(piranesi);
       await ev(`(() => { const i = ${box(piranesi)}; i.value = "${D}"; i.dispatchEvent(new FocusEvent("blur")); })()`);
       await until(async () => (await book("Piranesi"))?.isbn === D);
 

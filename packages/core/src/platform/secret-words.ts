@@ -6,8 +6,8 @@ const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, 
  * The secrets as the owner knows them, from their labels (sharing.ts ownValues): "your Tally secret" and "your GitHub
  * secret" make "Tally and GitHub secrets". One of an app's two or more says which, from its key in words ("your Tally
  * secret (Webhook token)"), and then each is named in full ("Tally secret (Webhook token) and Tally secret (API
- * token)"); one with a name of its own reads "GitHub secret for posting". A label of another shape, or none, makes no
- * name (null: "one of your secrets"). The Inbox, its Recent row and Look… all say it this way.
+ * token)"). GitHub's two read "GitHub secret (Token)" and "GitHub secret (Post)". A label of another shape, or
+ * none, makes no name (null: "one of your secrets"). The Inbox, its Recent row and Look… all say it this way.
  */
 export function secretsWords(labels: string[] = []): string | null {
   const parts = labels.map((l) => /^your (.+?) secret(?: \((.+)\)| (for .+))?$/.exec(l));

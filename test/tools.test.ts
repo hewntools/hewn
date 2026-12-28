@@ -18,11 +18,11 @@ test("first run / doctor: a missing or signed-out builder CLI comes with its fix
 });
 
 test("in Hewn's Docker image: a builder that isn't there is downloaded when picked (no command), and its sign-in is the docker compose line", async () => {
-  const states = { claude: { state: "failed", why: "the builders' volume is full" }, codex: { state: "fetching" }, opencode: undefined } as const;
+  const states = { claude: { state: "failed", why: "the volume for builders is full" }, codex: { state: "fetching" }, opencode: undefined } as const;
   const fetcher = { status: (name: keyof typeof states) => states[name] };
   const s = await toolStatus("/nowhere", (bin) => bin === "codex", () => false, fetcher, true);
   assert.deepEqual(s, [
-    { name: "claude", label: "Claude Code", harnessId: "claude-code", image: true, found: false, fetchable: true, fetchFailed: "the builders' volume is full", fix: "Couldn't download: the builders' volume is full" },
+    { name: "claude", label: "Claude Code", harnessId: "claude-code", image: true, found: false, fetchable: true, fetchFailed: "the volume for builders is full", fix: "Couldn't download: the volume for builders is full" },
     // Downloading: not found yet, even where npm has already put a part of it.
     { name: "codex", label: "Codex", harnessId: "codex", image: true, found: false, fetchable: true, fetching: true, fix: "Downloading…" },
     { name: "opencode", label: "OpenCode", harnessId: "opencode", image: true, found: false, fetchable: true, fix: "Downloaded when you pick it" },

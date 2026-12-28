@@ -36,6 +36,16 @@ const withManifest = (edit: (m: any) => void) => (files: ShelfTool["files"]) => 
   return { ...files, "capability.json": bytes(JSON.stringify(m, null, 2)) };
 };
 
+/** The shelf as it was before: the connection without op@2, and the app calling op@1. */
+const asBefore = (conn: string, app: string, op: string) => {
+  const v1 = (f: ShelfTool["files"]) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, /^(src\/|tests\/cases\.json$)/.test(k) ? bytes(text(v).replaceAll(`${op}@2`, `${op}@1`)) : v]));
+  return SEEDS.map((x) =>
+    x.id === conn ? { ...x, files: withManifest((m) => (m.operations = m.operations.filter((o: any) => !(o.name === op && o.version === 2))))(x.files) }
+    : x.id === app ? { ...x, files: withManifest((m) => (m.requires.capabilities = m.requires.capabilities.map((c: any) => (c.id === conn ? { ...c, operations: c.operations.map((o: string) => o.replace(`${op}@2`, `${op}@1`)) } : c))))(v1(x.files)) }
+    : x,
+  );
+};
+
 describe("updates from Official Tools (#472)", () => {
   let t: ReturnType<typeof setup>;
   before(() => (t = setup()));
@@ -57,7 +67,7 @@ describe("updates from Official Tools (#472)", () => {
 
     const shelf = later(SEEDS, "kid-quotes", "Says who said it", withManifest((m) => (m.purpose = `${m.purpose} Now with who said it.`)));
     const n = SEEDS.find((x) => x.id === "kid-quotes")!.listing.version;
-    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [], notNow: false, offered: true }]);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf), [{ capabilityId: id, name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: n, to: n + 1 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [], behind: [], behindAs: {}, updating: [], notNow: false, offered: true }]);
     assert.throws(() => t.platform.hubUpdates(t.claude, shelf), /cannot perform owner actions/);
     await assert.rejects(t.platform.hubUpdate(t.claude, shelf, id), /cannot perform owner actions/);
     // Offered, not taken: nothing changed until the owner pressed Update.
@@ -143,6 +153,36 @@ describe("updates from Official Tools (#472)", () => {
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).find((x) => x.capabilityId === id)!.missing, []);
   });
 
+  // An app whose update calls a connection's newer operation, with the connection still at the version before it (#821):
+  // "Update GitHub first", and Update all starts the app's update after the connection's, once that one is live.
+  for (const [conn, connName, app, appName, op] of [
+    ["github", "GitHub", "issue-tracker", "Issue Tracker", "get_issue"],
+    ["telegram", "Telegram", "daily-brief", "Daily Brief", "send_message"],
+  ] as const)
+    test(`an update of ${appName} that needs the update of ${connName} waits for it, and starts once it's live`, async () => {
+      const before = asBefore(conn, app, op);
+      const connId = await install(before, conn, `${connName} Before`);
+      const appId = await install(before, app, `${appName} Before`);
+      const shelf = later(later(SEEDS, conn, "Newer"), app, "Newer");
+      const offered = () => t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === connId || u.capabilityId === appId);
+      const u = offered().find((x) => x.capabilityId === appId)!;
+      assert.deepEqual([u.missing, u.behind, u.behindAs, u.updating], [[conn], [conn], { [conn]: connId }, []], "it needs the connection, which you have at the version before");
+      assert.deepEqual(offered().find((x) => x.capabilityId === connId)!.behind, []);
+      await assert.rejects(t.platform.hubUpdate(USER, shelf, appId), (e: any) => e.code === "conflict");
+
+      const first = await t.platform.hubUpdate(USER, shelf, connId);
+      // The connection's update on its way: the app's is offered with Update, and starts after it.
+      assert.deepEqual(offered().map((x) => [x.capabilityId, x.updating]), [[appId, [conn]]]);
+      // Update all names the build it waits for; Update on its own finds it.
+      const second = await t.platform.hubUpdate(USER, shelf, appId, conn === "github" ? first.buildId : undefined);
+      assert.equal(second.status, "waiting", "the app's update waits for the connection's");
+      assert.deepEqual(offered(), [], "both started: neither is offered any more");
+      assert.equal((await t.platform.settle(first.buildId)).status, "promoted");
+      const done = await t.platform.settle(second.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      assert.equal(t.platform.registry.getVersion(appId, t.platform.registry.getCapability(appId)!.activeVersion!)!.manifest.source?.version, shelf.find((x) => x.id === app)!.listing.version);
+    });
+
   test("Update pressed while another change is on its way says so in the owner's words", async () => {
     const id = await install(SEEDS, "reading-list", "Reading List");
     const shelf = later(SEEDS, "reading-list", "Shelves");
@@ -213,6 +253,53 @@ describe("updates from Official Tools (#472)", () => {
     assert.deepEqual(t.platform.readiness(id).missingSecrets, []);
     assert.equal(t.platform.readiness(id).ready, true, JSON.stringify(t.platform.readiness(id)));
   });
+});
+
+// Each on a Hewn of its own: one that has GitHub at its newest version already needs nothing.
+describe("an update that waits for the update of what it needs (#821)", () => {
+  let t: ReturnType<typeof setup>;
+  before(() => (t = setup()));
+  after(() => t.cleanup());
+  const install = async (shelf: ShelfTool[], id: string, name: string) => {
+    const preview = await t.platform.hubStage(USER, shelf, id);
+    const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    return b.capabilityId;
+  };
+
+  test("an update that waited for another, which failed, fails too, and both are offered again", async () => {
+    const before = asBefore("github", "issue-tracker", "get_issue");
+    const connId = await install(before, "github", "GitHub Stopped");
+    const appId = await install(before, "issue-tracker", "Issue Tracker Stopped");
+    // GitHub's newer version fails its checks: a case it can't pass.
+    const broken = (f: ShelfTool["files"]) => ({ ...f, "tests/cases.json": bytes(JSON.stringify([...JSON.parse(text(f["tests/cases.json"])), { name: "fails", operation: "health", expect: { status: "never" } }])) });
+    const shelf = later(later(SEEDS, "github", "Newer", broken), "issue-tracker", "Newer");
+    const first = await t.platform.hubUpdate(USER, shelf, connId);
+    const second = await t.platform.hubUpdate(USER, shelf, appId, first.buildId);
+    assert.equal(second.status, "waiting");
+    assert.equal((await t.platform.settle(first.buildId)).status, "failed");
+    const failed = await t.platform.settle(second.buildId);
+    assert.equal(failed.status, "failed");
+    assert.match(failed.log.join("\n"), /both updates are offered again, so press Update all again/);
+    assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === connId || u.capabilityId === appId).map((u) => u.capabilityId).sort(), [appId, connId].sort());
+  });
+
+  test("Update after a build that isn't the update of what it needs is refused; with nothing missing, it starts as it is", async () => {
+    const before = asBefore("github", "issue-tracker", "get_issue");
+    await install(before, "github", "GitHub Other");
+    const appId = await install(before, "issue-tracker", "Issue Tracker Other");
+    const id = await install(SEEDS, "kid-quotes", "Kin Quotes");
+    const other = await install(SEEDS, "plant-log", "Plant Log Two");
+    const shelf = later(later(later(SEEDS, "kid-quotes", "Newer"), "plant-log", "Newer"), "issue-tracker", "Newer");
+    const b = await t.platform.hubUpdate(USER, shelf, other);
+    await assert.rejects(t.platform.hubUpdate(USER, shelf, appId, b.buildId), (e: any) => e.code === "invalid_request");
+    // What it waited for went live before the press reached Hewn (Update all): nothing is missing, and it starts.
+    const own = await t.platform.hubUpdate(USER, shelf, id, b.buildId);
+    assert.notEqual(own.status, "waiting");
+    await t.platform.settle(b.buildId);
+    assert.equal((await t.platform.settle(own.buildId)).status, "promoted");
+  });
+
 });
 
 describe("updates from Official Tools in the web client's API and the Inbox (#472)", () => {
