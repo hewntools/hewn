@@ -88,7 +88,7 @@ export class Invocation extends Domain {
       if (running) {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const done = await Promise.race([running.then(() => true), new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, deadline.remaining() - CONFIRM_RESERVE_MS))))]);
-        clearTimeout(timer);
+        if (timer !== undefined) clearTimeout(timer);
         if (!done) throw new PlatformError("awaiting_confirmation", `${cap.id}/${key} is running now, on the owner's yes: call it again with the same input in a moment to get its result.`);
       }
       const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString());
