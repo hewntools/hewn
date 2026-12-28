@@ -11,8 +11,6 @@
   const POSTED_MS = 30 * 60_000;
   /** While Post can't post from here, the page asks at most this often (check_posting, nothing else) whether it can now. */
   const LOOK_FOR_POSTING_MS = 5_000;
-  /** How many times a post waiting for the owner's yes on Hewn's sheet is asked again (each waits about half a minute). */
-  const POST_WAITS = 8;
   /** What's typed is kept as a draft this long after the last key. */
   const KEEP_MS = 700;
   /** Where posting goes, and the same address rule as the app's post_link: never a link from anywhere else. */
@@ -304,9 +302,9 @@
   }
 
   /**
-   * Post from here (post_issue), with the GitHub secret (Post). The page asks first, on its own
-   * dialog. A Hewn that still holds a page's hitl call for its own sheet asks again there: the call waits for it, and is
-   * asked again while the sheet is still open. Posted: the box clears, and the issue heads the list.
+   * Post from here (post_issue), with the GitHub secret (Post). post_issue is hitl (ABI 2.9): a call
+   * from this page is the owner's own and runs at once (#845), so the page asks first, on its own dialog, and Post there
+   * posts. Posted: the box clears, and the issue heads the list.
    */
   async function postDirect() {
     const { title } = typed();
@@ -333,10 +331,7 @@
       const kept = state.data?.drafts.find((d) => d.id === id);
       // What posts is what the confirm showed: a draft that couldn't be kept as that posts nothing.
       if (id === null || !kept || kept.title !== shown.title || kept.body !== shown.body) return void toast("The draft couldn't be kept.");
-      for (let ask = 0; ask < POST_WAITS; ask++) {
-        out = await hewn.call("post_issue", { id, title: shown.title, body: shown.body }).catch(() => null);
-        if (out?.error !== "awaiting_confirmation") break;
-      }
+      out = await hewn.call("post_issue", { id, title: shown.title, body: shown.body }).catch(() => null);
     } finally {
       state.posting = false;
       $("post-direct").textContent = "Post";
@@ -345,7 +340,7 @@
     if (!out) return void toast("Hewn couldn't be reached.");
     if (out.error) {
       console.warn("post_issue", out.message);
-      // Cancel on Hewn's sheet: nothing posted, nothing to say but that.
+      // After an agent's change in Auto Mode the call waits on a sheet in Hewn too (#869): a no there, or no answer in time.
       if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
       if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
       // This app's own line, after the platform's words.

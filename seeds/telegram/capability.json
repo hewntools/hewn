@@ -235,7 +235,44 @@
             "description": "The new pairing code; null for a call that isn't the owner's."
           }
         }
-      }
+      },
+      "deprecated": { "replacement": "forget_chat@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "forget_chat",
+      "description": "Forget the chat it sends to, and make a new pairing code: the next message that carries it sets the chat again.",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "forgot",
+          "code"
+        ],
+        "properties": {
+          "forgot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it forgot; null when none was set."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new pairing code; null for a call that isn't the owner's."
+          }
+        }
+      },
+      "confirm": { "title": "Forget the chat Telegram sends to?", "summary": "A new pairing code sets the chat again.", "action": "Forget" }
     }
   ]
 }
