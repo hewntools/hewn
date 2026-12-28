@@ -62,7 +62,7 @@
     set_isbn: "The ISBN couldn't be saved.",
     add_book: "The book couldn't be added.",
     finish_book: "The book couldn't be marked as finished.",
-    remove_book: "The book couldn't be removed.",
+    remove_book: "The book couldn't be deleted.",
     restore_book: "The book couldn't be put back.",
   };
 

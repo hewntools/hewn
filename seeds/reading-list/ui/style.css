@@ -248,7 +248,7 @@ dialog.confirm .actions { display: flex; gap: var(--s2); justify-content: flex-e
   .when .rel { display: none; }
   .done-list .unrated { text-align: right; width: auto; }
 }
-/* A long title in a toast ("… removed") takes two lines at most. */
+/* A long title in a toast ("… deleted") takes two lines at most. */
 .toast > span:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* iOS Safari draws a date box at its own width, past width: 100% and off a phone's edge (#663), unless its native look is reset. */
