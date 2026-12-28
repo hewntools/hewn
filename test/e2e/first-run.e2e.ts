@@ -11752,6 +11752,9 @@ export const operations = {
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
       await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
+      // Escape puts it away, as it does every tooltip.
+      await page.keyboard.press("Escape");
+      await row.locator(".account-px > .tip").waitFor({ state: "hidden" });
       await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");

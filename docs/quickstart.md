@@ -78,8 +78,12 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
   - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
-  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. When the app you installed asks for an optional app, **Not now** opens the app you installed, with that way back too.
+  - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at **Open it** for that app. When the app you installed asks for an optional app, **Not now** opens the app you installed, with that way back too.
   - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
+  - The steps after name the app you installed there, as Official Apps shows it (or "your new app" without a name):
+    - **Open it** opens that app.
+    - **Let an agent use it** suggests asking your agent what the app can do.
+    - **Change it** has **Ask for a change…**, which opens the Change box of the app with nothing in it.
 - **Open it**: an app's three parts: its page, its widget on Home, and its operations, which your agents run. **Open** opens it, and the app's back button goes to Get started.
 - **Let an agent use it**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through an address of your own ([Remote access](remote-access.md)). Under them, an agent's call of one of the app's operations.
 - **Change it**: how a change goes live, then four changes to try on the app. **Ask for this change…** opens the app with the change's words in its own Change box. Nothing is sent until you send it there, and [who builds your apps](concepts.md#hewns-two-jobs) is asked first if you haven't chosen yet.

@@ -8,7 +8,7 @@ They have a page of their own: **Connections** in the top bar.
   - amber when the connection needs you;
   - red when the service refused the secret or the connection isn't working;
   - pulsing while the connection is being built.
-- On a computer, hold the pointer on the square to read the status line from the top of the connection's page.
+- On a computer, hold the pointer on the square, or press Tab to reach the row, to read the status line from the top of the connection's page.
 
 ## Getting one
 

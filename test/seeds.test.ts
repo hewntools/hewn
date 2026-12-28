@@ -18,6 +18,12 @@ import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { becauseOf, whyNotSent } from "../seeds/daily-brief/src/index.ts";
 import { installFrom, setup } from "./helpers.ts";
 
+/**
+ * An owner's zone whose today is never UTC's today, and at least an hour from its own midnight while a test runs:
+ * sample data and the owner's own calls count days in it alike, whatever the machine's zone and the date (#834).
+ */
+const awayFromUtc = () => (new Date().getUTCHours() <= 10 ? "Etc/GMT+12" : "Etc/GMT-14");
+
 const SEEDS = resolve(import.meta.dirname, "../seeds");
 /** A Hewn that reaches model providers (an empty model list): enough for a tool that needs a model to be ready. */
 const reachesModels = () => setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
@@ -3615,6 +3621,8 @@ describe("seeds", () => {
     // Ready: a model set up and its grant allowed (it names a plant from a photo; nothing here calls it).
     t.cleanup();
     t = reachesModels();
+    // Monstera's sample watering is "today", in the owner's zone, as the owner's own Water is.
+    writeConfig(t.home, { timeZone: awayFromUtc() });
     await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
     t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
     await installFrom(t.platform, join(SEEDS, "plant-log"));
@@ -3664,6 +3672,8 @@ describe("seeds", () => {
   });
 
   test("daily brief: the sample data records two briefs that were never sent, an owner's call can't, and Remove takes them (#844)", async () => {
+    // "Yesterday" is the day before the owner's today, in the owner's zone, for the sample data as for the widget.
+    writeConfig(t.home, { timeZone: awayFromUtc() });
     await installFrom(t.platform, join(SEEDS, "telegram"));
     await installFrom(t.platform, join(SEEDS, "daily-brief"));
     t.platform.approveGrants(USER, "daily-brief");
