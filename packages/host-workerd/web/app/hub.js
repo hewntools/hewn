@@ -47,7 +47,8 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
  * it reaches and a connection's secret are on its install sheet and its page, not on the card (#675).
  */
 function needsLine(c, modelReady, names) {
-  const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
+  // What it needs and doesn't have yet is said once, by needsFirst, with its Install.
+  const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).filter((id) => !c.missing.includes(id)).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
   // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
   const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
@@ -79,36 +80,16 @@ function secretCard(k) {
 const official = () => h("span", { class: "row tight hub-official" }, brandTile(16), h("span", { class: "small" }, "Official"));
 
 /**
- * Why a card's Install waits for a tool that needs others first, in words (its title, and a screen reader's): "Depends on
- * GitHub connection, install it first." Without the card's own name: the card shows it two rows up (the owner, #642).
+ * What a card's app needs first, as one sentence, each with its glyph: "Needs the ◎ GitHub connection." (round 2, #838).
+ * Its button installs the first of them, so the problem comes with what to do about it.
  */
-function firstWords(c, shelf = []) {
-  const ns = c.missing.map((id) => firstName(id, shelf));
-  return `Depends on ${andList(ns)}, ${installFirst(ns)}`;
-}
-
-/** The words after the tools: "install it first." for one, "install them first." for more. */
-const installFirst = (ns) => `install ${ns.length === 1 ? "it" : "them"} first.`;
-
-/** A tool a card's tool needs, as the card names it: "GitHub connection", "Plant Log", or its id when Official Tools don't have it. */
-function firstName(id, shelf = []) {
-  const x = shelf.find((t) => t.id === id);
-  return !x ? id : x.kind === "connection" ? `${x.name} connection` : x.name;
-}
-
-/**
- * The same words as firstWords, shown on the card, each tool with its glyph as everywhere in the web client: the
- * each tool it needs as a link to its page in Official Tools ("Depends on ◎ GitHub connection, install it first.").
- */
-function firstLine(c, names = {}) {
+function needsFirst(c, names = {}) {
   const shelf = names.shelf ?? [];
-  const link = (id) => {
-    const x = shelf.find((t) => t.id === id);
-    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}${names.guide ? `?${GUIDE}` : ""}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
-  };
-  // As andList joins them: "A, B and C", each comma kept with the name before it.
-  const ns = c.missing.map(link);
-  return ["Depends on ", ...refList(ns, ","), ` ${installFirst(ns)}`];
+  const named = (id) => (shelf.find((t) => t.id === id)?.kind === "connection" ? ["the ", toolRef(id, names), " connection"] : [toolRef(id, names)]);
+  const conns = c.missing.filter((id) => shelf.find((t) => t.id === id)?.kind === "connection");
+  // Two connections or more: "the ◎ GitHub and ◎ Todoist connections".
+  const ns = conns.length > 1 ? [...c.missing.filter((id) => !conns.includes(id)).map((id) => [toolRef(id, names)]), ["the ", ...refList(conns.map((id) => toolRef(id, names)), ""), " connections"]] : c.missing.map(named);
+  return h("p", { class: "small warn-text hub-card-needs" }, "Needs ", ...refList(ns.map((x) => h("span", {}, ...x)), "."));
 }
 
 /** A click handler that runs once at a time: a second tap while the first is still opening does nothing. */
@@ -129,21 +110,22 @@ const installButton = (attrs, words = "Install") => h("button", attrs, btnGlyph(
 /**
  * One card (Q2) in Official Tools. `names`: where it looks up the tools it names (toolRef). `guide`: opened from Get
  * started. The card opens the tool's page; its Install, at the bottom right, opens the install sheet at once. An
- * installed tool's card has none. One that needs another tool first has it off, saying why.
+ * installed tool's card has none. One that needs another first says so, and its button installs that one.
  */
 function hubCard(c, { modelReady = true, names, guide = false } = {}) {
   // The screen fills its 16:9 frame (the shots are taken at 16:9), cut at the bottom if anything.
   const shot = c.images.includes("screen") ? shotImg(c, "screen", { alt: "", loading: "lazy" }) : h("span", { class: "hub-shot-empty" }, bundleTile(c, 48));
   let install = null;
   if (!c.installed) {
-    const waits = c.missing.length > 0;
-    // Off, it says why: on hover (its title), to a screen reader (described by the line), and on a tap or click, which
-    // shows the line above the card's foot (a phone has no hover).
-    const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
-    const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
+    // One that needs another first says so, and its button installs that one (the first, when it needs more): never an
+    // Install that's off.
+    const first = c.missing.length > 0 ? names?.shelf?.find((t) => t.id === c.missing[0]) : null;
+    const button = first
+      ? installButton({ class: "sm hub-card-install", "aria-label": `Install ${first.name}${first.kind === "connection" ? " connection" : ""}` }, ["Install ", toolRef(first.id, names, { size: 16 })])
+      : installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}` });
     // One sheet for a double tap: the second waits for the first to open.
-    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
-    install = { why, button };
+    button.addEventListener("click", oneAtATime(() => installFromHub(first ? first.id : c.id, guidedInstall(first ?? c, guide)).catch(fail)));
+    install = { why: c.missing.length > 0 ? needsFirst(c, names) : null, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
   return h(

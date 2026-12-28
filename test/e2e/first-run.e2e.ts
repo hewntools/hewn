@@ -1873,7 +1873,7 @@ try {
   // What every part builds on ends here: Get started, done and deleted; the agent, approved; Reading List, built.
   part(1);
 
-  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first has it off, saying why", async () => {
+  await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first says so, and its button installs that one", async () => {
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     const card = (name: string) => page.locator(".hub-card", { hasText: name });
@@ -1897,31 +1897,23 @@ try {
     // Installed (the starter's Reading List): no Install, and no Open either.
     await card("Reading List").getByText("Installed").waitFor();
     if (await card("Reading List").getByRole("button").count()) throw new Error("an installed tool's card has a button");
-    // Issue Tracker needs GitHub's connection, which isn't installed: its Install is off, and says why on hover. (It's
-    // on a later page of the grid: the search finds it.)
+    // Issue Tracker needs GitHub's connection, which isn't installed: its card says so in one line, with GitHub's glyph,
+    // and its button installs the connection (#838: never an Install that's off). (It's on a later page of the grid:
+    // the search finds it.)
     await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("Issue Tracker");
-    const first = card("Issue Tracker").getByRole("button", { name: "Install Issue Tracker" });
-    if ((await first.getAttribute("aria-disabled")) !== "true") throw new Error("Issue Tracker's Install isn't off");
-    if ((await first.getAttribute("title")) !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off: ${await first.getAttribute("title")}`);
-    // Playwright waits for a button that says it's off: the click goes anyway, as a pointer's would. It opens no sheet,
-    // and shows why in the card (a phone has no hover).
-    const why = card("Issue Tracker").locator(".hub-card-why");
-    if (await why.isVisible()) throw new Error("why Issue Tracker's Install is off shows before a tap");
-    await first.click({ force: true });
-    await why.waitFor();
-    const said = (await why.textContent())?.replace(/\s+/g, " ").trim();
-    if (said !== "Depends on GitHub connection, install it first.") throw new Error(`why it's off, on a tap: ${said}`);
-    await page.waitForTimeout(300);
-    if (await page.locator("dialog[open]").count()) throw new Error("Issue Tracker's Install opened a sheet");
-    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`Issue Tracker's Install went to ${page.url()}`);
-    // The tool it needs is a link, with its glyph, to that tool's page (not the card's).
+    const needs = card("Issue Tracker").locator(".hub-card-needs");
+    await needs.waitFor();
+    if ((await needs.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's card: ${await needs.textContent()}`);
+    if ((await needs.locator(".cap-ref").count()) !== 1) throw new Error("the connection Issue Tracker needs is named without its glyph, or more than it is named");
+    if (await card("Issue Tracker").locator(".hub-needs", { hasText: "GitHub" }).count()) throw new Error("the card says Uses GitHub besides Needs");
+    if (await card("Issue Tracker").locator("[aria-disabled]").count()) throw new Error("an Install on Issue Tracker's card is off");
     await page.screenshot({ path: shot("hub-card-first") });
-    const needed = why.getByRole("link", { name: "GitHub connection" });
-    if (!(await needed.locator(".cap-ref").count())) throw new Error("the tool Issue Tracker needs is named without its glyph");
-    // Only the tool it needs: the card shows its own name two rows up (the owner, #642).
-    if ((await why.locator(".cap-ref").count()) !== 1) throw new Error("the line names more than the tool it needs");
-    await needed.click();
-    await page.waitForURL(/#\/new\/tools\/github$/);
+    await card("Issue Tracker").getByRole("button", { name: "Install GitHub connection" }).click();
+    const sheetFor = page.locator("dialog[open]", { hasText: "Install GitHub" });
+    await sheetFor.waitFor();
+    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
+    await sheetFor.getByRole("button", { name: "Cancel" }).click();
+    await sheetFor.waitFor({ state: "detached" });
     await page.goto(`${web}/#/new/tools`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.

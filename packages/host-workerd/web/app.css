@@ -539,12 +539,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-card-link:focus-visible { outline: none; }
 .hub-card-link:focus-visible::after { border-radius: inherit; outline: 2px solid var(--accent); outline-offset: -2px; }
 .hub-card-install { position: relative; z-index: 1; margin-left: auto; }
-.hub-card-install[aria-disabled="true"] { opacity: .45; cursor: default; transform: none; }
-/* Why a card's Install is off: shown above the foot once Install is tapped or clicked (its title says it on hover). */
-.hub-card-why { margin: 0; }
-/* The tool it needs, named as a link to its page: over the card's own link, which covers the card. */
-.hub-card-first { position: relative; z-index: 1; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.hub-card-why .cap-ref { display: inline; }
+/* What an app needs first, above the foot, whose button installs it (the glyph in the button's own size). */
+.hub-card-needs { margin: 0; }
+.hub-card-needs .cap-ref { display: inline; }
+.hub-card-install .cap-ref { display: inline-flex; gap: 4px; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
 /* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
