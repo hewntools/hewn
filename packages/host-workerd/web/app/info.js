@@ -890,12 +890,20 @@ async function connectionPage(c, cap, all, agents, calls) {
         // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
         // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
-        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+        put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
+      } else
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
+        // word and what it reaches.
+        put(
+          healthLine,
+          ok
+            ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+        );
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
       } else healthRow.hidden = true;
     })
