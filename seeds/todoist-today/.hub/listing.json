@@ -4,7 +4,7 @@
     "Tasks",
     "Daily"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
     {
       "version": 3,
       "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Refresh reads Reading… while Todoist is read, and a read that fails says why above the tasks, with Go to Todoist connection",
       "date": "2026-12-28"
     }
   ],

@@ -9,8 +9,10 @@
   const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long" });
   const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  /** Read Todoist again when the screen opens on a list older than this. */
-  const STALE_MS = 2 * 60 * 1000;
+  /** How often Todoist is read on its own: the listing's suggested schedule, hourly (a page can't read the owner's own). */
+  const SCHEDULE_MS = 3600 * 1000;
+  /** Read Todoist again when the screen opens on tasks read longer ago than the schedule. */
+  const STALE_MS = SCHEDULE_MS;
   const RING = 2 * Math.PI * 50;
 
   let data = null;
@@ -125,11 +127,18 @@
     $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = blank || unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
-    // Only a line that needs you: a sample list, or one read three hours or more ago (a refresh runs hourly).
-    $("fetched").textContent = data.saved ? "These are sample tasks." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Todoist read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
+    // Only a line that needs you: a sample list, or a read older than twice the schedule.
+    $("fetched").textContent = data.saved ? "These are sample tasks until Todoist is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Todoist read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.");
+    failed(!data.error ? "" : ACT.includes(data.error) ? data.error : "Todoist couldn't be read.");
+  }
+
+  /** The notice above the tasks for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayNamed($("fetch-error-text"), line);
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Todoist", TODOIST), " connection");
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */
@@ -154,11 +163,15 @@
     );
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** A read of Todoist: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  async function refresh() {
+    const button = $("refresh");
+    button.disabled = true;
+    button.textContent = "Reading…";
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    button.disabled = false;
+    button.textContent = "Refresh";
+    if (r.error) return failed(r.error);
     data = r.result;
     draw();
   }
@@ -221,8 +234,8 @@
   $("add").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.isComposing) add(ev);
   });
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh());
+  $("retry").addEventListener("click", () => refresh());
 
   (async () => {
     const r = await call("list_today", {});
@@ -230,6 +243,6 @@
     data = r.result;
     draw();
     // An old list (or none): read Todoist again, quietly. What's kept stays if Todoist can't be read.
-    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh(true);
+    if (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS) await refresh();
   })();
 })();
