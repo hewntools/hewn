@@ -131,7 +131,7 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
  */
 export const WEB_CODE = [
   ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
+  ...["accounts", "activity", "add-passkey", "agents", "allow", "appearance", "brief", "build", "builder-watch", "connect", "connect-service", "docs-button", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "install-wait", "intake", "links", "models", "motion", "palette", "review", "router", "schedule-words", "schedules", "screen-gate", "secret-steps", "secret-words", "settings", "setup-sheets", "share", "tool", "tool-actions", "tool-model", "trail", "turns", "versions", "widgets", "zones"].map((m) => `app/${m}.js`),
 ];
 let webBuild: Promise<string> | undefined;
 
