@@ -99,7 +99,12 @@
     "name": "a refresh: a new issue, new comments and a label, and one gone from the open ones read again as closed",
     "operation": "refresh",
     "calls": {
-      "github/get_account@1": { "login": "me-dev", "name": null, "url": "https://github.com/me-dev", "expires": null },
+      "github/get_account@1": {
+        "login": "me-dev",
+        "name": null,
+        "url": "https://github.com/me-dev",
+        "expires": null
+      },
       "github/list_issues@1": {
         "repo": "o/r",
         "issues": [
@@ -756,6 +761,38 @@
     },
     "expect": {
       "saved": 1
+    }
+  },
+  {
+    "name": "nothing here came from the sample data",
+    "operation": "sample_rows",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "rows": 0
+    }
+  },
+  {
+    "name": "removing the sample data leaves your follows and issues",
+    "operation": "remove_sample_data",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "removed": 0,
+      "follows": 0,
+      "issues": 0
+    }
+  },
+  {
+    "name": "your issues are still kept",
+    "operation": "get_issue",
+    "input": {
+      "repo": "p/q",
+      "number": 6
+    },
+    "expect": {
+      "number": 6,
+      "state": "open"
     }
   }
 ]

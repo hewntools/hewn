@@ -112,6 +112,21 @@
   const boxDraft = () => state.ids[state.box] ?? null;
 
   /**
+   * The box holds a draft the sample data wrote, as it was written: made up, so it isn't posted. Once changed it is the
+   * owner's (update_draft), and posts as any other.
+   */
+  function sampleInBox() {
+    const d = state.data?.drafts.find((x) => x.id === boxDraft());
+    if (!d?.sample) return false;
+    const { title, body } = toKeep();
+    return title === d.title && body === d.body;
+  }
+  function refuseSample() {
+    $("after").textContent = "Change this sample draft before posting it, or remove the sample data.";
+    $("after").hidden = false;
+  }
+
+  /**
    * Keep what's typed: a new draft, the box's draft changed, or gone when the box is emptied. What's in the box is read
    * now; the saves run one after the other, each for the box it was typed in, so a late one never lands in the next box.
    */
@@ -227,6 +242,10 @@
       $("subject").focus();
       return;
     }
+    if (sampleInBox()) {
+      e.preventDefault();
+      return refuseSample();
+    }
     const link = postLink(parts);
     $("post").href = link.url;
     // The box keeps the text until the clipboard has it: a failed write leaves it there to copy.
@@ -295,6 +314,7 @@
       return;
     }
     if (state.posting) return;
+    if (sampleInBox()) return refuseSample();
     // The owner's own yes, on this page, before anything is sent: what's in the box now is what posts.
     const shown = typed();
     if (!(await confirmPost(shown))) return;
@@ -518,10 +538,17 @@
     await load();
   }
 
-  /** A draft's ✕: gone at once, with Undo in the toast, which writes it again (#718's delete). */
+  /**
+   * A draft's ✕: gone at once, with Undo in the toast, which writes it again (#718's delete). A sample draft has no Undo:
+   * written again it would be the owner's, made-up text that could be posted and that Remove sample data would leave.
+   */
   async function remove(d) {
     const r = await call("delete_draft", { id: d.id });
     if (r.error) return void toast(r.error);
+    if (d.sample) {
+      toast("Draft deleted");
+      return void (await load());
+    }
     toast("Draft deleted", {
       label: "Undo",
       run: async () => {
