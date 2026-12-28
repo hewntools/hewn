@@ -2955,7 +2955,9 @@ try {
     await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
     const saidNo = page.locator(".info-notice", { hasText: "Reaching api.example.com isn't allowed, so this app can't run." });
     await saidNo.waitFor();
-    await page.locator(".pill", { hasText: "not allowed" }).waitFor();
+    await page.locator(".pill.with-dot", { hasText: "not allowed" }).waitFor();
+    // Under Allowed to, the row says what it does, and "not allowed" is its state by Allow, with no dot.
+    await page.locator("li", { hasText: "Reach api.example.com" }).locator(".pill:not(.with-dot)", { hasText: "not allowed" }).waitFor();
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
