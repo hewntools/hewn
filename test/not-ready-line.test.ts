@@ -8,7 +8,7 @@ import { join } from "node:path";
 test("notReadyLine: each reason its own line, the dot only when it waits on the owner", async () => {
   Object.assign(globalThis, { document: { addEventListener() {}, hidden: false }, window: { addEventListener() {} } });
   type Line = { words: unknown; waits?: boolean; act: string; id?: string; broken?: string[] };
-  const { notReadyLine } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { notReadyLine: (st: object, cap?: object) => Line };
+  const { notReadyLine, notReadyTone } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { notReadyLine: (st: object, cap?: object) => Line; notReadyTone: (l: Line) => string };
   const said = (st: object, cap?: object) => {
     const l = notReadyLine(st, cap);
     return [typeof l.words === "string" ? l.words : null, !!l.waits, l.act];
@@ -35,4 +35,11 @@ test("notReadyLine: each reason its own line, the dot only when it waits on the 
   // One an installed app no longer offers: a change fixes it.
   const broken = notReadyLine({ ...base, missingDependencies: ["habits/gone@1"] });
   assert.deepEqual([broken.act, broken.waits, broken.broken], ["fix", undefined, ["habits/gone@1"]]);
+  // The run form's notice: amber when it waits, danger when only a change or a newer Hewn helps, no dot when you said no.
+  const tone = (st: object) => notReadyTone(notReadyLine(st));
+  assert.equal(tone({ ...base, pendingGrants: ["host:x.example"] }), "notice");
+  assert.equal(tone({ ...gone, notInstalled: [{ id: "telegram", name: null, deleted: true }] }), "notice");
+  assert.equal(tone({ ...base, missingDependencies: ["habits/gone@1"] }), "notice danger");
+  assert.equal(tone({ ...base, unsupportedAbi: "needs ABI 3.0" }), "notice danger");
+  assert.equal(tone({ ...base, pendingGrants: ["host:x.example"], declinedGrants: ["host:x.example"], onlySaidNo: true }), "notice no-dot");
 });

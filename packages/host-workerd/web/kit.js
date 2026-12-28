@@ -633,6 +633,11 @@ export const notReadyLine = (status = {}, cap = {}) => {
   if (st.missingModel) return { words: "Needs a model.", waits: true, act: "setup" };
   return { words: "Needs setting up.", waits: true, act: "setup" };
 };
+/**
+ * The notice a not-ready line goes in (the run form's): the amber dot only when it waits on the owner, as on the widget and
+ * Home; a danger notice when it can't run until a change or a newer Hewn, as on Info; no dot when the owner said no.
+ */
+export const notReadyTone = (line) => (line.waits ? "notice" : line.act === "fix" || line.act === "update" ? "notice danger" : "notice no-dot");
 /** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
 export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
   const c = cap ?? { id: fallbackId, name: fallbackId };

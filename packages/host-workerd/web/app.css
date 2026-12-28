@@ -278,6 +278,8 @@ body.app-mode #app { height: 100vh; }
 .run { flex: 1; display: flex; gap: var(--s5); padding: var(--s6); max-width: 1040px; width: 100%; margin: 0 auto; }
 .run-main { flex: 1; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .run-form, .result { padding: 20px; }
+/* A reason it can't run that doesn't wait on the owner (said no): no dot, as on the widget and Home (#653). */
+.notice.no-dot::before { display: none; }
 .run-form > * + * { margin-top: var(--s3); }
 .run-form .actions { margin-top: var(--s4); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); }
