@@ -297,8 +297,11 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       const p = await open(SELF, at("finish"), {}, device);
       try {
         await settle();
-        const home = await p.eval<string[]>(`[...document.querySelectorAll(".map .place")].find((d) => d.querySelector(".pname")?.textContent === "Home").querySelectorAll("span:not(.app-icon)").values().toArray().map((s) => s.textContent)`);
+        const home = await p.eval<string[]>(`Array.from([...document.querySelectorAll(".map .place")].find((d) => d.querySelector(".pname")?.textContent === "Home").querySelectorAll("span:not(.app-icon)")).map((s) => s.textContent)`);
         assert.deepEqual(home.filter((t) => t.trim()), ["Your apps live here.", "To delete an app, open it and choose ••• › Delete…"]);
+        // Right under the first line, with no blank line between.
+        const gap = await p.eval<number>(`(() => { const s = [...document.querySelectorAll(".map .place span:not(.app-icon)")].filter((x) => x.textContent.trim()); const a = s.find((x) => x.textContent === "Your apps live here."), b = s.find((x) => x.classList.contains("also")); return b.getBoundingClientRect().top - a.getBoundingClientRect().bottom; })()`);
+        assert.ok(gap < 10, `gap ${gap}`);
         // Not in the band at the end.
         assert.doesNotMatch(await p.eval<string>("document.querySelector('.band')?.innerText ?? ''"), /delete/i);
       } finally {
