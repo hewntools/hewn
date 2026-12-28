@@ -4,7 +4,7 @@
     "Outdoors",
     "Sky"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
     {
       "version": 3,
       "line": "Fetch now on the widget gets tonight's forecast before it's fetched",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Refresh in the foot reads tonight's forecast by hand, and a read that fails says so above tonight with Try again",
       "date": "2026-12-28"
     }
   ],
