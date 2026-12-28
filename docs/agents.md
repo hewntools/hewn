@@ -64,7 +64,7 @@ Then:
    ```
    ## Hewn
    My personal data and apps (e.g. activity logs, trackers) live in the `hewn` MCP server.
-   When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
+   When I ask about myself, my activities or my records, look there first: search for the Hewn app that keeps them, and use it.
    ```
 
 <a id="without-a-public-url-a-tunnel"></a>
@@ -119,7 +119,7 @@ With **Read your inbox**, an agent can build a notifier:
 
 **Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up ("every app except Aurora Watch", or "only" its list). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
-**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Full auto**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Full auto doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
+**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 
 Once a style in Get started has set how agents work, the sheet where you approve a new agent asks this too. It starts from that style's answer, or from its own mode for an agent that connects again. Change it there before **Approve**. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
 

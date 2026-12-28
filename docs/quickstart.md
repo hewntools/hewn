@@ -77,7 +77,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
   - An install that takes longer shows **Installing** until it's done, and a message says it's still installing. One app installs at a time, and an installed app opens meanwhile.
-  - If you open an app or reload while an install is on its way, the app shows **Install** again. Pressing it waits for the install already on its way, and starts no second one.
+  - If you open an app or reload while an install is on its way, the app shows **Installing** until it's done.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
   - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on what the app can do without opens it with that way back too.
   - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
@@ -135,7 +135,7 @@ Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 > Make me a reading list in Hewn.
 
-The agent builds it, writing it itself or asking Hewn's builder, and it's checked. An app an agent makes waits for you (unless you put the agent on [Full auto](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+The agent builds it, writing it itself or asking Hewn's builder, and it's checked. An app an agent makes waits for you (unless you put the agent in [Auto Mode](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
 ![Your first app: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the app, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the page loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new app from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 

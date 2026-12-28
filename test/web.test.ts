@@ -328,14 +328,14 @@ describe("web client (owner surface)", () => {
       assert.ok(!(await api("/agents")).json.some((a: any) => a.id === "outsider"));
     });
 
-    test("an agent's approval mode: Checking required at first; Full auto and back can be chosen, nothing else", async () => {
+    test("an agent's approval mode: Checking required at first; Auto Mode and back can be chosen, nothing else", async () => {
       const mode = async () => (await api("/agents")).json.find((a: any) => a.id === "claude-code").approvalMode;
       assert.equal(await mode(), "wait");
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "live" } })).status, 200);
       assert.equal(await mode(), "live");
       const other = await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "soon" } });
       assert.equal(other.status, 400);
-      assert.match(other.json.message, /Checking required.*Full auto/);
+      assert.match(other.json.message, /Checking required.*Auto Mode/);
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "wait" } })).status, 200);
       assert.equal(await mode(), "wait");
     });
@@ -1417,6 +1417,23 @@ describe("web client (owner surface)", () => {
         // It runs without it: told, not warned.
         assert.equal((await row("maybe-setting")).severity, "info");
       } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a sign-in that ran out: its row says Expired and signs in again, not Open Connections", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-ran-out-"));
+      try {
+        cpSync(resolve(FIX, "login-connection"), dir, { recursive: true });
+        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
+        await installFrom(platform, dir);
+        platform.approveGrants(USER, "ran-out-login");
+        platform.setSecret(USER, "ran-out-login", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
+        await platform.connectionHealth(USER, "ran-out-login");
+        const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "ran-out-login");
+        assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.severity, n.action]), [["connection", "Expired", "warn", "Sign in"]]);
+      } finally {
+        await api("/capabilities/ran-out-login", { method: "DELETE", body: { confirm: "ran-out-login" } });
         rmSync(dir, { recursive: true, force: true });
       }
     });

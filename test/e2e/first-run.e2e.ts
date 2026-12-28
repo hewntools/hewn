@@ -455,7 +455,7 @@ try {
     await page.locator(".agent-row", { hasText: "Claude Code" }).locator(".role-chips", { hasText: "uses your apps" }).waitFor();
   });
 
-  await step("an agent's sheet: its new tools and changes, a switch of Checking required and Full auto, the line under it saying what the chosen one does", async () => {
+  await step("an agent's sheet: its new tools and changes, a switch of Checking required and Auto Mode, the line under it saying what the chosen one does", async () => {
     await page.locator(".agent-row", { hasText: "Claude Code" }).click();
     const sheet = page.locator("dialog[open]", { hasText: "New apps and changes" });
     await sheet.waitFor();
@@ -468,10 +468,10 @@ try {
       if ((await mode()) !== want) throw new Error(`approval mode ${await mode()}, not ${want}`);
     };
     if ((await modeButton("Checking required").getAttribute("aria-pressed")) !== "true") throw new Error("not on Checking required at first");
-    await modeButton("Full auto").click();
+    await modeButton("Auto Mode").click();
     await until("live");
     await sheet.getByText("Goes live once the automated checks pass. New access and new settings still wait for you.").waitFor();
-    if ((await modeButton("Full auto").getAttribute("aria-pressed")) !== "true") throw new Error("Full auto isn't shown as chosen");
+    if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
     await until("wait");
@@ -857,8 +857,11 @@ try {
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
-    // secretsKey names a kind of place ("keychain"…), never a value.
-    if (!Object.entries(heard).every(([k, v]) => (k === "secretsKey" ? typeof v === "string" : typeof v === "boolean")) || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
+    // never a name); apps, the Official Apps installed or on their way, by shelf id.
+    const kindOf = ([k, v]: [string, unknown]) =>
+      k === "secretsKey" ? typeof v === "string" : k === "connected" ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x)) : k === "apps" ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing") : typeof v === "boolean";
+    if (!Object.entries(heard).every(kindOf) || heard.builder !== true || heard.agents !== true || !heard.connected?.length) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
     // Answered in Settings (here by its request), then back: done.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
@@ -1191,13 +1194,13 @@ try {
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "about how agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      await sheet.locator(".allow-from", { hasText: "wants to change how agents work." }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);
-      for (const a of agentsBefore) await rows.filter({ hasText: a.name }).getByText("Full auto").waitFor({ timeout: 15_000 });
+      for (const a of agentsBefore) await rows.filter({ hasText: a.name }).getByText("Auto Mode").waitFor({ timeout: 15_000 });
       // The agents that connect later: their approval sheet starts from this answer (#506).
-      await rows.filter({ hasText: "Agents that connect later" }).getByText("Full auto").waitFor({ timeout: 15_000 });
+      await rows.filter({ hasText: "Agents that connect later" }).getByText("Auto Mode").waitFor({ timeout: 15_000 });
       await rows.filter({ hasText: "Reading code" }).getByText("When I ask").waitFor({ timeout: 15_000 });
       await rows.filter({ hasText: "Second look for new apps" }).getByText("Critique only").waitFor({ timeout: 15_000 });
       // Nothing set while it's open.
@@ -1237,7 +1240,7 @@ try {
       const others = (x: any) => Object.fromEntries(Object.entries(x).filter(([k]) => !listed.includes(k)).sort(([a], [b]) => a.localeCompare(b)));
       const changed = Object.keys({ ...others(before), ...others(after) }).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
       if (changed.length) throw new Error(`Allow changed settings it didn't list: ${changed.join(", ")}`);
-      if (!(await get("/agents")).every((a: any) => a.approvalMode === "live")) throw new Error("an agent isn't Full auto after Allow");
+      if (!(await get("/agents")).every((a: any) => a.approvalMode === "live")) throw new Error("an agent isn't in Auto Mode after Allow");
       // Asked again with nothing to change: no confirm, done.
       const same = await askFromScreen(balanced);
       await answered(same, "done");
@@ -1487,7 +1490,7 @@ try {
       };
       await shoot("agents-answers-closed");
       await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      for (const [q, a] of [["Before a change goes live", "Full auto"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
+      for (const [q, a] of [["Before a change goes live", "Auto Mode"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
         if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
       // An answer changed stays changed, when the owner comes back too, and sets nothing.
       await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
@@ -1517,7 +1520,7 @@ try {
       // Allow sets the answers, and a sentence says where to change them, with links.
       await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
-      const said = getStarted().getByText(/^These are set, and you change them in Settings › AI and each agent in Agents\.$/);
+      const said = getStarted().getByText(/^Change these later in Settings › AI, or for one agent in Agents\.$/);
       await said.waitFor({ timeout: 15_000 });
       if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
       if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
@@ -1537,9 +1540,9 @@ try {
     }
   });
 
-  await step("a later agent's approval sheet starts from the style's answer: Full auto selected, changed to Checking required, and the agent gets what was approved; nothing before Approve (#506)", async () => {
+  await step("a later agent's approval sheet starts from the style's answer: Auto Mode selected, changed to Checking required, and the agent gets what was approved; nothing before Approve (#506)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
-    // #504's step set Hands-off through Allow: agents that connect later start from Full auto.
+    // #504's step set Hands-off through Allow: agents that connect later start from Auto Mode.
     if ((await get("/settings")).agentApprovalMode !== "live") throw new Error(`agentApprovalMode ${(await get("/settings")).agentApprovalMode}`);
     const reg = await (await fetch(`${base}/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Test Helper (hewn)", redirect_uris: [redirect], token_endpoint_auth_method: "none" }) })).json();
     const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: redirect, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" });
@@ -1556,7 +1559,7 @@ try {
       const sheet = page.locator("dialog[open]", { hasText: "Test Helper (hewn) wants to connect" });
       await sheet.getByText("New apps and changes").waitFor({ timeout: 15_000 });
       const modeButton = (name: string) => sheet.getByRole("group", { name: "New apps and changes" }).getByRole("button", { name, exact: true });
-      if ((await modeButton("Full auto").getAttribute("aria-pressed")) !== "true") throw new Error("Full auto isn't selected");
+      if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't selected");
       if ((await modeButton("Checking required").getAttribute("aria-pressed")) === "true") throw new Error("Checking required is selected too");
       await page.mouse.move(1, 1);
       await sheet.screenshot({ path: shot("approval-style") });
@@ -1616,7 +1619,7 @@ try {
       await shoot("gs-reach-computer");
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
       if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
       await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
       // On a Mac: the words as they were.
@@ -1625,7 +1628,7 @@ try {
       await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
       await open("backups");
       await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key, kept in this Mac's Keychain\./).waitFor({ timeout: 15_000 });
+      await getStarted().getByText(/locked with the secrets key kept in the Keychain on this Mac\./).waitFor({ timeout: 15_000 });
       // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
       await open("done");
       const row = getStarted().locator('li[data-step="background"]');
@@ -3636,7 +3639,7 @@ export const operations = {
     }
   });
 
-  await step("a tool from a file: Share… shows its sample data, and opens on the version on screen", async () => {
+  await step("a tool from a file: Share… shows its sample data, and opens on the version on screen; its fork keeps the license it came with, and the install's can be picked", async () => {
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
@@ -3652,14 +3655,10 @@ export const operations = {
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "2") throw new Error("Info's Share… isn't on the live version");
     if (await sheet.getByRole("button", { name: "Download" }).isDisabled()) throw new Error("Download is off");
-    // From a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
-    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
-    if ((await sheet.getByLabel("License").inputValue()) !== "none") throw new Error("a tool from a file without a license isn't at all rights reserved");
-    await sheet.getByLabel("License").selectOption("MIT");
-    await sheet.getByText(/^Copyright \(c\) \d{4} the .+ authors$/).waitFor();
-    await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
-    await sheet.getByLabel("License").selectOption("none");
-    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
+    // A fork (#825): the license of the app it was forked from, locked, so the row says so and has no picker.
+    await sheet.getByText(/^A fork keeps the license of .+\.$/).waitFor();
+    await sheet.getByText("All rights reserved", { exact: true }).waitFor();
+    if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -3669,6 +3668,14 @@ export const operations = {
     sheet = page.locator("dialog[open]", { hasText: "Share Shared Log" });
     await sheet.getByText(/^\d+ calls?, always included$/).waitFor();
     if ((await sheet.getByLabel("Version").inputValue()) !== "1") throw new Error("a version page's Share… isn't on that version");
+    // The install itself, from a file without a license: all rights reserved, and the row says why; picking MIT shows the copyright line, never the owner's name on it.
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
+    if ((await sheet.getByLabel("License").inputValue()) !== "none") throw new Error("a tool from a file without a license isn't at all rights reserved");
+    await sheet.getByLabel("License").selectOption("MIT");
+    await sheet.getByText(/^Copyright \(c\) \d{4} the .+ authors$/).waitFor();
+    await sheet.getByText("Someone else's work: the notice it came with goes with it.").waitFor();
+    await sheet.getByLabel("License").selectOption("none");
+    await sheet.getByText("It arrived without a license.", { exact: false }).waitFor();
     // No public address yet: the Link row says so, and where to set one up.
     await sheet.getByText("Links need a public address").waitFor();
     await sheet.getByRole("button", { name: "Set up remote access ›" }).waitFor();
@@ -4524,8 +4531,10 @@ export const operations = {
       await tile.and(page.locator('[aria-label$=", last build failed"]')).waitFor();
       await tile.click();
       await page.waitForURL(new RegExp(`#/b/${b.buildId}$`));
-      // The tool, one click away.
-      await page.locator(".build-head").getByRole("link", { name: "Reading List" }).click();
+      // The tool, one click away, named with its glyph.
+      const toolRef = page.locator(".build-head").getByRole("link", { name: "Reading List" });
+      await toolRef.locator(".cap-ref .app-icon").waitFor();
+      await toolRef.click();
       await page.waitForURL(/#\/run\/reading-list$/);
     } finally {
       await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), b.buildId);
@@ -4664,7 +4673,7 @@ export const operations = {
     }
   });
 
-  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 16 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet and on a widgets build's page; with every tool hidden, a widget made larger in Edit Home gets its columns (#263)", async () => {
+  await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 18 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet and on a widgets build's page; with every tool hidden, a widget made larger in Edit Home gets its columns (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
@@ -4681,7 +4690,7 @@ export const operations = {
         if (status !== 200) throw new Error(`placing ${size}: ${status}`);
       }
       const BOX: Record<string, [number, number]> = { small: [158, 158], medium: [338, 158], large: [338, 354] };
-      for (const [width, cols] of [[360, 4], [390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 16]] as const) {
+      for (const [width, cols] of [[360, 4], [390, 4], [600, 6], [1000, 8], [1280, 12], [1728, 18]] as const) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, ...(width < 640 ? { isMobile: true, hasTouch: true } : {}) });
         await ctx.addCookies(await page.context().cookies());
         const p = await ctx.newPage();
@@ -4691,11 +4700,17 @@ export const operations = {
           await widgets.nth(2).waitFor();
           const seen = await p.evaluate(() => ({
             columns: getComputedStyle(document.querySelector(".home-grid")!).gridTemplateColumns.split(" "),
+            cap: parseFloat(getComputedStyle(document.querySelector(".home-grid")!).getPropertyValue("--cap")),
+            filled: Number((document.querySelector(".home-grid") as HTMLElement).style.getPropertyValue("--n")),
             boxes: [...document.querySelectorAll('.tile-widget[aria-label="Count, Size Counter widget"]')].map((w) => [w.className.match(/w-(\w+)/)![1], Math.round(w.getBoundingClientRect().width), Math.round(w.getBoundingClientRect().height)]),
             icon: Math.round(document.querySelector(".home-grid .tile .app-icon")!.getBoundingClientRect().width),
             sideways: document.documentElement.scrollWidth > innerWidth,
           }));
-          if (seen.columns.length !== cols || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${cols} of 68px`);
+          // The window's columns, or as many as Home's tiles and widgets fill when that's fewer (the grid is as wide as
+          // they are): at 1728 px this Home may fill fewer than 18.
+          if (width >= 1280 && seen.cap !== cols) throw new Error(`at ${width} px Home has room for ${seen.cap} columns, not ${cols}`);
+          const want = Math.min(cols, seen.filled || cols);
+          if (seen.columns.length !== want || seen.columns.some((c: string) => c !== "68px")) throw new Error(`at ${width} px: columns ${seen.columns.join(" ")}, not ${want} of 68px`);
           for (const [size, w, h] of seen.boxes as [string, number, number][]) if (w !== BOX[size][0] || h !== BOX[size][1]) throw new Error(`at ${width} px a ${size} widget is ${w} × ${h}, not ${BOX[size].join(" × ")}`);
           if (seen.boxes.length !== 3) throw new Error(`at ${width} px: ${seen.boxes.length} widgets`);
           if (seen.icon !== 60) throw new Error(`at ${width} px a tool's icon is ${seen.icon} px`);
