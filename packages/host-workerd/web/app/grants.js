@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { hitlTag, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -181,7 +181,7 @@ const kindPill = (i) =>
   i.kind === "capability"
     ? [
         kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
-        i.hitl && kindTag("HITL", "warn"),
+        i.hitl && hitlTag(),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
 

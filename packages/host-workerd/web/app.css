@@ -23,6 +23,8 @@ body > .wallpaper { position: fixed; }
 .brand-link:hover { color: var(--text); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
+/* A back button to an app: the caret's space is lost at the edge of a flex item, so the glyph keeps its own distance. */
+.glass-bar > a > .cap-ref { margin-left: 6px; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
@@ -76,6 +78,11 @@ body > .wallpaper { position: fixed; }
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
+/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, from its start. */
+.tip-anchor { position: relative; display: inline-flex; }
+.tip-anchor > .tip { top: calc(100% + 6px); left: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
+/* Settings › Time zone: the browser's zone in words is long, so the line wraps rather than scrolls the sheet sideways. */
+.zone-use { white-space: normal; text-align: left; line-height: 1.35; }
 .menu.context { position: fixed; z-index: 60; }
 /* One lifted into the top layer from inside a dialog (an open folder's panel): placed by its left and top alone. */
 .menu.context[popover]:not(.sheet) { inset: auto; width: auto; height: auto; margin: 0; overflow: visible; color: inherit; }
@@ -551,8 +558,9 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
    parts in a row (two on a phone). */
 /* Get started's amber and teal, from the system's tokens (each follows the theme). */
 /* The install sheet's buttons stay at its bottom while what's above them scrolls (a short window). */
-/* Edge to edge: out over the sheet's own padding (.dialog's 28px), on its own glass; the top border is the one divider. */
-.install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: inherit; -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+/* Edge to edge: out over the sheet's own padding (.dialog's 28px), solid so the fields that scroll under it don't show
+   through; the top border is the one divider. */
+.install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: var(--surface-solid); }
 /* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
 .numbered-steps a.link { overflow-wrap: anywhere; }
 /* A sign-in's code (one short line) sits level with its Copy button, which is taller than one line of text. */
@@ -640,7 +648,7 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
 /* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
-.folder-grid { --cols: 4; justify-content: center; padding-bottom: 20px; }
+.folder-grid { --cols: 4; justify-content: center; padding-bottom: 32px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
 /* A name on two lines in the last row: one line more at the bottom (home.js says when). */
 .folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast, toastRegion } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -30,8 +30,8 @@ const inboxPanel = h("div", { class: "menu inbox-panel", role: "dialog", "aria-l
 let inboxData = { needs: [], building: [] };
 let inboxTab = "needs";
 /** Blocking calls already shown as a banner, so a dismissed one doesn't come back until it changes. */
+// First among the toasts at the bottom, above any open sheet, once there's one to show.
 const banner = h("div", { class: "toast blocking-banner", role: "alert", hidden: true });
-document.body.append(banner);
 
 /**
  * The notice after an upgrade, once the open Inbox showed it: seen, so it goes when that Inbox closes (however it
@@ -311,4 +311,5 @@ function showBanner(blocking, all) {
   const caller = callerOf(first, all, { words: cadenceWords, name: first.detail.replace(/ wants to run .*$/, "") });
   put(banner, h("span", { class: "dot danger" }), h("span", {}, ...(caller.agent ? [caller.agent, " is waiting for you"] : [first.operation ? opWords(first.operation) : "A call", " ", ...caller.from, " waits for you"])), h("button", { class: "sm", onclick: () => openNeed(first) }, "Review"));
   banner.hidden = false;
+  toastRegion().prepend(banner);
 }

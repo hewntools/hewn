@@ -113,7 +113,7 @@ function timeZoneSheet(current) {
       const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
-        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use the browser time zone (${zoneWords(browserZone())})`),
+        h("button", { class: "link self-start zone-use", onclick: () => (select.value = browserZone()) }, `Use the browser time zone: ${zoneWords(browserZone())}`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${zoneWords(select.value)}`)) }, "Save")),
       ];
     },
