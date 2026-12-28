@@ -326,6 +326,11 @@ describe("hitl in the manifest", () => {
     const unknown = base();
     unknown.operations[0].confirm = { title: "Post {nope}?" };
     assert.match(validateManifest(unknown, "x").join("\n"), /nope/);
+    // {name|words} names an input property too: the words don't stand in for one.
+    ok.operations[0].confirm = { title: "Post {title|a post}?" };
+    assert.deepEqual(validateManifest(ok, "x"), []);
+    unknown.operations[0].confirm = { title: "Post {nope|a post}?" };
+    assert.match(validateManifest(unknown, "x").join("\n"), /names \{nope\}/);
     const write = base();
     delete write.operations[0].hitl;
     write.operations[0].confirm = { title: "Post?" };
@@ -361,7 +366,7 @@ describe("hitl in the manifest", () => {
     assert.equal(named("Post {constructor}{toString}?", {}), "Post ?");
     assert.equal(named("Post {constructor}?", { constructor: "c" }), "Post c?");
     // {name|words}: the words when the value is missing or an id, never the id.
-    for (const [kid, title] of [["Ada", "Delete Ada?"], [3, "Delete a kid?"], ["3", "Delete a kid?"], ["7f3c2a10-1b2c-4d5e-8f90-0a1b2c3d4e5f", "Delete a kid?"], [undefined, "Delete a kid?"]] as const)
+    for (const [kid, title] of [["Ada", "Delete Ada?"], [3, "Delete a kid?"], ["3", "Delete a kid?"], ["7f3c2a10-1b2c-4d5e-8f90-0a1b2c3d4e5f", "Delete a kid?"], [undefined, "Delete a kid?"], [null, "Delete a kid?"]] as const)
       assert.equal(named("Delete {kid|a kid}?", kid === undefined ? {} : { kid }), title, String(kid));
     assert.equal(named("Post {t}?", { t: () => 1 }), "Post ?", "nothing JSON can write: empty, never a throw");
     // Bidi, zero-width and control characters are dropped, so the line reads as it shows.

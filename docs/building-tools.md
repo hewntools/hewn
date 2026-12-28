@@ -98,6 +98,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
 - **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
+  - A page changed in Auto Mode runs the hitl calls of its app with no yes from you, until 0.5.1 ([#869](https://github.com/hewntools/hewn/issues/869)).
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
