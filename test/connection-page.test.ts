@@ -185,6 +185,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(press(site, "Deny"));
       await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
+      assert.equal(await page.eval<boolean>(`!!${site}?.querySelector(".dot.warn")`), false, "a no has no dot, as on Info");
 
       // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
       await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
