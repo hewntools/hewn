@@ -96,6 +96,14 @@
     return false;
   }
   function showErr(node, msg) { node.textContent = msg || ""; node.hidden = !msg; }
+  /**
+   * A field that couldn't save (DESIGN-SYSTEM, "Forms that save as you edit"): what was typed stays, the box turns red,
+   * and the line under it says "Couldn't save." with a Try again link. A wrong value says why, with no Try again.
+   */
+  function failLine(node, msg, retry) {
+    node.replaceChildren(el("span", { text: msg }), retry ? el("button", { type: "button", onclick: retry }, "Try again") : null);
+    node.hidden = false;
+  }
 
   // ---------- state ----------
   let books = [];
@@ -218,14 +226,14 @@
 
   // A book on the nightstand (D5): the cover, title and author, and the page as the big number, which is the field:
   // tap it, type, and it saves on Enter or when you leave it. With a page count, a thin bar and "of 412" under it.
-  // Finished it is the one button, and Remove sits in the ⋯ menu.
+  // Finished it is the one button, and Delete sits in the ⋯ menu.
   function nowCard(b, pace) {
     const p = pct(b);
     const atEnd = p === 100;
-    const err = el("p", { class: "notice danger", role: "alert", hidden: true });
+    const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `page-${b.bookId}-err` });
     const input = el("input", {
       type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`, class: "page-big",
-      max: b.pages || null, "aria-label": "Page", "aria-describedby": b.pages ? `of-${b.bookId}` : null,
+      max: b.pages || null, "aria-label": "Page", "aria-describedby": [b.pages ? `of-${b.bookId}` : "", `page-${b.bookId}-err`].join(" ").trim(),
       style: `--digits:${Math.max(1, String(b.page).length)}`,
       onfocus: (e) => e.target.select(),
       oninput: (e) => e.target.style.setProperty("--digits", Math.max(1, e.target.value.length)),
@@ -235,9 +243,13 @@
       if (busy) return;
       const page = Number(input.value);
       if (input.value.trim() === "" || !Number.isInteger(page) || page < 0) {
-        input.value = b.page;
-        input.style.setProperty("--digits", Math.max(1, String(b.page).length));
-        showErr(err, "Enter a whole page number.");
+        input.setAttribute("aria-invalid", "true");
+        failLine(err, "Enter a whole page number.");
+        return;
+      }
+      if (b.pages && page > b.pages) {
+        input.setAttribute("aria-invalid", "true");
+        failLine(err, `The book has ${num.format(b.pages)} pages.`);
         return;
       }
       if (page === b.page) { input.removeAttribute("aria-invalid"); showErr(err, ""); return; }
@@ -247,17 +259,17 @@
       const r = await api("set_progress", { bookId: b.bookId, page });
       busy = false;
       if (r.error) {
-        input.value = b.page;
-        input.style.setProperty("--digits", Math.max(1, String(b.page).length));
-        showErr(err, r.error);
+        // What was typed stays, so Try again sends it again.
+        input.setAttribute("aria-invalid", "true");
+        failLine(err, "Couldn't save.", savePage);
         return;
       }
       // The cards are drawn again: focus stays where it went (another card's page, Finished it, ⋯), and a page typed in another card stays typed.
       const focusId = document.activeElement?.id;
       const typed = [...document.querySelectorAll(".page-big")].filter((i) => i !== input && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
       b.page = r.result.page;
+      // Nothing says it saved: the bar and the pace line show the new page.
       render();
-      toast(r.result.percent != null ? `${b.title}: page ${num.format(b.page)}, ${r.result.percent}%` : `${b.title}: page ${num.format(b.page)}`);
       for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
       if (focusId) document.getElementById(focusId)?.focus();
     };
@@ -291,13 +303,13 @@
         ),
         form,
       ),
+      err,
       b.pages ? el("div", { class: "thin" },
         el("div", { class: "thin-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
           el("i", { style: `width:${p}%` })),
         el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }),
       ) : null,
       eta ? el("p", { class: "pace", text: eta }) : null,
-      err,
       el("div", { class: "controls" },
         el("button", { type: "button", id: `finish-${b.bookId}`, class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
         more,
@@ -316,12 +328,13 @@
     // unchanged, puts it back as it was. No Save button.
     const openForm = () => {
       const id = `isbn-${b.bookId}`;
-      const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
+      const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
       const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", enterkeyhint: "done", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
       let done = false;
       const close = (refocus = true) => {
         done = true;
-        if (open) wrap.replaceChildren(open); else wrap.remove();
+        // Emptied, not taken away: a second Change ISBN… opens it again.
+        wrap.replaceChildren(...(open ? [open] : []));
         if (refocus) (open ?? wrap.back ?? back)?.focus();
       };
       const form = el("form", { class: "page-form isbn-form", novalidate: true },
@@ -347,11 +360,15 @@
         saving = false;
         input.removeAttribute("aria-busy");
         if (r.error) {
-          showErr(err, r.error);
+          input.setAttribute("aria-invalid", "true");
+          failLine(err, "Couldn't save.", () => save(false));
           return;
         }
         done = true;
         b.isbn = r.result.isbn;
+        // The old ISBN's cover goes: the new one's is fetched as the page loads.
+        coverSrc.delete(b.bookId);
+        asked.delete(b.bookId);
         // The page fetches a cover it doesn't have yet once it loads. Focus goes to the card's Finished it, or a finished
         // book's ⋯, unless it went somewhere else.
         const went = left ? document.activeElement?.id : null;
@@ -446,7 +463,7 @@
     }
   }
 
-  // A finished book's ⋯: its ISBN (added or changed, for the cover on the shelf) and Remove, with Undo in a toast.
+  // A finished book's ⋯: its ISBN (added or changed, for the cover on the shelf) and Delete, which asks first.
   function doneMore(b) {
     const more = moreMenu(b, [
       [b.isbn ? "Change ISBN…" : "Add ISBN…", (_, back) => {
@@ -463,7 +480,7 @@
 
   // A row's pixel ✕ (#666): the book goes at once, with Undo in a toast.
   function delX(b) {
-    return el("button", { type: "button", class: "del-x", "aria-label": `Remove ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
+    return el("button", { type: "button", class: "del-x", "aria-label": `Delete ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
   }
 
   async function startBook(b, btn) {

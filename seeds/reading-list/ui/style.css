@@ -79,7 +79,12 @@
 .page-form label { font-size: var(--fs-sm); font-weight: 600; }
 .page-form input { width: 78px; min-height: 38px; padding-left: 8px; padding-right: 10px; font: 650 16px/1 var(--num); font-variant-numeric: tabular-nums; text-align: right; }
 .page-form button, .controls > button:not(.del-x) { min-height: 38px; }
-.now-card > .notice { margin: var(--s2) 0 0; font-size: var(--fs-sm); }
+/* A page that couldn't save: under the number, right-aligned with it, and the number's box red. */
+.now-card > .field-error { justify-content: flex-end; margin: 0 0 var(--s2); }
+.field-error[hidden] { display: none; }
+.page-big[aria-invalid="true"], .page-big[aria-invalid="true"]:focus { border-color: var(--danger); text-decoration: none; }
+.isbn-form input[aria-invalid="true"] { border-color: var(--danger); }
+.isbn-line:empty { display: none; }
 .page-field { flex: none; display: flex; align-items: baseline; gap: 4px; color: var(--binding); }
 .page-field .unit { font: 650 16px/1 var(--num); color: var(--text-2); }
 /* The big number is the field: it reads as the number until tapped, then shows as a box. */
