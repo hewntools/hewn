@@ -932,11 +932,12 @@ export class Sharing extends Domain {
     // Under its promotion lock, as Start over replays it, so a version queued meanwhile can't migrate the data while it does.
     const r = await this.platform.promotionLock(id, async () => {
       const r = await this.replaySample(id, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
-      // Sample data that stopped part way leaves no rows of it, as on Start over: the app starts empty.
-      if (r.failed) await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "None of the sample data was kept"]);
-      return r;
+      // Sample data that stopped part way leaves no rows of it, as on Start over: the app starts empty. Never fails the build:
+      // a version that's live stays live, and the step says what's left.
+      const emptied = r.failed && r.calls > 0 ? await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "No sample data kept after it stopped"]).then(() => true, (e) => (step(`emptying it again failed: ${(e as Error).message}`), false)) : false;
+      return { ...r, emptied };
     }, `${id} is getting its sample data`);
-    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}; none of it was kept` : `sample data: ${r.calls} calls`);
+    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}${r.emptied ? "; none of it was kept" : ""}` : `sample data: ${r.calls} calls`);
   }
 
   /**
