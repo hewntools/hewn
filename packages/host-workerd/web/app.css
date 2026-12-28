@@ -21,6 +21,10 @@ body > .wallpaper { position: fixed; }
 .app-title { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; min-width: 0; }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand-link:hover { color: var(--text); }
+/* The Hewn mark alone, at the far left of a page's top bar (D8), with Back beside it. */
+.home-mark { display: inline-flex; flex: none; border-radius: var(--radius-sm); text-decoration: none; }
+.home-mark:hover .app-icon.brand { filter: brightness(1.06); }
+.home-mark + .glass-bar { margin-left: var(--s3); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 /* A back button to an app: the caret's space is lost at the edge of a flex item, so the glyph keeps its own distance. */
