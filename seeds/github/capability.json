@@ -27,7 +27,7 @@
       {
         "name": "GITHUB_POST",
         "label": "Secret for posting",
-        "description": "Hewn Feedback posts your issues as you on GitHub.",
+        "description": "You post issues from Hewn Feedback as yourself on GitHub.",
         "optional": true,
         "signIn": true,
         "operations": ["create_issue@1", "post_access@1"],
@@ -37,7 +37,7 @@
           {"text": "Choose **Authorize hewntools** on GitHub."},
           {"text": "Come back here and press Continue."}
         ],
-        "afterSave": "Hewn Feedback posts your issues as you on GitHub."
+        "afterSave": "You post issues from Hewn Feedback as yourself on GitHub."
       }
     ]
   },
