@@ -3221,5 +3221,35 @@
    "longitude": 18.96
   },
   "expectError": true
+ },
+ {
+  "name": "nothing here came from the sample data",
+  "operation": "sample_rows",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "rows": 0
+  }
+ },
+ {
+  "name": "removing the sample data leaves your place",
+  "operation": "remove_sample_data",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "removed": 0,
+   "nights": 0,
+   "places": 0
+  }
+ },
+ {
+  "name": "your place is still there",
+  "operation": "get_place",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "name": "Tromsø harbour",
+   "timezone": "UTC"
+  }
  }
 ]

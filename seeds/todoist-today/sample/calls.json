@@ -1,0 +1,11 @@
+[
+  { "operation": "save_tasks", "input": { "tasks": [
+    { "id": "s1", "content": "Renew the car insurance", "project": "Home", "priority": 4, "due": { "in_days": -2, "string": "Monday" } },
+    { "id": "s2", "content": "Send Maja the photos from Saturday", "project": "Inbox", "priority": 1, "due": { "in_days": -1, "string": "yesterday" } },
+    { "id": "s3", "content": "Book the dentist", "project": "Home", "priority": 3, "due": { "in_days": 0, "time": "09:30", "string": "today 9:30" } },
+    { "id": "s4", "content": "Review the release notes", "project": "Work", "priority": 3, "due": { "in_days": 0, "string": "today" } },
+    { "id": "s5", "content": "Water the plants", "project": "Home", "priority": 1, "labels": ["home"], "due": { "in_days": 0, "string": "every 3 days", "is_recurring": true } },
+    { "id": "s6", "content": "Buy oat milk and coffee", "project": "Errands", "priority": 2, "due": { "in_days": 0, "time": "17:00", "string": "today 17:00" } },
+    { "id": "s7", "content": "Call grandma", "project": "Family", "priority": 1, "due": { "in_days": 0, "string": "every day", "is_recurring": true } }
+  ] } }
+]

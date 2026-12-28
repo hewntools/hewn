@@ -294,5 +294,23 @@
   "expect": {
    "saved": false
   }
+ },
+ {
+  "name": "nothing added here came from the sample data",
+  "operation": "sample_rows",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "rows": 0
+  }
+ },
+ {
+  "name": "removing the sample data leaves the days read from Garmin",
+  "operation": "remove_sample_data",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "removed": 0
+  }
  }
 ]

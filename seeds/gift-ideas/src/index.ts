@@ -432,6 +432,11 @@ function publicNext(u: Upcoming | null) {
 
 // ---------------------------------------------------------------- operations
 
+/** delete_person@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deletePersonHitl(input: { id: number }, ctx: Ctx): unknown {
+  return operations["delete_person@1"](input, ctx);
+}
+
 export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   "add_person@1": (input: { name: string; relation?: string; birthday?: string; notes?: string }, ctx: Ctx) => {
     const name = clean(input.name);
@@ -458,6 +463,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     return getPersonRow(ctx.db, p.id);
   },
 
+  "delete_person@2": deletePersonHitl,
   "delete_person@1": (input: { id: number }, ctx: Ctx) => {
     const p = getPersonRow(ctx.db, input.id);
     return ctx.db.transaction(() => {

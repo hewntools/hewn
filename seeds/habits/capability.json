@@ -148,7 +148,32 @@
           "name": { "type": "string" },
           "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
         }
-      }
+      },
+      "deprecated": { "replacement": "delete_habit@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_habit",
+      "description": "Delete a habit and every check-in it has.",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["habitId"],
+        "properties": { "habitId": { "type": "string" } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "habitId", "name", "checkIns"],
+        "properties": {
+          "deleted": { "type": "boolean" },
+          "habitId": { "type": "string" },
+          "name": { "type": "string" },
+          "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
+        }
+      },
+      "confirm": { "title": "Delete a habit?", "summary": "The check-ins for it are deleted too.", "action": "Delete" }
     },
     {
       "name": "get_day",

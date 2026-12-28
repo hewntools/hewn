@@ -755,5 +755,38 @@
    "lines": 1,
    "to": "Ada"
   }
+ },
+ {
+  "name": "a brief that was never sent can't be recorded outside sample data",
+  "operation": "record_sample_brief",
+  "version": 1,
+  "input": {
+   "days_ago": 1,
+   "lines": [
+    {
+     "tool": "habits",
+     "text": "Habits yesterday: all 3 done."
+    }
+   ]
+  },
+  "expectError": true
+ },
+ {
+  "name": "nothing here came from the sample data",
+  "operation": "sample_rows",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "rows": 0
+  }
+ },
+ {
+  "name": "removing the sample data leaves the briefs you sent",
+  "operation": "remove_sample_data",
+  "version": 1,
+  "input": {},
+  "expect": {
+   "removed": 0
+  }
  }
 ]

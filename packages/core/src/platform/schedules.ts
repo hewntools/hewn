@@ -3,7 +3,7 @@
 // and running the ones due. Cadences and the store are ../schedules.ts.
 import { type Agent, requireOwner, requireScope, USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
+import { actsInOwnersName, compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
 import type { BuildRow } from "../registry.ts";
 import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, TOOL_DELETED_REASONS, toCron, parseCron } from "../schedules.ts";
 import { resolveOperation, inputMismatch } from "./invocation.ts";
@@ -77,7 +77,7 @@ export class Schedules extends Domain {
     if (op.name === "connect" && connectOperation(m)) throw new PlatformError("invalid_request", "connect is the owner's sign-in step; it can't be scheduled");
     if (op.sideEffect === "destructive") throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} is destructive; only read and write operations can be scheduled`);
     // A hitl operation runs at once only when the owner starts the chain, and a schedule isn't the owner: it can't be one.
-    if (op.hitl) throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} acts in the owner's name (hitl). Only read and write operations can be scheduled.`);
+    if (actsInOwnersName(m, op)) throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} acts in the owner's name (hitl). Only read and write operations can be scheduled.`);
     return op;
   }
 

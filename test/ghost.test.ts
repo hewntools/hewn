@@ -119,6 +119,16 @@ describe("Ghost connection (#685)", () => {
     assert.equal(q.get("formats"), "plaintext", "the text is read to count its words");
   });
 
+  test("lists the newest published first when asked (#848), and says what an order can be", async () => {
+    seen.length = 0;
+    await invoke("ghost", "list_posts", { status: "published", order: "published" });
+    assert.equal(new URL(seen[0].url, SITE).searchParams.get("order"), "published_at desc");
+    await invoke("ghost", "list_posts", { order: "changed" });
+    assert.equal(new URL(seen[1].url, SITE).searchParams.get("order"), "updated_at desc");
+    // Refused before the code runs: order is changed or published.
+    await assert.rejects(invoke("ghost", "list_posts", { order: "oldest" }), /inputSchema/);
+  });
+
   test("reads one post with its body", async () => {
     const p = await invoke("ghost", "get_post", { id: POST.id });
     assert.equal(p.html, "<p>It snowed.</p>");
@@ -194,6 +204,13 @@ export const operations = {
     } finally {
       globalThis.fetch = before;
     }
+  });
+
+  test("Ghost Deck asks Ghost for the newest published post first, so an older post edited since doesn't hide the last one out (#848)", async () => {
+    seen.length = 0;
+    await invoke("ghost-deck", "refresh");
+    const asked = seen.map((r) => new URL(r.url, SITE).searchParams).find((q) => q.get("filter") === "status:published");
+    assert.equal(asked?.get("order"), "published_at desc");
   });
 
   test("Ghost Deck's sample posts give way to the first read, and Remove sample data takes them while they show", async () => {
