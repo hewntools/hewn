@@ -186,7 +186,7 @@
         },
         "required": ["deleted", "id", "name", "quotes"]
       },
-      "confirm": { "title": "Delete this kid and their quotes?", "action": "Delete" }
+      "confirm": { "title": "Delete {kid|a kid}?", "summary": "Their quotes are deleted too.", "action": "Delete" }
     },
     {
       "name": "sample_rows",

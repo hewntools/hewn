@@ -211,7 +211,7 @@ describe("hitl on Official Apps' deletes (the owner's ruling, 2026-12-28, #845)"
   let t: ReturnType<typeof setup>;
   const SIX = [["gift-ideas", "delete_person"], ["kid-quotes", "delete_kid"], ["plant-log", "delete_plant"], ["habits", "delete_habit"], ["idea-tracker", "delete_idea"], ["telegram", "forget_chat"]] as const;
   // Those ready without a model or a secret, to call.
-  const CALLED = [["kid-quotes", "delete_kid", { kid: 999 }], ["habits", "delete_habit", { habitId: "nope" }], ["idea-tracker", "delete_idea", { id: 999 }]] as const;
+  const CALLED = [["kid-quotes", "delete_kid", { kid: 999 }], ["habits", "delete_habit", { habitId: "nope" }], ["idea-tracker", "delete_idea", { id: "999" }]] as const;
   before(async () => {
     t = setup();
     t.platform.confirmWaitMs = 100;
@@ -233,8 +233,8 @@ describe("hitl on Official Apps' deletes (the owner's ruling, 2026-12-28, #845)"
   test("an agent's delete waits for the owner; the page of the app runs it at once, asking first on the page", async () => {
     for (const [id, op, input] of CALLED) {
       await assert.rejects(t.platform.invoke(t.claude, { capabilityId: id, operation: op, input }), code("awaiting_confirmation"), `${id}: an agent's call`);
-      // The page's call runs: the app answers it (nothing by that id), and nothing waits for the owner.
-      await assert.rejects(t.platform.invoke(page(id), { capabilityId: id, operation: op, input }), (e: unknown) => e instanceof PlatformError && e.code !== "awaiting_confirmation", `${id}: its page's call`);
+      // The page's call runs: the app itself answers it (nothing by that id, its own failure), and nothing waits for the owner.
+      await assert.rejects(t.platform.invoke(page(id), { capabilityId: id, operation: op, input }), code("operation_failed"), `${id}: its page's call`);
     }
     assert.deepEqual(t.platform.confirmations(USER).filter((c) => c.status === "pending").map((c) => c.agentId).sort(), CALLED.map(() => "claude-code"));
   });
@@ -360,6 +360,9 @@ describe("hitl in the manifest", () => {
     const named = (title: string, input: unknown) => confirmWords({ ...(op as object), confirm: { title } } as never, input).title;
     assert.equal(named("Post {constructor}{toString}?", {}), "Post ?");
     assert.equal(named("Post {constructor}?", { constructor: "c" }), "Post c?");
+    // {name|words}: the words when the value is missing or an id, never the id.
+    for (const [kid, title] of [["Ada", "Delete Ada?"], [3, "Delete a kid?"], ["3", "Delete a kid?"], ["7f3c2a10-1b2c-4d5e-8f90-0a1b2c3d4e5f", "Delete a kid?"], [undefined, "Delete a kid?"]] as const)
+      assert.equal(named("Delete {kid|a kid}?", kid === undefined ? {} : { kid }), title, String(kid));
     assert.equal(named("Post {t}?", { t: () => 1 }), "Post ?", "nothing JSON can write: empty, never a throw");
     // Bidi, zero-width and control characters are dropped, so the line reads as it shows.
     assert.equal(named("Post {t}?", { t: "a\u202eb\u2066c\u200bd\u0000e\u007ff" }), "Post abcdef?");

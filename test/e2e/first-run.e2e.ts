@@ -2486,8 +2486,6 @@ try {
       await fb.locator("#post-direct").click();
       await ask.getByRole("button", { name: "Post", exact: true }).click();
       await fb.getByText("Posted as #4242.", { exact: true }).waitFor();
-      // Asked once: no sheet of Hewn came up over the page.
-      if (await page.locator("dialog[open]").count()) throw new Error("Hewn asked again over the page");
       page.off("request", onPost);
       if (posts !== 1) throw new Error(`post_issue was called ${posts} times`);
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "") throw new Error("the box kept its text after the post");

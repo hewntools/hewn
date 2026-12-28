@@ -173,7 +173,7 @@
           "checkIns": { "type": "integer", "description": "How many check-ins went with it." }
         }
       },
-      "confirm": { "title": "Delete this habit?", "summary": "The check-ins for it are deleted too.", "action": "Delete" }
+      "confirm": { "title": "Delete a habit?", "summary": "The check-ins for it are deleted too.", "action": "Delete" }
     },
     {
       "name": "get_day",

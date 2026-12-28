@@ -734,7 +734,7 @@
         "properties": { "deleted": { "const": true } },
         "required": ["deleted"]
       },
-      "confirm": { "title": "Delete this idea?", "summary": "The notes on it are deleted too.", "action": "Delete" }
+      "confirm": { "title": "Delete an idea?", "summary": "The notes on it are deleted too.", "action": "Delete" }
     },
     {
       "name": "sample_rows",

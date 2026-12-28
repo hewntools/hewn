@@ -91,7 +91,7 @@ An agent can post a draft too (`post_issue`), but each post waits for you to con
 Hewn's own Telegram connection sends messages to you, and does nothing else:
 - `send_message`: a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
-- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
+- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account. It's HITL: a call from an agent waits for you each time.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.

@@ -159,7 +159,7 @@
         "required": ["deleted"],
         "properties": { "deleted": { "type": "boolean" } }
       },
-      "confirm": { "title": "Delete this plant?", "summary": "The history and photo of the plant are deleted too.", "action": "Delete" }
+      "confirm": { "title": "Delete a plant?", "summary": "The history and photo of the plant are deleted too.", "action": "Delete" }
     },
     {
       "name": "log_event",

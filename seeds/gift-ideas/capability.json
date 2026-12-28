@@ -124,7 +124,7 @@
       "hitl": true,
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["deleted", "id", "gifts_deleted"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" }, "gifts_deleted": { "type": "integer" }, "occasions_deleted": { "type": "integer" } } },
-      "confirm": { "title": "Delete this person?", "summary": "Their gift ideas and notes are deleted too.", "action": "Delete" }
+      "confirm": { "title": "Delete a person?", "summary": "Their gift ideas and notes are deleted too.", "action": "Delete" }
     },
     {
       "name": "list_people",

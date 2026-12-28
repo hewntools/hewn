@@ -1,7 +1,7 @@
 ### New
 
 - **Post from Hewn Feedback.** Sign in for the GitHub connection's optional **Secret for posting**, and **Post** posts your issue on hewntools/hewn from Hewn, once you confirm it. Without it, **Post on GitHub** works as before. See [Hewn Feedback](docs/connections.md#hewn-feedback).
-- **hitl operations (ABI 2.9).** An operation that acts in your name runs at once only when you start it, from Run or from the page of the app. Any other call waits for you each time: from an agent, a schedule or another app. Deleting a person, a kid, a plant, a habit or an idea, and Forget chat on Telegram, are hitl. See [agents](docs/agents.md#what-agents-can-do) and [spec/tools.md](spec/tools.md).
+- **hitl operations (ABI 2.9).** An operation that acts in your name runs at once only when you start it. Any other call waits for you each time: an agent's, a schedule's, or another app's. See [agents](docs/agents.md#what-agents-can-do) and [spec/tools.md](spec/tools.md).
 
 ### Changes
 
