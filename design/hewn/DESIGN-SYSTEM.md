@@ -64,7 +64,7 @@ What a change to anything built on `ui.css` is judged by. The design system stew
 ### The 0.5.0 smoke test's rules (2026-12-26)
 Ruled after the owner's 0.5.0 smoke test ("Copy Rules OK, go."). Where one of these and an older line disagree, this one wins, approved lines included.
 - **Say what the person can do.**
-  - An Official Tool's description says what you can do with it, not what it does ("describe what a person can do with them, not what they do"): not "Read issues on GitHub, with a token that only reads", but "Follow issues and pull requests in your repositories". It is one description, the same on the shelf card, the install sheet and Info ("the description should be the same on the shelf card and install card").
+  - An Official Tool's description says what you can do with it, not what it does ("describe what a person can do with them, not what they do"): not "Read issues on GitHub, with a token that only reads", but "See which GitHub issues need you.". It is one description, the same on the shelf card, the install sheet and Info ("the description should be the same on the shelf card and install card").
   - A button names the action you want: not "Check it yourself", but "Run a scan" ("'Check it yourself' seems to trigger a read? How about 'Run a scan'").
 - **Cut.**
   - Plain fields and buttons get no helper text ("People understand what a Notes [field] and Delete button do without having to read explanations for them"). Not "Up to 500 characters", "Optional, http or https", "Ctrl+Enter adds it". A limit shows when it is hit. A hint stays only where people would get it wrong without it. What a delete removes goes in its confirm, not beside the button.

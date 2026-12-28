@@ -153,9 +153,9 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
  * everywhere). Habits is also "or try".
  */
 const READY = [
-  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Check off a few daily habits and keep your streaks going." },
-  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water, feed, photos and what's due" },
-  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20, line: "Books you're reading, and how far in" },
+  { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Keep a streak going on a few daily habits." },
+  { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "See which houseplants need water today." },
+  { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20, line: "Keep track of the books you're reading." },
 ];
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";
