@@ -159,6 +159,11 @@ const OFFICIAL = new Map(
   (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/capability.json`), "utf8")) as Named]),
 );
 const bare: string[] = [];
+// Until when the guard's bindings hold their answers (holdBareGuard).
+let heldUntil = 0;
+const held = async () => {
+  while (Date.now() < heldUntil) await new Promise((r) => setTimeout(r, 100));
+};
 let names: { at: number; list: Promise<Named[]> } = { at: 0, list: Promise.resolve([]) };
 /** The tools' names, asked for at most once a second; `fresh`: asked for now (a name just installed or renamed). */
 const toolNames = (fresh = false) => {
@@ -178,6 +183,8 @@ const guardNames = async (ctx: any) => {
   guarded.add(ctx);
   // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
   await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
+    // Held first: every answer, null too, is a gesture in the frame that asked.
+    await held();
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
     const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
@@ -185,7 +192,10 @@ const guardNames = async (ctx: any) => {
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
     return (await toolNames(fresh)).filter((n) => n.name !== own);
   });
-  await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
+  await ctx.exposeBinding("__hewnBare", async (_: unknown, seen: string) => {
+    if (!bare.includes(seen)) bare.push(seen);
+    await held();
+  });
   await ctx.addInitScript(() => {
     if ((window as any).__bareGuard) return;
     // Not Hewn's words: what's typed, code, a conversation (the owner's and the builder's words), and what's marked.
@@ -232,6 +242,12 @@ const guardNames = async (ctx: any) => {
   });
 };
 await guardNames(page.context());
+/**
+ * Playwright answers the guard's bindings as a user gesture (CDP userGesture), which Chrome counts as a click for 5 s,
+ * in the frame and in Hewn's page over it. A step that waits for something done without a click holds the guard's
+ * answers for `ms`, in every frame and every page (0: lets them go). A scan held meanwhile ends once they're let go.
+ */
+const holdBareGuard = (ms: number) => void (heldUntil = ms ? Date.now() + ms : 0);
 for (const make of ["newContext", "newPage"] as const) {
   const made = (browser as any)[make].bind(browser);
   (browser as any)[make] = async (...args: unknown[]) => {
@@ -1165,10 +1181,17 @@ try {
       // userGesture), which Chrome counts as a click for some seconds (5 s), in the frame and in Hewn's page over it. So
       // the call runs on a timer in the page, once that's over, and says its answer in the console: no evaluate (no
       // gesture) runs while it waits.
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
-      await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
-      const noClick = (await said).text().slice("hewn-change-no-click:".length);
+      // The bare-name guard's answers are held meanwhile: they're gestures too.
+      holdBareGuard(30_000);
+      let noClick: string;
+      try {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+        const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
+        await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
+        noClick = (await said).text().slice("hewn-change-no-click:".length);
+      } finally {
+        holdBareGuard(0);
+      }
       if (noClick !== "refused") throw new Error(`hewn.change without a click in the page answered ${noClick}`);
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
