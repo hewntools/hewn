@@ -1038,16 +1038,26 @@ try {
         }
         throw new Error("Habits' page didn't open");
       };
-      if ((await (await habits()).evaluate(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
+      // A call in its page: once more when the frame went on (its sign-in loads it again) between finding and calling.
+      const inHabits = async <T,>(fn: () => T): Promise<T> => {
+        for (let i = 0; ; i++) {
+          try {
+            return await (await habits()).evaluate(fn);
+          } catch (e: any) {
+            if (i >= 3 || !/detached|destroyed/i.test(String(e?.message))) throw e;
+          }
+        }
+      };
+      if ((await inHabits(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
       // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      if ((await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
-      const answer = await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
+      const answer = await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."));
       if (answer !== "done") throw new Error(`hewn.change answered ${answer}`);
       const box = page.locator(".drawer textarea").first();
       await box.waitFor();
@@ -1057,16 +1067,16 @@ try {
       if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
       // Words too long, refused in the page itself.
-      if ((await (await habits()).evaluate(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
+      if ((await inHabits(() => (window as any).hewn.change("x".repeat(501)))) !== "refused") throw new Error("501 characters went to the box");
       // A changed copy (its sample data, a version Official Apps didn't make): canChange says no, and a click is refused.
       const r = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/habits/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "add_habit", input: { name: "Read" } }]) }) }).then((x) => x.json()), headers);
       await promoted(r.buildId, "Habits' sample data");
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
-      if ((await (await habits()).evaluate(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
+      if ((await inHabits(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
-      if ((await (await habits()).evaluate(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
+      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("a changed copy's words went to its Change box");
       if (await page.locator(".drawer textarea").count()) throw new Error("a changed copy opened its Change box");
       if (sends.length) throw new Error(`hewn.change sent the box: ${sends.join(", ")}`);
     } finally {
