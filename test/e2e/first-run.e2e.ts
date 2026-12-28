@@ -968,7 +968,7 @@ try {
       // The steps after are about the app installed: its parts, its operations, an agent's call of one.
       await getStarted().getByRole("button", { name: "Next ›" }).click();
       await getStarted().getByRole("heading", { name: "Habits is ready" }).waitFor();
-      await getStarted().locator(".ops").getByText("check_in").waitFor();
+      await getStarted().locator(".ops").getByText("check_in", { exact: true }).waitFor();
       await getStarted().getByRole("button", { name: "Next ›" }).click();
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       await getStarted().getByText("habits · check_in@1").waitFor();
