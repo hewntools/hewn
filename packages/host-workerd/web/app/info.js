@@ -288,11 +288,12 @@ async function infoPage(id, { at = null } = {}) {
   // version is the owner's way to let them run at once.
   if (cap.waitsOnPage) {
     const okThis = async () => {
-      const yes = await confirmDialog({ title: `OK v${cap.shown ?? cap.waitsOnPage} of ${cap.name}?`, body: "Then calls from the page of this version that act in your name run at once.", confirm: "OK this version" });
+      const v = cap.shown ?? cap.waitsOnPage;
+      const yes = await confirmDialog({ title: [`OK v${v} of `, capRef(cap, cap.id, { after: "?" })], body: `Calls from the page of v${v} that act in your name run without asking.`, confirm: "OK this version" });
       if (!yes) return;
       await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: cap.waitsOnPage } }).then(refresh, fail);
     };
-    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version of ", capRef(cap, cap.id), " went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));

@@ -3202,7 +3202,7 @@ try {
       const why = page.locator(".info-notice", { hasText: "went live without your approval." });
       await why.waitFor();
       await why.getByRole("button", { name: "OK this version…" }).click();
-      await page.locator("dialog[open]", { hasText: "Then calls from the page of this version that act in your name run at once." }).getByRole("button", { name: "OK this version", exact: true }).click();
+      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
       await why.waitFor({ state: "detached" });
       await page.goto(`${web}/#/app/hitl-counter`);
       await fr.locator("#n", { hasText: /^2$/ }).waitFor();
