@@ -49,7 +49,7 @@ function reviewOp(o, { full }) {
   );
 }
 
-/** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
+/** Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
 function reviewAsks(r) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.

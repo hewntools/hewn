@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -884,10 +884,11 @@ function runForm(id, cap, op) {
   };
   // Why it can't run yet, one line for each reason (#653), and what helps: Review where the owner gives what it needs.
   const line = notReadyLine(cap.status, cap);
+  const tone = notReadyTone(line);
   return [
     cap.status.suspended
       ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, oneStop(`Suspended: ${cap.status.suspended.reason}`)), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
+      : !cap.status.ready && h("div", { class: tone }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

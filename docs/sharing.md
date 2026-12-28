@@ -122,13 +122,15 @@ Info › Data › **Remove sample data** deletes the sample entries an app start
 - An entry you changed is yours from then on, and stays. So does a sample entry that holds one of yours, such as a sample kid with a quote you added.
 - A copy of the data from before is kept aside first, as Start over keeps one (the newest three).
 - It shows before the app is ready too, such as Plant Log before a model is set up.
-- It covers sample data put in from Hewn 0.5.0 on. Sample entries an older Hewn put in carry no mark, so **Remove sample data** doesn't count them: [Start over](#start-over) with **And replay the sample data** puts the sample data in again, marked.
+- It covers sample data put in from Hewn 0.5.0 on. Sample entries an older Hewn put in carry no mark, so **Remove sample data** doesn't count them.
+  - [Start over](#start-over) with **Install sample data** puts the sample data in again, marked.
+  - Start over also deletes the entries you added, so use it only if you want those gone too.
 - Agents can do the same through the `remove_sample_data` operation of the app. How many entries went is in Activity.
 - The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List and Running Log. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
 
 ## Start over
 
-Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **And replay the sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
+Info › Data › **Start over** empties an app's data and keeps the app: after trying it with sample data, or any time you want it empty. You type the app's id to confirm, and can tick **Install sample data** (when it has some). A copy of its data is kept aside first (the newest three). From the terminal: `hewn data reset <id> [--sample]`.
 
 <a id="is-it-safe-to-install-a-tool-from-someone-else"></a>
 
