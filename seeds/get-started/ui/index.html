@@ -34,7 +34,7 @@
     /* The steps: one bar in segments joined end to end, each with its name under it. Done leaf, this one half filled,
        the rest grey. Only the bar's two ends are round. */
     .gsprog { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; max-width: 640px; margin: 0 auto; }
-    .gsprog .sg { display: grid; gap: 7px; height: auto; padding: 2px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-3); font: 400 var(--fs-xs) var(--font); text-align: center; cursor: pointer; white-space: normal; }
+    .gsprog .sg { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; min-width: 0; height: auto; padding: 2px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-3); font: 400 var(--fs-xs) var(--font); text-align: center; cursor: pointer; white-space: normal; }
     .gsprog .sg:hover { background: none; color: var(--text); }
     .gsprog .sg i { display: block; height: 6px; border-radius: 0; background: var(--surface-3); }
     .gsprog .sg:first-child i { border-radius: 3px 0 0 3px; }
