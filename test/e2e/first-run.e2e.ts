@@ -3632,6 +3632,8 @@ export const operations = {
     await sheet.locator(".sub", { hasText: /^Back to 0$/ }).waitFor();
     await page.screenshot({ path: shot("confirm") });
     await sheet.getByRole("button", { name: "Allow once" }).click();
+    // The toast names who may run which call, and the app with its glyph.
+    await page.locator(".toast", { hasText: /^Claude Code may run Reset in\s*(UC)?\s*UI Counter now$/ }).waitFor();
     const r: any = await call;
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
     await client.close();
@@ -3669,6 +3671,8 @@ export const operations = {
     await sheet.getByText("2 more calls like it waiting").waitFor();
     await page.screenshot({ path: shot("allow-all") });
     await sheet.getByRole("button", { name: "Allow all 3" }).click();
+    // A count for several: it says what it counts.
+    await page.locator(".toast", { hasText: /^Claude Code may run all 3 calls now$/ }).waitFor();
     const counts = (await Promise.all(calls)).map((r: any) => (r.isError ? r.content[0].text : JSON.parse(r.content[0].text).result.count));
     if (counts.join() !== "7,8,9") throw new Error(`the calls answered ${counts.join(" · ")}`);
     await page.waitForFunction(() => document.title === "Hewn", undefined, { timeout: 20_000 });
@@ -10432,6 +10436,8 @@ export const operations = {
       await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.locator(".mono", { hasText: /^increment$/ }).waitFor();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      // The toast names the call it stopped, and the app with its glyph.
+      await page.locator(".toast", { hasText: /^Stopped Increment in\s*(HC)?\s*Hitl Counter$/ }).waitFor();
       const r: any = await call;
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
@@ -11717,6 +11723,13 @@ export const operations = {
       await pixel.hover();
       await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
       await page.mouse.move(0, 0);
+      // From the keyboard too: Tab to the row, and the same line shows (#935).
+      await row.locator(".account-px > .tip").waitFor({ state: "hidden" });
+      await row.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
+      await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
       if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");

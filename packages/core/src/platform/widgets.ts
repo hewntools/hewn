@@ -86,7 +86,7 @@ export class Widgets extends Domain {
     if (!layout) throw new PlatformError("invalid_output", `widget ${w.name}: its layout can't be used`, errors);
     try {
       // Its <time>s in the owner's language and zone, as the operation's own words are (ctx.locale, ctx.timeZone).
-      return ownViews(layout, data, w.sizes, localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }));
+      return ownViews(layout, data, w.sizes, localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }), abiAtLeast(this.activeManifest(capabilityId), "2.9"));
     } catch (e) {
       throw new PlatformError("invalid_output", `widget ${w.name}: ${(e as Error).message}`);
     }

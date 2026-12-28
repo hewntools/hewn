@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A tool's Info page (W1–W3: everything on the page), and a connection's page.
-import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, goneWords, kindTag, modal, notReadyLine, opDescription, optionalGone, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
+import { ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, chip, confirmDialog, enc, fail, failFold, h, invalidateCaps, dependencyButton, dependencyRef, goneWords, kindTag, modal, notReadyLine, opDescription, opWords, rememberSchedules, requiredGrants, runFailure, setWallpaper, sheetActions, sheetHead, skeleton, summaryOf, tintOf, toast, verChip } from "../kit.js";
 import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
@@ -207,7 +207,8 @@ async function infoPage(id, { at = null } = {}) {
   // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
   const depRef = (x) => {
     // Its ask names the deleted one that answers ("telegram-2", `answeredBy`), the line the id it names.
-    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => (n.id === x || n.answeredBy === x) && n.name);
+    // One it works with but doesn't need, deleted, is named the same way (optionalGone).
+    const t = !all.has(x) && [...(cap.status.notInstalled ?? []), ...(cap.status.optionalGone ?? [])].find((n) => (n.id === x || n.answeredBy === x) && n.name);
     return t ? dependencyRef(t, 20) : capRef(all.get(x), x);
   };
   if (!here()) return;
@@ -259,7 +260,8 @@ async function infoPage(id, { at = null } = {}) {
   if (update) notices.push(updateBand(update));
   // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653). One it
   // works with but doesn't need, deleted, is said and restored the same way (#822), though nothing waits on it.
-  const optGone = optionalGone(cap, all);
+  // As the server picks them: the deleted copy the grants were for, and only one it was allowed to call.
+  const optGone = cap.status.optionalGone ?? [];
   const notThere = [...(cap.status.notInstalled ?? []), ...optGone];
   const gone = new Set(notThere.flatMap((t) => [t.id, t.answeredBy].filter(Boolean)));
   const toGone = (i) => i.kind === "capability" && gone.has(i.target);
@@ -490,13 +492,14 @@ async function infoPage(id, { at = null } = {}) {
     let saving = null;
     let later = false;
     let kept = String(own ?? "");
+    const clear = () => (row.classList.remove("failed"), text.querySelector(".field-error")?.remove());
     const store = () => {
       if (saving) return void (later = true);
       if (!input.validity.valid) return void (input.value = kept);
       const v = input.value.trim();
-      if (v === kept) return;
-      row.classList.remove("failed");
-      text.querySelector(".field-error")?.remove();
+      // The cap there is, typed back after a failed save: nothing to save, and nothing failed.
+      if (v === kept) return void clear();
+      clear();
       saving = saveOwnCap(c, m, v, { quiet: true })
         .then(
           () => {
@@ -504,11 +507,11 @@ async function infoPage(id, { at = null } = {}) {
             kept = v;
             const again = later;
             later = false;
-            // The one typed meanwhile is saved next: that save draws the page again.
+            // The one typed meanwhile is saved next. The page isn't drawn again: the box keeps focus and what's in it.
             if (again && input.validity.valid && input.value.trim() !== kept) return store();
-            refresh();
           },
-          (e) => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+          // The server's own line (an app id in it) isn't for the owner: "Couldn't save" and Try again, as DESIGN-SYSTEM says.
+          () => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, "Couldn't save"), h("button", { type: "button", onclick: () => store() }, "Try again")))),
         );
     };
     input.addEventListener("blur", store);

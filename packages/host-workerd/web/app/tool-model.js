@@ -64,6 +64,8 @@ async function saveOwnCap(c, m, value, { quiet = false } = {}) {
   if (v === "") delete next[c.id];
   else next[c.id] = Number(v);
   await api("/models", { method: "PUT", body: { [capsKey(m)]: next } });
+  // Kept here too: Info's cap row stays as it is (no redraw), and its next save starts from this one.
+  m[capsKey(m)] = next;
   // quiet: a box that saves as it's left says nothing when it saved (Info's cap row).
   if (!quiet) toast(v === "" ? "No cap for this app" : m.host ? `At most ${Number(v)} ${modelSpend(m, c.id).unit} a month` : `At most $${Number(v)} a month`);
   pollInbox();

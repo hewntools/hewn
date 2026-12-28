@@ -207,6 +207,8 @@ function view(db: DatabaseSync) {
     today: date,
     refreshed_at,
     saved,
+    // Days the sample data wrote: only they are "sample numbers"; days an agent saved here are not.
+    sample: saved && !!db.prepare("SELECT 1 FROM days WHERE sample = 1 LIMIT 1").get(),
     error,
     headline: headline(by("training").direction, by("hrv").direction ?? by("body_battery").direction ?? by("sleep").direction, refreshed_at !== null || saved),
     measures,

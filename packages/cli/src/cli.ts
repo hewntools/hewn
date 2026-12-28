@@ -756,7 +756,17 @@ async function main() {
         const verb: Record<string, string> = { read: "READ", write: "CHANGE", destructive: "DELETE" };
         for (const b of list) {
           const r = b.review;
-          const what = b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new app,` : `${b.requestedBy} asked for a new app,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
+          // As the card says it: the owner's own is "You" ("You asked for a change to"), a review of all of an app (`whole`)
+          // a change's, naming nothing added.
+          const yours = b.requestedBy === "web" || b.requestedBy === "user" || String(b.requestedBy).startsWith("ui:");
+          const who = yours ? "You" : b.submittedBy ?? b.requestedBy;
+          const adds = !r.whole && r.newOperations.length > 0;
+          const what =
+            b.kind === "create"
+              ? b.submittedBy ? `${who} wrote and submitted a new app,` : `${who} asked for a new app,`
+              : b.submittedBy ? `${who} wrote and submitted a change to`
+              : yours ? (adds ? "You asked to add to" : "You asked for a change to")
+              : `${who} wants to ${adds ? "add to" : "change"}`;
           console.log(`${b.buildId}  ${what} ${b.capabilityId}`);
           // What your builder read in an agent's own code, or why it wasn't read.
           const read = b.reading;
