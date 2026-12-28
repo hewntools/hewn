@@ -19,7 +19,7 @@ import { openCapability } from "./tool-actions.js";
 /** How long an install from Get started is looked at for going live, to take Get started on past its door. */
 const READY_WAIT_MS = 15 * 60_000;
 
-export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef, wentLive };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -361,7 +361,17 @@ const GET_STARTED = "get-started";
  * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
  * Get started led there, and over an install's ready page that came from it.
  */
-const guideStrip = (gs) =>
+/**
+ * Installs from Get started's ready way in that this page looks at for going live, by build: `save` takes Get started past
+ * its door (once), `saved` is that call once made. The build's page saves as soon as it shows the app ready, and Back to
+ * Get started waits for the call, so Get started never opens at its door after the app went live.
+ */
+const pastDoor = new Map();
+/** The build's page saw the install go live: take Get started past its door now (null when it isn't such an install). */
+const wentLive = (buildId) => pastDoor.get(buildId)?.save() ?? null;
+
+/** `buildId`: the build page's install, whose going live Back waits to have saved (up to 3 s). */
+const guideStrip = (gs, buildId) =>
   h(
     "div",
     { class: "guide-strip", role: "region", "aria-label": "Get started" },
@@ -369,7 +379,22 @@ const guideStrip = (gs) =>
     // bare-name: the strip's label beside Get started's own icon.
     h("b", {}, "Get started"),
     h("span", { class: "grow" }),
-    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+    h(
+      "a",
+      {
+        class: "btn primary sm",
+        href: `#/app/${GET_STARTED}`,
+        onclick: (e) => {
+          const saving = buildId && pastDoor.get(buildId)?.saved();
+          if (!saving) return;
+          e.preventDefault();
+          Promise.race([saving, new Promise((r) => setTimeout(r, 3000))]).then(() => go(`#/app/${GET_STARTED}`));
+        },
+      },
+      "Back to ",
+      capRef(gs, GET_STARTED, { size: 16 }),
+      " ›",
+    ),
   );
 
 /**
@@ -419,8 +444,12 @@ async function installSheet(p, opts = {}) {
           // Every install but Connect's opens its build's page at once (B5), Get started's too: a tool that
           // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
           if (!stay) {
-            if (open)
-              settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => done?.status === "promoted" && api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+            if (open) {
+              let saved = null;
+              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+              pastDoor.set(b.buildId, { save, saved: () => saved });
+              settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
+            }
             waited(false);
             close(null);
             return goOn(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
