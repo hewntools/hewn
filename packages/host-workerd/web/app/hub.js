@@ -3,7 +3,7 @@
 // release, so it works offline. A tool's page: its screens, Hewn's reading, its operations, what it
 // needs, Source code, Install (or Open and Install a copy). Installing opens the one install sheet.
 // (The file keeps the name of the Hub tab it was until 0.4.11.)
-import { api, appIcon, buttonWaits, caps, enc, fail, h, hitlTag, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
+import { api, appIcon, buttonWaits, capRef, caps, enc, fail, h, hitlTag, invalidateCaps, kindTag, modal, opDescription, refList, setWallpaper, sheetActions, skeleton, toast, verChip } from "../kit.js";
 import { settingLabel } from "./grants.js";
 import { btnGlyph } from "./glyphs.js";
 import { brandTile, goAfter, HEWNS_TOOLS, hues, page, put, rewriter, stillHere, topBar, view } from "./frame.js";
@@ -319,12 +319,16 @@ async function hubToolPage(id, q) {
 
 // ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------
 
+
 /** "A and B", "A, B and C". */
 const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/** Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. Resolves with the build. */
-async function startUpdate(u) {
-  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST" });
+/**
+ * Starts one tool's update (`u` from /api/hub-updates): its next version, through the usual checks. `after`: the build
+ * of the update it waits for (it starts once that one is live). Resolves with the build.
+ */
+async function startUpdate(u, after) {
+  const b = await api(`/hub-updates/${enc(u.capabilityId)}`, { method: "POST", ...(after ? { body: { after } } : {}) });
   invalidateCaps();
   return b;
 }
@@ -335,6 +339,7 @@ async function updateTool(u, button) {
   const goOn = goAfter();
   try {
     const b = await startUpdate(u);
+    pollInbox();
     waited?.(false);
     goOn(`#/b/${enc(b.buildId)}`);
     return true;
@@ -358,11 +363,13 @@ async function updatesSheet(only) {
     (close) => {
       const list = h("ul", { class: "list upd-list" });
       const every = h("button", { class: "primary" });
+      // In Update all: one that needs nothing first, or one that needs a single tool whose update is in the list.
+      const inAll = (u) => !u.missing?.length || (u.missing.length === 1 && u.behind?.includes(u.missing[0]) && updates.some((x) => x.id === u.missing[0] && !x.missing?.length));
       const draw = () => {
         if (!updates.length) return close(true);
         put(list, updates.map(row));
-        // Those that need a tool first wait out of "all": each says what it needs.
-        const ready = updates.filter((u) => !u.missing?.length).length;
+        // Those that need a tool first wait out of "all", unless that tool's update is in the list: it goes first.
+        const ready = updates.filter(inAll).length;
         every.textContent = ready === 2 ? "Update both" : `Update all ${ready}`;
         every.hidden = ready < 2;
       };
@@ -396,7 +403,7 @@ async function updatesSheet(only) {
             h("span", {}, `${u.name} `, verChip(u.official.from), " → ", verChip(u.official.to)),
             // What it brings: one line, or one for each Official version since, newest first.
             (u.changes?.length ?? 0) > 1 ? h("ul", { class: "upd-changes sub" }, u.changes.map((c) => h("li", {}, c.line))) : u.line && h("span", { class: "sub" }, u.line),
-            needs && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs" }),
+            u.missing?.length > 0 && firstNotice(u.missing, close, { subject: verChip(u.official.to), cls: "sub upd-needs", behind: u.behind, behindAs: u.behindAs, updating: u.updating }),
             !only && off,
           ),
           update,
@@ -405,17 +412,25 @@ async function updatesSheet(only) {
       every.addEventListener("click", async () => {
         const waited = buttonWaits(every, "Updating…");
         const started = [];
-        for (const u of updates.filter((x) => !x.missing?.length)) {
+        // Those that need nothing first, then those that wait for one of them: GitHub's, then the app that calls it.
+        const builds = new Map();
+        for (const u of [...updates.filter((x) => !x.missing?.length), ...updates.filter((x) => x.missing?.length && inAll(x))]) {
+          const after = u.missing?.length ? builds.get(u.missing[0]) : undefined;
+          // Its needed tool's update didn't start: it's left as it is, and that one's error says why.
+          if (u.missing?.length && !after) continue;
           try {
-            await startUpdate(u);
-            started.push(u.name);
+            builds.set(u.id, (await startUpdate(u, after)).buildId);
+            started.push(capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 16 }));
           } catch (e) {
             fail(e);
           }
         }
         waited(false);
         close(true);
-        if (started.length) toast(`${andList(started)} ${started.length === 1 ? "is" : "are"} updating`);
+        // Started: out of the Inbox's Updates row at once.
+        pollInbox();
+        // One is named, glyph and name, and more are counted.
+        if (started.length) toast(started.length === 1 ? [started[0], " is updating."] : started.length === 2 ? "Both apps are updating." : `${started.length} apps are updating.`);
       });
       draw();
       return [
