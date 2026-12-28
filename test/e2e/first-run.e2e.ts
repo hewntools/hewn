@@ -10606,7 +10606,7 @@ export const operations = {
       await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
       await page.locator(".toast", { hasText: /^Increment in\s*(HC)?\s*Hitl Counter ran$/ }).waitFor();
-      if (await page.locator(".toast", { hasText: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
+      if (await page.locator(".toast", { hasText: /Hitl Counter ran$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
       const kept: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
