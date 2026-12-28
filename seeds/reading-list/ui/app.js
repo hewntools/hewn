@@ -261,7 +261,8 @@
       if (r.error) {
         // What was typed stays, so Try again sends it again.
         input.setAttribute("aria-invalid", "true");
-        failLine(err, "Couldn't save.", savePage);
+        // Try again puts focus back in the box first, so it's there whether the save goes through or not.
+        failLine(err, "Couldn't save.", () => { input.focus(); savePage(); });
         return;
       }
       // The cards are drawn again: focus stays where it went (another card's page, Finished it, ⋯), and a page typed in another card stays typed.
@@ -361,7 +362,7 @@
         input.removeAttribute("aria-busy");
         if (r.error) {
           input.setAttribute("aria-invalid", "true");
-          failLine(err, "Couldn't save.", () => save(false));
+          failLine(err, "Couldn't save.", () => { input.focus(); save(false); });
           return;
         }
         done = true;
