@@ -274,10 +274,11 @@ For destructive or critical operations, platform policy should require stronger 
 
 ## Acting in the owner's name (hitl)
 
-An operation that acts in the owner's name outside Hewn (posting, messaging people) is declared `hitl` (ABI 2.9). The platform enforces it, whatever the tool's code or page does:
-- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI), or a hitl call inside one they started or allowed, through hitl calls alone.
-- Every other start waits for the owner, each call by itself: an agent's call, the tool's own page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
-- The owner answers on Hewn's own sheet, drawn from the platform's record of the call, never from the page's words. The page can't draw, reach or press it. Its button stays off for a moment after the sheet shows, and takes only a press that went down on it after that: the page chooses when the sheet opens, and could otherwise put something to click where the button appears.
+An operation that acts in the owner's name (posting, messaging people, deleting what the owner keeps) is declared `hitl` (ABI 2.9). The platform enforces it, whatever the tool's code or page does:
+- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI, or the tool's own page), or a hitl call inside one they started or allowed, through hitl calls alone.
+- The tool's own page asks first, in its own words (the owner's ruling, 2026-12-28): a page acts for the owner with authority over its own tool only, as for its destructive calls.
+- Every other start waits for the owner, each call by itself: an agent's call, another tool's page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
+- The owner answers in the Inbox, from the platform's record of the call, never from a page's words.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. GitHub's secret for posting goes only to `create_issue` (hitl) and `post_access`.
 

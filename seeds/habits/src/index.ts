@@ -56,6 +56,11 @@ function day(db: DatabaseSync, date: string) {
   return habits.map((h) => ({ habitId: h.id, name: h.name, done: done(db, h.id, date), streak: streak(db, h.id, date) }));
 }
 
+/** delete_habit@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deleteHabitHitl(input: { habitId: string }, ctx: Ctx): unknown {
+  return operations["delete_habit@1"](input, ctx);
+}
+
 export const operations = {
   "add_habit@1"(input: { name: string }, { db, sample }: Ctx) {
     const habitId = randomUUID();
@@ -106,6 +111,7 @@ export const operations = {
   },
 
   // A habit and every check-in it has: they go together.
+  "delete_habit@2": deleteHabitHitl,
   "delete_habit@1"(input: { habitId: string }, { db }: Ctx) {
     const h = habit(db, input.habitId);
     const { n } = db.prepare("SELECT COUNT(*) AS n FROM check_ins WHERE habit_id = ? AND undone = 0").get(h.id) as { n: number };

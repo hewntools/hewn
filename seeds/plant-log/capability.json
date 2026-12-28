@@ -139,7 +139,27 @@
         "type": "object",
         "required": ["deleted"],
         "properties": { "deleted": { "type": "boolean" } }
-      }
+      },
+      "deprecated": { "replacement": "delete_plant@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_plant",
+      "version": 2,
+      "description": "Delete a plant with all the history for it (waterings, feedings, repottings, notes).",
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "integer" } },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted"],
+        "properties": { "deleted": { "type": "boolean" } }
+      },
+      "confirm": { "title": "Delete this plant?", "summary": "The history and photo of the plant are deleted too.", "action": "Delete" }
     },
     {
       "name": "log_event",

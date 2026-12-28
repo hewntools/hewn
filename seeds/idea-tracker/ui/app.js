@@ -6,7 +6,7 @@ import { leaveSaver, tagList } from "./sheet.js";
 
 // ---- talking to the capability ----
 // Latest contract versions, pinned so a later version can't change what the screen sees.
-const VERSIONS = { add_idea: 3, update_idea: 3, add_note: 3, delete_note: 1, get_idea: 3, list_ideas: 3, list_tags: 1, delete_idea: 1 };
+const VERSIONS = { add_idea: 3, update_idea: 3, add_note: 3, delete_note: 1, get_idea: 3, list_ideas: 3, list_tags: 1, delete_idea: 2 };
 
 // ?preview=demo shows sample ideas, ?preview=empty an empty tracker, ?preview=error a tracker
 // that can't be reached; none of them touches real data.

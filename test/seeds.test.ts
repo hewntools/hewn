@@ -1290,7 +1290,7 @@ describe("seeds", () => {
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
       assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
-      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string; version: number; hitl?: boolean }) => `${o.name}@${o.version}:${o.sideEffect}${o.hitl ? "+hitl" : ""}`), ["health@1:read", "send_message@1:write", "send_message@2:write", "pairing_code@1:read", "forget_chat@1:destructive", "forget_chat@2:destructive+hitl"]);
     });
 
     test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {

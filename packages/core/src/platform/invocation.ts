@@ -73,13 +73,13 @@ export class Invocation extends Domain {
     // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
     // operation in the same code.
     const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
-    // hitl (ABI 2.9): it acts in the owner's name outside Hewn, so it runs at once only when the owner started the
-    // chain: their own first call (Hewn's Run, the CLI: origin kind "user", nothing before it), or a hitl call inside
-    // one they started or allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each
-    // call: an agent, a schedule, another tool, and a tool's page too, whose call the owner allows on Hewn's confirm
-    // sheet. A destructive hitl operation waits by this rule alone, once. Destructive without hitl keeps its own rule: an
-    // agent's call waits.
-    const ownerStarted = hitlStart || (origin.kind === "user" && trace.length === 1);
+    // hitl (ABI 2.9): it acts in the owner's name, so it runs at once only when the owner started the chain: their own
+    // first call (Hewn's Run, the CLI: origin kind "user"), or the tool's own page's (origin kind "ui", which asks first
+    // in its own words: the owner's ruling, 2026-12-28), nothing before it; or a hitl call inside one they started or
+    // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
+    // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
+    // keeps its own rule: an agent's call waits.
+    const ownerStarted = hitlStart || ((origin.kind === "user" || (origin.kind === "ui" && origin.id === `ui:${cap.id}`)) && trace.length === 1);
     const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
       await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline);

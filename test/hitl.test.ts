@@ -5,7 +5,7 @@
 // allows on Hewn's confirm sheet (the owner's route, never the page's). And a connection's second secret (ABI 2.9):
 // optional, given to the operations it names alone, filled by its sign-in step.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import type { AddressInfo, Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -106,7 +106,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(waiting().length, 0, "nobody asked");
   });
 
-  test("an agent's call waits, as does a write's, another tool's page, and its own page", async () => {
+  test("an agent's call waits, as does a write's and another tool's page; its own page's runs at once, asking first in its own words", async () => {
     const at = await count();
     const waits = (agent: Agent, capabilityId: string, operation: string, title: string) =>
       assert.rejects(t.platform.invoke(agent, { capabilityId, operation, input: { title } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/), `${agent.id} ${capabilityId}/${operation}`);
@@ -115,13 +115,14 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await waits(USER, "relay", "write_post", "owner through a write");
     await waits(page("relay"), "relay", "write_post", "page through a write");
     await waits(page("relay", "*"), "poster", "post", "another tool's page");
-    await waits(page("poster"), "poster", "post", "its own page");
     assert.equal(await count(), at, "nothing ran");
+    // The owner's tap on the tool's own page (the owner's ruling, 2026-12-28): the page asked first, so it runs.
+    await t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "its own page" } });
+    assert.equal(await count(), at + 1);
     const asked = waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.sideEffect, c.hitl]);
     assert.deepEqual(asked.sort(), [
       ["claude-code", "poster", "post@1", "write", true],
       ["user", "poster", "post@1", "write", true],
-      ["ui:poster", "poster", "post@1", "write", true],
       ["ui:relay", "poster", "post@1", "write", true],
       ["ui:relay", "poster", "post@1", "write", true],
     ].sort());
@@ -145,21 +146,21 @@ describe("hitl: only the owner's own start runs it at once", () => {
     clear();
   });
 
-  test("its page's call: allowed on the owner's route, it runs once; the next identical call waits again; Cancel refuses it", async () => {
+  test("an agent's call: allowed on the owner's route, it runs once; the next identical call waits again; Cancel refuses it", async () => {
     t.platform.confirmWaitMs = 5000;
     const at = await count();
-    const call = t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } });
+    const call = t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } });
     await new Promise((r) => setTimeout(r, 50));
     const [c] = waiting();
-    assert.equal(c.agentId, "ui:poster");
-    // What Hewn's sheet shows: the operation's own words, filled from the input, on one line.
+    assert.equal(c.agentId, "claude-code");
+    // What the owner is shown: the operation's own words, filled from the input, on one line.
     assert.deepEqual(c.confirm, { title: "Post Hello there?", summary: "As me", action: "Post" });
     t.platform.decideConfirmation(WEB_USER, c.id, true);
     assert.equal(((await call).result as { count: number }).count, at + 1);
     t.platform.confirmWaitMs = 200;
-    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("awaiting_confirmation"), "a yes is for one call");
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("awaiting_confirmation"), "a yes is for one call");
     t.platform.decideConfirmation(WEB_USER, waiting()[0].id, false);
-    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("forbidden", /the owner rejected poster\/post@1/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "Hello\nthere", who: "me" } }), code("forbidden", /the owner rejected poster\/post@1/));
     assert.equal(await count(), at + 1);
     assert.throws(() => t.platform.decideConfirmation(page("poster"), c.id, true), /owner/);
   });
@@ -189,20 +190,53 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(waiting().length, 0);
   });
 
-  test("a destructive hitl waits once, by the hitl rule: its own page's call too, and an agent's call runs on one yes", async () => {
+  test("a destructive hitl waits once, by the hitl rule: an agent's call runs on one yes, and its own page's runs at once", async () => {
     const at = await count();
     // The owner's own first call runs at once, as for any hitl.
     await t.platform.invoke(WEB_USER, { capabilityId: "poster", operation: "retract", input: { title: "mine" } });
     assert.equal(waiting().length, 0);
-    // Its page's call waits (a destructive call alone wouldn't), and so does an agent's: one wait each, never two.
-    await assert.rejects(t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    // Its own page's call runs too (the page asks first); an agent's waits, once, never twice.
+    await t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } });
+    assert.equal(waiting().length, 0);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
-    assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true], ["ui:poster", "destructive", true]]);
+    assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true]]);
     t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true);
     await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } });
-    assert.equal(await count(), at + 2);
-    assert.deepEqual(waiting().map((c) => c.agentId), ["ui:poster"], "the agent's call ran on its one yes");
-    clear();
+    assert.equal(await count(), at + 3);
+    assert.deepEqual(waiting(), [], "the agent's call ran on its one yes");
+  });
+});
+
+describe("hitl on Official Apps' deletes (the owner's ruling, 2026-12-28, #845)", () => {
+  let t: ReturnType<typeof setup>;
+  const SIX = [["gift-ideas", "delete_person"], ["kid-quotes", "delete_kid"], ["plant-log", "delete_plant"], ["habits", "delete_habit"], ["idea-tracker", "delete_idea"], ["telegram", "forget_chat"]] as const;
+  // Those ready without a model or a secret, to call.
+  const CALLED = [["kid-quotes", "delete_kid", { kid: 999 }], ["habits", "delete_habit", { habitId: "nope" }], ["idea-tracker", "delete_idea", { id: 999 }]] as const;
+  before(async () => {
+    t = setup();
+    t.platform.confirmWaitMs = 100;
+    for (const [id] of CALLED) await installFrom(t.platform, join(import.meta.dirname, "../seeds", id));
+  });
+  after(() => t.cleanup());
+
+  test("each delete's @2 is hitl, with its own words, and @1 is deprecated for it; Telegram's Forget chat too", () => {
+    for (const [id, op] of SIX) {
+      const m = JSON.parse(readFileSync(join(import.meta.dirname, "../seeds", id, "capability.json"), "utf8"));
+      const [one, two] = [1, 2].map((v) => m.operations.find((o: { name: string; version: number }) => o.name === op && o.version === v));
+      assert.equal(two.hitl, true, `${id} ${op}@2`);
+      assert.equal(two.sideEffect, "destructive");
+      assert.ok(two.confirm?.title, `${id} ${op}@2 asks in its own words`);
+      assert.equal(one.deprecated?.replacement, `${op}@2`, `${id} ${op}@1`);
+    }
+  });
+
+  test("an agent's delete waits for the owner; the page of the app runs it at once, asking first on the page", async () => {
+    for (const [id, op, input] of CALLED) {
+      await assert.rejects(t.platform.invoke(t.claude, { capabilityId: id, operation: op, input }), code("awaiting_confirmation"), `${id}: an agent's call`);
+      // The page's call runs: the app answers it (nothing by that id), and nothing waits for the owner.
+      await assert.rejects(t.platform.invoke(page(id), { capabilityId: id, operation: op, input }), (e: unknown) => e instanceof PlatformError && e.code !== "awaiting_confirmation", `${id}: its page's call`);
+    }
+    assert.deepEqual(t.platform.confirmations(USER).filter((c) => c.status === "pending").map((c) => c.agentId).sort(), CALLED.map(() => "claude-code"));
   });
 });
 
@@ -248,7 +282,7 @@ describe("the owner's route decides, the page can't", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test("the page's call waits; the page's session can't list or decide; the owner's route allows it", async () => {
+  test("the page's own call runs at once; an agent's waits, and the page's session can't list or decide it; the owner's route allows it", async () => {
     const open = await http("/api/capabilities/poster/open", { method: "POST", body: {}, headers: { "x-hewn-ui": "1" } });
     const ticket = new URL(open.json.url, "http://x").searchParams.get("ticket")!;
     const auth = await http(`/tools/poster/auth?ticket=${ticket}`, { cookie: false });
@@ -257,10 +291,12 @@ describe("the owner's route decides, the page can't", () => {
     const base = `/tools/poster/~${t.platform.uiKey("poster")}/`;
     const asPage = { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" };
     const posted = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
-    assert.equal(posted.json?.error, "awaiting_confirmation", posted.body);
+    assert.equal(posted.status, 200, posted.body);
+    // An agent's call waits for the owner.
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "From an agent" } }), code("awaiting_confirmation"));
     const list = await http("/api/confirmations", { headers: { "x-hewn-ui": "1" } });
-    const c = (list.json as { id: string; agentId: string; confirm: { title: string } }[]).find((x) => x.agentId === "ui:poster")!;
-    assert.equal(c.confirm.title, "Post From the page?");
+    const c = (list.json as { id: string; agentId: string; confirm: { title: string } }[]).find((x) => x.agentId === "claude-code")!;
+    assert.equal(c.confirm.title, "Post From an agent?");
     // The page's session can't list what waits for the owner, on the page's routes or Hewn's.
     for (const path of [`${base}api/confirmations`, "/api/confirmations"]) {
       const listed = await http(path, { cookie: false, headers: asPage });
@@ -274,8 +310,7 @@ describe("the owner's route decides, the page can't", () => {
     assert.equal(t.platform.confirmations(USER)[0].status, "pending");
     const yes = await http(`/api/confirmations/${c.id}`, { method: "POST", body: { approve: true }, headers: { "x-hewn-ui": "1" } });
     assert.equal(yes.status, 200, yes.body);
-    const again = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
-    assert.equal(again.status, 200, again.body);
+    await t.platform.invoke(t.claude, { capabilityId: "poster", operation: "post", input: { title: "From an agent" } });
   });
 });
 

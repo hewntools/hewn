@@ -37,7 +37,7 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
 - `get_account`: which account the secret belongs to
-- `create_issue`: posts an issue on hewntools/hewn with the secret for posting. It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
+- `create_issue`: posts an issue on hewntools/hewn with the secret for posting. It's a `hitl` operation: it runs at once only when you start it (Post on the Hewn Feedback page), and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
 - `post_access`: whether the secret for posting works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.

@@ -561,6 +561,8 @@ export const operations = {
   "list_ideas@3": (input: ListInput, ctx: Ctx) => listIdeas(input, ctx, 3),
   "list_tags@1": listTags,
   "delete_idea@1": deleteIdea,
+  // The same, hitl (ABI 2.9): it waits for the owner whenever they didn't start it.
+  "delete_idea@2": deleteIdea,
   "sample_rows@1": sampleRows,
   "remove_sample_data@1": removeSampleData,
   "widget_ideas@1": widgetIdeas,

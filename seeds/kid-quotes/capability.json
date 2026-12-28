@@ -158,7 +158,35 @@
           "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
         },
         "required": ["deleted", "id", "name", "quotes"]
-      }
+      },
+      "deprecated": { "replacement": "delete_kid@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_kid",
+      "version": 2,
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
+        "required": ["kid"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": { "const": true },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
+        },
+        "required": ["deleted", "id", "name", "quotes"]
+      },
+      "confirm": { "title": "Delete this kid and their quotes?", "action": "Delete" }
     },
     {
       "name": "sample_rows",

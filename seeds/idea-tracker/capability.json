@@ -714,7 +714,27 @@
         "type": "object",
         "properties": { "deleted": { "const": true } },
         "required": ["deleted"]
-      }
+      },
+      "deprecated": { "replacement": "delete_idea@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_idea",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "description": "Permanently delete an idea with the tags and notes on it. Prefer status 'killed'; use this for mistakes and duplicates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "deleted": { "const": true } },
+        "required": ["deleted"]
+      },
+      "confirm": { "title": "Delete this idea?", "summary": "The notes on it are deleted too.", "action": "Delete" }
     },
     {
       "name": "sample_rows",

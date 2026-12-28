@@ -2906,8 +2906,9 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's hitl call: Hewn's own sheet asks first, its button is off for a moment as it shows, Cancel runs nothing, and the button runs the one call (#688)", async () => {
-    // The counter, its +1 hitl (ABI 2.9): each press of the page's +1 waits for the owner on Hewn's sheet.
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845)", async () => {
+    // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
+    // 2026-12-28). An agent's call waits for the owner (hitl.test).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => {
@@ -2924,35 +2925,11 @@ try {
       await page.goto(`${web}/#/app/hitl-counter`);
       const fr = page.frameLocator(".app-frame");
       await fr.locator("#n", { hasText: /^0$/ }).waitFor();
-      const sheet = page.locator("dialog[open]", { hasText: "Add one to the count?" });
-      const yes = sheet.getByRole("button", { name: "Add one", exact: true });
-      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
       await fr.getByRole("button", { name: "+1" }).click();
-      await sheet.waitFor();
-      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
-      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-      await sheet.waitFor({ state: "detached" });
-      if ((await count()) !== 0) throw new Error("Cancel ran the call");
-      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
-      // runner slow enough that the button is on before the press, that part is left out.)
-      await fr.getByRole("button", { name: "+1" }).click();
-      await sheet.waitFor();
-      const on = sheet.locator("button:not([disabled])", { hasText: "Add one" });
-      const box = await yes.boundingBox();
-      if (box && (await yes.isDisabled())) {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await on.waitFor();
-        await page.mouse.up();
-        await page.waitForTimeout(400);
-        if (!(await sheet.isVisible()) || (await count()) !== 0) throw new Error("a press that went down while the button was off ran the call");
-      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
-      // Once on, the button runs the one call, and the page has its answer.
-      await on.waitFor();
-      await yes.click();
-      await sheet.waitFor({ state: "detached" });
       await fr.locator("#n", { hasText: /^1$/ }).waitFor();
-      if ((await count()) !== 1) throw new Error("the button didn't run the call");
+      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
+      await page.waitForTimeout(500);
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page's own call");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
