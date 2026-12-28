@@ -271,6 +271,29 @@ describe("sharing: a tool as a file", () => {
     const { result } = await t.platform.invoke(USER, { capabilityId: "picky", operation: "count" });
     assert.deepEqual(result, { n: 0 });
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && e.detail === "Data emptied after sample data stopped"));
+    // The build page has what stopped it, for its Ask builder to fix.
+    assert.equal(done.sampleFailed?.operation, "add");
+    assert.match(done.sampleFailed?.error ?? "", /not for people/);
+  });
+
+  test("sample data whose first call writes and then fails leaves no rows either", async () => {
+    const op = { name: "add", description: "Adds one", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
+    const count = { ...op, name: "count", description: "How many", sideEffect: "read" };
+    const files = {
+      "capability.json": bytes(JSON.stringify({ id: "sloppy", name: "Sloppy", purpose: "Writes, then answers wrong", abi: "2.0", operations: [op, count] })),
+      // Its row goes in, then a person (the install's replay runs as the owner) gets an answer of the wrong shape: the first call fails.
+      "src/index.ts": bytes('export const operations = { "add@1": (_: unknown, ctx: any) => { ctx.db.prepare("INSERT INTO n (v) VALUES (1)").run(); return ctx.caller?.kind === "user" ? "oops" : { ok: true }; }, "count@1": (_: unknown, ctx: any) => ({ n: ctx.db.prepare("SELECT count(*) AS c FROM n").get().c }) };\n'),
+      "migrations/001_init.sql": bytes("CREATE TABLE n (v INTEGER);\n"),
+      "tests/cases.json": bytes(JSON.stringify([{ name: "adds", operation: "add", input: {}, expect: { ok: true } }])),
+      "sample/calls.json": bytes(JSON.stringify([{ operation: "add", input: {} }])),
+    };
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "sloppy", version: 1, hash: "f".repeat(64) } });
+    const preview = await t.platform.stageBundle(USER, zip);
+    const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Sloppy", sample: true })).buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.some((l) => /sample data stopped at call 1 \(add\): .*; none of it was kept/.test(l)), done.log.join("\n"));
+    const { result } = await t.platform.invoke(USER, { capabilityId: "sloppy", operation: "count" });
+    assert.deepEqual(result, { n: 0 });
   });
 
   test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {

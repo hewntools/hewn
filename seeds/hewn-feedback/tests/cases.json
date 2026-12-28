@@ -476,7 +476,7 @@
   }
  },
  {
-  "name": "post_issue without the secret for posting: refused, nothing posted",
+  "name": "post_issue without the GitHub secret (Post): refused, nothing posted",
   "operation": "post_issue",
   "input": {
    "id": 3,

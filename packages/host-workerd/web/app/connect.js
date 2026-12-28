@@ -119,13 +119,13 @@ function connectDialog(agentId) {
           const states = labels.map((_, i) => state[i] ?? (i === state.length && !error ? "live" : "todo"));
           put(
             body,
-            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`, finished && !error ? h("span", { class: "pill accent" }, "uses your apps") : null),
+            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`),
             !finished && h("ol", { class: "steps" }, labels.map((l, i) => stepRow(l, states[i], i === plan.length - 1 && states[i] === "live" ? lastLine : "", states[i] === "fail" ? error : null))),
             error && errorBox(new Error(error)),
             !finished && !error && signIn && h("div", { class: "small" }, "No browser page opened? ", h("a", { href: signIn, target: "_blank", rel: "noopener" }, "Open the sign-in page"), "."),
             waiting,
             finished && !error && offer,
-            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the apps."),
+            finished && !error && h("div", { class: "small faint" }, `Start a new ${x.label} session to use the apps.`),
             (error || finished) && sheetActions(error ? h("button", { onclick: showList }, "Back") : h("button", { class: "primary", onclick: () => close(true) }, "Done")),
           );
         };

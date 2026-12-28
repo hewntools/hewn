@@ -1,10 +1,10 @@
 {
-  "line": "See which Ghost drafts are waiting to go out.",
+  "line": "See which drafts in Ghost are waiting to go out.",
   "tags": [
     "Writing",
     "Daily"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,11 +15,16 @@
       "version": 2,
       "line": "A shorter description",
       "date": "2026-12-28"
+    },
+    {
+      "version": 3,
+      "line": "Each draft shows how many words it has, Ghost Admin is a click away, a read that fails says why, and sample data shows the deck before Ghost is set up",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "See which Ghost drafts are waiting to go out.",
-    "keeps": "The drafts, scheduled posts and last post last read from Ghost, and when they were read, are kept in the app.",
+    "message": "See which drafts in Ghost are waiting to go out.",
+    "keeps": "The drafts, scheduled posts and last post read from Ghost are kept in the app with the time they were read.",
     "reaches": "",
     "findings": [
       {

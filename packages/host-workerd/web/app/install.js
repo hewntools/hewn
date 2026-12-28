@@ -16,7 +16,10 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
+/** How long an install from Get started is looked at for going live, to take Get started on past its door. */
+const READY_WAIT_MS = 15 * 60_000;
+
+export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef, wentLive };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -225,6 +228,9 @@ function refusal(e) {
   );
 }
 
+/** "5 operations", "1 operation". */
+const opCount = (ops) => `${ops.length} ${ops.length === 1 ? "operation" : "operations"}`;
+
 /** What it will ask for, as the grants sheet will show it after install. */
 function asksRows(a, names) {
   // Tagged as Info and the Allow sheet tag them, in sentence case: a host is a Site.
@@ -236,7 +242,8 @@ function asksRows(a, names) {
     ...a.hosts.map((x) => row("host", `Reach ${reachText(x)}`)),
     a.model && row("model", "Use a model", [a.model.tier ? `${titleCase(a.model.tier)} tier` : a.model.model, a.model.images && "with images", "asked on first use"].filter(Boolean).join(", ")),
     // Its pill says what the calls do, from the tool you have: the strongest of read, write and destructive; use until you have it.
-    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${x.operations.map(opWords).join(", ")}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], x.operations.map(opWords).join(", ")))),
+    // How many of its calls, not their names in a row: the grants sheet names each one after install.
+    ...a.tools.map((x) => (x.optional ? row(x.effect ?? "use", ["Works with ", toolRef(x.id, names)], `Optional: ${opCount(x.operations)}`) : row(x.effect ?? "use", ["Use ", toolRef(x.id, names)], opCount(x.operations)))),
     ...a.secrets.map((x) => row("secret", x)),
     ...a.config.map((x) => row("setting", x)),
   ].filter(Boolean);
@@ -268,19 +275,65 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
 }
 
 /**
- * The tools a tool calls that you don't have yet: "Depends on ◎ GitHub connection, install it first.", each linked to
- * its page in Official Tools when it's one of them. Install waits until they're there (validation would refuse it).
- * `close`: closes the sheet the link is in.
+ * What an app needs first, named as connections are: "the ◎ GitHub connection", "the ◎ GitHub and ◎ Todoist
+ * connections", an app by its name. `ref`: how one is drawn (a glyph and name, or a link around them).
  */
+function needsWords(ids, cards, ref) {
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  const conns = ids.filter(conn);
+  const parts = ids.filter((id) => !conn(id)).map((id) => h("span", {}, ref(id)));
+  if (conns.length === 1) parts.push(h("span", {}, "the ", ref(conns[0]), " connection"));
+  if (conns.length > 1) parts.push(h("span", {}, "the ", ...refList(conns.map(ref), ""), " connections"));
+  return parts;
+}
+
+/** Which of what an app needs its button installs: the first the words name (apps, then connections) on the shelf. */
+const firstNeeded = (ids, cards) => {
+  const on = ids.filter((id) => cards.some((t) => t.id === id));
+  const conn = (id) => cards.find((t) => t.id === id)?.kind === "connection";
+  return on.find((id) => !conn(id)) ?? on[0] ?? null;
+};
+
+/**
+ * "Go to ◎ GitHub connection": the page in Official Apps of the first one an app needs, where the owner reads it and
+ * installs it (the owner: it takes you there and installs nothing). From Get started (`guide`), that page keeps the way
+ * back. `close`: the sheet it's in, closed as it goes.
+ */
+function goToNeeded(id, cards, { guide = false, cls = "sm", describedBy = null, close = null } = {}) {
+  const card = cards.find((t) => t.id === id);
+  const conn = card?.kind === "connection";
+  return h(
+    "a",
+    {
+      class: `btn ${cls} install-first-btn`,
+      href: `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}`,
+      "aria-label": `Go to ${card?.name ?? id}${conn ? " connection" : ""}`,
+      ...(describedBy ? { "aria-describedby": describedBy } : {}),
+      ...(close ? { onclick: () => close() } : {}),
+    },
+    "Go to ",
+    named(toolRef(id, { shelf: cards }, { size: 16 }), conn),
+  );
+}
+
+/** "◎ GitHub connection": the word after the name in the name's own run, so it sits a word space on (no gap of the button's). */
+function named(ref, conn) {
+  if (conn) ref.lastElementChild?.append(" connection");
+  return ref;
+}
+
 /**
  * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
- * first. `subject`: what needs them when it isn't named above (an update's "v2"); without one the line starts at
- * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
- * or a line inside another, as an update's band has it).
+ * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
+ * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
+ * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
+ * update's band has it).
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
-  const box = h("div", { class: cls });
+  // Drawn once Official Apps answer, so a connection reads as one ("the ◎ GitHub connection") and never as its id first.
+  const box = h("div", { class: cls, hidden: true });
   const said = (cards) => {
+    box.hidden = false;
     const on = (id) => cards.find((x) => x.id === id);
     // From Get started (`guide`), the page it links to keeps the way back there.
     const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
@@ -295,14 +348,14 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     };
     const one = ids.length === 1;
     if (!subject) {
-      // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
-      const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
-      return put(box, h("span", { class: "grow" }, "Depends on ", refList(linked, ","), ` install ${one ? "it" : "them"} first.`));
+      // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
+      // installs it (goToNeeded), so the name isn't a link besides.
+      const named = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
+      return put(box, h("span", { class: "grow" }, "Needs ", ...refList(needsWords(ids, cards, named), ".")));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
-  said([]);
-  api("/hub").then((r) => said(r.tools ?? []), () => {});
+  api("/hub").then((r) => said(r.tools ?? []), () => said([]));
   return box;
 }
 
@@ -313,7 +366,17 @@ const GET_STARTED = "get-started";
  * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
  * Get started led there, and over an install's ready page that came from it.
  */
-const guideStrip = (gs) =>
+/**
+ * Installs from Get started's ready way in that this page looks at for going live, by build: `save` takes Get started past
+ * its door (once), `saved` is that call once made. The build's page saves as soon as it shows the app ready, and Back to
+ * Get started waits for the call, so Get started never opens at its door after the app went live.
+ */
+const pastDoor = new Map();
+/** The build's page saw the install go live: take Get started past its door now (null when it isn't such an install). */
+const wentLive = (buildId) => pastDoor.get(buildId)?.save() ?? null;
+
+/** `buildId`: the build page's install, whose going live Back waits to have saved (up to 3 s). */
+const guideStrip = (gs, buildId) =>
   h(
     "div",
     { class: "guide-strip", role: "region", "aria-label": "Get started" },
@@ -321,7 +384,22 @@ const guideStrip = (gs) =>
     // bare-name: the strip's label beside Get started's own icon.
     h("b", {}, "Get started"),
     h("span", { class: "grow" }),
-    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+    h(
+      "a",
+      {
+        class: "btn primary sm",
+        href: `#/app/${GET_STARTED}`,
+        onclick: (e) => {
+          const saving = buildId && pastDoor.get(buildId)?.saved();
+          if (!saving) return;
+          e.preventDefault();
+          Promise.race([saving, new Promise((r) => setTimeout(r, 3000))]).then(() => go(`#/app/${GET_STARTED}`));
+        },
+      },
+      "Back to ",
+      capRef(gs, GET_STARTED, { size: 16 }),
+      " ›",
+    ),
   );
 
 /**
@@ -355,8 +433,12 @@ async function installSheet(p, opts = {}) {
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
       const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
-      const install = h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
-      install.addEventListener("click", async () => {
+      // While one it needs is missing, the primary goes to that one's page (the first named): nothing greyed, one action.
+      const first = missing.length > 0 ? firstNeeded(missing, names.shelf ?? []) : null;
+      const install = first
+        ? goToNeeded(first, names.shelf, { guide, cls: "primary", close: () => close() })
+        : h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
+      if (!first) install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
         const waited = buttonWaits(install, "Installing…");
         const goOn = goAfter({ ignoreQuery: true });
@@ -364,26 +446,32 @@ async function installSheet(p, opts = {}) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          if (!open && !stay) {
+          // Every install but Connect's opens its build's page at once (B5), Get started's too: a tool that
+          // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
+          if (!stay) {
+            if (open) {
+              let saved = null;
+              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+              pastDoor.set(b.buildId, { save, saved: () => saved });
+              settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
+            }
             waited(false);
             close(null);
-            return goOn(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
+            return goOn(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
           }
-          // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
-          // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
-          // past its door.
+          // Connect's way in: Install waits, and what comes next happens only if the sheet is still open and the owner
+          // is still on the page where they pressed Install.
           let here = false;
           const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
           const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-          if (open && done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
           const sheetOpen = dlg.open;
           stayed();
           waited(false);
           const next = afterWait(done, { sheetOpen, stillHere: here });
-          // Connect's path: the live build, for its next sheet.
-          if (stay && next === "tool") return close(done);
+          // The live build, for its next sheet.
+          if (next === "tool") return close(done);
           if (sheetOpen) close(null);
-          if (next) go(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
+          if (next) go(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();
@@ -409,10 +497,12 @@ async function installSheet(p, opts = {}) {
             "div",
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
+            // When each runs, alone: the app's own why is a "so …" clause, not a line by itself.
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
-        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by the authors"),
+        // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.
+        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : p.licenseFile ? ["License: in the ", h("button", { class: "link", onclick: () => sourceSheet(p, { at: { path: "LICENSE" } }).catch(fail) }, "LICENSE file")] : "No license: all rights reserved by the authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
         p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `(${p.sample} example ${p.sample === 1 ? "entry" : "entries"})`)),
         status,

@@ -47,7 +47,7 @@ export function licenseFile(id: string, o: { year: number; toolName: string; hol
  */
 export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
 
-/** How much of a LICENSE is read for its author and its license: its head, where both are (a shared one can be MBs). */
+/** How much of a LICENSE is read for its author: its head, where the copyright line is (a shared one can be MBs). */
 const HEAD = { chars: 4096, lines: 40, line: 200 };
 const headLines = (license: string) =>
   license
@@ -72,33 +72,6 @@ export function licenseAuthor(license: string | undefined): string | null {
     return !name || /^the .+ authors$/i.test(name) ? null : name.slice(0, 80);
   }
   return null;
-}
-
-/**
- * The license a LICENSE file is, by its fixed text, for an app whose manifest names none: MIT, Apache 2.0, BSD-2-Clause,
- * BSD-3-Clause or ISC, else undefined (GPL's text doesn't say whether it's -only or -or-later).
- */
-export function licenseIdOf(license: string | undefined): string | undefined {
-  const head = headLines(license ?? "").join("\n");
-  // The texts come wrapped at any width, or not at all: their sentences are read with each run of white space as one
-  // space, from the head without the cap on a line (that cap is for the copyright line's pattern).
-  const flat = (license ?? "").slice(0, HEAD.chars).replace(/\s+/g, " ").toLowerCase();
-  const says = (words: string) => flat.includes(words.toLowerCase());
-  // A clause may start with its number or a bullet ("3.", "*", "-"), and its words wrap anywhere.
-  const clause = (words: string) => new RegExp(`(?:^|\\n)(?:\\d+\\.|[-*•])?\\s*${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")}`, "i").test(head);
-  if (/^(?:The )?MIT License$/im.test(head) || says("Permission is hereby granted, free of charge,")) return "MIT";
-  if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
-  if (/^(?:The )?ISC License(?: \(ISC\))?$/im.test(head)) return "ISC";
-  if (says("Permission to use, copy, modify, and/or distribute this software for any purpose")) {
-    // 0BSD has the same grant without the notice: no fixed id here.
-    return says("provided that the above copyright notice and this permission notice appear in all copies") ? "ISC" : undefined;
-  }
-  if (says("Redistribution and use in source and binary forms, with or without")) {
-    // The 4-clause one asks for credit in advertising: no fixed id here.
-    if (clause("All advertising materials")) return undefined;
-    return clause("Neither the name of") ? "BSD-3-Clause" : "BSD-2-Clause";
-  }
-  return undefined;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

@@ -113,7 +113,7 @@
 .isbn-line { margin-top: var(--s2); }
 .isbn-line > .link { padding: 0; }
 .isbn-form { flex-wrap: wrap; }
-.isbn-form input { width: 172px; text-align: left; font-family: inherit; font-weight: 400; }
+.isbn-form input { width: 172px; max-width: 100%; text-align: left; font-family: inherit; font-weight: 400; }
 .isbn-line .field-error { margin: var(--s2) 0 0; }
 
 .now-empty { grid-column: 1 / -1; padding: var(--s6) var(--s4); }

@@ -1,0 +1,12 @@
+[
+  {"operation": "save_posts", "input": {"posts": [
+      {"id": "d1", "title": "What a year of slow mornings taught me", "status": "draft", "days": 0, "hours": -2, "excerpt": "Coffee first, the phone after nine.", "tags": ["Life"], "words": 1240},
+      {"id": "d2", "title": "The tools I'd keep if I could keep five", "status": "draft", "days": -1, "excerpt": "A short list, and why each one earned its place.", "tags": ["Tools"], "words": 860},
+      {"id": "d3", "title": "Notes from the coast", "status": "draft", "days": -4, "tags": ["Travel"], "words": 310},
+      {"id": "d4", "title": "On writing in public", "status": "draft", "days": -9, "excerpt": "Half-finished thoughts are allowed.", "words": 2015},
+      {"id": "s1", "title": "A year of running, in numbers", "status": "scheduled", "days": 2, "hours": 3, "tags": ["Running"], "words": 1480},
+      {"id": "s2", "title": "The winter reading list", "status": "scheduled", "days": 9, "words": 920},
+      {"id": "p1", "title": "Ten small tools I use every day", "status": "published", "days": -6, "tags": ["Tools"], "words": 1105},
+      {"id": "p2", "title": "Spring in the allotment", "status": "published", "days": -31, "words": 760}
+  ]}}
+]

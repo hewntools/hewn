@@ -1288,7 +1288,7 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
     });
 
-    test("a secret an app asks for is named as on the app page: the app secret, one of two by its key in words, or by its label", async () => {
+    test("a secret an app asks for is named as on the app page: the app secret, or one of two by its key in words, a label among them", async () => {
       for (const [id, name, two, label] of [["tally", "Tally", false, ""], ["tally-forms", "Tally Forms", true, ""], ["tally-post", "Tally Post", true, "Secret for posting"]] as const) {
         const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
         try {
@@ -1302,8 +1302,8 @@ describe("web client (owner surface)", () => {
           if (two) editJson(join(dir, "tests", "cases.json"), (c) => c.forEach((x: any) => (x.secrets = { [`${id.toUpperCase().replace("-", "_")}_WEBHOOK_TOKEN`]: "w", ...x.secrets }, x.expect.secretNames && (x.expect.secretNames = "$any"))));
           await installFrom(platform, dir);
           const row = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id);
-          // A secret with a label of its own is named by it, inside the sentence.
-          assert.equal(row?.detail, label ? "Needs the Tally Post secret for posting" : two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
+          // A label (ABI 2.9) names nothing: two or more are each named by the key in words (the owner's ruling, 2026-12-26).
+          assert.equal(row?.detail, label ? "Needs the Tally Post secret (Webhook token)" : two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }

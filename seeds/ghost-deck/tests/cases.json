@@ -26,7 +26,7 @@
     }
   },
   {
-    "name": "Ghost can't be read: one plain line, never the connection's words, and nothing else changes",
+    "name": "Ghost can't be read for a reason that isn't the connection's: one plain line, and nothing else changes",
     "operation": "refresh",
     "calls": {},
     "expect": {
@@ -299,6 +299,49 @@
       "unread": false,
       "drafts": 2,
       "word": "drafts waiting"
+    }
+  },
+  {
+    "name": "nothing here came from the sample data",
+    "operation": "sample_rows",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "rows": 0
+    }
+  },
+  {
+    "name": "removing the sample data takes nothing that wasn't",
+    "operation": "remove_sample_data",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "removed": 0
+    }
+  },
+  {
+    "name": "a saved post keeps its word count, and posts saved by hand aren't sample data",
+    "operation": "save_posts",
+    "input": {
+      "posts": [
+        {
+          "id": "d1",
+          "title": "Notes from the coast",
+          "status": "draft",
+          "days": -1,
+          "words": 1240
+        }
+      ]
+    },
+    "expect": {
+      "saved": true,
+      "sample": false,
+      "drafts": [
+        {
+          "id": "d1",
+          "words": 1240
+        }
+      ]
     }
   }
 ]
