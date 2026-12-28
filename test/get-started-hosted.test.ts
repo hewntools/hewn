@@ -361,4 +361,68 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await p.close();
     }
   });
+
+  test("an app installed from More in Official Apps: Open it, and the steps after about it in general words (follow-up to #839)", { skip }, async () => {
+    const apps = { habits: "installed", "idea-tracker": "installed" };
+    const p = await open({ ...SELF, apps }, at("open", ["ready-habits", "ready-idea-tracker"]));
+    try {
+      assert.equal(await h1(p), "Your new app is ready");
+      // No pictures of another app, and Open is for this one.
+      assert.equal(await p.eval<number>("document.querySelectorAll('.explain img').length"), 0);
+      await click(p, ".act button", "Open the app");
+      await settle();
+      assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["open", { app: "idea-tracker" }]]);
+    } finally {
+      await p.close();
+    }
+    const agent = await open({ ...SELF, apps }, at("agent", ["ready-idea-tracker"]));
+    try {
+      assert.match(await text(agent), /what your new app can do\./);
+      assert.equal(await agent.eval<number>("document.querySelectorAll('.tm-term, .prompt').length"), 0);
+    } finally {
+      await agent.close();
+    }
+    const change = await open({ ...SELF, apps }, at("change", ["ready-idea-tracker"]));
+    try {
+      assert.match(await text(change), /Try a change to your new app/);
+      assert.equal(await change.eval<number>("document.querySelectorAll('.prev').length"), 0);
+      await click(change, ".act button", "Open the app");
+      await settle();
+      assert.deepEqual(await change.eval<unknown[]>("window.__askedWith"), [["open", { app: "idea-tracker" }]]);
+    } finally {
+      await change.close();
+    }
+    // Gone since: the steps are about one of the three again.
+    const gone = await open({ ...SELF, apps: { habits: "installed" } }, at("open", ["ready-habits", "ready-idea-tracker"]));
+    try {
+      assert.equal(await h1(gone), "Habits is ready");
+    } finally {
+      await gone.close();
+    }
+  });
+
+  test("Install on the change step's line: Installing while it installs, then that it's installed, or the line again (follow-up to #839)", { skip }, async () => {
+    for (const end of ["done", "not-now"]) {
+      const p = await open({ ...SELF, apps: {} }, at("change", []), { change: "refused" });
+      try {
+        await p.eval(`document.querySelector(".prev button").click()`);
+        await settle();
+        const line = () => p.eval<string>("document.querySelector('.main .said').innerText.replace(/\\s+/g, ' ').trim()");
+        assert.equal(await line(), "Habits isn't installed. Install Habits");
+        // The install sheet's answer waits until let go.
+        await p.eval(`(() => { const ask = window.hewn.ask; window.hewn.ask = (s, o) => (s === "install" ? new Promise((r) => (window.__end = r)) : ask(s, o)); })()`);
+        await p.eval(`document.querySelector(".main .said button").click()`);
+        await settle();
+        assert.equal(await line(), "Installing Habits");
+        assert.ok(await p.eval<boolean>("!!document.querySelector('.main .said .busy .pbar')"));
+        await p.eval(`window.__end(${JSON.stringify(end)})`);
+        await settle();
+        assert.equal(await line(), end === "done" ? "Habits is installed." : "Habits isn't installed. Install Habits");
+        // Still on the change step.
+        assert.equal(await h1(p), "Change any app");
+      } finally {
+        await p.close();
+      }
+    }
+  });
 });

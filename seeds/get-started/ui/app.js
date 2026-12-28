@@ -61,6 +61,8 @@ const go = async (next) => {
 /** To another step: the one left is seen, and ticked in the checklist, when it's left for a later one. */
 const to = (screen) => () => {
   const at = stepOf(progress.screen);
+  // What a step said under its buttons stays with it.
+  said = "";
   const later = STEPS.findIndex(([k]) => k === screen) > STEPS.findIndex(([k]) => k === at);
   return go({ screen, done: later ? [`seen-${at}`] : [] });
 };
@@ -199,12 +201,17 @@ const appState = (id) => {
 };
 const installed = (a) => appState(a.id) === "installed";
 /**
- * The app the later steps are about: the one installed here last that still is, else any installed, else Habits (the
- * first step skipped).
+ * Another Official App, installed from More in Official Apps: the steps after are about it in general words, since Get
+ * started knows only the three above by name (`other`).
+ */
+const otherApp = (id) => ({ id, other: true, name: "Your new app", glyph: "#####/#...#/#.#.#/#...#/#####", hue: OWN.hue });
+/**
+ * The app the later steps are about: the one installed here last that still is (another Official App too), else any
+ * of the three installed, else Habits (the first step skipped).
  */
 const chosen = () => {
-  const mine = progress.done.filter((d) => d.startsWith("ready-")).map((d) => READY.find((a) => `ready-${a.id}` === d)).filter(Boolean);
-  return mine.reverse().find(installed) ?? READY.find(installed) ?? READY[0];
+  const last = progress.done.filter((d) => d.startsWith("ready-")).map((d) => d.slice("ready-".length)).reverse().find((id) => appState(id) === "installed");
+  return READY.find((a) => a.id === last) ?? (last ? otherApp(last) : (READY.find(installed) ?? READY[0]));
 };
 
 /**
@@ -231,36 +238,61 @@ const poll = () => {
   }, 3000);
 };
 /**
- * What the first and second steps say under their buttons, kept across draws.
+ * What the first, second and fourth steps say under their buttons, kept across draws.
  * @type {string | (string | Node)[]}
  */
 let said = "";
 /** Install one of the apps in place, with its install sheet's defaults (hewn.ask "install"); done, the next step. */
 const install = async (a) => {
+  // From the change step's line ("isn't installed"): the line says how the install goes, as the first step's card does.
+  const fromChange = stepOf(progress.screen) === "change";
   installing.add(a.id);
   said = "";
   draw();
   const answer = await window.hewn.ask("install", { app: a.id });
   installing.delete(a.id);
   await readSetup();
+  const stillThere = fromChange && stepOf(progress.screen) === "change";
   if (answer === "done") {
     gone.delete(a.id);
     // On to the app's step, if the owner is still where it was installed from; else only kept as done.
-    return ["install", "open"].includes(stepOf(progress.screen)) ? go({ screen: "open", done: [`ready-${a.id}`] }) : save({ done: [`ready-${a.id}`] });
-  }
+    if (["install", "open"].includes(stepOf(progress.screen))) return go({ screen: "open", done: [`ready-${a.id}`] });
+    said = stillThere ? [appRef(a, 16), " is installed."] : "";
+    await save({ done: [`ready-${a.id}`] });
+  } else if (stillThere) said = notInstalled(a);
   draw();
 };
+/** The change step's line for an app that isn't installed: the fact, and Install beside it, which stays on this step. */
+const notInstalled = (a) => [appRef(a, 16), " isn't installed.", " ", installButton(a, true, ["Install ", appRef(a, 16)])];
 /** Open one of the apps as from Home (hewn.ask "open"), with its way back here. */
 const open = async (a) => {
   if ((await window.hewn.ask("open", { app: a.id })) !== "refused") return;
   gone.add(a.id);
   // The app named with its glyph, as everywhere a tool is named.
-  said = [appRef(a, 16), " isn't installed now."];
+  said = a.other ? "The app isn't installed now." : [appRef(a, 16), " isn't installed now."];
   draw();
 };
 /** An Install button with Install's glyph. */
 const installButton = (a, primary, words = "Install") =>
   el("button", { class: primary ? "primary sm" : "sm", disabled: READY.some((x) => appState(x.id) === "installing"), onclick: () => install(a) }, installGlyph(), el("span", {}, words));
+/**
+ * Step 2 for another Official App (otherApp): the same three parts in general words, with no pictures, and Open for the
+ * app itself.
+ */
+const openOther = (a, has) => [
+  el("div", { class: "title-row" }, tile(a.glyph, a.hue, 44), el("h1", {}, has ? "Your new app is ready" : "Your new app")),
+  el("p", { class: "lede" }, "Every app has three parts."),
+  el(
+    "div",
+    { class: "explain" },
+    el("div", {}, el("b", {}, "A page"), el("span", {}, "Open the app to see what it holds and does.")),
+    el("div", {}, el("b", {}, "A widget on Home"), el("span", {}, kw("Home", "using-hewn.md#home"), " is the first page of Hewn, where your apps live.")),
+    el("div", {}, el("b", {}, "Operations"), el("span", {}, "Your agents can run every one of them.")),
+  ),
+  el("div", { class: "act" }, has ? el("button", { class: "primary", onclick: () => open(a) }, "Open the app") : installButton(a, true)),
+  el("p", { class: "said", role: "status" }, said),
+  foot("install", "agent"),
+];
 
 /** Official Apps, with Get started's card on top and its way back (Hewn draws both). */
 const SHELF = "/#/new/tools?guide=get-started";
@@ -371,6 +403,7 @@ const SCREENS = {
     draw: () => {
       const a = chosen();
       const has = installed(a);
+      if (a.other) return openOther(a, has);
       return [
         el("div", { class: "title-row" }, tile(a.glyph, a.hue, 44), el("h1", {}, has ? `${a.name} is ready` : a.name)),
         el("p", { class: "lede" }, "Every app has three parts."),
@@ -424,6 +457,10 @@ const SCREENS = {
       const lead = order.find((k) => kinds.has(k)) ?? shown[0];
       const leadName = AGENT_NAMES[lead] ?? AGENT_NAMES.other;
       const a = chosen();
+      // Another Official App: what to ask in general words, without a call to show.
+      const tryIt = a.other
+        ? [el("p", {}, `Ask ${leadName} what your new app can do.`), el("p", { class: "small muted" }, "The agent runs the operations of the app for you.")]
+        : null;
       const copy = el("button", { class: "sm", type: "button" }, "Copy");
       copy.addEventListener("click", async () => {
         const ok = await navigator.clipboard?.writeText(a.try.prompt).then(() => true, () => false);
@@ -435,16 +472,18 @@ const SCREENS = {
         el("p", { class: "lede" }, "An ", kw("agent", "concepts.md#agents"), " is an AI program that acts for you."),
         el("ul", { class: "list gslist", "aria-label": "Agents" }, rows.filter(([on]) => on).map(([, x]) => x), rows.filter(([on]) => !on).map(([, x]) => x)),
         el("h2", { class: "q" }, `Try it in ${leadName}`),
-        // What the owner types to an agent, word for word: the app named as typed, no glyph.
-        el("div", { class: "prompt" }, el("q", { "data-bare-name": "" }, a.try.prompt), copy),
-        el(
-          "div",
-          { class: "tm-term", "aria-hidden": "true" },
-          // An agent on this computer runs in a terminal; one in the cloud is only named.
-          el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName}, in your terminal` : leadName),
-          el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, el("span", { class: "call" }, a.try.call), "\n", el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
-        ),
-        el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
+        tryIt ?? [
+          // What the owner types to an agent, word for word: the app named as typed, no glyph.
+          el("div", { class: "prompt" }, el("q", { "data-bare-name": "" }, a.try.prompt), copy),
+          el(
+            "div",
+            { class: "tm-term", "aria-hidden": "true" },
+            // An agent on this computer runs in a terminal; one in the cloud is only named.
+            el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName}, in your terminal` : leadName),
+            el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, el("span", { class: "call" }, a.try.call), "\n", el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
+          ),
+          el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
+        ],
         foot("open", "change", kinds.size > 0),
       ];
     },
@@ -456,18 +495,20 @@ const SCREENS = {
     docs: [["Changing an app", "building-tools.md#changing-an-app"], ["The build", "building-tools.md#the-build"], ["Versions", "building-tools.md#versions"]],
     draw: () => {
       const a = chosen();
-      const status = el("p", { class: "said", role: "status" });
+      // While the app installs from this step, the line says so, as the first step's card does.
+      const busy = installing.has(a.id) && el("span", { class: "busy" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing ", appRef(a, 16));
+      const status = el("p", { class: "said", role: "status" }, busy || said);
       const ask = async (e, text) => {
         const b = e.currentTarget;
         b.disabled = true;
+        said = "";
         status.textContent = "";
         const answer = await window.hewn.ask("change", { app: a.id, text });
         b.disabled = false;
         if (answer !== "refused") return;
-        // Not installed: the fact, and Install beside it, which stays on this step.
         // The app named with its glyph, as everywhere a tool is named.
-        if (installed(a)) status.replaceChildren(appRef(a, 16), " can't take a change from here.");
-        else status.replaceChildren(appRef(a, 16), " isn't installed.", " ", installButton(a, true, ["Install ", appRef(a, 16)]));
+        said = installed(a) ? [appRef(a, 16), " can't take a change from here."] : notInstalled(a);
+        status.replaceChildren(...said);
       };
       const row = ([text, mock], i) =>
         el(
@@ -491,8 +532,10 @@ const SCREENS = {
           arrow(),
           node(tile(a.glyph, a.hue, 32), "Live", "You promote it"),
         ),
-        el("h2", { class: "q" }, "Try a change to ", appRef(a)),
-        CHANGES[a.id].map(row),
+        // Another Official App: no changes written for it, so the app opens, where Change… takes the owner's own words.
+        a.other
+          ? [el("h2", { class: "q" }, "Try a change to your new app"), el("p", {}, "Open the app and press Change… to say what you want."), el("div", { class: "act" }, el("button", { class: "primary", onclick: () => open(a) }, "Open the app"))]
+          : [el("h2", { class: "q" }, "Try a change to ", appRef(a)), CHANGES[a.id].map(row)],
         status,
         foot("agent", "waits"),
       ];

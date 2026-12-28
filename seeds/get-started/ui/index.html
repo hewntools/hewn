@@ -79,7 +79,7 @@
     .ocards { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
     .ocard { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
     .ocard[data-lead] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
-    .ocard .shot { height: 150px; background: linear-gradient(160deg, oklch(0.95 0.04 var(--h)), oklch(0.9 0.05 var(--h))); display: flex; justify-content: center; align-items: flex-end; overflow: hidden; }
+    .ocard .shot { height: 150px; background: linear-gradient(160deg, light-dark(oklch(0.95 0.04 var(--h)), oklch(0.32 0.05 var(--h))), light-dark(oklch(0.9 0.05 var(--h)), oklch(0.26 0.06 var(--h)))); display: flex; justify-content: center; align-items: flex-end; overflow: hidden; }
     .ocard .shot img { width: 86%; border-radius: 8px 8px 0 0; box-shadow: 0 4px 18px #0002; }
     .ocard .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
     .ocard .nm { display: flex; gap: 8px; align-items: center; }
@@ -137,8 +137,8 @@
     .prev .prompt button { align-self: flex-start; }
     .prev .arr { text-align: center; color: var(--text-3); font-size: 20px; }
     /* The app after the change, drawn in its own colour (--mh, its hue). */
-    .mock { --ink: oklch(0.58 0.14 var(--mh)); --pale: oklch(0.88 0.04 var(--mh)); border-radius: 12px; border: 1px solid var(--border); background: oklch(0.97 0.02 var(--mh)); padding: 10px 12px; font-size: 11.5px; color: oklch(0.35 0.08 var(--mh)); height: 116px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
-    .mock > b { font-size: 12.5px; color: oklch(0.3 0.1 var(--mh)); }
+    .mock { --ink: light-dark(oklch(0.58 0.14 var(--mh)), oklch(0.76 0.13 var(--mh))); --pale: light-dark(oklch(0.88 0.04 var(--mh)), oklch(0.38 0.05 var(--mh))); --mbg: light-dark(oklch(0.97 0.02 var(--mh)), oklch(0.25 0.03 var(--mh))); --cell: light-dark(#fff8, oklch(1 0 0 / .07)); border-radius: 12px; border: 1px solid var(--border); background: var(--mbg); padding: 10px 12px; font-size: 11.5px; color: light-dark(oklch(0.35 0.08 var(--mh)), oklch(0.86 0.04 var(--mh))); height: 116px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .mock > b { font-size: 12.5px; color: light-dark(oklch(0.3 0.1 var(--mh)), oklch(0.93 0.05 var(--mh))); }
     .mock .bars { display: flex; align-items: flex-end; gap: 6px; height: 60px; }
     .mock .bars i { flex: 1; background: var(--ink); border-radius: 3px 3px 0 0; }
     .mock .days { display: flex; gap: 5px; }
@@ -148,21 +148,21 @@
     .mock .year { display: grid; grid-template-columns: repeat(26, 1fr); gap: 2px; }
     .mock .year i { aspect-ratio: 1; border-radius: 1px; background: var(--pale); }
     .mock .year i.on { background: var(--ink); }
-    .mock .row { display: flex; gap: 6px; align-items: center; background: #fff8; border-radius: 6px; padding: 4px 6px; }
+    .mock .row { display: flex; gap: 6px; align-items: center; background: var(--cell); border-radius: 6px; padding: 4px 6px; }
     .mock .row .ck { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); flex: none; }
     .mock .note { font-style: italic; opacity: .8; padding-left: 18px; }
     .mock .rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .mock .rooms div { background: #fff8; border-radius: 6px; padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; }
+    .mock .rooms div { background: var(--cell); border-radius: 6px; padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; }
     .mock .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-    .mock .cal i { height: 22px; border-radius: 3px; background: #fff9; display: grid; place-items: center; font-style: normal; font-size: 9px; }
-    .mock .cal i.w { background: var(--ink); color: #fff; }
-    .mock .li { display: flex; justify-content: space-between; gap: 8px; background: #fff8; border-radius: 6px; padding: 3px 6px; }
+    .mock .cal i { height: 22px; border-radius: 3px; background: var(--cell); display: grid; place-items: center; font-style: normal; font-size: 9px; }
+    .mock .cal i.w { background: var(--ink); color: light-dark(#fff, var(--mbg)); }
+    .mock .li { display: flex; justify-content: space-between; gap: 8px; background: var(--cell); border-radius: 6px; padding: 3px 6px; }
     .mock .pics { display: flex; gap: 5px; }
     .mock .pics i { width: 34px; height: 34px; border-radius: 6px; background: linear-gradient(160deg, oklch(0.8 0.08 var(--mh)), oklch(0.55 0.12 var(--mh))); }
     .mock .goal { display: flex; gap: 10px; align-items: center; }
     .mock .ring { width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--ink) 0 50%, var(--pale) 0); display: grid; place-items: center; }
-    .mock .ring::after { content: ""; width: 38px; height: 38px; border-radius: 50%; background: oklch(0.97 0.02 var(--mh)); }
-    .mock .quote { font-style: italic; background: #fff8; border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--ink); }
+    .mock .ring::after { content: ""; width: 38px; height: 38px; border-radius: 50%; background: var(--mbg); }
+    .mock .quote { font-style: italic; background: var(--cell); border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--ink); }
 
     /* 5. Each setting a row, its answers a segmented control. */
     .opts { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
