@@ -519,7 +519,7 @@
     {
       "name": "post_issue",
       "version": 1,
-      "description": "Post a draft as an issue on hewntools/hewn from Hewn, through the GitHub secret (Post) on the GitHub connection. It calls post_access, then create_issue. It is hitl: a call from an agent waits for you each time, on a sheet in Hewn. A post from the app's own page asks you there first, with the title and the text. Allowed after the call stopped waiting, it runs then, once, with what you saw. The agent's call again with the same input, within 30 minutes and on the same code, gets that result without posting again. title and body must be the draft's as they are now, and exactly those post, so what you confirm is what posts. The draft becomes its issue, and the issue is followed. Without the GitHub secret (Post) it fails: use post_link then.",
+      "description": "Post a draft as an issue on hewntools/hewn from Hewn, through the GitHub secret (Post) on the GitHub connection. It calls post_access, then create_issue. It is hitl: a call from an agent waits for you each time, on a sheet in Hewn. A post from the app's own page asks you there first, with the title and the text. Allowed after the call stopped waiting, it runs then, once, with what you saw. A call again from the agent with the same input, within 30 minutes and on the same code, gets that result without posting again. title and body must be those of the draft as it is now, and exactly those post, so what you confirm is what posts. The draft becomes its issue, and the issue is followed. Without the GitHub secret (Post) it fails: use post_link then.",
       "sideEffect": "write",
       "hitl": true,
       "confirm": {
