@@ -288,6 +288,11 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
 - Every other start waits for the owner, each call by itself: an agent's call, another tool's page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
 - The owner answers in the Inbox, or on the sheet over the page, from the platform's record of the call, never from a page's words.
+- An allow that comes after an agent's hitl call stopped waiting runs that call, once (`grants.ts` `runAllowed`). It grants no more than an allow in time:
+  - Only an agent's own call, made directly, is kept for it (`confirmations.code_hash`). A call reached through another tool, a page's call and a schedule's aren't.
+  - It runs as the agent's call: the agent as caller and origin, with the yes for that one operation on that code. What it calls is asked for as the agent's calls are, a destructive call included.
+  - It runs only on the code the call was asked for: checked before it runs, and again if a version goes live while it loads (`expectCode`, carried through the restart). Code that changed is refused, with nothing run.
+  - It isn't run when the agent or the tool is gone. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 

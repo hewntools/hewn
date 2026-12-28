@@ -1079,7 +1079,10 @@ export class HewnDO extends DurableObject<Env> {
           const spec = ADMIN_CALLS[body.method as string];
           if (!spec) return Response.json({ error: "not_found", message: `no admin method ${body.method}` }, { status: 404 });
           const args = spec.owner ? [USER, ...(body.args ?? [])] : (body.args ?? []);
-          return Response.json({ result: (await (this.platform as any)[body.method](...args)) ?? null });
+          const out = await (this.platform as any)[body.method](...args);
+          // decideConfirmation's late run (`ran`, a promise): its result, not an empty object.
+          if (out && out.ran instanceof Promise) out.ran = await out.ran;
+          return Response.json({ result: out ?? null });
         }
         case "/_admin/web-ticket":
           return Response.json({ ticket: this.platform.createWebTicket(USER) });
