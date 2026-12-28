@@ -289,7 +289,7 @@ Its name is free meanwhile: install it again, and the new one takes its name.
 hewn status [--json]           tools, and whether Hewn is idle
 hewn watch [buildId]           follow a build live
 hewn feedback [--days N]       how recent builds worked out (--json for the data)
-hewn review                    agents' changes waiting for you
+hewn review                    changes from agents that wait for you
 hewn rollback <id> [version]   an earlier version, active again
 hewn restore <id>              bring back a deleted tool
 hewn purge <id>                delete a deleted tool forever
