@@ -871,12 +871,13 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // V2: "Claude Code, Fable" and "high": who builds, on what, how hard.
+  // "Claude Code with Fable" and "at high effort": who builds, on what, how hard, as Settings › AI says it.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
+    const model = m.model ? labelOf(ctx.bCat, m.model) : null;
     // Hosted builds on one builder: its name goes without saying.
-    name.textContent = [ctx.s.builder !== "remote" && builderLabel(ctx.s.builder), labelOf(ctx.bCat, m.model)].filter(Boolean).join(", ");
-    effortEl.textContent = m.effort ?? "";
+    name.textContent = ctx.s.builder !== "remote" ? `${builderLabel(ctx.s.builder)} with ${model ?? "the default model"}` : (model ?? "Default model");
+    effortEl.textContent = m.effort ? `at ${m.effort} effort` : "";
   };
   load().then(paint).catch(() => (chip.hidden = true));
   // The setting may have changed in another tab: when this one is looked at again, the chip reads it again.
@@ -918,7 +919,7 @@ function modelChip() {
     h(
       "button",
       { type: "button", role: "menuitemradio", "aria-checked": String(checked), class: "mm-row", onclick: (e) => (e.stopPropagation(), onClick?.()) },
-      h("span", { class: "grow col" }, h("span", {}, main), sub && h("span", { class: "sub" }, sub)),
+      h("span", { class: "grow col" }, h("span", {}, main), ...(sub ?? []).map((line) => h("span", { class: "sub" }, line))),
       checked && h("span", { class: "model-tick", "aria-hidden": "true" }, "✓"),
     );
   /** The current model, the effort slider, then the other models. */
@@ -940,7 +941,8 @@ function modelChip() {
     const other = !cat.other ? null : h("input", { type: "text", class: "mono sm", placeholder: cat.otherHint ? `Another: ${cat.otherHint}` : "Another model, by name", "aria-label": "Another model, by name" });
     other?.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), other.value.trim() && pick(other.value.trim())));
     // A model that failed lately says so (the list can't tell on its own).
-    const sub = (m) => [m.description?.replace(/\.$/, ""), m.failed && `didn't run ${ago(m.failed.at)}`].filter(Boolean).join(". ");
+    // A sentence a line, each with its capital and period.
+    const sub = (m) => [m.description && (/[.!?]$/.test(m.description) ? m.description : `${m.description}.`), m.failed && `Didn't run ${ago(m.failed.at)}.`].filter(Boolean);
     return [
       row(curModel.label, sub(curModel), { checked: true }),
       efforts.length > 0 && h("label", { class: "mm-effort" }, h("span", { class: "row between" }, h("span", {}, "Effort"), value), slider),

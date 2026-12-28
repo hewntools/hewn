@@ -10781,6 +10781,8 @@ export const operations = {
       const chip = page.locator(".drawer .model-chip");
       await chip.getByText(/Fable/).waitFor();
       await chip.getByText(/high/).waitFor();
+      // As Settings › AI says it: who builds, with what, how hard.
+      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
       // Another tab picks another model: the setting changes, this tab's chip doesn't know yet.
       await sv.admin("settings", { jobModels: models({ model: "opus" }) });
       const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });
