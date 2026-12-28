@@ -41,7 +41,7 @@ async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
     const minutes = Number.isFinite(reset) && reset > 0 ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60_000)) : 0;
     throw new GitHubError(r.status, `The GitHub rate limit is used up${minutes ? ` for ${minutes} more minute${minutes === 1 ? "" : "s"}` : ""}.`);
   }
-  if (r.status === 404) throw new GitHubError(404, `${what} isn't there, or this secret can't read it.`);
+  if (r.status === 404) throw new GitHubError(404, `${what} isn't there, or the GitHub secret (Token) can't read it.`);
   throw new GitHubError(r.status, `GitHub answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -89,7 +89,6 @@ const RAN_OUT = "The code ran out.";
 const DENIED = "GitHub didn't let the sign-in through.";
 /** GitHub's codes for a sign-in that didn't go through, in words. */
 const SIGN_IN_ERRORS: Record<string, string> = {
-  expired_token: "The sign-in ran out.",
   incorrect_device_code: "The sign-in ran out.",
   access_denied: "GitHub turned down the sign-in.",
   device_flow_disabled: "GitHub turned down the sign-in.",

@@ -103,13 +103,18 @@
     // Unchecked mentions are said once, in Needs you, below: they aren't a read that failed.
     const failed = state.follows.filter((x) => x.error && !x.unread);
     const reasons = [...new Set(failed.map((x) => x.error))];
-    // One reason for all that failed is said as it is (it says what to do); several, by how many follows weren't read.
-    if (!readFailed) fetchFailed(!failed.length ? "" : reasons.length === 1 ? reasons[0] : `${plural(failed.length, "follow")} couldn't be read from GitHub.`);
+    // One reason for the whole connection that all that failed share is said as it is; one about a follow ("It isn't on
+    // GitHub…"), or several, by how many follows weren't read, as Following names each.
+    const wide = reasons.length === 1 && WIDE.includes(reasons[0]);
+    if (!readFailed) fetchFailed(!failed.length ? "" : wide ? reasons[0] : `${plural(failed.length, "follow")} couldn't be read from GitHub.`);
     $("foot").hidden = state.follows.length === 0;
-    // Only a line that needs you: a read older than a day (Issue Tracker has no schedule of its own).
+    // Only a line that needs you: a read older than twice the schedule, a day (Issue Tracker suggests none).
     const last = lastRead();
-    $("fetched").textContent = last && Date.now() - last > STALE_MS ? `GitHub read ${ago(last)}.` : "";
+    $("fetched").textContent = last && Date.now() - last > 2 * STALE_MS ? `GitHub read ${ago(last)}.` : "";
   }
+
+  /** The kept reasons about the GitHub connection itself, not one follow: the notice says them as they are. */
+  const WIDE = ["The GitHub connection isn't set up yet.", "GitHub refused the GitHub secret (Token).", "GitHub is asking to wait a while before it's read again.", "GitHub couldn't be reached.", "GitHub couldn't be read."];
 
   /** How long after a read GitHub is read again on open, and the line says when it was: a day, with no schedule to go by. */
   const STALE_MS = 24 * 3600 * 1000;

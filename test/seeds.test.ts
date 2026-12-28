@@ -611,7 +611,7 @@ describe("seeds", () => {
         // A pull request reads like an issue; merged is why it was closed.
         const pr = await call("github", "get_issue", { repo: "o/r", number: 6 });
         assert.deepEqual([pr.number, pr.pull_request, pr.state, pr.state_reason], [6, true, "closed", "merged"]);
-        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or this secret can't read it/);
+        await assert.rejects(call("github", "list_issues", { repo: "o/private" }), /isn't there, or the GitHub secret \(Token\) can't read it/);
         // Reading only: every request a GET to api.github.com, with the token.
         assert.ok(fake.seen.length >= 6);
         for (const s of fake.seen) assert.deepEqual([s.method, s.url.host, s.auth], ["GET", "api.github.com", `Bearer ${TOKEN}`]);
@@ -948,6 +948,12 @@ describe("seeds", () => {
           assert.equal(w.text, "Issue Tracker: mentions and replies couldn't be checked.");
           assert.equal((await call("issue-tracker", "list_follows")).follows[0].unread, true, "the page can tell it apart from a fetch that failed");
           assert.equal((await call("issue-tracker", "brief_lines")).lines[0].text, "Issues: mentions and replies couldn't be checked.", "Daily Brief's line says so too");
+          // The line kept before 0.5.0, with its step, still counts as mentions not checked.
+          const db = new DatabaseSync(join(t.home.capabilities, "issue-tracker", "state.db"));
+          db.prepare("UPDATE follows SET error = ?").run("Your GitHub account couldn't be read, so check the GitHub secret under Connections.");
+          db.close();
+          assert.equal((await call("issue-tracker", "list_follows")).follows[0].unread, true, "a line kept before is still unread");
+          assert.equal((await call("issue-tracker", "widget_attention")).unread, true);
         } finally {
           fake.restore();
         }
@@ -1469,7 +1475,7 @@ describe("seeds", () => {
         fail = new Response("egress denied: api.telegram.org is not in this capability's approved hosts", { status: 403 });
         assert.match((await health()).detail!, /^Hewn didn't send the request: api\.telegram\.org is not in this capability's approved hosts\.$/);
         fail = new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }), { status: 429 });
-        assert.match((await health()).detail!, /try again in 7 s/);
+        assert.match((await health()).detail!, /Telegram asks to wait 7 more seconds\./);
       } finally {
         fake.restore();
       }
@@ -1636,6 +1642,24 @@ describe("seeds", () => {
       };
       /** What Telegram shows of its HTML: tags dropped, entities read. */
       const shownOf = (html: string) => html.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+      test("a reason kept before 0.5.0, with its step, reads as the line that replaced it", async () => {
+        const { ctx } = alone({});
+        const keep = ctx.db.prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error) VALUES (?, 'b', 1, 'schedule', NULL, NULL, ?)");
+        keep.run("2026-12-27T07:00:00.000Z", "Telegram refused the secret, so replace it in Connections.");
+        keep.run("2026-12-26T07:00:00.000Z", "Set up Telegram in Connections.");
+        keep.run("2026-12-25T07:00:00.000Z", "Telegram said something of its own.");
+        const kept = (await dailyBrief["list_sent@1"]({}, ctx as any)).sent as { error: string; because: string }[];
+        // Newest kept first.
+        assert.deepEqual(
+          kept.map((x) => [x.error, x.because]),
+          [
+            ["Telegram didn't take the brief.", " because Telegram didn't take the brief."],
+            ["The Telegram connection isn't set up yet.", " because the Telegram connection isn't set up yet."],
+            ["Telegram refused the secret.", " because Telegram refused the secret."],
+          ],
+        );
+      });
 
       test("it goes as Telegram's HTML: each app's name in bold, every line's words escaped, and a web address a link", async () => {
         const { ctx, sent } = alone({

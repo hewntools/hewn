@@ -23,7 +23,7 @@
     },
     {
       "version": 4,
-      "line": "Health and sign-in lines say only what happened, the two secrets are named GitHub secret (Token) and GitHub secret (Post), and Renew the GitHub secret (Post) before it runs out sums up post_access",
+      "line": "Health and sign-in lines say only what happened, with the two secrets named GitHub secret (Token) and GitHub secret (Post)",
       "date": "2026-12-28"
     }
   ],

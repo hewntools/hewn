@@ -19,8 +19,10 @@
   let data = null;
   const ticking = new Set();
 
-  /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
+  // The plain lines the app keeps for a read that failed (#653): each says what happened, and the notice has the way to act.
   const ACT = ["The Notion connection isn't set up yet.", "Notion refused the secret.", "The database isn't shared with the Notion connection, or is gone."];
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = { "Set up Notion in Connections.": ACT[0], "Notion refused the secret, so replace it in Connections.": ACT[1] };
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -186,9 +188,8 @@
     // Only a line that needs you: a sample list, or a read older than twice the schedule.
     $("fetched").textContent = data.saved ? "These are sample items until Notion is read." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Notion read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
-    const quiet = data.saved && data.error === ACT[0] && !byHand;
-    failed(!data.error || quiet ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
+    // The sample isn't read on open (below), so a notice over it comes from Refresh by hand.
+    failed(!data.error ? "" : ACT.includes(BEFORE[data.error] ?? data.error) ? (BEFORE[data.error] ?? data.error) : "Notion couldn't be read.");
     // Not shared: the step in Notion, folded under the line.
     $("fetch-share").hidden = data.error !== ACT[2];
   }
@@ -208,8 +209,6 @@
     $("wait-status").textContent = on ? "Reading…" : "";
   }
   const isReading = () => $("refresh").getAttribute("aria-disabled") === "true";
-  /** Whether the last read was by hand: a quiet one that finds the connection not set up leaves sample data quiet. */
-  let byHand = false;
 
   /** The notice above the items for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
   function failed(line) {
@@ -221,9 +220,8 @@
   }
 
   /** A read of Notion: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
-  async function refresh(hand = false) {
+  async function refresh() {
     if (isReading()) return;
-    byHand = hand;
     reading(true);
     const r = await call("refresh", {});
     reading(false);
@@ -288,8 +286,8 @@
     if (p) pick(p.getAttribute("data-pick"), p.getAttribute("data-db"));
   });
   $("add").addEventListener("submit", add);
-  $("refresh").addEventListener("click", () => refresh(true));
-  $("retry").addEventListener("click", () => refresh(true));
+  $("refresh").addEventListener("click", () => refresh());
+  $("retry").addEventListener("click", () => refresh());
   $("pick-retry").addEventListener("click", () => showPick());
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);

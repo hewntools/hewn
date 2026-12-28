@@ -170,8 +170,15 @@ async function listDatabases(ctx: Ctx) {
  */
 async function refresh(ctx: Ctx) {
   const r = row(ctx.db);
-  // None picked, or the sample's (in no Notion): nothing to read.
-  if (!r.database_id || r.database_id === SAMPLE) return;
+  // None picked: nothing to read.
+  if (!r.database_id) return;
+  // The sample's database is in no Notion: a read asks only whether the Notion connection can be read, so Refresh by
+  // hand says when it isn't set up, and the sample stays.
+  if (r.database_id === SAMPLE) {
+    const error = await ctx.call(NOTION, "list_databases@1", { page_size: 1 }).then(() => null, (e: unknown) => message(e));
+    ctx.db.prepare("UPDATE backlog SET error = ? WHERE one = 1").run(error);
+    return;
+  }
   try {
     const items: Item[] = [];
     let cursor: string | null = null;

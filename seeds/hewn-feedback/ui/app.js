@@ -401,7 +401,7 @@
     button.innerHTML = on ? `${LOADER}Reading…` : "Refresh";
     $("wait-status").textContent = on ? "Reading…" : "";
   }
-  async function refresh(quiet) {
+  async function refresh() {
     if (state.busy) return;
     state.busy = true;
     reading(true);
@@ -476,7 +476,7 @@
       box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), goToGithub());
     } else if (github.status === "failed") {
       box.className = "notice danger";
-      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"), goToGithub());
+      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh() }, "Try again"), goToGithub());
     } else return void (box.hidden = true);
     box.hidden = false;
   }
@@ -586,7 +586,7 @@
   $("post").addEventListener("click", post);
   $("post-direct").addEventListener("click", postDirect);
   $("delete-draft").addEventListener("click", deleteBoxDraft);
-  $("refresh").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh());
   $("retry").addEventListener("click", load);
   $("all-seen").addEventListener("click", () => seen());
 
@@ -595,12 +595,12 @@
     await lookForAllowance();
     await load();
     // GitHub is read as the page opens when it's due, and again when the page is looked at after a draft was posted.
-    if (due()) await refresh(true);
+    if (due()) await refresh();
     else await lookForPosting();
   })();
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "visible") return;
     await lookForAllowance();
-    await (due() ? refresh(true) : lookForPosting());
+    await (due() ? refresh() : lookForPosting());
   });
 })();

@@ -100,7 +100,9 @@ function message(e: unknown): string {
 }
 /** The plain lines `message` keeps. A line kept before 0.5.0 (#653) may be the connection's raw words: it shows as the last. */
 const PLAIN = ["The Todoist connection isn't set up yet.", "Todoist refused the secret.", "Todoist couldn't be read."];
-const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : PLAIN[2]);
+/** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+const BEFORE: Record<string, string> = { "Set up Todoist in Connections.": PLAIN[0], "Todoist refused the secret, so replace it in Connections.": PLAIN[1] };
+const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : (BEFORE[kept] ?? PLAIN[2]));
 /** A real calendar day, YYYY-MM-DD (2025-13-01 and 2025-02-30 aren't), with a real time after it if there is one. */
 function realDate(date: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(date);

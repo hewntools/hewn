@@ -43,7 +43,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
   if (r.status === 401) throw new NotionError(401, "Notion refused the secret.");
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
-    throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
+    throw new NotionError(429, Number.isFinite(after) && after > 0 ? `Notion asks to wait ${after} more second${after === 1 ? "" : "s"}.` : "Notion asks to slow down.");
   }
   if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the secret.`);
   throw new NotionError(r.status, `Notion answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);

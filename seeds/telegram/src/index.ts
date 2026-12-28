@@ -45,7 +45,7 @@ async function api<T>(ctx: Ctx, method: string, body: Record<string, unknown> = 
   // A webhook holds the bot's messages; or another reader was at them at the same moment.
   if (r.status === 409 && /webhook/i.test(description)) throw new TelegramError(409, "This bot gets messages somewhere else (a webhook).");
   if (r.status === 409) throw new TelegramError(409, "Another reader was reading the messages of the bot at the same moment.");
-  if (r.status === 429) throw new TelegramError(429, `Telegram asks to slow down${out.parameters?.retry_after ? `: try again in ${out.parameters.retry_after} s` : ""}.`);
+  if (r.status === 429) throw new TelegramError(429, out.parameters?.retry_after ? `Telegram asks to wait ${out.parameters.retry_after} more second${out.parameters.retry_after === 1 ? "" : "s"}.` : "Telegram asks to slow down.");
   throw new TelegramError(r.status, `Telegram answered ${r.status} to ${method}${description ? `: ${description}` : ""}.`);
 }
 

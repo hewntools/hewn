@@ -770,7 +770,10 @@
   function renderError() {
     const el = region("r-error");
     if (!el) return;
+    // While it reads again, a notice already there stays (focus on Try again stays with it); it goes when the read is done.
+    if (S.fetch === "fetching") return;
     if (S.fetch !== "failed") return void el.replaceChildren();
+    if (el.querySelector(".fetch-error")) return;
     const box = Object.assign(document.createElement("div"), { className: "notice danger fetch-error" });
     box.setAttribute("role", "alert");
     const line = Object.assign(document.createElement("p"), { textContent: "The forecast couldn't be read." });

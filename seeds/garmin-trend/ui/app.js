@@ -16,8 +16,10 @@
 
   let data = null;
 
-  /** The lines a failed read is kept with that say what to do. */
+  // The plain lines the app keeps for a read that failed (#653): each says what happened, and the notice has the way to act.
   const ACT = ["The Garmin connection isn't set up yet.", "Garmin refused the secret."];
+  /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
+  const BEFORE = { "Set up Garmin in Connections.": ACT[0], "Garmin refused the secret, so replace it in Connections.": ACT[1] };
   /** A read that got part of Garmin: the server names the part that wasn't read (#653). */
   const PARTLY = /^(?:(?:Sleep|Steps|Heart rate variability and Body Battery|Activities) couldn't be read from Garmin|Part of Garmin couldn't be read)\.$/;
 
@@ -186,8 +188,9 @@
     $("fetched").textContent = data.saved ? "These are sample numbers until Garmin is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Garmin read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
-    const quiet = data.saved && data.error === ACT[0] && !byHand;
-    failed(!data.error || quiet ? "" : ACT.includes(data.error) || PARTLY.test(data.error) ? data.error : "Garmin couldn't be read.");
+    const said = BEFORE[data.error] ?? data.error;
+    const quiet = data.saved && said === ACT[0] && !byHand;
+    failed(!data.error || quiet ? "" : ACT.includes(said) || PARTLY.test(said) ? said : "Garmin couldn't be read.");
   }
 
   /** The H of the loader, its thirteen pixels in the order a pen draws it (DESIGN-SYSTEM › The loader). */

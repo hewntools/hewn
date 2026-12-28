@@ -225,7 +225,7 @@ const why = (e: unknown) => {
   if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet.";
   console.log(`GitHub couldn't be read: ${m}`);
   // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
-  // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
+  // "… isn't there, or the GitHub secret (Token) can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
   // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
   if (/refused the (GitHub )?secret(?! \(Post\))|bad credentials/i.test(m)) return "GitHub refused the GitHub secret (Token).";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";

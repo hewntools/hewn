@@ -218,7 +218,7 @@ button.quiet:hover { color: var(--text); }
 .place-form details.coords > summary::-webkit-details-marker { display: none; }
 .place-form details.coords > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
 .place-form details.coords[open] > summary::before { transform: rotate(45deg); }
-.place-form .field-error { display: block; margin-top: 6px; font-size: var(--fs-xs); color: var(--danger); }
+.place-form .field-error { display: block; margin-top: 6px; font-size: var(--fs-xs); font-weight: inherit; color: var(--danger); }
 .place-form .field-error[hidden] { display: none; }
 .move-confirm { margin-top: var(--s3); }
 .move-confirm .form-actions { margin-top: var(--s2); }
