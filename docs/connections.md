@@ -37,7 +37,7 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
 - `get_account`: which account the secret belongs to
-- `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
+- `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it (Post on the Hewn Feedback page), and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
 - `post_access`: whether the GitHub secret (Post) works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
@@ -94,7 +94,7 @@ An agent can post a draft too (`post_issue`), but each post waits for you to con
 Hewn's own Telegram connection sends messages to you, and does nothing else:
 - `send_message`: a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
-- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
+- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account. It's HITL: a call from an agent waits for you each time.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.

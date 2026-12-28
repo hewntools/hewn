@@ -189,6 +189,11 @@ function pickRandom<T>(items: T[]): T {
 
 // ---------- operations ----------
 
+/** delete_kid@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deleteKidHitl(input: { kid: string | number; quotes?: number }, ctx: Ctx): unknown {
+  return operations["delete_kid@1"](input, ctx);
+}
+
 export const operations = {
   "add_kid@1": (input: { name: string; birthdate?: string | null }, ctx: Ctx) => {
     const { db } = ctx;
@@ -261,6 +266,7 @@ export const operations = {
     });
   },
 
+  "delete_kid@2": deleteKidHitl,
   "delete_kid@1": (input: { kid: string | number; quotes?: number }, ctx: Ctx) => {
     const { db } = ctx;
     const kid = findKid(db, input.kid);

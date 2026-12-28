@@ -102,7 +102,7 @@ export const opKey = (name: string, version: number) => `${name}@${version}`;
 const HIDDEN_CHARS = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /**
- * One line of a call's input for Hewn's confirm sheet: its words on one line, without characters that hide or reorder
+ * One line of a call's input for the confirm words in Hewn: its words on one line, without characters that hide or reorder
  * text, cut to `max` characters (whole characters: never half of a surrogate pair).
  */
 const oneLine = (v: unknown, max: number) => {
@@ -112,13 +112,23 @@ const oneLine = (v: unknown, max: number) => {
 };
 
 /**
- * Hewn's confirm sheet for a call (ABI 2.9 `confirm`): its title, summary and button word, each `{name}` filled with the
- * input's own value of that name on one line. Without `confirm`: the operation's name as a question ("Post issue?"), and Run.
+ * The confirm words in Hewn for a waiting call (ABI 2.9 `confirm`): its title, summary and action word, each `{name}` filled with the
+ * input's own value of that name on one line. `{name|words}` takes the words instead when the value is missing or an id (a
+ * number, or a UUID): "Delete {kid|a kid}?" is "Delete Ada?" or "Delete a kid?", never "Delete 3?". Without `confirm`: the
+ * operation's name as a question ("Post issue?"), and Run as the action word (which Hewn doesn't show).
  */
+const ID_LIKE = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 export function confirmWords(op: OperationManifest, input: unknown): { title: string; summary: string | null; action: string } {
   const values = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   // The input's own properties only: {constructor} or {toString} isn't one inherited from Object.
-  const fill = (text: string, max: number) => oneLine(text.replace(/\{([^{}]*)\}/g, (_, name: string) => oneLine(Object.hasOwn(values, name) ? values[name] : undefined, 80)), max);
+  const fill = (text: string, max: number) =>
+    oneLine(
+      text.replace(/\{([^{}|]*)(?:\|([^{}]*))?\}/g, (_, name: string, instead?: string) => {
+        const value = oneLine(Object.hasOwn(values, name) && values[name] !== null ? values[name] : undefined, 80);
+        return instead !== undefined && (!value || ID_LIKE.test(value)) ? instead : value;
+      }),
+      max,
+    );
   const words = op.name.replace(/_/g, " ");
   return {
     title: fill(op.confirm?.title ?? `${words[0].toUpperCase()}${words.slice(1)}?`, 120),
@@ -237,13 +247,13 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   const seen = new Set<string>();
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
-    // hitl acts in the owner's name outside Hewn: a read changes nothing, so it can't be hitl.
-    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name outside Hewn; this one reads: make it "write", or remove "hitl"`);
+    // hitl acts in the owner's name: a read changes nothing, so it can't be hitl.
+    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name; this one reads: make it "write", or remove "hitl"`);
     if (op.confirm) {
-      // Only a hitl call is drawn on Hewn's confirm sheet: an agent's destructive call is confirmed on the banner.
-      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose calls the owner confirms on Hewn's confirm sheet: add "hitl": true, or remove "confirm"`);
+      // Only a hitl call shows confirm words when it waits: an agent's destructive call is confirmed by its name.
+      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose waiting calls the owner confirms in Hewn: add "hitl": true, or remove "confirm"`);
       const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
-      for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}]*)\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
+      for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}|]*)(?:\|[^{}]*)?\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
     }
     if (seen.has(key)) errors.push(`duplicate operation ${key}`);
     seen.add(key);
@@ -281,6 +291,17 @@ export function newestByName(ops: OperationManifest[]): Map<string, OperationMan
   const newest = new Map<string, OperationManifest>();
   for (const o of ops) if ((newest.get(o.name)?.version ?? 0) < o.version) newest.set(o.name, o);
   return newest;
+}
+
+/**
+ * Whether a call to `op` acts in the owner's name (hitl, ABI 2.9): it's hitl itself, or it's deprecated for a hitl
+ * operation. A delete made hitl in a new version keeps its old version for callers that haven't moved yet, and that one
+ * waits for the owner as the new one does, one call at a time: an agent can't skip the ask by calling the old one.
+ */
+export function actsInOwnersName(m: Pick<CapabilityManifest, "operations">, op: Pick<OperationManifest, "hitl" | "deprecated">): boolean {
+  if (op.hitl) return true;
+  const [name, v] = (op.deprecated?.replacement ?? "").split("@");
+  return !!name && m.operations.some((o) => o.name === name && o.version === Number(v) && o.hitl === true);
 }
 
 /**

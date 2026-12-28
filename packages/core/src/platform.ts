@@ -290,6 +290,7 @@ export class Platform {
 
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
   rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
+  okVersion(owner: Agent, capabilityId: string, version: number): void { this.d.data.okVersion(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
   exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
@@ -412,7 +413,7 @@ export class Platform {
 
   createUiTicket(capabilityId: string): string { return this.d.sessions.createUiTicket(capabilityId); }
   redeemUiTicket(ticket: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiTicket(ticket, capabilityId); }
-  createUiRenewal(capabilityId: string): string { return this.d.sessions.createUiRenewal(capabilityId); }
+  createUiRenewal(capabilityId: string, opened?: { version: number; liveCount: number }): string { return this.d.sessions.createUiRenewal(capabilityId, opened); }
   redeemUiRenewal(renewal: string, capabilityId: string): string | undefined { return this.d.sessions.redeemUiRenewal(renewal, capabilityId); }
   uiAgent(session: string | undefined, capabilityId: string): Agent | undefined { return this.d.sessions.uiAgent(session, capabilityId); }
   createWebTicket(owner: Agent): string { return this.d.sessions.createWebTicket(owner); }

@@ -49,3 +49,68 @@ test("a version is read from the database once, shared, and forgotten with its t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a version stored before the owner's OK was kept, with an operation that acts in the owner's name, gets it only when approved on review (#845)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-registry-"));
+  try {
+    const sql = nodeSql(join(dir, "hewn.db"));
+    const before = new Registry(sql);
+    before.insertCapability({ id: "post", name: "Post", purpose: "p", createdBy: "user" });
+    const op = (name: string, extra: object = {}) => ({ name, version: 1, description: "d", inputSchema: { type: "object" }, outputSchema: { type: "object" }, sideEffect: "write", ...extra });
+    // The owner's install with a hitl operation; the owner's change on it with none; an agent's with one, approved on
+    // review; the owner's with an old operation deprecated for a hitl one; the owner's with none, on a version without
+    // the OK (keeps that).
+    const made = [
+      ["hitl", "bundle", [op("post", { hitl: true })]],
+      ["plain", "test", [op("get")]],
+      ["approved", "test", [op("post", { hitl: true })]],
+      ["deprecated", "test", [op("post", { version: 1, deprecated: { replacement: "post@2" } }), { ...op("post", { hitl: true }), version: 2 }]],
+      ["after", "test", [op("get")]],
+    ] as const;
+    made.forEach(([id, builder, operations], i) => {
+      before.insertBuild({ id, capabilityId: "post", kind: "modify", request: {}, requestedBy: id === "approved" ? "claude-code" : "web", baseVersion: i ? i : null, builder });
+      before.insertVersion({ capabilityId: "post", version: i + 1, manifest: { id: "post", name: "Post", purpose: "p", operations } as any, contentHash: id, buildId: id, ownerOk: true });
+    });
+    before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "post", detail: "approved" });
+    sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
+    const after = new Registry(sql);
+    assert.deepEqual([1, 2, 3, 4, 5].map((v) => after.getVersion("post", v)!.ownerOk), [false, false, true, false, false]);
+    sql.close?.();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("versions stored before the owner's OK was kept get it once, from what the store kept (#869)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-registry-"));
+  try {
+    const sql = nodeSql(join(dir, "hewn.db"));
+    const before = new Registry(sql);
+    before.insertCapability({ id: "log", name: "Log", purpose: "p", createdBy: "user" });
+    // The owner's; an agent's; an agent's the owner approved; the owner's Retry of an agent's (that agent's); the
+    // owner's quick change on it (keeps its code, so its fact); the owner's change on that (keeps it too: the owner's
+    // ruling, 2026-12-28); an update from Official Apps (all new code); the owner's change on that.
+    const made = [
+      ["owner", "web", {}, null, "test"],
+      ["agent", "claude-code", {}, 1, "test"],
+      ["approved", "claude-code", {}, 2, "test"],
+      ["retried", "web", { retryOf: "agent" }, 3, "test"],
+      ["quick", "web", { manifestOnly: true }, 4, "test"],
+      ["own-change", "web", {}, 5, "test"],
+      ["update", "web", {}, 6, "bundle"],
+      ["own-after", "web", {}, 7, "test"],
+    ] as const;
+    made.forEach(([id, by, request, base, builder], i) => {
+      before.insertBuild({ id, capabilityId: "log", kind: "modify", request, requestedBy: by, baseVersion: base, builder });
+      before.insertVersion({ capabilityId: "log", version: i + 1, manifest: { id: "log", name: "Log", purpose: "p", operations: [] } as any, contentHash: id, buildId: id, ownerOk: true });
+    });
+    before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "log", detail: "approved" });
+    // As a Hewn from before it left the table.
+    sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
+    const after = new Registry(sql);
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true, false, false, false, true, true]);
+    sql.close?.();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
