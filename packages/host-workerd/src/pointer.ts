@@ -3,5 +3,5 @@
 /** Static, capability-agnostic pointer: the platform's own discovery does the rest. */
 export const AGENT_POINTER = `## Hewn
 My personal data and apps (e.g. activity logs, trackers) live in the \`hewn\` MCP server.
-When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
+When I ask about myself, my activities or my records, look there first: search for the Hewn app that keeps them, and use it.
 To build or change a Hewn app yourself, use the Skill build-a-hewn-app (also in hewn_docs).`;
