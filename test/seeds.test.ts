@@ -2694,6 +2694,10 @@ describe("seeds", () => {
           fake.restore();
           fake = garmin(() => [], 503);
           assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read."]);
+          // Garmin's limit on requests used up: the same plain line, never a failure of the app.
+          fake.restore();
+          fake = garmin(() => [], 429);
+          assert.deepEqual(await call("running-log", "import_runs").then((x) => [x.added, x.problem]), [0, "Garmin couldn't be read."]);
           assert.deepEqual(await runs(), []);
           assert.deepEqual(await t.platform.recentFailures(USER, "running-log"), [], "no failure kept for Running Log");
           assert.equal((await call("running-log", "garmin_status")).connected, true, "there, but failing: the button stays and says why when pressed");
