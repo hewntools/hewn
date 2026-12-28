@@ -458,6 +458,13 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* A grant's row is one sentence: its words wrap as text, the app's glyph and name together among them (#653). */
 .list.activity .row.tight.wrap.says { display: block; }
 .list.activity .row.tight.wrap.says > .cap-ref { vertical-align: bottom; }
+/* In the Inbox's Recent too, a grant's sentence wraps as text and stays whole, no ellipsis: what it allowed (a host, a
+   model, a secret) is the row's reason to be there. Its dot and time stay on its first line. */
+.inbox-recent .row.tight.wrap.says { display: block; white-space: normal; overflow: visible; }
+.inbox-recent .row.tight.wrap.says > * { overflow: visible; text-overflow: clip; }
+.inbox-recent .row.tight.wrap.says > .cap-ref { display: inline-flex; vertical-align: bottom; min-width: 0; }
+.inbox-recent > li:has(> .grow > .says) { align-items: flex-start; }
+.inbox-recent > li:has(> .grow > .says) > .dot { margin-top: calc((1lh - 8px) / 2); }
 .list > li[aria-expanded="true"]::after { transform: rotate(90deg); }
 /* An opened row (also the Inbox's Recent): what it opens to sits under its line, from the text's edge (past the 8px dot
    and the row's gap) to the time's edge (before the chevron's 12px and the gap), so the dot, who, when and chevron
