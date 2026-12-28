@@ -601,11 +601,11 @@ export class Grants extends Domain {
    * with its operation's kind, whether it is hitl, and the confirm words for it (`confirmWords`), from the
    * record, never a page.
    */
-  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {
+  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null; description: string | null })[] {
     requireOwner(owner);
     return this.registry.pendingConfirmations().map((c) => {
       const op = this.waitingOperation(c.capabilityId, c.operation);
-      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null };
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null, description: op?.description ?? null };
     });
   }
 

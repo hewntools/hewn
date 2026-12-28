@@ -36,6 +36,7 @@ import { nextLook } from "./builder-watch.js";
 import { connectDialog } from "./connect.js";
 import { brandTile, go, hewnMachine, hues, page, put, routeAgain, setSettings, settings, stillHere } from "./frame.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { opSummary } from "./grants.js";
 import { buildsChosen, jobModelOf, modelWords, saveBuildModel } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { PROVIDERS } from "./models.js";
@@ -617,7 +618,9 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? (wants ? `${who} wants to ${wants}` : [`${who} wants to use `, capRef(cap, c.capabilityId)]) : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    // With no words of its own in the title, the row says what it does: the first sentence of its description, as Info
+    // has it (the steward's ruling), never a verb made from its name.
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: [h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), !wants && opSummary(c) && h("span", { class: "sub" }, opSummary(c))], sub: ids || "no input", mono: true }],
     // A hitl call shows the words of the operation (confirm, from the record): what the owner says yes to.
     // (Its title is the sheet title already: under the row only the summary, when it has one.)
     extra: hitl && c.confirm ? !!c.confirm.summary && h("div", { class: "dialog-body muted" }, c.confirm.summary) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),

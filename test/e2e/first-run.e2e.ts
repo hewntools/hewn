@@ -3868,6 +3868,8 @@ export const operations = {
     const sheet = page.locator("dialog[open]", { hasText: "wants to use" });
     await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to use\s*(UC)?\s*UI Counter$/ }).waitFor();
     await sheet.locator(".mono", { hasText: /^reset$/ }).waitFor();
+    // What it does, from the first sentence of its description (no words of its own in the title).
+    await sheet.locator(".sub", { hasText: /^Back to 0$/ }).waitFor();
     await page.screenshot({ path: shot("confirm") });
     await sheet.getByRole("button", { name: "Allow once" }).click();
     const r: any = await call;

@@ -289,7 +289,8 @@ a.spec-name:hover { text-decoration: underline; }
 /* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
 .request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
 .request-rows > li > .pill-col { flex: none; width: 100px; display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin-top: 3px; }
-@media (max-width: 560px) { .request-rows > li > .pill-col { width: 64px; } }
+/* On a phone the column is as wide as its widest tag (destructive), so a name never starts under one. */
+@media (max-width: 560px) { .request-rows > li > .pill-col { width: 88px; min-width: max-content; } }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 
