@@ -325,7 +325,8 @@ async function infoPage(id) {
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
     let actions;
-    // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
+    // Deny and Allow in one group (after a no: "you said no" and Allow): on a phone they go on a line of their own under the
+    // text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "you said no") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
@@ -378,7 +379,8 @@ async function infoPage(id) {
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
-    else if (isPending) control = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    // A model said no to shows it as the other rows do: a neutral "you said no" by Allow, with no dot.
+    else if (isPending) control = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "you said no") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else {
       const PIN = "pin";
       const prov = m?.providers?.find((p) => p.id === m.provider);

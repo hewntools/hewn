@@ -327,7 +327,7 @@ body.app-mode #app { height: 100vh; }
 .toast:has(.fail-fold) > .dot { margin-top: calc((1lh - 8px) / 2); }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
-/* A row's two buttons (Deny and Authorize), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
+/* A row's Deny and Allow (after a no: "you said no" and Allow), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
    phone on their own line under it, at the right, so the text keeps the width. */
 .list > li > .row-buttons, .info-notice > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) {
