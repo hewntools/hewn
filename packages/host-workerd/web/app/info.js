@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -257,10 +257,23 @@ async function infoPage(id) {
   // A no to an optional tool's operation isn't: it runs without it. Quiet, with no dot: nothing waits on the owner once
   // they've decided (as on the widget, Home and the run form).
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
+  // What was said no to, named as Allowed to names it, never by id: "reaching api.example.com", "reading ◎ Running Log",
+  // "the Telegram secret", "using a model".
+  const saidNoTo = (i) => {
+    if (i.kind === "capability") {
+      const verb = i.sideEffect === "read" ? "reading" : i.sideEffect === "destructive" ? "changing" : i.sideEffect === "missing" ? "using" : "writing to";
+      return [`${verb} `, capRef(all.get(i.target), i.target, { size: 16, after: "," })];
+    }
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `reaching ${siteWords(i.description, i.grant.slice(12), cap.name)},` : "reaching a site not set yet,"];
+    if (i.kind === "host") return [`reaching ${reachText(i.grant.slice(5), i.host)},`];
+    if (i.kind === "model") return ["using a model,"];
+    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
+    return [`the ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)},`];
+  };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}, so it won't run until you allow it or it changes.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, "You said no to ", ...saidNoTo(saidNo[0]), " so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for, so it won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")}, so this app can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)

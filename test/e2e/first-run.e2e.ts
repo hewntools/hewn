@@ -2890,7 +2890,7 @@ try {
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     await page.goto(`${web}/#/c/host-counter`);
     await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Deny" }).click();
-    const saidNo = page.locator(".info-notice", { hasText: "You said no to letting it connect to api.example.com" });
+    const saidNo = page.locator(".info-notice", { hasText: "You said no to reaching api.example.com, so this app can't run." });
     await saidNo.waitFor();
     await page.locator(".pill", { hasText: "you said no" }).waitFor();
     await page.screenshot({ path: shot("said-no") });
