@@ -13,6 +13,7 @@ import { bindSession, loadOfTicket, recordAsk, takeRenewalLoad } from "./allow-a
 import type { SurfaceHost } from "./host.ts";
 import { body, errorBody, json, readJson, typeOf, validated } from "./http.ts";
 import type { Site } from "./site.ts";
+import { PLATFORM_ASSETS } from "./web-files.ts";
 
 /** What a UI page may do: run its scripts and forms, open links and downloads. Never allow-same-origin. */
 export const UI_SANDBOX = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
@@ -60,8 +61,6 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   for (const c of [setCookie].flat()) headers.append("set-cookie", c);
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
-
-const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "widget-own.js", "widget-frame.js", "ascii.js", "session.js", "cap-ref.js"]);
 
 /**
  * The policy of the frame a tool's own widget is drawn in. It lets Hewn's two script files run and nothing else: no

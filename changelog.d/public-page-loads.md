@@ -1,3 +1,3 @@
 ### Fixes
 
-- **Hewn on your public address opens after many reloads.** Through a tunnel or a proxy, every visitor counts as one, and each page load fetched dozens of files under the limit for requests. A few devices reloading in the same minute could leave the page on its loader. The files of the web client now have a limit of their own, which fits more than a hundred loads a minute. See [Using Hewn from anywhere](docs/remote-access.md).
+- **Pages on the public address load after many reloads.** Every page load asks for dozens of files, and through a tunnel or a proxy all your devices share one address. A few reloads in a minute could hit the request limit and leave the page on the loader. The web client files now count apart, under a limit that fits more than a hundred loads a minute. To count each device on its own, see [Proxy secret](docs/remote-access.md#only-through-your-proxy-hewn_proxy_secret).

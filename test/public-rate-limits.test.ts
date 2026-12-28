@@ -35,7 +35,23 @@ test("the web client's files don't use up the requests a page makes, and a hundr
 test("only a read of a web client file counts as one: a write, the page, the API and the other paths keep their limits", () => {
   const limiter = new RateLimiter({ ...RULES, web: { perClient: 2, total: 100, windowMs: 60_000 } });
   for (const path of ["/", "/api/home"]) assert.ok(passes(limiter, path));
-  for (const [path, method] of [["/app.js", "POST"], ["/app/../api/home", "GET"], ["/app/home.js/x", "GET"], ["/api/app.js", "GET"], ["/tools/x/app.js", "GET"]])
-    assert.equal(passes(limiter, path, method), false, `${method} ${path}`);
+  const others = [
+    ["/app.js", "POST"],
+    ["/app.js", "OPTIONS"],
+    // Names no file of the web client has: a made-up one is a request like any other.
+    ["/made-up.js", "GET"],
+    ["/app/made-up.js", "GET"],
+    ["/_platform/made-up.css", "GET"],
+    ["/index.html", "GET"],
+    // Paths that only look like one, as the gate reads them.
+    ["/app/../api/home", "GET"],
+    ["/app/%2e%2e/api/home", "GET"],
+    ["//app.js", "GET"],
+    ["/app.js/", "GET"],
+    ["/app/home.js/x", "GET"],
+    ["/api/app.js", "GET"],
+    ["/tools/x/app.js", "GET"],
+  ];
+  for (const [path, method] of others) assert.equal(passes(limiter, path, method), false, `${method} ${path}`);
   assert.ok(passes(limiter, "/app/home.js", "HEAD"));
 });

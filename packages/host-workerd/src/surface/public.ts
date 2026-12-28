@@ -7,6 +7,7 @@
 import { PACK_PATH } from "@hewntools/core/platform/submissions.ts";
 import { OLD_SKILL_URLS, SKILL_URL } from "@hewntools/core/skill.ts";
 import { OAUTH_PATHS } from "./oauth.ts";
+import { PLATFORM_ASSETS, PUBLIC_FILES, WEB_CODE } from "./web-files.ts";
 
 /** Header the public listener sets on everything it forwards (local requests never need it). */
 export const PUBLIC_HEADER = "x-hewn-public";
@@ -62,7 +63,7 @@ export const RULES: Record<string, Rule> = {
    * each again on every load (no-cache), and behind a tunnel or a proxy every visitor has the same address. This fits
    * more than a hundred page loads a minute, and the requests the pages make keep their own limit.
    */
-  static: { perClient: 12_000, total: 30_000, windowMs: MIN },
+  static: { perClient: 8000, total: 20_000, windowMs: MIN },
   /**
    * Share links, per address: a person installs a tool now and then; a token can't be guessed, and
    * this keeps anyone from trying. The total is only a backstop, so busy addresses can't use it up.
@@ -76,11 +77,13 @@ export const RULES: Record<string, Rule> = {
   shareLink: { perClient: 30, total: Infinity, windowMs: 10 * MIN },
 };
 
-/** A file of the web client, the same for every visitor: a module, a style sheet, an icon or a logo (never the page itself, `/`). */
-const WEB_FILE = /^\/(?:app\/[\w-]+\.js|[\w-]+\.(?:js|css|svg|webmanifest)|icons\/[\w-]+\.png|logos\/[\w.-]+\.svg|_platform\/[\w.-]+\.(?:js|css))$/;
+/** The web client's own files (not the page itself, `/`), and the shared design system's, by name. */
+const WEB_FILES = new Set([...WEB_CODE.filter((f) => f !== "index.html"), ...PUBLIC_FILES, ...[...PLATFORM_ASSETS].map((f) => `_platform/${f}`)]);
+/** A file of the web client, the same for every visitor: one it names, or an agent logo (web/logos/, which the host can't list). */
+const isWebFile = (path: string) => WEB_FILES.has(path.slice(1)) || /^\/logos\/[a-z0-9-]+\.svg$/.test(path);
 
-const ruleFor = (path: string, method = "GET") =>
-  (method === "GET" || method === "HEAD") && WEB_FILE.test(path) ? "static"
+const ruleFor = (path: string, method: string) =>
+  (method === "GET" || method === "HEAD") && isWebFile(path) ? "static"
   : path.startsWith(PACK_PATH) ? "pack" : path === "/register" ? "register" : path === "/authorize" ? "authorize" : path === "/authorize/poll" ? "poll" : path === "/token" || path === "/revoke" ? "token" : path === "/mcp" ? "mcp"
   : path === "/auth" || path.startsWith("/passkey/") ? "signin" : path.startsWith(SHARE_PREFIX) ? "share" : PUBLIC_PATHS.has(path) ? "metadata" : "web";
 
