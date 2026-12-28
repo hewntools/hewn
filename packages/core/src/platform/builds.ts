@@ -84,6 +84,8 @@ export interface BuildView {
   /** What the builder's host charged for it, all attempts ("12 points"). Absent: no charge (a builder on the owner's own account). */
   charge?: { amount: number; unit: string };
   instructions?: string;
+  /** An install whose sample data stopped: the call that stopped it and why (the app went live empty). */
+  sampleFailed?: { operation: string; error: string };
 }
 
 export interface BuildProgress {
@@ -2726,6 +2728,9 @@ export class Builds extends Domain {
     // Builds made on a 0.4.9 pre-release logged "(screenshot with the sample data)", and their logs keep it.
     if (b.log.some((l) => /\(screenshot (attached|with the sample data)/.test(l))) view.screenshot = true;
     if (b.log.some((l) => /\(widget sheet attached/.test(l))) view.widgetSheet = true;
+    // The step afterInstall writes when an install's sample data stops (sharing.ts): the build page says so, with Ask builder to fix.
+    const sample = b.log.map((l) => /sample data stopped at call \d+ \(([^)]*)\): (.*?)(?:; none of it was kept)?$/s.exec(l)).find(Boolean);
+    if (sample) view.sampleFailed = { operation: sample[1], error: sample[2] };
     const step = this.stepState(b.id);
     if (step && (b.status === "waiting" || b.status === "open" || b.status === "building" || b.status === "validating")) view.step = step;
     const tests = testCounts(b.log);

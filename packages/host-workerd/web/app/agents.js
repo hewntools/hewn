@@ -219,7 +219,8 @@ async function jobPicker({ thenModel = false } = {}) {
       tile: agentTileOf(t, 28),
       // Hewn's Docker image downloads one that isn't there when it's picked: its words say so.
       disabled: !ready(t) && !t.fetchable,
-      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word}, signed in`,
+      // A fix that is a whole sentence ("Claude Code in Docker is not signed in.") has the command on a line of its own.
+      sub: !ready(t) ? (fixCommand(t) ? (/[.!?]$/.test(t.fix ?? "") ? h("span", { class: "stack-sm" }, h("span", {}, t.fix), h("code", {}, fixCommand(t))) : [`${t.fix}: `, h("code", {}, fixCommand(t))]) : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word}, signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];

@@ -16,7 +16,10 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
+/** How long an install from Get started is looked at for going live, to take Get started on past its door. */
+const READY_WAIT_MS = 15 * 60_000;
+
+export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef, wentLive };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -325,8 +328,10 @@ function named(ref, conn) {
  * updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, behind = [], behindAs = {}, updating = [] } = {}) {
-  const box = h("div", { class: cls });
+  // Drawn once Official Apps answer, so a connection reads as one ("the ◎ GitHub connection") and never as its id first.
+  const box = h("div", { class: cls, hidden: true });
   const said = (cards) => {
+    box.hidden = false;
     const on = (id) => cards.find((x) => x.id === id);
     // From Get started (`guide`), the page it links to keeps the way back there.
     const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
@@ -351,8 +356,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
-  said([]);
-  api("/hub").then((r) => said(r.tools ?? []), () => {});
+  api("/hub").then((r) => said(r.tools ?? []), () => said([]));
   return box;
 }
 
@@ -363,7 +367,17 @@ const GET_STARTED = "get-started";
  * The way back to Get started (#679, 679-return): its icon and name, and Back to Get started. Over Official Apps when
  * Get started led there, and over an install's ready page that came from it.
  */
-const guideStrip = (gs) =>
+/**
+ * Installs from Get started's ready way in that this page looks at for going live, by build: `save` takes Get started past
+ * its door (once), `saved` is that call once made. The build's page saves as soon as it shows the app ready, and Back to
+ * Get started waits for the call, so Get started never opens at its door after the app went live.
+ */
+const pastDoor = new Map();
+/** The build's page saw the install go live: take Get started past its door now (null when it isn't such an install). */
+const wentLive = (buildId) => pastDoor.get(buildId)?.save() ?? null;
+
+/** `buildId`: the build page's install, whose going live Back waits to have saved (up to 3 s). */
+const guideStrip = (gs, buildId) =>
   h(
     "div",
     { class: "guide-strip", role: "region", "aria-label": "Get started" },
@@ -371,7 +385,22 @@ const guideStrip = (gs) =>
     // bare-name: the strip's label beside Get started's own icon.
     h("b", {}, "Get started"),
     h("span", { class: "grow" }),
-    h("a", { class: "btn primary sm", href: `#/app/${GET_STARTED}` }, "Back to ", capRef(gs, GET_STARTED, { size: 16 }), " ›"),
+    h(
+      "a",
+      {
+        class: "btn primary sm",
+        href: `#/app/${GET_STARTED}`,
+        onclick: (e) => {
+          const saving = buildId && pastDoor.get(buildId)?.saved();
+          if (!saving) return;
+          e.preventDefault();
+          Promise.race([saving, new Promise((r) => setTimeout(r, 3000))]).then(() => go(`#/app/${GET_STARTED}`));
+        },
+      },
+      "Back to ",
+      capRef(gs, GET_STARTED, { size: 16 }),
+      " ›",
+    ),
   );
 
 /**
@@ -418,26 +447,32 @@ async function installSheet(p, opts = {}) {
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          if (!open && !stay) {
+          // Every install but Connect's opens its build's page at once (B5), Get started's too: a tool that
+          // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
+          if (!stay) {
+            if (open) {
+              let saved = null;
+              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+              pastDoor.set(b.buildId, { save, saved: () => saved });
+              settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
+            }
             waited(false);
             close(null);
-            return goOn(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
+            return goOn(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
           }
-          // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
-          // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
-          // past its door.
+          // Connect's way in: Install waits, and what comes next happens only if the sheet is still open and the owner
+          // is still on the page where they pressed Install.
           let here = false;
           const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
           const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-          if (open && done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
           const sheetOpen = dlg.open;
           stayed();
           waited(false);
           const next = afterWait(done, { sheetOpen, stillHere: here });
-          // Connect's path: the live build, for its next sheet.
-          if (stay && next === "tool") return close(done);
+          // The live build, for its next sheet.
+          if (next === "tool") return close(done);
           if (sheetOpen) close(null);
-          if (next) go(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
+          if (next) go(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();

@@ -830,7 +830,7 @@ describe("Claude Code runs in its home on this Hewn: no copy of your login", () 
 
   test("never signed in: it stops before it starts, in words that say where to go and the command, this Hewn's home in front", async () => {
     const { root, ws } = hewn();
-    await assert.rejects(claudeRunIn(root, ws, "b-1", base), (e: any) => e.notSignedIn === true && e.unavailable === true && e.message === `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: HEWN_HOME=${root} hewn builder sign-in claude`);
+    await assert.rejects(claudeRunIn(root, ws, "b-1", base), (e: any) => e.notSignedIn === true && e.unavailable === true && e.message === `Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:\nHEWN_HOME=${root} hewn builder sign-in claude`);
     rmSync(root, { recursive: true, force: true });
   });
 

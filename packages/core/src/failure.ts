@@ -73,7 +73,8 @@ function explainLog(log: string[]): BuildFailure {
   const attempts = log.map((l) => Number(/^attempt (\d+):/.exec(l)?.[1] ?? 0));
   const attempt = Math.max(0, ...attempts) || undefined;
   const maxAttempts = summary ? Number(summary[1]) : undefined;
-  const builderFailed = [...log].reverse().map((l) => /builder (\S+) failed: (.*)$/.exec(l)).find(Boolean);
+  // Its words whole: Hewn's own put the fact and what to do on lines of their own.
+  const builderFailed = [...log].reverse().map((l) => /builder (\S+) failed: ([\s\S]*)$/.exec(l)).find(Boolean);
   const meta = { ...(attempt ? { attempt } : {}), ...(maxAttempts ? { maxAttempts } : {}) };
 
   const msg = cause ?? "";
@@ -95,9 +96,18 @@ function explainLog(log: string[]): BuildFailure {
   if (refused) return say("Not built", refused[1].trim() || "The builder declined it.");
   // The builder's sign-in (a build's copy of yours) stopped working, or runs out too soon to start: its own words say what to do.
   if (/sign-in (was renewed|kept being renewed|runs out within)/.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
+  // A renewal another run left partway, or the Keychain not answering: nothing to fix, only to try again soon, in its words.
+  if (/^A run that renewed the Claude Code sign-in stopped partway\./.test(msg)) return say("The builder's sign-in needs renewing", msg.trim());
+  if (/^The Keychain didn't answer when the Claude Code keychain was opened\./.test(msg)) return say("The builder couldn't start", msg.trim());
   const signIn = /^not signed in: ([\s\S]*)$/.exec(msg);
   // Hewn's own words, ending with the command that signs it in: whole, never cut short of it.
-  if (signIn) return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta, notSignedIn: true };
+  if (signIn) {
+    // The fact once, as the title; then the step and the command (the steward's ruling on #900's follow-up).
+    const [fact, ...rest] = signIn[1].trim().split("\n");
+    if (rest.length && / is not signed in\.$/.test(fact)) return { title: "The builder isn't signed in", detail: rest.join("\n"), ...meta, notSignedIn: true };
+    if (rest.length && / sign-in stopped working\.$/.test(fact)) return { title: fact.replace(/\.$/, ""), detail: rest.join("\n"), ...meta, notSignedIn: true };
+    return { title: "The builder isn't signed in", detail: signIn[1].trim(), ...meta, notSignedIn: true };
+  }
   const unused = /^sign-in unused: ([\s\S]*)$/.exec(msg);
   if (unused) return say("Claude Code didn't use its sign-in", unused[1].trim());
   const key = /^key refused: ([\s\S]*)$/.exec(msg);
