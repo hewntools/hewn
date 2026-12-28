@@ -267,6 +267,11 @@ export const enc = encodeURIComponent;
 /** A sentence's end: . ! or ? before a space or the end, but not the dot of e.g., i.e., etc., vs. or cf. */
 const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
 /** A description's first sentence (cut at 200 characters), and the rest. */
+/** A description's first sentence, whole: never cut short (the install sheet's Operations fold wraps it). */
+export const firstSentence = (d) => {
+  const t = (d ?? "").trim();
+  return FIRST_SENTENCE.exec(t)?.[0] ?? t;
+};
 export const summaryOf = (d) => {
   const t = (d ?? "").trim();
   const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;
@@ -653,6 +658,22 @@ export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
   const ref = h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
   // The punctuation right after a name stays on its line: no line starts with a comma. A list goes through refList.
   return after ? keepWith(ref, after) : ref;
+}
+/**
+ * An update's failure title (failure.ts) with the app named by glyph and name: this one (`own`) in "◎ Kid Quotes changed
+ * while this update waited", the one it waited for in "The update of the ◎ GitHub connection failed", found among
+ * `all` by the name the title holds. Any other title, or a name no app has now, stays as written.
+ */
+export function updateFailTitle(title, all, own) {
+  if (!title) return title;
+  const changed = / changed while this update waited$/.exec(title);
+  if (changed && own) return [capRef(own), changed[0]];
+  const of = /^The update of (?:the (.+) connection|(.+)) (failed|was stopped)$/.exec(title);
+  if (!of) return title;
+  const name = of[1] ?? of[2];
+  const c = [...(all?.values?.() ?? [])].find((x) => x.name === name && (of[1] ? x.kind === "connection" : x.kind !== "connection"));
+  if (!c) return title;
+  return ["The update of ", of[1] ? ["the ", capRef(c), " connection"] : capRef(c), ` ${of[3]}`];
 }
 /** A name and the punctuation right after it, on one line. */
 export const keepWith = (el, after) => h("span", { class: "cap-ref-with" }, el, after);

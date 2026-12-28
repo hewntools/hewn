@@ -65,15 +65,18 @@ describe("seeds", () => {
   });
 
   test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
+    // Each call with what it does and its description, from Official Apps' GitHub before you have it, from yours after.
+    const desc = (name: string, v: number) => (JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).operations as { name: string; version: number; description: string }[]).find((o) => o.name === name && o.version === v)!.description;
+    const GITHUB_READS = [{ kind: "read", description: desc("get_account", 1) }, { kind: "read", description: desc("list_issues", 1) }, { kind: "read", description: desc("get_issue", 2) }];
     const shelf = readShelf(SEEDS).tools;
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
     assert.deepEqual([card("issue-tracker").kind, card("issue-tracker").missing, card("github").kind, card("habits").missing], ["capability", ["github"], "connection", []]);
     assert.deepEqual(t.platform.hubDetail(USER, shelf, "issue-tracker").missing, ["github"]);
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null }]);
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools, [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: false, effect: null, ops: GITHUB_READS }]);
     await installFrom(t.platform, join(SEEDS, "github"));
     assert.deepEqual(card("issue-tracker").missing, []);
     // Once you have GitHub, its pill says what the calls do: both only read.
-    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read" });
+    assert.deepEqual((await t.platform.hubStage(USER, shelf, "issue-tracker")).asks.tools[0], { id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@2"], installed: true, effect: "read", ops: GITHUB_READS });
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
@@ -783,6 +786,8 @@ describe("seeds", () => {
         assert.ok(fl.some((f: { sample?: string; refreshed_at: string | null }) => !f.sample && f.refreshed_at), "a real read, so the page stops saying they're sample issues");
         await call("issue-tracker", "set_note", { repo: "acme/garden-app", number: 15, priority: "high" });
         assert.deepEqual(await call("issue-tracker", "sample_rows"), { rows: 8 }, "not #15, nor the repository it is in");
+        // Kept, but still made up: the daily brief, which goes to the owner's real chat, never names it.
+        assert.doesNotMatch(JSON.stringify((await call("issue-tracker", "brief_lines")).lines), /garden-app/, "no made-up issue reaches Telegram");
         assert.deepEqual(await call("issue-tracker", "remove_sample_data"), { removed: 8, follows: 1, issues: 7 });
         const left = (await call("issue-tracker", "list_issues", { state: "all" })).issues.map((i: { repo: string; number: number }) => `${i.repo}#${i.number}`);
         assert.deepEqual(left.sort(), ["acme/garden-app#15", "o/r#1"]);
@@ -1674,7 +1679,7 @@ describe("seeds", () => {
       /** Daily Brief on its own, with the lines `answers` gives by tool (a tool not in it isn't there), and what it sends. */
       const alone = (answers: Record<string, { id: string; label: string; text: string }[]>) => {
         const db = new DatabaseSync(":memory:");
-        db.exec(readFileSync(join(SEEDS, "daily-brief/migrations/001_init.sql"), "utf8"));
+        for (const f of readdirSync(join(SEEDS, "daily-brief/migrations")).sort()) db.exec(readFileSync(join(SEEDS, "daily-brief/migrations", f), "utf8"));
         const sent: unknown[] = [];
         const ctx = {
           db,
@@ -3589,8 +3594,10 @@ describe("seeds", () => {
     await t.platform.startOver(USER, "daily-brief", { confirm: "daily-brief", sample: true });
     assert.deepEqual(await call("daily-brief", "sample_rows"), { rows: 2 });
     const sent = (await call("daily-brief", "list_sent")).sent;
-    assert.deepEqual(sent.map((b: { lines: number; to: string; error: string | null }) => [b.lines, b.to, b.error]), [[5, "your chat", null], [4, "your chat", null]]);
-    assert.equal((await call("daily-brief", "widget_brief")).sent.when, "Yesterday");
+    assert.deepEqual(sent.map((b: { lines: number; error: string | null; sample?: true }) => [b.lines, b.error, b.sample]), [[5, null, true], [4, null, true]], "each says it's a sample, so the page never shows it as sent");
+    const w = await call("daily-brief", "widget_brief");
+    assert.deepEqual([w.sent.when, w.sent.to, w.sent.sample], ["Yesterday", "Sample brief", true], "the widget says sample, not where it went");
+    assert.match(w.text, /^Sample brief for yesterday, never sent: /);
     await assert.rejects(call("daily-brief", "record_sample_brief", { days_ago: 1 }), /Only sample data can record a brief that was never sent/);
     assert.deepEqual(await call("daily-brief", "remove_sample_data"), { removed: 2 });
     assert.equal((await call("daily-brief", "widget_brief")).none, true);
@@ -3601,6 +3608,11 @@ describe("seeds", () => {
     t.platform.approveGrants(USER, "aurora-watch");
     await t.platform.startOver(USER, "aurora-watch", { confirm: "aurora-watch", sample: true });
     assert.deepEqual(await call("aurora-watch", "sample_rows"), { rows: 7 }, "6 nights and the place");
+    // Until the owner chooses a place, the page and the widget say it's the sample place, whatever night it is.
+    assert.equal((await call("aurora-watch", "get_place")).sample, true);
+    const w = await call("aurora-watch", "widget_aurora", {});
+    assert.deepEqual([w.sample, w.place], [true, "Tromsø (sample)"]);
+    assert.match(w.text, /Tromsø is the sample place until you choose yours\.$/);
     const nights = (await call("aurora-watch", "list_nights", { limit: 60 })).nights;
     assert.ok(nights.length === 6 && nights.every((n: { sample?: boolean }) => n.sample === true), "each made-up night says it's a sample, so the page doesn't say when it was read");
     // A fetch as the schedule or the page makes it, on the sample place (the payloads stand in for NOAA and MET Norway).
@@ -3614,6 +3626,8 @@ describe("seeds", () => {
     // Chosen again by the owner, the place is theirs, and so is a night fetched after.
     await t.platform.startOver(USER, "aurora-watch", { confirm: "aurora-watch", sample: true });
     await call("aurora-watch", "set_place", { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" });
+    assert.equal((await call("aurora-watch", "get_place")).sample, undefined, "chosen by the owner, even the same place: no longer the sample place");
+    assert.equal((await call("aurora-watch", "widget_aurora", {})).sample, undefined);
     await call("aurora-watch", "fetch_tonight", fetched);
     assert.deepEqual(await call("aurora-watch", "remove_sample_data"), { removed: 5, nights: 5, places: 0 });
     assert.deepEqual((await call("aurora-watch", "list_nights", { limit: 60 })).nights.map((n: { night_date: string }) => n.night_date), ["2026-02-14"]);

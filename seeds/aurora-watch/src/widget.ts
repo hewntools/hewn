@@ -199,7 +199,17 @@ function ribbon(f: Forecast, place: Place) {
   return { slots, need: Math.round((need.good / top) * 100), needKp: fmtKp(need.good) };
 }
 
-export function widgetData(place: Place | null, f: Forecast | null, nowMs: number, date?: string) {
+/**
+ * `sample`: the place is still the one the sample data chose. What the widget shows is the sample place, not yours,
+ * real forecast or not: its name says so, and a line under it, until you choose your place.
+ */
+export function widgetData(place: Place | null, f: Forecast | null, nowMs: number, date?: string, sample = false) {
+  const d = widgetCore(place, f, nowMs, date) as Record<string, unknown>;
+  if (!sample || !place) return d;
+  return { ...d, sample: true, place: `${place.name} (sample)`, text: `${d.text} ${place.name} is the sample place until you choose yours.` };
+}
+
+function widgetCore(place: Place | null, f: Forecast | null, nowMs: number, date?: string) {
   if (!place) {
     return {
       text: "No place chosen yet: choose where you watch from in Aurora Watch, and it rates each night's chances there.",

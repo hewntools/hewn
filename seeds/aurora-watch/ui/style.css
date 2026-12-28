@@ -59,6 +59,7 @@
 .place-bar h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .place-meta { display: flex; flex-wrap: wrap; gap: 0 var(--s4); margin-top: 2px; font-size: var(--fs-sm); color: var(--text-2); }
 .place-meta .num { font-size: var(--fs-xs); color: var(--text-2); }
+.place-sample { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
 button.quiet { background: transparent; border-color: var(--border-strong); color: var(--text-2); }
 button.quiet:hover { color: var(--text); }
 

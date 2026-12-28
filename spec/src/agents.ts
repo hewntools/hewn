@@ -252,6 +252,7 @@ const OUT = {
             severity: { type: "string", enum: ["danger", "warn", "info"], description: "danger: something is stopped or refused until the owner acts; warn: it waits for the owner; info: it only tells" },
             at: text("When it began, where Hewn knows (ISO 8601)"),
             link: text("Where the owner deals with it in Hewn's web client"),
+            command: text("The command its detail says to run, in a terminal on the machine that runs Hewn (Claude Code's sign-in, builder-sign-in): there only then"),
           },
           ["kind", "title", "detail", "severity", "link"],
         ),
