@@ -305,9 +305,14 @@ function goToNeeded(id, cards, { guide = false, cls = "sm", describedBy = null, 
       ...(close ? { onclick: () => close() } : {}),
     },
     "Go to ",
-    toolRef(id, { shelf: cards }, { size: 16 }),
-    conn ? " connection" : "",
+    named(toolRef(id, { shelf: cards }, { size: 16 }), conn),
   );
+}
+
+/** "◎ GitHub connection": the word after the name in the name's own run, so it sits a word space on (no gap of the button's). */
+function named(ref, conn) {
+  if (conn) ref.lastElementChild?.append(" connection");
+  return ref;
 }
 
 /**

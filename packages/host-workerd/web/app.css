@@ -561,6 +561,11 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* "Install ◎ GitHub": the glyph 6px from the name, as inline, the two centred on the button's line (no install mark). */
 .install-first-btn .cap-ref { display: inline-flex; align-items: center; --cap-lift: 0px; }
 .install-first-btn .cap-ref > .app-icon { top: 0; }
+/* An install sheet whose primary goes to what the app needs: on a phone its footer doesn't fit one row, so both stack full
+   width, the primary on top. Other footers keep their row. */
+@media (max-width: 640px) {
+  .install-sheet > .actions:has(.install-first-btn) { flex-direction: column-reverse; align-items: stretch; }
+}
 /* What an app needs, on its page and install sheet: a name is never broken inside. */
 .install-first > span, .install-first .cap-ref { overflow-wrap: normal; }
 .install-first .cap-ref { white-space: nowrap; }
