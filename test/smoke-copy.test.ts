@@ -206,14 +206,14 @@ describe("the copy's ports", () => {
 describe("hewn doctor on a copy", () => {
   const head = ["✔ Hewn          running on port 7801", "! Secrets key   kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets"];
   test("a builder that isn't signed in is what every copy gets: listed, not a failure; any other failure still fails", () => {
-    const unsigned = "✖ Builds apps  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    const unsigned = "✖ Builds apps  Claude Code isn't signed in, so builds stop until it is";
     const fix = "                → hewn builder sign-in claude";
     const copy = doctorOutcome(1, [...head, unsigned, fix, "1 problem, 1 warning."]);
     assert.equal(copy.status, "pass");
     assert.deepEqual(copy.expected, [unsigned]);
     assert.match(copy.summary, /the builder isn't signed in \(a copy never has its sign-in\)/);
     // A doctor from before tools were called apps (#649) says "Builds tools": read alike.
-    const before = "✖ Builds tools  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    const before = "✖ Builds tools  Claude Code isn't signed in, so builds stop until it is";
     assert.deepEqual(doctorOutcome(1, [...head, before, fix, "1 problem, 1 warning."]).expected, [before]);
     const other = doctorOutcome(1, [...head, unsigned, "✖ Sandbox       Seatbelt isn't available", "2 problems, 1 warning."]);
     assert.equal(other.status, "fail");
