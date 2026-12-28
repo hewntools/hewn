@@ -23,6 +23,20 @@ import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from ".
 
 export { infoPage };
 
+/**
+ * Why an app's model can't run, as Info says it, from the model settings (`GET /api/models`): no provider, no model for
+ * its tier, or no secret for the provider. Null for any other reason.
+ */
+function modelMissingLine(m, req) {
+  if (!m || m.host || !req) return null;
+  if (!m.provider) return "No model provider is set up yet.";
+  const prov = m.providers?.find((p) => p.id === m.provider);
+  const label = prov?.label ?? m.provider;
+  if (req.tier && !req.model && !prov?.tiers?.[req.tier]) return `No ${label} model is set for the ${req.tier} tier.`;
+  if (prov && !prov.keySet) return `No ${label} secret is set yet.`;
+  return null;
+}
+
 /** The calls the Info page shows; the rest are in Activity. */
 const CALLS_SHOWN = 10;
 
@@ -296,7 +310,19 @@ async function infoPage(id, { at = null } = {}) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
-  else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));
+  else if (cap.status.missingModel && !pending.some((i) => !i.optional)) {
+    // Info says it in its own words, from the model settings: a fact, then the place that fixes it. Agents keep the
+    // longer text (status.missingModel). One the settings don't explain keeps that text, on a line of its own.
+    const settled = modelMissingLine(m, req);
+    notices.push(
+      h(
+        "div",
+        { class: "notice warn info-notice" },
+        settled ? h("span", { class: "grow" }, settled) : h("span", { class: "grow col" }, h("span", {}, "The model can't run yet."), h("span", { class: "faint" }, cap.status.missingModel)),
+        settled ? h("a", { class: "btn sm primary", href: "#/settings/ai/models" }, "Go to Settings › AI") : h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model"),
+      ),
+    );
+  }
   // Another app it needs that isn't installed: restored, or installed from Official Apps, not changed (#653). Else an
   // installed app no longer has what it calls, and a change fixes it.
   if (cap.status.missingDependencies?.length > 0) {
@@ -441,15 +467,15 @@ async function infoPage(id, { at = null } = {}) {
     const own = ownCap(m, id);
     const unit = modelSpend(m, id).unit;
     const input = h("input", { type: "number", min: 0, step: 1, value: own ?? "", placeholder: "None", class: "model-cap", "aria-label": m.host ? `Monthly cap in ${unit}` : "Monthly cap in USD" });
-    const save = h("button", { class: "sm", disabled: true }, "Save");
-    input.addEventListener("input", () => (save.disabled = input.value.trim() === String(own ?? "")));
-    save.addEventListener("click", async () => {
+    // Saved as it changes (on leaving the box or Enter), as the app's settings are: no Save button.
+    input.addEventListener("change", async () => {
+      if (input.value.trim() === String(own ?? "")) return;
       try {
-        save.disabled = true;
+        input.disabled = true;
         await saveOwnCap(c, m, input.value);
         refresh();
       } catch (e) {
-        save.disabled = false;
+        input.disabled = false;
         fail(e);
       }
     });
@@ -457,7 +483,7 @@ async function infoPage(id, { at = null } = {}) {
       "li",
       { class: "model-cap-row" },
       h("div", { class: "grow" }, h("span", {}, "Monthly cap"), h("span", { class: "sub" }, "For this app, besides the cap for all apps")),
-      h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit), save),
+      h("span", { class: "row tight nowrap" }, !m.host && h("span", { class: "small faint" }, "$"), input, m.host && h("span", { class: "small faint" }, unit)),
     );
   };
   // A site it tried and Hewn blocked: what it tried and how often, with Allow (a new version that declares it) and Ignore.
