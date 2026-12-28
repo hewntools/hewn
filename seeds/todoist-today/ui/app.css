@@ -106,7 +106,7 @@ body { font-family: var(--body); }
 
 @media (max-width: 480px) {
   #fetch-error { flex-wrap: wrap; }
-  #fetch-error > p { flex-basis: 100%; }
+  #fetch-error > p { flex: 1 1 calc(100% - 20px); }
   #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
   .add .when { flex-basis: 7.5em; }
   .hero h1 { font-size: 34px; }

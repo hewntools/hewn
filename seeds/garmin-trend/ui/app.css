@@ -101,7 +101,7 @@ section { margin-top: var(--s6); }
 
 @media (max-width: 480px) {
   #fetch-error { flex-wrap: wrap; }
-  #fetch-error > p { flex-basis: 100%; }
+  #fetch-error > p { flex: 1 1 calc(100% - 20px); }
   #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
   .hero h1 { font-size: 25px; }
   .night-grid { gap: 8px; }

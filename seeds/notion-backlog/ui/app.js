@@ -7,8 +7,10 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  /** Read Notion again when the screen opens on a list older than this. */
-  const STALE_MS = 2 * 60 * 1000;
+  /** How often Notion is read on its own: the listing's suggested schedule, hourly (a page can't read the owner's own). */
+  const SCHEDULE_MS = 3600 * 1000;
+  /** Read Notion again when the screen opens on a list read longer ago than the schedule. */
+  const STALE_MS = SCHEDULE_MS;
   // The link out (#681's pattern): Notion's own mark with the open-in-new icon; its label says where it goes.
   const OUT = `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/></svg><svg class="ne" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>`;
   /** Only Notion's own pages are linked. */
@@ -181,20 +183,35 @@
     const blank = !!data.error && data.refreshed_at === null && !data.saved;
     $("count").parentElement.hidden = blank;
     $("calm").hidden = blank || (data.refreshed_at === null && !data.saved) || data.count > 0;
-    // Only a line that needs you: a sample list, or one read a day or more ago.
-    $("fetched").textContent = data.saved ? "These are sample items." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 86400000 ? `Notion read ${ago(data.refreshed_at)}.` : "";
-    $("fetch-error").hidden = !data.error;
+    // Only a line that needs you: a sample list, or a read older than twice the schedule.
+    $("fetched").textContent = data.saved ? "These are sample items until Notion is read." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Notion read ${ago(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
-    sayWithLink($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
+    failed(!data.error ? "" : ACT.includes(data.error) ? data.error : "Notion couldn't be read.");
     // Not shared: the step in Notion, folded under the line.
     $("fetch-share").hidden = data.error !== ACT[2];
   }
 
-  async function refresh(quiet) {
-    $("refresh").disabled = true;
+  /** The notice above the items for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function failed(line) {
+    $("fetch-error").hidden = !line;
+    sayWithLink($("fetch-error-text"), line);
+    if (!line) $("fetch-share").hidden = true;
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Notion", NOTION), " connection");
+  }
+
+  /** A read of Notion: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
+  async function refresh() {
+    const button = $("refresh");
+    button.disabled = true;
+    button.textContent = "Reading…";
     const r = await call("refresh", {});
-    $("refresh").disabled = false;
-    if (r.error) return quiet || toast(r.error);
+    button.disabled = false;
+    button.textContent = "Refresh";
+    if (r.error) {
+      $("fetch-share").hidden = true;
+      return failed(r.error);
+    }
     data = r.result;
     showList();
   }
@@ -252,8 +269,8 @@
     if (p) pick(p.getAttribute("data-pick"), p.getAttribute("data-db"));
   });
   $("add").addEventListener("submit", add);
-  $("refresh").addEventListener("click", () => refresh(false));
-  $("retry").addEventListener("click", () => refresh(false));
+  $("refresh").addEventListener("click", () => refresh());
+  $("retry").addEventListener("click", () => refresh());
   $("pick-retry").addEventListener("click", () => showPick());
   $("change").addEventListener("click", showPick);
   $("pick-cancel").addEventListener("click", showList);
@@ -268,6 +285,6 @@
     if (!data.database) return showPick();
     showList();
     // An old list: read Notion again, quietly; what's kept stays if it can't be. The sample's database isn't in Notion.
-    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
+    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh();
   })();
 })();
