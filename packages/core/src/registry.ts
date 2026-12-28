@@ -694,17 +694,18 @@ export class Registry {
    * The owner's OK for the versions stored before it was kept (#869), once, from what the store kept, by the rule a
    * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
    * no agent's in its retries (an owner's Retry of an agent's build is that agent's) whose code is all new (an install
-   * or an update, builder "bundle") or the first version, or else built on a version with the OK. A version with an
-   * operation that acts in the owner's name (hitl, or deprecated for one) gets it only when approved on review: builders
-   * of an earlier 0.5.0 candidate were told not to ask before a page's hitl call, so its page keeps Hewn's sheet until
-   * the owner presses OK this version.
+   * or an update, builder "bundle") or the first version, or else built on a version with the OK. An install or an
+   * update from Official Apps has it whatever it does: no agent wrote its code. Any other version with an operation that
+   * acts in the owner's name (hitl, or deprecated for one) has no OK, approved on review or not: builders of an earlier
+   * 0.5.0 candidate were told not to ask before a page's hitl call, so its page keeps Hewn's sheet until the owner
+   * presses OK this version.
    */
   private ownerOkFromBuilds() {
     const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
     const builds = new Map((this.db.prepare("SELECT id, requested_by, request, base_version, builder FROM builds").all() as Row[]).map((r) => [r.id as string, r]));
     const request = (r: Row | undefined) => {
       try {
-        return (r ? JSON.parse(r.request) : {}) as { retryOf?: string; autoRetryOf?: string; manifestOnly?: unknown; filesOnly?: unknown };
+        return (r ? JSON.parse(r.request) : {}) as { retryOf?: string; autoRetryOf?: string; manifestOnly?: unknown; filesOnly?: unknown; source?: { from?: string } };
       } catch {
         return {};
       }
@@ -735,7 +736,8 @@ export class Registry {
       const r = request(b);
       const allNew = b?.builder === "bundle" && r.manifestOnly !== true && !r.filesOnly;
       const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
-      const yes = approved.has(v.build_id) || (!actsForOwner(v.manifest) && ownersOwn(v.build_id) && (allNew || base !== false));
+      const official = allNew && r.source?.from === "hub";
+      const yes = official || (!actsForOwner(v.manifest) && (approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false))));
       ok.set(`${v.capability_id}:${v.version}`, yes);
       set.run(yes ? 1 : 0, v.capability_id, v.version);
     }

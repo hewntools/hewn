@@ -50,31 +50,35 @@ test("a version is read from the database once, shared, and forgotten with its t
   }
 });
 
-test("a version stored before the owner's OK was kept, with an operation that acts in the owner's name, gets it only when approved on review (#845)", () => {
+test("a version stored before the owner's OK was kept, with an operation that acts in the owner's name, gets it only when it came from Official Apps, approved on review or not (#845)", () => {
   const dir = mkdtempSync(join(tmpdir(), "hewn-registry-"));
   try {
     const sql = nodeSql(join(dir, "hewn.db"));
     const before = new Registry(sql);
     before.insertCapability({ id: "post", name: "Post", purpose: "p", createdBy: "user" });
     const op = (name: string, extra: object = {}) => ({ name, version: 1, description: "d", inputSchema: { type: "object" }, outputSchema: { type: "object" }, sideEffect: "write", ...extra });
-    // The owner's install with a hitl operation; the owner's change on it with none; an agent's with one, approved on
-    // review; the owner's with an old operation deprecated for a hitl one; the owner's with none, on a version without
-    // the OK (keeps that).
+    // The owner's install from a file with a hitl operation; the owner's change on it with none; an agent's with one,
+    // approved on review; the owner's with an old operation deprecated for a hitl one; the owner's with none, on a
+    // version without the OK (keeps that); an update from Official Apps with a hitl operation (no agent's code); the
+    // owner's quick change on it (not all new: the rule for a hitl operation holds).
+    const hub = { source: { from: "hub", id: "post", version: 3 } };
     const made = [
-      ["hitl", "bundle", [op("post", { hitl: true })]],
-      ["plain", "test", [op("get")]],
-      ["approved", "test", [op("post", { hitl: true })]],
-      ["deprecated", "test", [op("post", { version: 1, deprecated: { replacement: "post@2" } }), { ...op("post", { hitl: true }), version: 2 }]],
-      ["after", "test", [op("get")]],
+      ["hitl", "bundle", [op("post", { hitl: true })], {}],
+      ["plain", "test", [op("get")], {}],
+      ["approved", "test", [op("post", { hitl: true })], {}],
+      ["deprecated", "test", [op("post", { version: 1, deprecated: { replacement: "post@2" } }), { ...op("post", { hitl: true }), version: 2 }], {}],
+      ["after", "test", [op("get")], {}],
+      ["official", "bundle", [op("post", { hitl: true })], hub],
+      ["official-quick", "bundle", [op("post", { hitl: true })], { ...hub, manifestOnly: true }],
     ] as const;
-    made.forEach(([id, builder, operations], i) => {
-      before.insertBuild({ id, capabilityId: "post", kind: "modify", request: {}, requestedBy: id === "approved" ? "claude-code" : "web", baseVersion: i ? i : null, builder });
+    made.forEach(([id, builder, operations, request], i) => {
+      before.insertBuild({ id, capabilityId: "post", kind: "modify", request, requestedBy: id === "approved" ? "claude-code" : "web", baseVersion: i ? i : null, builder });
       before.insertVersion({ capabilityId: "post", version: i + 1, manifest: { id: "post", name: "Post", purpose: "p", operations } as any, contentHash: id, buildId: id, ownerOk: true });
     });
     before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "post", detail: "approved" });
     sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
     const after = new Registry(sql);
-    assert.deepEqual([1, 2, 3, 4, 5].map((v) => after.getVersion("post", v)!.ownerOk), [false, false, true, false, false]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((v) => after.getVersion("post", v)!.ownerOk), [false, false, false, false, false, true, false]);
     sql.close?.();
   } finally {
     rmSync(dir, { recursive: true, force: true });
