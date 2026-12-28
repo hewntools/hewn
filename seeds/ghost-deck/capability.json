@@ -224,13 +224,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
@@ -307,13 +300,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
@@ -596,13 +582,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
@@ -679,13 +658,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
@@ -1033,13 +1005,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
@@ -1116,13 +1081,6 @@
                       "null"
                     ],
                     "description": "When it went out, or goes out for a scheduled post."
-                  },
-                  "words": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "description": "How many words it has; null when the connection didn't say."
                   }
                 }
               },
