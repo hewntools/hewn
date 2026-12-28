@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gift ideas UI: the gift year ring, what's coming up, quick "Save idea", people and a person sheet.
 import { linkHtml } from "./link.js";
-import { birthdayValue, priceText } from "./birthday.js";
+import { birthdayValue, dayFirst, priceText } from "./birthday.js";
 
 const WINDOW_DAYS = 90;
 const YEAR_DAYS = 366;
@@ -66,6 +66,7 @@ function localToday() {
 const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
 const longTodayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 const monthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", timeZone: "UTC" });
+const andList = new Intl.ListFormat(globalThis.hewn?.locale, { type: "conjunction" });
 const shortMonthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
 const monthShortFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" });
 const weekdayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", timeZone: "UTC" });
@@ -202,12 +203,17 @@ function birthdayFields(container, value, what = "Birthday") {
   const parts = value ? value.split("-") : [];
   const [y, m, d] = parts.length === 3 ? parts : ["", parts[0] ?? "", parts[1] ?? ""];
   const yearLabel = what === "Birthday" ? "Birth year (optional)" : "Year (optional, for one that happens once)";
-  container.innerHTML = `
+  const month = `
     <select name="b_month" aria-label="${what} month">
       <option value="">Month</option>
       ${MONTHS.map((name, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${esc(name)}</option>`).join("")}
-    </select>
-    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="${what} day" inputmode="numeric" value="${d ? Number(d) : ""}">
+    </select>`;
+  const day = `
+    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="${what} day" inputmode="numeric" value="${d ? Number(d) : ""}">`;
+  // Day and month in the order the owner's locale writes a date: "8 June" puts the day first.
+  const first = dayFirst(globalThis.hewn?.locale);
+  container.classList.toggle("day-first", first);
+  container.innerHTML = `${first ? day + month : month + day}
     <input type="number" name="b_year" min="1900" max="2100" placeholder="Year" aria-label="${yearLabel}" inputmode="numeric" value="${y ? Number(y) : ""}">`;
 }
 
@@ -452,7 +458,8 @@ function renderAgenda(allGroups) {
     <h3 class="later-head">Later</h3>
     <ul class="later">${later.map((g) => {
       const solo = soloPerson(g);
-      const who = !solo && g.items.some((u) => u.person_name) ? `, ${g.items.map((u) => u.person_name).filter(Boolean).join(", ")}` : "";
+      // One occasion for several people: "Christmas Eve for Ada, Ben and Maya", not a list that reads as four.
+      const who = !solo && g.items.some((u) => u.person_name) ? ` for ${andList.format(g.items.map((u) => u.person_name).filter(Boolean))}` : "";
       const occ = sharedOccasion(g);
       const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>

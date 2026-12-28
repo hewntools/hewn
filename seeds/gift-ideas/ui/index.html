@@ -182,6 +182,7 @@
 
     /* ------------------------------------------------ forms shared */
     .birthday { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr; gap: var(--s2); }
+    .birthday.day-first { grid-template-columns: 0.8fr 1.4fr 1fr; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
     .two > label.field { margin: 0; min-width: 0; }
     .form-actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-top: var(--s3); }
@@ -235,6 +236,7 @@
       .panel { padding: 16px; border-radius: 18px; }
       .two { grid-template-columns: 1fr; }
       .birthday { grid-template-columns: 1fr 0.8fr 1fr; }
+      .birthday.day-first { grid-template-columns: 0.8fr 1fr 1fr; }
       .occ { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "tag title" "tag when" "tag chips"; gap: 2px 12px; }
       .occ.has-x { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "tag title x" "tag when x" "tag chips x"; }
       .occ > .occ-when { flex-direction: row; align-items: baseline; gap: 8px; text-align: left; padding-top: 0; }

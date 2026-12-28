@@ -35,7 +35,7 @@
 <template data-size="small">
   <div class="itw s">
     <p class="k">Ideas</p>
-    {{#any}}<div class="bars">{{#stages}}<div class="b st-{{st}}" aria-label="{{n}} {{label}}"><i style="height:{{ht}}%"></i><span>{{n}}</span></div>{{/stages}}</div>{{/any}}
+    {{#any}}<div class="bars">{{#stages}}<div class="b st-{{st}}" role="img" aria-label="{{label}}, {{n}}"><i style="height:{{ht}}%"></i><span>{{n}}</span></div>{{/stages}}</div>{{/any}}
     {{^any}}<p class="hint">No ideas yet, so open the app to add one.</p>{{/any}}
   </div>
 </template>
