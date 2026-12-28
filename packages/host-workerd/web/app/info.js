@@ -767,7 +767,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
-    return h("li", {}, dotSlot(waiting), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "You said no" : "Asked for, not allowed yet")), actions);
+    return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };
   const ordered = [...items.filter((i) => i.kind === "secret"), ...items.filter((i) => i.kind !== "secret")];
   const allowed = section("Allowed to", h("ul", { class: "list allowed-rows" }, ordered.length ? ordered.map(grantRow) : h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself"))), { order: 2 });
