@@ -566,7 +566,6 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .hub-none { padding: var(--s5) 0; }
 /* From Get started: the connections in a group of their own, under the apps. */
 .hub-group { margin-top: var(--s6); }
-.hub-group > h2 { margin: 0 0 var(--s3); }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .start-options { grid-template-columns: 1fr; } }

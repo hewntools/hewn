@@ -961,6 +961,19 @@ try {
       if (JSON.stringify(inGroup) !== JSON.stringify(conns)) throw new Error(`the Connections group: ${inGroup.join(", ")}, not ${conns.join(", ")}`);
       if ((await page.locator(".hub-card").count()) !== shelf.tools.length - 1) throw new Error(`${await page.locator(".hub-card").count()} cards under Get started's card, not ${shelf.tools.length - 1}`);
       if (await page.locator(".hub-paging button").count()) throw new Error("paging under Get started's card");
+      // The search filters both groups: words only connections have leave the apps out and the group in; words nothing has
+      // say so, with no group.
+      const search = page.getByRole("searchbox", { name: "Search Official Apps" });
+      const appsGrid = page.locator(".hub-grid").first();
+      await search.fill("connection");
+      await page.waitForFunction(() => (document.querySelector(".hub-grid") as HTMLElement | null)?.hidden === true);
+      if ((await conGroup.locator(".hub-card").count()) !== conns.length) throw new Error("a search for connection doesn't keep the Connections group whole");
+      await search.fill("zzqx nothing has this");
+      await page.getByText("None of the Official Apps matches that.").waitFor();
+      if (await conGroup.isVisible()) throw new Error("the Connections group shows with nothing in it");
+      await search.fill("");
+      await appsGrid.locator(".hub-card").first().waitFor();
+      if (!(await conGroup.isVisible())) throw new Error("the Connections group didn't come back");
       await page.screenshot({ path: shot("get-started-install") });
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();

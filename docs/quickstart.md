@@ -80,6 +80,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - If you open an app or reload while an install is on its way, the app shows **Install** again. Pressing it waits for the install already on its way, and starts no second one.
   - Once it's installed, **Open** opens it, and the app's back button goes to Get started.
   - **More in Official Apps** opens Official Apps with **Back to Get started** over it. An app you install there shows as ready with the same way back, which goes on at the steps that come next. **Not now** on what the app can do without opens it with that way back too.
+  - There, every Official App is listed, with the connections in a group of their own under the apps. A connection you install there asks for its secret next.
 - **Build an app**:
   - Choose who [builds your apps](concepts.md#hewns-two-jobs): the agent on this machine that talks each request through with you and builds it.
   - Then describe your first app in the box beside it.
