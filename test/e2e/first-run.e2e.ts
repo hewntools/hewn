@@ -3011,7 +3011,7 @@ try {
       await client.close();
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
-      // Allowed after the agent stopped waiting (a minute, #823): the allow runs it, once, as the owner saw it, and a
+      // Allowed after the agent stopped waiting (about 25 seconds, #823): the allow runs it, once, as the owner saw it, and a
       // toast says it ran. The agent's call again waits again.
       const agent = new Client({ name: "e2e", version: "0" });
       await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
@@ -3023,7 +3023,7 @@ try {
       await banner.getByRole("button", { name: "Review" }).click();
       await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
       await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
-      await page.locator(".toast", { hasText: /^Increment ran on\s*Hitl Counter$/ }).waitFor();
+      await page.locator(".toast", { hasText: /^Increment ran on\s*(HC)?\s*Hitl Counter$/ }).waitFor();
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
       const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });

@@ -129,7 +129,7 @@ When an agent calls an operation marked **destructive**, it waits until you allo
 
 An operation tagged **HITL** acts in your name, such as posting an issue on GitHub or deleting a person from Gift Ideas. It runs at once only when you start it yourself: **Run** on the page of the app in Hewn, the CLI, or a button on the page of the app, which asks you first in Official Apps. Every other call to it waits for you, each time: a call from an agent, a schedule or another app. For a post from Hewn Feedback, the app asks first on its own page, with the subject and the text, and **Post** there posts the issue. Only the input you approved runs: an agent's call changed after your yes waits again. A hitl operation can't be scheduled.
 
-If you allow a HITL call after the agent stopped waiting, **Allow** runs it then, once, with what you saw, and a toast says how it went. It doesn't run if the app changed after it asked. The agent calling again asks you again.
+When you press **Allow once** on a HITL call after the agent stopped waiting, the call runs then, once, with what you saw, and a toast says how it went. It doesn't run if the app changed after the agent asked. The agent calling again asks you again.
 
 <a id="what-agents-see"></a>
 

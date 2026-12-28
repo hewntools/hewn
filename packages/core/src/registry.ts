@@ -347,7 +347,8 @@ CREATE TABLE IF NOT EXISTS confirmations (
   input         TEXT NOT NULL,
   status        TEXT NOT NULL,
   created_at    TEXT NOT NULL,
-  decided_at    TEXT
+  decided_at    TEXT,
+  code_hash     TEXT
 );
 CREATE TABLE IF NOT EXISTS capability_logs (
   capability_id TEXT NOT NULL,

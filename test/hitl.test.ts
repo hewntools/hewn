@@ -181,15 +181,18 @@ describe("hitl: only the owner's own start runs it at once", () => {
 
   test("a hitl call the owner said yes to runs on a fresh deadline, and so do the calls it makes: a late yes leaves the old one too short", async () => {
     t.platform.confirmWaitMs = 5000;
-    const at = await count();
-    // Called with 6 s left of its chain: the wait ends 5 s before that, and post@1, reached through it, takes 1.5 s.
-    const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "take a while" } }, undefined, Date.now() + 6000);
-    await new Promise((r) => setTimeout(r, 300));
-    t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
-    await call;
-    assert.equal(await count(), at + 1);
-    assert.equal(waiting().length, 0);
-    t.platform.confirmWaitMs = 200;
+    try {
+      const at = await count();
+      // Called with 6 s left of its chain: the wait ends 5 s before that, and post@1, reached through it, takes 1.5 s.
+      const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "take a while" } }, undefined, Date.now() + 6000);
+      await new Promise((r) => setTimeout(r, 300));
+      t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+      await call;
+      assert.equal(await count(), at + 1);
+      assert.equal(waiting().length, 0);
+    } finally {
+      t.platform.confirmWaitMs = 200;
+    }
   });
 
   test("an allow after the call stopped waiting runs it, once, with the input the owner saw; a call again asks again (the owner's ruling, 2026-12-28)", async () => {
@@ -219,6 +222,25 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.match(out!.error!.message, /changed after the call was asked for, so it wasn't run$/);
     assert.equal(await count(), at);
     assert.equal(waiting().length, 0);
+  });
+
+  test("a second allow of the same call finds nothing: it ran once", async () => {
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input: { title: "twice" } }), code("awaiting_confirmation"));
+    const [c] = waiting();
+    const first = t.platform.decideConfirmation(WEB_USER, c.id, true);
+    assert.throws(() => t.platform.decideConfirmation(WEB_USER, c.id, true), code("not_found"));
+    assert.equal((await first.ran)?.error, undefined);
+  });
+
+  test("a hitl call reached through another app is not run by a late allow: the app that reached it needs the result, so the agent calls again", async () => {
+    const at = await count();
+    const input = { title: "through a write" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input }), code("awaiting_confirmation", /call it again with the same input/));
+    const { ran } = t.platform.decideConfirmation(WEB_USER, waiting()[0].id, true);
+    assert.equal(ran, undefined, "not run by the allow");
+    assert.equal(await count(), at);
+    await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_post", input });
+    assert.equal(await count(), at + 1);
   });
 
   test("a no after the call stopped waiting runs nothing", async () => {
