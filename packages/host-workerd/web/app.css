@@ -807,6 +807,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
+/* The tabs fold into ☰ up to 720 px: from 641 px to about 700 px, Search, the tabs, ? and the Inbox ran into the brand. */
+@media (max-width: 720px) { .main-nav { display: none; } .nav-menu { display: inline-flex; } }
 /* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }

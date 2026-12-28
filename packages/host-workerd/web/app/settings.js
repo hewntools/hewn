@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -506,7 +506,7 @@ async function dataSection() {
 
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
 /** Every field the usage counts send, and the release check's requests. */
-const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
+const SENDS_URL = `${DOCS_BASE}what-hewn-sends.md`;
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** The usage counts' setting, as Settings › About words it (#522). */
 const usageWhy = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];

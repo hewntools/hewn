@@ -8,7 +8,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { serve, setup } from "./helpers.ts";
 
-const browser = process.platform === "darwin" ? findBrowser() : undefined;
+const browser = findBrowser();
 
 /** The docs, on GitHub until the project's site serves them (links.js, DOCS_URL). */
 const DOCS_URL = "https://github.com/hewntools/hewn/blob/main/docs/README.md";

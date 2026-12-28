@@ -1052,7 +1052,7 @@ let menuIds = 0;
  * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
  *   shows it in its place, with the way back on top.
  * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
- * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * - `{ note }`: a line of words among the choices (above them, or under them, as the Docs button has it), not one of them. A Node: a part of its own (a row of choices).
  * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
  * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
  */

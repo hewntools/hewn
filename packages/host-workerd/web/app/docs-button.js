@@ -5,6 +5,7 @@
 
 import { DOCS_URL, h, menuFrom, pixelGlyph, rowCells } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
+import { inboxBtn } from "./inbox.js";
 
 export { docsBtn, docsButtonShown, openDocs, showDocsButton };
 
@@ -47,7 +48,8 @@ docsBtn.addEventListener("click", () => {
       },
       { icon: "docs" },
     ],
-    ["Hide this button", () => showDocsButton(false), { icon: "blank" }],
+    // Hidden, the button can't keep the focus: it goes to the Inbox beside it.
+    ["Hide this button", () => (showDocsButton(false), inboxBtn.focus()), { icon: "blank" }],
     { note: "Settings › About shows it again." },
   ]);
 });

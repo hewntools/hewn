@@ -135,7 +135,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find an app, a page
 
 ## Docs
 
-**?**, left of the Inbox, opens these docs in a new tab. Its first press opens a small menu instead:
+**?**, left of the Inbox, opens these docs in a new tab. The first press of **?** opens a small menu instead:
 
 - **Go to Docs** opens the docs. From then on, **?** opens them at once.
 - **Hide this button** takes **?** off the top bar. **Settings › About › Docs button** shows it again.
@@ -250,7 +250,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (**?** and the Inbox stay), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
-![Home on a phone: apps in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
+![Home on a phone: apps in a three-column grid, the menu folded into ☰, then ? and the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
 
 On a narrow screen, an app's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**, or a connection's status and **Set up**).
 
