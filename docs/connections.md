@@ -3,11 +3,11 @@
 A **connection** is an [app](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of app that holds credentials. Other apps reach the service through the connection's [operations](concepts.md#tools), so an app can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
 They have a page of their own: **Connections** in the top bar.
-- A small square left of each connection shows its status:
-  - green when it's connected;
-  - amber when it needs you;
-  - red when the service refused its secret or it isn't working;
-  - pulsing while it's being built.
+- A small square left of each connection shows the status of the connection:
+  - green when the connection is connected;
+  - amber when the connection needs you;
+  - red when the service refused the secret or the connection isn't working;
+  - pulsing while the connection is being built.
 - On a computer, hold the pointer on the square to read the status line from the top of the connection's page.
 
 ## Getting one
@@ -254,7 +254,7 @@ Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how l
 
 ## Health
 
-Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: a status square on every line, the health in words only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, refused, and Todo Service, used by Tasks Today](images/connections.png)
 

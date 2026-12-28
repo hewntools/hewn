@@ -590,12 +590,14 @@ const boxPx = (size) => {
  */
 function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
+  let locked = false;
   let problem = null;
   const picks = sizesOf(w.sizes).map((s) => {
     const [bw, bh] = boxPx(s);
     const preview = h("div", { class: "size-preview", inert: true });
     const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
     btn.addEventListener("click", () => {
+      if (locked) return;
       press(s);
       on(s);
     });
@@ -639,7 +641,13 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
   };
-  return { el, bar: scrollBar(el), load, press };
+  // Locked (a widget placed from the ready page): the sizes still scroll and are still heard, the pressed one included,
+  // but a press changes nothing.
+  const lock = () => {
+    locked = true;
+    for (const p of picks) p.btn.setAttribute("aria-disabled", "true");
+  };
+  return { el, bar: scrollBar(el), load, press, lock };
 }
 
 /**
@@ -702,7 +710,7 @@ async function readyWidgets(c, slot) {
     // On Home: the sizes and options stay as placed, for Home to change from now on.
     const onHome = () => {
       put(foot, h("span", { class: "pill ok" }, "On Home"));
-      strip.el.inert = true;
+      strip.lock();
       if (options) options.inert = true;
     };
     const add = h("button", { class: "primary" }, "Add to Home");

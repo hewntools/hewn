@@ -2518,6 +2518,9 @@ try {
       await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
       if (await add.count()) throw new Error("Add to Home is still there");
       if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("the ring left Small");
+      // Placed: a press on another size changes nothing.
+      await sizes.getByRole("button", { name: /^Medium,/ }).click();
+      if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("a press after Add to Home moved the ring");
       const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
       if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "small")) throw new Error(`Home: ${JSON.stringify(layout)}`);
       // With data of its own, opened again: still On Home, the ring on the size placed.
@@ -11199,7 +11202,7 @@ export const operations = {
       await page.goto(`${web}/#/accounts`);
       await page.waitForURL(/#\/connections$/);
       await page.getByRole("heading", { name: "Connections" }).waitFor();
-      await row.getByText("waits for your approval").waitFor();
+      await row.locator(".account-state", { hasText: /waits for your approval/i }).waitFor();
       // Its status pixel, left of the glyph (#846): amber, named for a screen reader, the line on hover; the pill has
       // no dot of its own.
       const pixel = row.getByRole("img", { name: "Waits for your approval", exact: true });
@@ -11231,13 +11234,13 @@ export const operations = {
       // Submitted again: a click on the row opens the build page.
       const second = await submit();
       await page.reload();
-      await row.getByText("waits for your approval").waitFor();
+      await row.locator(".account-state", { hasText: /waits for your approval/i }).waitFor();
       await row.click();
       await page.waitForURL(new RegExp(`#/b/${second}$`));
       // Allowed with its key in another tab while Accounts stays open: the row here turns into the connection's own by
       // itself, without a reload.
       await page.goBack();
-      await row.getByText("waits for your approval").waitFor();
+      await row.locator(".account-state", { hasText: /waits for your approval/i }).waitFor();
       // While it only waits (that can be days), the open page asks Hewn's one number, as its own refresh, and reads the
       // list of tools only after an answer that says the list changed (the first one does: it has no place to ask from
       // yet). Counted until two answers have said nothing changed.
@@ -11281,7 +11284,7 @@ export const operations = {
         await page.goto(`${web}/#/agents`);
         await page.locator("main.column h1", { hasText: "Agents" }).waitFor();
         await page.goto(`${web}/#/accounts`);
-        await row.getByText("waits for your approval").waitFor();
+        await row.locator(".account-state", { hasText: /waits for your approval/i }).waitFor();
         release();
         page.on("request", countAsks);
         await page.waitForTimeout(6000);
@@ -11304,7 +11307,7 @@ export const operations = {
         await tab.close();
       }
       // Allowed and connected: its name alone, no state (#673); no app uses it yet, so nothing at the right.
-      await row.getByText("waits for your approval").waitFor({ state: "detached", timeout: 15_000 });
+      await row.locator(".account-state", { hasText: /waits for your approval/i }).waitFor({ state: "detached", timeout: 15_000 });
       if (await row.locator(".pill").count()) throw new Error(`a connected connection shows a state: ${await row.locator(".pill").first().innerText()}`);
       await row.click();
       await page.waitForURL(/#\/c\/secret-echo$/);

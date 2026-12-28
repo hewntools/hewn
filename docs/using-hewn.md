@@ -74,7 +74,7 @@ A widget shows an app's data at a glance: today's habits, tonight's aurora forec
 
 After you install an app, the page that says it's ready ends with its widgets, as in Add a widget:
 - Each widget shows live at every size it comes in, with Medium picked. Before the app has data, the sizes show the widget empty.
-- Press a size to pick another, fill in its options if it has any, and press **Add to Home**.
+- Press a size to pick another, fill in the options of the widget if there are any, and press **Add to Home**.
 - Once it's added, the button turns into **On Home**, and the ring stays on the size you placed.
 
 A widget whose app can't run yet says why in one line, with what helps. A line with an amber dot waits on you:

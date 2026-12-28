@@ -404,9 +404,9 @@ Its sections come in the same order as an app's Info page.
 - A folder spaces its apps with Home's spacing class.
 
 ### After an install (#676)
-The page shown when an install is ready ends with a Widgets section: each widget once, by name, with its own Add to Home….
-- Add to Home… opens the add-widget sheet, where the size is picked. After that the button turns into an "On Home" pill.
-- The page shows no sizes of its own. One place picks a widget's size: the add-widget sheet.
+The page shown when an install is ready ends with a Widgets section: the picker of the add-widget sheet, inline, without the app chips, "Describe a new one" or Cancel (#846, D4).
+- Each widget once, live at every size (`.size-strip`), Medium picked, the empty state until the app has data. Options sit under the sizes.
+- Each widget has its own Add to Home. Once added, the button turns into an "On Home" pill, and the ring stays on the size placed.
 - Open stays at the top. No "Got what you wanted?" after an install. An app with no widgets has no Widgets section.
 
 ### Home's menu (#677)
