@@ -187,6 +187,24 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.equal(await can, false);
   });
 
+  test("hewn.setup: the kinds of agent connected and the Official Apps installed or on their way, as catalog and shelf ids, never a name or another value", async () => {
+    const f = frame("", { embedded: true });
+    const asked = f.win.hewn.setup();
+    const { id } = f.posted.at(-1);
+    f.message({
+      hewn: 1,
+      type: "setup",
+      id,
+      result: { agents: true, connected: ["claude-code", "Claude Code (hewn)", 7, "other"], apps: { habits: "installed", "plant-log": "installing", "reading-list": "/Users/me", "Bad Id": "installed" } },
+    });
+    assert.deepEqual(plain(await asked), { agents: true, connected: ["claude-code", "other"], apps: { habits: "installed", "plant-log": "installing" } });
+    // Looking again while an app installs: the ask says so, and the answer is read as any other.
+    const again = f.win.hewn.setup({ poll: true });
+    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "setup", id: f.posted.at(-1).id, poll: true });
+    f.message({ hewn: 1, type: "setup", id: f.posted.at(-1).id, result: { apps: { habits: "installed" } } });
+    assert.deepEqual(plain(await again), { apps: { habits: "installed" } });
+  });
+
   test("hewn.ask (Get started): done or not-now from the web client, anything else refused; refused outside it", async () => {
     assert.equal(await frame("").win.hewn.ask("builder"), "refused");
     const f = frame("", { embedded: true });

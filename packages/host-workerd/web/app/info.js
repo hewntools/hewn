@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -63,7 +63,7 @@ function statusPills(c, cap, all) {
         : cap.status.ready
           ? h("span", { class: "pill ok with-dot" }, "ready")
           : c.saidNo
-            ? h("span", { class: "pill with-dot" }, "you said no")
+            ? h("span", { class: "pill with-dot" }, "not allowed")
             : h("span", { class: "pill warn with-dot" }, "needs you"),
     // An Official App unchanged since: Official and its Official number, the one Official Apps give it (#672). A fork
     // (the owner changed an installed app, #731): its own number, then where it was forked from and the number it came
@@ -84,19 +84,23 @@ function statusPills(c, cap, all) {
   );
 }
 
-/** U2 Start over: the Confirm pattern with the id typed, as purge; replays the sample data when asked. */
+/** U2 Start over: the Confirm pattern with the id typed, as purge, and no line under the title (option A, the owner on round 2); replays the sample data when asked. */
 function startOverDialog(c, hasSample) {
   return modal(
     (close) => {
       const typed = h("input", { type: "text", autocomplete: "off", placeholder: c.id, "aria-label": `Type ${c.id} to confirm` });
       const replay = h("input", { type: "checkbox" });
-      const go = h("button", { class: "danger", disabled: true }, "Start over");
+      const go = h("button", { class: "danger", disabled: true }, "Delete the data");
       typed.addEventListener("input", () => (go.disabled = typed.value.trim() !== c.id));
       go.addEventListener("click", async () => {
         go.disabled = true;
         try {
           const r = await api(`/capabilities/${enc(c.id)}/start-over`, { method: "POST", body: { confirm: typed.value.trim(), sample: hasSample && replay.checked } });
-          toast(r.sample?.failed ? `${c.name} started over, but the sample data stopped at ${opWords(r.sample.failed.operation)}: ${r.sample.failed.error}` : r.sample ? `${c.name} started over with the sample data` : `${c.name} started over`);
+          // The sample data that stopped is the builder's to fix: the toast says what happened, and the operation and its error
+          // go into the Change box when the owner asks (the steward on round 2). No backup named: nothing shows or restores it.
+          const failed = r.sample?.failed;
+          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => openChange(c, { m: `The sample data stopped at ${failed.operation}:\n${failed.error}\n\nFix it so the sample data goes in.` })], ms: 10_000 });
+          else toast(r.sample ? `${c.name} started over with the sample data.` : `${c.name} started over.`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -105,9 +109,8 @@ function startOverDialog(c, hasSample) {
       });
       return [
         sheetHead(appIcon(c, { size: 44 }), `Start ${c.name} over?`),
-        h("p", { class: "muted" }, "The data is emptied and the app stays, with a copy kept aside first."),
         h("label", { class: "field flush" }, h("span", { class: "label" }, `Type ${c.id} to confirm`), typed),
-        hasSample && h("label", { class: "check" }, replay, " And replay the sample data"),
+        hasSample && h("label", { class: "check" }, replay, " Install sample data"),
         sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), go),
       ];
     },
@@ -254,12 +257,28 @@ async function infoPage(id) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
   }
   // What the owner said no to: the tool can't run without it, so the way on is allowing it or a change that works without it.
-  // A no to an optional tool's operation isn't: it runs without it.
+  // A no to an optional tool's operation isn't: it runs without it. Quiet, with no dot: nothing waits on the owner once
+  // they've decided (as on the widget, Home and the run form).
   const saidNo = pending.filter((i) => denied(i) && !i.optional);
+  // What isn't allowed, named as Allowed to names it, never by id, to start the line: "Reaching api.example.com",
+  // "Reading ◎ Running Log", "The Telegram secret", "Using a model".
+  const notAllowed = (i) => {
+    if (i.kind === "capability") {
+      const verb = i.sideEffect === "read" ? "Reading" : i.sideEffect === "destructive" ? "Changing" : i.sideEffect === "missing" ? "Using" : "Writing to";
+      // One that isn't installed is named as its Needs line names it ("◎ Telegram connection"), from notInstalled.
+      const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
+      return [`${verb} `, t ? dependencyRef(t, 16) : capRef(all.get(i.target), i.target, { size: 16 })];
+    }
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
+    if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
+    if (i.kind === "model") return ["Using a model"];
+    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
+    return [`The ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)}`];
+  };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to letting it ${saidNo[0].label}, so it won't run until you allow it or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow")));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
-    notices.push(h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `You said no to ${plural(saidNo.length, "thing")} it asks for, so it won't run until you allow them or it changes.`), h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them")));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `${plural(saidNo.length, "thing")} this app asks for aren't allowed, so it can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, "The last change is paused with the work on it kept, and the live version is unchanged."), h("a", { class: "btn sm primary", href: `#/b/${enc(c.lastBuild.buildId)}` }, "Continue…")));
   else if (c.lastBuild?.status === "failed" && !c.building)
@@ -481,8 +500,8 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
-      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted, with a backup kept.`,
+      // A copy is kept first (removeSample), but nothing shows or restores it, so the line doesn't promise one (round 2).
+      body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
       confirm: "Remove",
       danger: true,
     });
@@ -519,7 +538,7 @@ async function infoPage(id) {
       h(
         "li",
         {},
-        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Empty the app, with a backup kept.")),
+        h("div", { class: "grow" }, h("span", {}, "Start over"), h("span", { class: "sub" }, "Delete the data and keep the app.")),
         h("button", { class: "sm danger", onclick: () => startOverDialog(c, hasSample).then((ok) => ok && again()) }, "Start over…"),
       ),
     ),
@@ -572,7 +591,7 @@ async function infoPage(id) {
   const ruleList = h("ul", { class: "list" });
   const drawRules = () => put(ruleList, rules.map((line, n) => h("li", {}, h("span", { class: "grow" }, line), h("button", { class: "sm ghost", onclick: () => saveRules(rules.filter((_, k) => k !== n), "Rule removed", true).catch(fail) }, "Remove"))));
   drawRules();
-  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint info-rule-hint" }, "The builder reads these on every change, and rules for every app are under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), ".")], { order: 5 });
+  const instructions = section("Instructions", [ruleList, ruleForm, h("div", { class: "small faint stack-xs info-rule-hint" }, h("div", {}, "The builder reads these on every change."), h("div", {}, "Rules for every app are in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."))], { order: 5 });
 
   const versions = section("Versions", h("ul", { class: "list" }, cap.versions.slice(0, 2).map((v) => versionRow(c, v, version, all))), {
     order: 6,

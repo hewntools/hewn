@@ -20,7 +20,7 @@ import { breather, Domain, madeByOfficial, shownWords } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
-import { KEPT_LICENSE, LICENSE_CHOICES, licenseFile, NO_LICENSE, noticeLine } from "../licenses.ts";
+import { forkedFromLine, KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, licenseIdOf, NO_LICENSE, noticeLine } from "../licenses.ts";
 
 /** A staged bundle (uploaded, not installed) is dropped after a day. */
 const STAGED_MS = 24 * 3600_000;
@@ -59,13 +59,27 @@ export interface ShareCheck {
 
 /**
  * The license a shared tool goes with (Share… › License): written into the bundle when it's packed, never a new
- * version of the tool. Preselected by origin, never locked: the owner's earlier choice for this tool, else what its
- * manifest says, else MIT for a tool built on this Hewn and all rights reserved for one that came from elsewhere.
+ * version of the tool. Preselected by origin: the owner's earlier choice for this tool, else what its manifest says,
+ * else MIT for a tool built on this Hewn and all rights reserved for one that came from elsewhere. A fork (a version
+ * the owner changed from an installed one, #731) is locked to the license of the version it was forked from, and its
+ * notice names both authors (the owner's ruling on #825).
  */
+/** A version changed from an installed one (#731), and what it keeps of its original: the license, the author, the LICENSE. */
+interface Fork {
+  manifest: CapabilityManifest;
+  from: ToolSource["from"];
+  app: string;
+  by: string | null;
+  id: string;
+  original: string | undefined;
+  /** The base version's files couldn't be read: its LICENSE is unknown, so the fork's own goes as it is. */
+  unread: boolean;
+}
+
 export interface ShareLicense {
   /** An SPDX id, or "none": all rights reserved (no `license`, no LICENSE file). */
   id: string;
-  why: "chosen" | "manifest" | "built-here" | "arrived-without" | "hewn";
+  why: "chosen" | "manifest" | "built-here" | "arrived-without" | "hewn" | "fork";
   /** The five on the sheet, each with its line; a manifest's other id is offered as it is. */
   choices: { id: string; label: string; line: string }[];
   /** The LICENSE file's first line, as it would be written: the copyright line (CC0: its waiver). */
@@ -79,6 +93,12 @@ export interface ShareLicense {
   elsewhere: boolean;
   /** It came from elsewhere (not one of the Official Tools) with no license: the row says so, whatever is chosen. */
   arrivedWithout: boolean;
+  /**
+   * A fork: the app it was forked from and that app's author ("Hewn" for an Official App, else the name on the first
+   * copyright line of the LICENSE it came with, null without one), and the line above the fork's own copyright line,
+   * "Forked from Daily Brief by Hewn". Its license is that app's, locked; the copyright line is the owner's.
+   */
+  fork: { app: string; by: string | null; line: string } | null;
 }
 
 /**
@@ -318,35 +338,73 @@ export class Sharing extends Domain {
       sample: sample ? { calls: sample.length } : null,
       connection,
       blocked: secret ? { kind: secret.kind === "secret" ? "secret" : "key", file: secret.file, line: secret.line, label: secret.label } : !sample && !connection ? { kind: "no-sample" } : null,
-      license: this.shareLicense(capabilityId, v),
+      license: await this.shareLicense(capabilityId, v),
     };
   }
 
+  /** A fork's base, when `version` is one (#731): the installed version it was changed from, its manifest and author. */
+  private async forkOf(capabilityId: string, version: number): Promise<Fork | null> {
+    const label = this.platform.versionLabels(capabilityId)?.get(version);
+    if (!label?.forked) return null;
+    const base = this.registry.getVersion(capabilityId, label.base.own);
+    if (!base) return null;
+    const hub = label.base.from === "hub";
+    // The LICENSE the original came with, as it came (Official Apps have none: seeds/LICENSE covers them). A change in the
+    // fork can't touch it: this one travels on.
+    // Not read (its stored files missing): undefined, and the fork's own LICENSE stays as it is.
+    const loaded = hub ? null : await this.loadVersion(capabilityId, label.base.own).then((v) => v, () => undefined);
+    if (loaded === undefined) return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: null, id: base.manifest.license ?? NO_LICENSE, original: undefined, unread: true };
+    const original = loaded?.files.LICENSE ? text(loaded.files.LICENSE) : undefined;
+    // Official Apps are Hewn's; another's author is the one its own LICENSE names, if it came with one.
+    const by = hub ? "Hewn" : licenseAuthor(original);
+    // Its license: the manifest's, Apache 2.0 for an Official App, or what its LICENSE file is when the manifest names none.
+    const id = base.manifest.license ?? (hub ? "Apache-2.0" : (licenseIdOf(original) ?? NO_LICENSE));
+    return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by, id, original, unread: false };
+  }
+
   /** The license a version would be shared under, and the choices. */
-  private shareLicense(capabilityId: string, version: number): ShareLicense {
+  private async shareLicense(capabilityId: string, version: number, known?: Fork | null): Promise<ShareLicense> {
     const m = this.registry.getVersion(capabilityId, version)!.manifest;
+    const holder = this.registry.getKv<string>(HOLDER_KEY) ?? null;
+    const year = new Date().getUTCFullYear();
+    const fork = known === undefined ? await this.forkOf(capabilityId, version) : known;
+    if (fork) {
+      // Locked to the original's license (Official Apps are Apache-2.0, as seeds/LICENSE says); the owner's changes are
+      // theirs, so their name goes on the fork's copyright line, under the line that names the original's author.
+      const id = fork.id;
+      const choices = LICENSE_CHOICES.some((c) => c.id === id) ? LICENSE_CHOICES : [...LICENSE_CHOICES, { id, label: id, line: "The license its manifest names." }];
+      const copyright = noticeLine(id, { year, toolName: m.name, ...(holder ? { holder } : {}) });
+      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by) } };
+    }
     const chosen = this.registry.getKv<string>(licenseKey(capabilityId));
     const own = m.license;
     // Official Tools are Apache-2.0 (seeds/LICENSE), also those installed before their manifests said so.
     const hewn = m.source?.from === "hub";
     const id = chosen ?? own ?? (hewn ? "Apache-2.0" : m.source ? NO_LICENSE : "MIT");
     const why = chosen ? "chosen" : own ? "manifest" : hewn ? "hewn" : m.source ? "arrived-without" : "built-here";
-    const holder = this.registry.getKv<string>(HOLDER_KEY) ?? null;
     const elsewhere = !!m.source;
     const other = [own, chosen].find((x) => x && !LICENSE_CHOICES.some((c) => c.id === x));
-    const copyright = noticeLine(id, { year: new Date().getUTCFullYear(), toolName: m.name, ...(holder && !elsewhere ? { holder } : {}) });
-    return { id, why, choices: [...LICENSE_CHOICES, ...(other ? [{ id: other, label: other, line: "The license its manifest names." }] : [])], copyright, holder, elsewhere, arrivedWithout: elsewhere && !hewn && !own };
+    const copyright = noticeLine(id, { year, toolName: m.name, ...(holder && !elsewhere ? { holder } : {}) });
+    return { id, why, choices: [...LICENSE_CHOICES, ...(other ? [{ id: other, label: other, line: "The license its manifest names." }] : [])], copyright, holder, elsewhere, arrivedWithout: elsewhere && !hewn && !own, fork: null };
   }
 
   /**
    * Share… › License (owner only): the license this tool is shared under from now on, and the name for the copyright
-   * line (on this Hewn, for every tool; empty: "the <tool> authors"). Remembered; no new version is made.
+   * line (on this Hewn, for every tool; empty: "the <tool> authors"). Remembered; no new version is made. `version`:
+   * the one on the sheet (the live one when left out), and what comes back is for it. A fork's license is the
+   * original's: another is refused.
    */
-  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null }): ShareLicense {
+  async setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null; version?: number }): Promise<ShareLicense> {
     requireOwner(owner);
     const cap = this.visibleActive(owner, capabilityId);
-    if (req.license !== undefined) {
-      const own = this.registry.getVersion(capabilityId, cap.activeVersion!)!.manifest.license;
+    const version = req.version ?? cap.activeVersion!;
+    if (!this.registry.getVersion(capabilityId, version)) throw new PlatformError("not_found", `${capabilityId} has no version ${version}`);
+    const fork = await this.forkOf(capabilityId, version);
+    if (req.license !== undefined && fork) {
+      const locked = await this.shareLicense(capabilityId, version, fork);
+      if (req.license !== locked.id) throw new PlatformError("invalid_request", `a fork keeps the license of ${locked.fork!.app}: ${locked.id}`);
+    } else if (req.license !== undefined) {
+      const own = this.registry.getVersion(capabilityId, version)!.manifest.license;
       if (typeof req.license !== "string" || (!LICENSE_CHOICES.some((c) => c.id === req.license) && req.license !== own)) throw new PlatformError("invalid_request", `license must be one of ${LICENSE_CHOICES.map((c) => c.id).join(", ")}${own ? `, or ${own}` : ""}`);
       this.registry.setKv(licenseKey(capabilityId), req.license);
     }
@@ -356,13 +414,14 @@ export class Sharing extends Domain {
       if (name) this.registry.setKv(HOLDER_KEY, name);
       else this.registry.deleteKv(HOLDER_KEY);
     }
-    return this.shareLicense(capabilityId, cap.activeVersion!);
+    return this.shareLicense(capabilityId, version, fork);
   }
 
   /** The bundle (`<id>.hewn.zip`): refused while the check blocks it. */
   async shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> {
     const check = refuseBlocked(await this.shareCheck(owner, capabilityId, version));
-    this.registry.setKv(licenseKey(capabilityId), check.license.id);
+    // A fork's license is the one it came with, not a choice: the install keeps its own.
+    if (check.license.why !== "fork") this.registry.setKv(licenseKey(capabilityId), check.license.id);
     const line = this.shareLine(capabilityId, check.version, "download", check.license.id);
     this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return this.packShare(capabilityId, check.version);
@@ -375,15 +434,20 @@ export class Sharing extends Domain {
   private async packShare(capabilityId: string, version: number): Promise<{ name: string; bundle: Uint8Array }> {
     const files = await this.shareFiles(capabilityId, version);
     const row = this.registry.getVersion(capabilityId, version)!;
-    const license = this.shareLicense(capabilityId, version);
+    const fork = await this.forkOf(capabilityId, version);
+    const license = await this.shareLicense(capabilityId, version, fork);
     const { license: _, ...unlicensed } = JSON.parse(text(files["capability.json"])) as CapabilityManifest;
     const manifest: CapabilityManifest = license.id === NO_LICENSE ? unlicensed : { ...unlicensed, ...(abiBelow(abiOf(unlicensed), "2.7") ? { abi: "2.7" } : {}), license: license.id };
     files["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
-    const original = files.LICENSE ? text(files.LICENSE) : undefined;
-    const file = license.id === NO_LICENSE ? undefined : licenseFile(license.id, { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) });
-    if (file && (!original || license.id !== row.manifest.license)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
+    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy.
+    const original = fork && !fork.unread ? fork.original : files.LICENSE ? text(files.LICENSE) : undefined;
+    const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
+    // A fork under a license Hewn has no text for (its original has it): the two lines alone, above the original.
+    const file = license.id === NO_LICENSE ? undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (license.fork && original ? `${license.fork.line}\n${noticeLine(license.id, notice)}` : undefined));
+    // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
+    if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
     const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
@@ -403,7 +467,8 @@ export class Sharing extends Domain {
     const token = randomToken(24);
     const id = randomToken(9);
     this.registry.insertShareLink({ id, tokenHash: sha256(token), capabilityId, version: check.version, expiresAt: days === null ? null : new Date(Date.now() + days * 86400_000).toISOString() });
-    this.registry.setKv(licenseKey(capabilityId), check.license.id);
+    // A fork's license is the one it came with, not a choice: the install keeps its own.
+    if (check.license.why !== "fork") this.registry.setKv(licenseKey(capabilityId), check.license.id);
     const line = this.shareLine(capabilityId, check.version, `link ${days === null ? "until revoked" : `for ${days} ${days === 1 ? "day" : "days"}`}`, check.license.id);
     this.registry.addLifecycleEvent(capabilityId, "share", line.detail, owner.id, line.data);
     return { token, link: this.registry.shareLinks(capabilityId).find((l) => l.id === id)! };

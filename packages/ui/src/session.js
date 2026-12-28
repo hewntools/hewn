@@ -255,19 +255,22 @@
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
    * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal),
    * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
-   * or in the Inbox). "refused" for any other tool, and outside the web client.
+   * or in the Inbox), `connected`: the kinds of agent connected ("claude-code", "claude", "other"…), never a name, and
+   * `apps`: each Official App installed or on its way, by its id on the shelf ({ habits: "installed" }).
+   * "refused" for any other tool, and outside the web client.
    */
   const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked", "hosted"];
   // Where the secrets key is kept: a kind of place, one of these, never a value.
   const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();
   let setupAsked = 0;
-  const setup = () =>
+  // `{ poll: true }`: only `apps`, as the page's own look again while an app installs.
+  const setup = ({ poll = false } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++setupAsked;
       setups.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "setup", id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "setup", id, ...(poll === true ? { poll: true } : {}) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
@@ -278,7 +281,15 @@
       const r = e.data.result;
       resolve(
         r && typeof r === "object"
-          ? { ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])), ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}) }
+          ? {
+              ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])),
+              ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}),
+              // A kind is an id of Hewn's agent catalog: short, lowercase, never a name.
+              ...(Array.isArray(r.connected) ? { connected: r.connected.filter((k) => typeof k === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(k)).slice(0, 32) } : {}),
+              ...(r.apps && typeof r.apps === "object" && !Array.isArray(r.apps)
+                ? { apps: Object.fromEntries(Object.entries(r.apps).filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && ["installed", "installing"].includes(v)).slice(0, 64)) }
+                : {}),
+            }
           : "refused",
       );
     });

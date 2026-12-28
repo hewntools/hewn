@@ -4,7 +4,7 @@
     "Outdoors",
     "Sky"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "Find your place by name",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "Fetch now on the widget gets tonight's forecast before it's fetched",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
