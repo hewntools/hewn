@@ -521,7 +521,8 @@ try {
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
     await row.getByText(/ with Fable at high effort\.$/).waitFor();
-    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
+    await page.locator(".toast", { hasText: "Claude Code builds apps with Fable at high effort." }).waitFor();
+    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/^5 models$/).waitFor();
     await page.screenshot({ path: shot("ai") });
     // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
     // command (if any) in a block under it (#900).
@@ -534,7 +535,7 @@ try {
       ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
       ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
       ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
-      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the builders' volume is full", command: undefined }, null],
+      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the volume for builders is full", command: undefined }, null],
       ["Claude Code in Docker with Fable at high effort.", { image: true }, null],
     ];
     for (const [words, change, command] of states) {
@@ -549,7 +550,7 @@ try {
       const block = page.locator(".setting-command .command-block > span");
       if (command && (await block.textContent()) !== command) throw new Error(`under "${words}" the command reads ${await block.textContent()}`);
       if (!command && (await block.count())) throw new Error(`"${words}" has a command under it`);
-      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The builders' volume is full." }).waitFor();
+      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The volume for builders is full." }).waitFor();
       await page.context().unroute("**/api/tools");
     }
     await page.goto(`${web}/#/`);
@@ -2432,7 +2433,7 @@ try {
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
-      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\), so tonight is ready when you look$`)).waitFor();
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -10861,6 +10862,8 @@ export const operations = {
       const chip = page.locator(".drawer .model-chip");
       await chip.getByText(/Fable/).waitFor();
       await chip.getByText(/high/).waitFor();
+      // As Settings › AI says it: who builds, with what, how hard.
+      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
       // Another tab picks another model: the setting changes, this tab's chip doesn't know yet.
       await sv.admin("settings", { jobModels: models({ model: "opus" }) });
       const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });
