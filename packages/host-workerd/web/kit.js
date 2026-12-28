@@ -654,6 +654,8 @@ export const refList = (refs, end = "") =>
     const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
     return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
   }).filter((x) => x !== null);
+/** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
+export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
 export const chip = (cap, label, props = {}) => h(props.href ? "a" : "button", { class: "chip", ...props }, appIcon(cap, { size: 24 }), label ?? cap.name);
 
