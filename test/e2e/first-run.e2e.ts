@@ -2593,6 +2593,13 @@ try {
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
+    // Gone for good, it's still named as it was in the Inbox's Recent, never by its id (#822).
+    await page.goto(`${web}/#/`);
+    await page.locator(".inbox-btn").click();
+    const gone = page.locator(".inbox-recent li", { hasText: "Permanently deleted" }).first();
+    await gone.getByText("Aurora Watch", { exact: true }).waitFor();
+    if (await page.locator(".inbox-recent").getByText("aurora-watch", { exact: true }).count()) throw new Error("Recent names a deleted app by its id");
+    await page.keyboard.press("Escape");
     // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -3338,7 +3345,7 @@ try {
       // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
       // Hewn that asks.
       await over.waitFor({ timeout: 20_000 });
-      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter has code from an agent that you haven't approved\.$/).waitFor();
       if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
       await over.getByRole("button", { name: "Cancel", exact: true }).click();
       await over.waitFor({ state: "detached" });
@@ -3365,7 +3372,7 @@ try {
       if ((await count()) !== 3) throw new Error("the button didn't run the call");
       // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
       await page.goto(`${web}/#/c/hitl-counter`);
-      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
+      const why = page.locator(".info-notice", { hasText: "has code from an agent that you haven't approved." });
       await why.waitFor();
       await why.getByRole("button", { name: "OK this version…" }).click();
       await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();

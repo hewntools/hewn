@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
-import type { CapabilityManifest, ModelRequirement, ToolSource } from "./manifest.ts";
+import { actsInOwnersName, type CapabilityManifest, type ModelRequirement, type ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
 
 /** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
@@ -694,7 +694,10 @@ export class Registry {
    * The owner's OK for the versions stored before it was kept (#869), once, from what the store kept, by the rule a
    * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
    * no agent's in its retries (an owner's Retry of an agent's build is that agent's) whose code is all new (an install
-   * or an update, builder "bundle") or the first version, or else built on a version with the OK.
+   * or an update, builder "bundle") or the first version, or else built on a version with the OK. A version with an
+   * operation that acts in the owner's name (hitl, or deprecated for one) gets it only when approved on review: builders
+   * of an earlier 0.5.0 candidate were told not to ask before a page's hitl call, so its page keeps Hewn's sheet until
+   * the owner presses OK this version.
    */
   private ownerOkFromBuilds() {
     const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
@@ -719,12 +722,20 @@ export class Registry {
     };
     const ok = new Map<string, boolean>();
     const set = this.db.prepare("UPDATE capability_versions SET owner_ok = ? WHERE capability_id = ? AND version = ?");
-    for (const v of this.db.prepare("SELECT capability_id, version, build_id FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
+    const actsForOwner = (manifest: string) => {
+      try {
+        const m = JSON.parse(manifest) as CapabilityManifest;
+        return (m.operations ?? []).some((op) => actsInOwnersName(m, op));
+      } catch {
+        return true;
+      }
+    };
+    for (const v of this.db.prepare("SELECT capability_id, version, build_id, manifest FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
       const b = builds.get(v.build_id);
       const r = request(b);
       const allNew = b?.builder === "bundle" && r.manifestOnly !== true && !r.filesOnly;
       const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
-      const yes = approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false));
+      const yes = approved.has(v.build_id) || (!actsForOwner(v.manifest) && ownersOwn(v.build_id) && (allNew || base !== false));
       ok.set(`${v.capability_id}:${v.version}`, yes);
       set.run(yes ? 1 : 0, v.capability_id, v.version);
     }
