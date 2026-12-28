@@ -744,7 +744,15 @@
       "name": "widget_ideas",
       "version": 1,
       "sideEffect": "read",
-      "description": "Widget: the best bet (the highest-rated idea still in play, with the stage it is at) and how many ideas stand at each stage, in Idea Tracker's own look. Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "description": "Widget: how many ideas stand at each stage, in Idea Tracker's own look (and the best bet, which the Best bet widget shows). Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_best",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Widget: the best bet, the highest-rated idea still in play, with the stars and the stage, in the look of Idea Tracker. Returns what the layout ui/widgets/best.html is filled with, and the same in plain words as text.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object" }
     }
@@ -752,11 +760,20 @@
   "widgets": [
     {
       "name": "ideas",
-      "version": 1,
+      "version": 2,
       "title": "Ideas",
       "operation": "widget_ideas@1",
       "layout": "ui/widgets/ideas.html",
       "sizes": ["small", "medium"],
+      "refresh": { "every": "1h" }
+    },
+    {
+      "name": "best",
+      "version": 1,
+      "title": "Best bet",
+      "operation": "widget_best@1",
+      "layout": "ui/widgets/best.html",
+      "sizes": ["small"],
       "refresh": { "every": "1h" }
     }
   ]
