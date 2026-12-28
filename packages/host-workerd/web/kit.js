@@ -802,11 +802,12 @@ export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` },
 let hitlTips = 0;
 /**
  * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
- * `focus: false` for one inside a button, where it can't take the focus itself.
+ * `focus: false` for one inside a button, where it can't take the focus itself; `start: true` for one at the start of
+ * its row (a request's pill column), whose tooltip then runs from the tag's start rather than ending at its end.
  */
-export const hitlTag = ({ focus = true } = {}) => {
+export const hitlTag = ({ focus = true, start = false } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
-  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+  return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
 /** Bottom-right actions: secondary first, then the primary. */

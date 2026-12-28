@@ -1,10 +1,10 @@
 {
-  "line": "Messages to you on Telegram, from your own bot",
+  "line": "Get messages from your apps on Telegram.",
   "tags": [
     "Connection",
     "Messages"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "Bold, italics, quotes and links in messages, with setup steps for the Telegram secret",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Your apps and agents send messages to your own Telegram chat through this connection, from a bot you make.",
+    "message": "Get messages from your apps on Telegram.",
     "keeps": "Your chat with the bot (the chat number and your name in Telegram) is kept in the app, and so is the pairing code until a chat is set, and the Telegram secret is kept in the secret store.",
     "reaches": "Requests go to Telegram's Bot API (api.telegram.org) with the Telegram secret, to find the message with the pairing code once and to send to your chat.",
     "findings": [

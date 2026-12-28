@@ -1,10 +1,10 @@
 {
-  "line": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
+  "line": "Get one short message a day on Telegram with lines from your apps.",
   "tags": [
     "Messages",
     "Daily"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -35,6 +35,11 @@
       "version": 6,
       "line": "The listing says plainly that the brief leaves Hewn through Telegram",
       "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "schedules": [
@@ -45,7 +50,7 @@
     }
   ],
   "summary": {
-    "message": "Get one short message a day on Telegram, with a line or two from each Official App you have.",
+    "message": "Get one short message a day on Telegram with lines from your apps.",
     "keeps": "Which lines you turned off, and every brief sent or tried (the text, when it went, and the chat it went to) are kept in the app.",
     "reaches": "",
     "findings": [
