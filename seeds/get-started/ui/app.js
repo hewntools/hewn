@@ -548,7 +548,6 @@ const SCREENS = {
           ),
         ),
         status,
-        el("div", { class: "band" }, grey("..#../.#.#./.#.#./#####/#####", 20), el("span", { class: "grow" }, "An app that asks to reach something new always waits for your Allow.")),
         el("p", { class: "small muted" }, "Each run of your builder uses some of your plan."),
         foot("change", "finish"),
       ];
@@ -572,7 +571,8 @@ const SCREENS = {
         ),
         el("div", { class: "eyebrow in-settings" }, "In Settings"),
         settingsList(),
-        el("div", { class: "band" }, el("span", { class: "grow" }, "Your apps are on Home."), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
+        // The owner's ruling (2026-12-28): the band holds Go to Home alone.
+        el("div", { class: "band" }, el("span", { class: "grow" }), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
         foot("waits", null),
       ];
     },
