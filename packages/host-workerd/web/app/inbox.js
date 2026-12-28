@@ -102,6 +102,8 @@ const aboutNamed = (n, all) => {
 async function openNeed(n) {
   if (needOpen) return;
   needOpen = n;
+  // The banner stays away while any of its sheets is open: its Review opens no second one, and closing a sheet the owner
+  // is in (a model sheet may hold a typed secret) loses what they typed (the steward on round 2). It shows once that closes.
   banner.hidden = true;
   // Home again once the need is dealt with, if that's where it started and still is; a page it opens after a request,
   // only from there too (hewn #346).

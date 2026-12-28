@@ -173,7 +173,7 @@ describe("passes after a new tool's build", () => {
     assert.equal(view.log.at(-1), "FAILED: no valid candidate after 2 tries of the critique pass");
     assert.ok(!view.log.some((l) => l.startsWith("craft pass")), "the craft pass didn't run");
     assert.equal(view.failure?.title, "Reviewing the design: 1 of 1 tests didn't pass");
-    assert.match(view.failure?.detail ?? "", /get didn't return what its test expected/);
+    assert.match(view.failure?.detail ?? "", /“get” didn't return what its test expected/);
     // Retry: the whole build again, as for any failed build.
     const again = await t.build(() => t.platform.retryBuild(USER, view.buildId), counter("v:retry"), (ws) => markUi(ws, "v:retry-critique"), (ws) => markUi(ws, "v:retry-craft"));
     assert.equal(again.status, "promoted", again.log.join("\n"));

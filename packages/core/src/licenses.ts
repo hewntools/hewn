@@ -47,7 +47,7 @@ export function licenseFile(id: string, o: { year: number; toolName: string; hol
  */
 export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
 
-/** How much of a LICENSE is read for its author and its license: its head, where both are (a shared one can be MBs). */
+/** How much of a LICENSE is read for its author: its head, where the copyright line is (a shared one can be MBs). */
 const HEAD = { chars: 4096, lines: 40, line: 200 };
 const headLines = (license: string) =>
   license
@@ -72,23 +72,6 @@ export function licenseAuthor(license: string | undefined): string | null {
     return !name || /^the .+ authors$/i.test(name) ? null : name.slice(0, 80);
   }
   return null;
-}
-
-/**
- * The license a LICENSE file is, by its fixed text, for an app whose manifest names none: MIT, Apache 2.0, BSD-2-Clause,
- * BSD-3-Clause or ISC, else undefined (GPL's text doesn't say whether it's -only or -or-later).
- */
-export function licenseIdOf(license: string | undefined): string | undefined {
-  const head = headLines(license ?? "").join("\n");
-  if (/^MIT License$/im.test(head) || /^Permission is hereby granted, free of charge,/im.test(head)) return "MIT";
-  if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
-  if (/^ISC License$/im.test(head) || /^Permission to use, copy, modify, and\/or distribute this software for any purpose/im.test(head)) return "ISC";
-  if (/^Redistribution and use in source and binary forms, with or without/im.test(head)) {
-    // The 4-clause one asks for credit in advertising: no fixed id here.
-    if (/^(?:\d\.\s*)?All advertising materials/im.test(head)) return undefined;
-    return /^(?:\d\.\s*)?Neither the name of/im.test(head) ? "BSD-3-Clause" : "BSD-2-Clause";
-  }
-  return undefined;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -23,6 +23,11 @@
     {
       "version": 4,
       "line": "Start with something ready shows the Official Apps as cards, with an install in progress after a reload",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Let an agent use your apps lists the agents already connected first",
       "date": "2026-12-28"
     }
   ],

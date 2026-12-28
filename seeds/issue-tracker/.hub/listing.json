@@ -29,7 +29,7 @@
   ],
   "summary": {
     "message": "See which GitHub issues need you.",
-    "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the app.",
+    "keeps": "The issues you follow, as last read from GitHub, are kept in the app with your priority and note on each.",
     "reaches": "",
     "findings": [
       {

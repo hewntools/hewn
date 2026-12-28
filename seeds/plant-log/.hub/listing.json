@@ -28,7 +28,7 @@
   ],
   "summary": {
     "message": "See which houseplants need water today.",
-    "keeps": "Your plants, where they stand and how often they need water, a log of watering, feeding and notes, and the photo each plant was identified from are kept in the app.",
+    "keeps": "Your plants are kept in the app with their watering needs, a log of their care and the photo each was identified from.",
     "reaches": "When you ask what a plant is called, the photo you choose goes to the model.",
     "findings": [
       {

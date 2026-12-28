@@ -10,7 +10,7 @@ New to Hewn? Read the [quickstart](quickstart.md), then [concepts](concepts.md).
 
 ## Using Hewn
 
-- [The web client](using-hewn.md): Home, Official Apps, the Inbox, Info, Activity, Settings, shortcuts
+- [The web client](using-hewn.md): Home, Official Apps, the Docs button, the Inbox, Info, Activity, Settings, shortcuts
 - [Building apps](building-tools.md): an agent writing an app itself, asking Hewn's builder, changing one, failed builds, versions, deleting
 - [Connecting agents](agents.md): Claude Code, Codex, OpenCode, claude.ai and Claude Desktop, ChatGPT, and what each may do
 - [Connections](connections.md): apps that use your accounts elsewhere (Todoist, GitHub, YNAB)
