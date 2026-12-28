@@ -164,14 +164,15 @@ async function proposalSheet(x) {
   const cap = await api(`/capabilities/${enc(x.capabilityId)}`).catch(() => null);
   const [opName] = x.operation.split("@");
   const op = cap?.operations.find((o) => o.name === opName);
-  const who = actorLabel(x.createdBy, all);
+  // The agent by the name its Inbox row has (the name it connected with), so row and sheet agree.
+  const who = x.by ?? actorLabel(x.createdBy, all);
   const when = whenWords(x.cadence);
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
-    title: `${who} wants to run ${opWords(opName).toLowerCase()} ${when}`,
+    title: `${who} wants to run ${opWords(opName)} ${when}`,
     sub: "It runs as you, with what it's already allowed to do",
     quote: x.note,
-    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), cadenceText(x.cadence), inputWords(x.input)].filter(Boolean).join(", "), mono: false }],
+    rows: [{ pill: op ? sidePill(op.sideEffect) : kindTag("run"), main: capRef(c, x.capabilityId), sub: [opWords(opName), when.replace(/^(weekdays|weekends) /, "on $1 "), inputWords(x.input) && `with ${inputWords(x.input)}`].filter(Boolean).join(" "), mono: false }],
     decline: "Decline",
     accept: "Enable",
     onAccept: async (close) => {
