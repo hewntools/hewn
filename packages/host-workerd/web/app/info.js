@@ -311,7 +311,8 @@ async function infoPage(id, { at = null } = {}) {
   // ---- the sections, each the thing itself with its actions inline ----
 
   // The first few operations; the rest behind Show all, so a big tool still fits on one page.
-  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
+  // Each with its kind and its HITL tag, as on the Operations page and a connection's Info (C10).
+  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
   let allOps = false;
   const opList = h("ul", { class: "list" });
   const drawOps = () =>
