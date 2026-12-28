@@ -12,14 +12,67 @@ export const clockWords = (hhmm, locale) => {
   if (!m) return hhmm ?? "";
   return new Date(2000, 0, 1, Number(m[1]), Number(m[2])).toLocaleTimeString(locale, clockStyle(locale));
 };
-/** A schedule's cadence in words: "daily at 9:30 AM", "weekly on Monday at 07:00", "hourly"; a cron one as written. */
+/**
+ * A schedule's cadence in words: "daily at 9:30 AM", "weekly on Monday at 07:00", "hourly". A cron one, as an agent
+ * may ask for, in words too when it reads as one (smoke round 2, B10): "weekdays at 7:00 AM", "every 15 minutes",
+ * "monthly on the 1st at 09:00". Any other cron one as written.
+ */
 export const cadenceWords = (cadence, locale) => {
   const c = String(cadence ?? "").trim();
   const daily = /^daily (\d{1,2}:\d{2})$/.exec(c);
   if (daily) return `daily at ${clockWords(daily[1], locale)}`;
   const weekly = /^weekly (mon|tue|wed|thu|fri|sat|sun) (\d{1,2}:\d{2})$/.exec(c);
   if (weekly) return `weekly on ${DAYS[weekly[1]]} at ${clockWords(weekly[2], locale)}`;
-  return c;
+  return cronWords(c, locale) ?? c;
+};
+
+const CRON_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const CRON_NAMES = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+const nth = (n) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+/** Days of the week from a cron field ("1-5", "1,3,5", "mon"), as numbers 0–6, or null for one that reads otherwise. */
+const cronDays = (f) => {
+  const one = (x) => (/^[0-7]$/.test(x) ? Number(x) % 7 : CRON_NAMES[x.toLowerCase()] ?? null);
+  const days = [];
+  for (const part of f.split(",")) {
+    const [a, b] = part.split("-");
+    const from = one(a);
+    const to = b === undefined ? from : b === "7" ? 7 : one(b);
+    if (from === null || to === null || to < from) return null;
+    for (let d = from; d <= to; d++) days.push(d % 7);
+  }
+  return [...new Set(days)];
+};
+/** A 5-field cron cadence in words, or null when it doesn't read as one of the usual kinds. */
+const cronWords = (c, locale) => {
+  const f = c.split(/\s+/);
+  if (f.length !== 5) return null;
+  const [mi, ho, dom, mon, dow] = f;
+  if (mon !== "*") return null;
+  const num = (x, max) => /^\d{1,2}$/.test(x) && Number(x) <= max;
+  const every = /^\*\/(\d{1,2})$/;
+  if (dom !== "*" || dow !== "*") {
+    if (!num(mi, 59) || !ho.split(",").every((x) => num(x, 23))) return null;
+  }
+  if (dom === "*" && dow === "*") {
+    if (mi === "*" && ho === "*") return "every minute";
+    if (every.test(mi) && ho === "*") return `every ${Number(every.exec(mi)[1])} minutes`;
+    if (num(mi, 59) && ho === "*") return Number(mi) === 0 ? "hourly" : `every hour at ${Number(mi)} past`;
+    if (num(mi, 59) && every.test(ho)) return `every ${Number(every.exec(ho)[1])} hours`;
+    if (!num(mi, 59) || !ho.split(",").every((x) => num(x, 23))) return null;
+  }
+  const at = `at ${and(ho.split(",").map((x) => clockWords(`${x}:${mi.padStart(2, "0")}`, locale)))}`;
+  if (dom === "*" && dow === "*") return `daily ${at}`;
+  if (dow === "*") return num(dom, 31) && Number(dom) > 0 ? `monthly on the ${nth(Number(dom))} ${at}` : null;
+  if (dom !== "*") return null;
+  const days = cronDays(dow);
+  if (!days?.length) return null;
+  const key = [...days].sort().join(",");
+  if (key === "1,2,3,4,5") return `weekdays ${at}`;
+  if (key === "0,6") return `weekends ${at}`;
+  if (key === "0,1,2,3,4,5,6") return `daily ${at}`;
+  if (days.length === 1) return `weekly on ${CRON_DAYS[days[0]]} ${at}`;
+  return `on ${and(days.sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => CRON_DAYS[d]))} ${at}`;
 };
 
 /**

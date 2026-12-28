@@ -17,7 +17,10 @@ test("an agent's proposed schedule: who, the operation in words and the cadence 
   assert.equal(scheduleDetail(ask, "sv-SE"), "Codex wants to run Fetch tonight daily at 18:00");
   assert.equal(scheduleDetail({ ...ask, cadence: "weekly mon 07:00" }, "sv-SE"), "Codex wants to run Fetch tonight weekly on Monday at 07:00");
   assert.equal(scheduleDetail({ ...ask, cadence: "hourly" }), "Codex wants to run Fetch tonight every hour");
-  assert.equal(scheduleDetail({ ...ask, cadence: "*/15 * * * *" }), "Codex wants to run Fetch tonight on “*/15 * * * *”");
+  // A cron one an agent asks for, in words too (smoke round 2, B10); one that reads as none of the usual kinds, quoted.
+  assert.equal(scheduleDetail({ ...ask, cadence: "*/15 * * * *" }), "Codex wants to run Fetch tonight every 15 minutes");
+  assert.equal(scheduleDetail({ ...ask, cadence: "0 * * * *" }), "Codex wants to run Fetch tonight every hour");
+  assert.equal(scheduleDetail({ ...ask, cadence: "0 9 1 1 *" }), "Codex wants to run Fetch tonight on “0 9 1 1 *”");
 });
 
 test("a schedule that stopped after failing: one sentence, no code name, no raw cadence", () => {

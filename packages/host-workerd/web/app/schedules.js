@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: a tool's, and the one an agent proposes.
-import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
+import { actorLabel, ago, api, appIcon, buttonWaits, cadenceWords, whenWords, capRef, caps, enc, fail, failFold, h, runFailure, inputWords, kindTag, modal, opWords, requestSheet, sheetActions, sheetHead, toast } from "../kit.js";
 import { browserZone, put, settings, zoneWords } from "./frame.js";
 import { pollInbox } from "./inbox.js";
 import { titleCase } from "./models.js";
@@ -165,7 +165,7 @@ async function proposalSheet(x) {
   const [opName] = x.operation.split("@");
   const op = cap?.operations.find((o) => o.name === opName);
   const who = actorLabel(x.createdBy, all);
-  const when = /^(hourly|daily|weekly)/.test(x.cadence) ? (x.cadence === "hourly" ? "every hour" : cadenceWords(x.cadence)) : `on “${x.cadence}”`;
+  const when = whenWords(x.cadence);
   return requestSheet({
     icon: appIcon(c, { size: 48 }),
     title: `${who} wants to run ${opWords(opName).toLowerCase()} ${when}`,

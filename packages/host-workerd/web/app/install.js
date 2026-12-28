@@ -11,6 +11,8 @@ import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
+/** How long an install from Get started is looked at for going live, to take Get started on past its door. */
+const READY_WAIT_MS = 15 * 60_000;
 import { titleCase } from "./models.js";
 import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
@@ -362,26 +364,28 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          if (!open && !stay) {
+          // Every install but Connect's opens its build's page at once (smoke round 2, B5), Get started's too: a tool that
+          // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
+          if (!stay) {
+            if (open)
+              settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => done?.status === "promoted" && api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
             waited(false);
             close(null);
-            return goOn(`#/b/${enc(b.buildId)}`);
+            return goOn(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
           }
-          // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
-          // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
-          // past its door.
+          // Connect's way in: Install waits, and what comes next happens only if the sheet is still open and the owner
+          // is still on the page where they pressed Install.
           let here = false;
           const stayed = routeAgain({ once: true, ignoreQuery: true, draw: () => (here = true) });
           const done = await settled(() => api(`/builds/${enc(b.buildId)}`), OPEN_WAIT_MS);
-          if (open && done?.status === "promoted") api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {});
           const sheetOpen = dlg.open;
           stayed();
           waited(false);
           const next = afterWait(done, { sheetOpen, stillHere: here });
-          // Connect's path: the live build, for its next sheet.
-          if (stay && next === "tool") return close(done);
+          // The live build, for its next sheet.
+          if (next === "tool") return close(done);
           if (sheetOpen) close(null);
-          if (next) go(`#/b/${enc(b.buildId)}${open || guide ? `?guide=${GET_STARTED}` : ""}`);
+          if (next) go(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
         } catch (e) {
           put(status, e.message);
           waited();
