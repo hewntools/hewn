@@ -284,7 +284,7 @@
     {
       "name": "sample_rows",
       "version": 1,
-      "description": "How many plants and history entries remove_sample_data would delete: those from the sample data, but not a plant you edited or logged something for.",
+      "description": "How many plants and history entries Remove sample data would take away. A plant you edited or logged something for stays.",
       "sideEffect": "read",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
       "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample plants and history entries left" } } }

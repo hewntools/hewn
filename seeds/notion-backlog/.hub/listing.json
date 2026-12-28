@@ -4,7 +4,7 @@
     "Tasks",
     "Notes"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -29,6 +29,11 @@
     {
       "version": 5,
       "line": "A read that fails says why above the items, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "Info says what Remove sample data would take away in plain words",
       "date": "2026-12-28"
     }
   ],

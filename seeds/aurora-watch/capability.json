@@ -923,7 +923,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many nights and places remove_sample_data would delete: the place the sample data chose, unless you chose it again, and every night stored for it, fetched or not.",
+      "description": "How many nights and places Remove sample data would take away. Every night stored for the sample place goes, fetched or not. The place stays if you chose it again.",
       "inputSchema": {
         "type": "object",
         "properties": {},

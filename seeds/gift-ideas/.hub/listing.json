@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 7,
+  "version": 9,
   "versions": [
     {
       "version": 1,
@@ -17,7 +17,7 @@
     },
     {
       "version": 3,
-      "line": "A person's sheet saves as you edit, a row is deleted with its ✕ and Undo, a web link alone shows as a link, and an occasion of your own and the sample data can be deleted too",
+      "line": "The sheet for a person saves as you edit",
       "date": "2026-12-26"
     },
     {
@@ -38,6 +38,16 @@
     {
       "version": 7,
       "line": "An occasion for one person names them under Later",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "Info says what Remove sample data would take away in plain words",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "A delete an agent asks for waits for you each time",
       "date": "2026-12-28"
     }
   ],

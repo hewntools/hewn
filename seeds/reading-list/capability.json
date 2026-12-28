@@ -157,7 +157,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many books remove_sample_data would delete: those from the sample data, but not one you read on, finished or gave an ISBN.",
+      "description": "How many books Remove sample data would take away. A book you read on, finished or gave an ISBN stays.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
@@ -177,7 +177,7 @@
     },
     {
       "name": "restore_book",
-      "description": "Put a removed book back as it was, with the place, rating and dates it had: the book remove_book returned.",
+      "description": "Put a removed book back as it was, with the place, rating and dates it had. It puts back the book remove_book returned.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
