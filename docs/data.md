@@ -87,7 +87,7 @@ When the disk with the Hewn home is nearly full (less than 1 GB free, or a tenth
 
 ## Start over
 
-Info › Data › **Start over** empties an app's data and keeps the app. A copy of its data is kept aside first. `hewn data reset <id>` from the terminal. See [Sharing apps](sharing.md#start-over).
+Info › Data › **Start over** deletes the data of an app and keeps the app, with a backup kept. `hewn data reset <id>` from the terminal. See [Sharing apps](sharing.md#start-over).
 
 ## Versions and rollback
 
