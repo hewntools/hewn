@@ -189,6 +189,11 @@ function safeHtml(text: string): string {
   return out.join("");
 }
 
+/** forget_chat@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function forgetChatHitl(input: unknown, ctx: Ctx): unknown {
+  return operations["forget_chat@1"](input, ctx);
+}
+
 export const operations = {
   async "health@1"(_input: unknown, ctx: Ctx) {
     try {
@@ -237,6 +242,7 @@ export const operations = {
     return { bound: null, code, link: link(bot, code!) && `https://${link(bot, code!)}`, how: sendCode(bot, code!) };
   },
 
+  "forget_chat@2": forgetChatHitl,
   "forget_chat@1"(_input: unknown, ctx: Ctx) {
     const { db } = ctx;
     const c = kept(db);

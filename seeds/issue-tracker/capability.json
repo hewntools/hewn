@@ -3,7 +3,7 @@
   "name": "Issue Tracker",
   "purpose": "See which GitHub issues need you.",
   "description": "Follows whole repositories (their open issues) or single issues. It keeps each issue as GitHub last gave it and as you last saw it, so it can say what changed: new, closed, reopened, new comments, labels, a new title. Your priority and note on an issue stay in the app. A single pull request can be followed like an issue. What needs you: an open issue or pull request where someone mentioned you, or replied after your last comment, read from its comments; your priority orders it.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 205,
   "tags": [
@@ -25,6 +25,10 @@
         ]
       }
     ]
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "operations": [
     {
@@ -199,7 +203,7 @@
     },
     {
       "name": "refresh",
-      "description": "Fetch what you follow again through the GitHub connection. It fetches every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues, and when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`. Those not reached in time are counted in `left`, and the next refresh starts with them.",
+      "description": "Fetch what you follow again through the GitHub connection. It fetches every repository and issue, or one repository's, the longest-unfetched first. A repository brings its first 300 open issues, and when that's all of them, an issue it kept as open that is no longer among them is read again, to learn it was closed (one deleted on GitHub goes). Schedule it (say hourly) to have the widget up to date. One that fails keeps its last issues and says why in `error`. Those not reached in time are counted in `left`, and the next refresh starts with them. A made-up repository that the sample data saved isn't fetched, as it isn't on GitHub, but one the sample data followed is fetched like any.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -770,6 +774,64 @@
       }
     },
     {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many follows and issues remove_sample_data would delete: those from the sample data, and what a refresh fetched for them, but not an issue you gave a priority or note, nor a follow you made again.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample follows and issues left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the follows and issues the sample data added, and what a refresh fetched for them, and nothing you added. The made-up GitHub login goes with them. An issue you gave a priority or note stays, and so does the repository it is in.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed",
+          "follows",
+          "issues"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Follows and issues deleted"
+          },
+          "follows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "issues": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
       "name": "list_follows",
       "description": "See what you follow. Each repository and issue comes with when it was last fetched, and why it couldn't be when it failed.",
       "version": 1,
@@ -830,6 +892,14 @@
                 "unread": {
                   "type": "boolean",
                   "description": "True when its mentions and replies weren't checked, because the GitHub account couldn't be read. Its error says what to do."
+                },
+                "sample": {
+                  "type": "string",
+                  "enum": [
+                    "made_up",
+                    "followed"
+                  ],
+                  "description": "From the sample data: made_up for a repository it made up (never read from GitHub), followed for a real one it followed. Absent for the owner's."
                 }
               }
             }
@@ -1568,7 +1638,7 @@
     },
     {
       "name": "brief_lines",
-      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention@2, and the first of them with why.",
+      "description": "Get a line for the daily brief. It says how many issues need your attention, by the same rule as needs_attention@2, and the first of them with why. Sample follows and issues are left out.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {

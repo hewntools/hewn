@@ -113,7 +113,18 @@
       "description": "Delete a person, with all their gifts and their own occasions. Their ideas, bought gifts and given history go with them.",
       "sideEffect": "destructive",
       "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
-      "outputSchema": { "type": "object", "required": ["deleted", "id", "gifts_deleted"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" }, "gifts_deleted": { "type": "integer" }, "occasions_deleted": { "type": "integer" } } }
+      "outputSchema": { "type": "object", "required": ["deleted", "id", "gifts_deleted"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" }, "gifts_deleted": { "type": "integer" }, "occasions_deleted": { "type": "integer" } } },
+      "deprecated": { "replacement": "delete_person@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_person",
+      "version": 2,
+      "description": "Delete a person, with all their gifts and their own occasions. Their ideas, bought gifts and given history go with them.",
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "integer" } }, "additionalProperties": false },
+      "outputSchema": { "type": "object", "required": ["deleted", "id", "gifts_deleted"], "properties": { "deleted": { "const": true }, "id": { "type": "integer" }, "gifts_deleted": { "type": "integer" }, "occasions_deleted": { "type": "integer" } } },
+      "confirm": { "title": "Delete a person?", "summary": "Their gift ideas and notes are deleted too.", "action": "Delete" }
     },
     {
       "name": "list_people",

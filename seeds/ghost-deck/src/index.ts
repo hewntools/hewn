@@ -137,7 +137,7 @@ function keep(db: DatabaseSync, k: { drafts: Post[]; draftsTotal: number; schedu
 async function refresh(ctx: Ctx) {
   try {
     // Each list keeps only posts of the status asked for, whatever else comes back.
-    const list = async (input: { status: string; limit: number; page?: number }) => {
+    const list = async (input: { status: string; limit: number; page?: number; order?: "changed" | "published" }) => {
       const r = (await ctx.call(GHOST, "list_posts@1", input)) as Listed;
       const posts = (r.posts ?? []).filter((p) => p.status === input.status);
       // Others came back: Ghost's total counts them too, so the posts here are all there is.
@@ -154,9 +154,8 @@ async function refresh(ctx: Ctx) {
       if (page >= r.pages) break;
     }
     const scheduled = await list({ status: "scheduled", limit: 50 });
-    // list_posts gives the newest change first: the last post out is the latest published_at among those changed
-    // most recently (a post goes out as its newest change).
-    const published = await list({ status: "published", limit: 50 });
+    // The newest published first (#848): by the newest change, an older post edited since would hide the last one out.
+    const published = await list({ status: "published", limit: 5, order: "published" });
     const last = published.posts.map(keepPost).sort((a, b) => (time(b.published_at) || 0) - (time(a.published_at) || 0))[0] ?? null;
     keep(ctx.db, { drafts, draftsTotal, scheduled: scheduled.posts.map(keepPost), scheduledTotal: scheduled.total, last, adminUrl });
   } catch (e) {

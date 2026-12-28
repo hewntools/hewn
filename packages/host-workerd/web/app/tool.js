@@ -542,7 +542,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, liveCount: Number.isInteger(o.liveCount) ? o.liveCount : null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -638,7 +638,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null, liveCount: gate.opened?.liveCount ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -649,7 +649,8 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
-  // A hitl call from the page (ABI 2.9) waits for the owner. The page nudges (session.js, "waiting"), and Hewn draws its
+  // A hitl call from a page whose version went live without the owner's OK (an agent's change in Auto Mode, #869) waits
+  // for the owner; the page of one the owner did OK runs its own at once. The page nudges (session.js, "waiting"), and Hewn draws its
   // own small sheet from its record of the call (/confirmations, the owner's session), never from the page's words: the
   // page can't draw or press it. Its button allows that one call, Cancel says no. A nudge with nothing waiting does
   // nothing. The record may be a moment behind the nudge: a few looks, half a second apart. The page picks when the
@@ -662,7 +663,9 @@ async function appPage(id, q) {
         const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
         for (const x of waiting) {
           confirmed.add(x.id);
-          const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action, hold: HITL_HOLD_MS });
+          // Why Hewn asks, not the page (#869): this version went live without the owner's OK.
+          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " went live without your approval.");
+          const yes = await confirmDialog({ title: x.confirm.title, body: [x.confirm.summary && h("div", {}, x.confirm.summary), why], confirm: x.confirm.action, hold: HITL_HOLD_MS });
           await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
         }
         if (waiting.length) return;

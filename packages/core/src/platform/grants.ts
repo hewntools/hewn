@@ -7,7 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { abiOf, abiUnsupported, actsInOwnersName, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
@@ -603,7 +603,7 @@ export class Grants extends Domain {
 
   /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingOperation(capabilityId, operation)?.hitl ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
@@ -612,16 +612,22 @@ export class Grants extends Domain {
     return this.activeManifest(capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
   }
 
+  /** Whether the waiting call acts in the owner's name: hitl, or deprecated for a hitl operation (actsInOwnersName). */
+  private waitingHitl(capabilityId: string, operation: string): boolean {
+    const op = this.waitingOperation(capabilityId, operation);
+    return !!op && actsInOwnersName(this.activeManifest(capabilityId), op);
+  }
+
   /**
    * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
-   * with its operation's kind, whether it is hitl, and Hewn's confirm sheet words for it (`confirmWords`), from the
+   * with its operation's kind, whether it is hitl, and the confirm words for it (`confirmWords`), from the
    * record, never a page.
    */
   confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {
     requireOwner(owner);
     return this.registry.pendingConfirmations().map((c) => {
       const op = this.waitingOperation(c.capabilityId, c.operation);
-      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: !!op?.hitl, confirm: op ? confirmWords(op, c.input) : null };
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null };
     });
   }
 
@@ -637,7 +643,7 @@ export class Grants extends Domain {
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
     // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
-    if (calls.length > 1 && this.waitingOperation(first.capabilityId, first.operation)?.hitl) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    if (calls.length > 1 && this.waitingHitl(first.capabilityId, first.operation)) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
     for (const c of calls) this.decideConfirmation(owner, c!.id, true);
     return { ok: true, approved: calls.length };
   }

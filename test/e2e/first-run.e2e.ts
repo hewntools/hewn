@@ -159,6 +159,11 @@ const OFFICIAL = new Map(
   (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/capability.json`), "utf8")) as Named]),
 );
 const bare: string[] = [];
+// Until when the guard's bindings hold their answers (holdBareGuard).
+let heldUntil = 0;
+const held = async () => {
+  while (Date.now() < heldUntil) await new Promise((r) => setTimeout(r, 100));
+};
 let names: { at: number; list: Promise<Named[]> } = { at: 0, list: Promise.resolve([]) };
 /** The tools' names, asked for at most once a second; `fresh`: asked for now (a name just installed or renamed). */
 const toolNames = (fresh = false) => {
@@ -178,6 +183,8 @@ const guardNames = async (ctx: any) => {
   guarded.add(ctx);
   // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
   await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
+    // Held first: every answer, null too, is a gesture in the frame that asked.
+    await held();
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
     const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
@@ -185,7 +192,10 @@ const guardNames = async (ctx: any) => {
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
     return (await toolNames(fresh)).filter((n) => n.name !== own);
   });
-  await ctx.exposeBinding("__hewnBare", (_: unknown, seen: string) => void (bare.includes(seen) || bare.push(seen)));
+  await ctx.exposeBinding("__hewnBare", async (_: unknown, seen: string) => {
+    if (!bare.includes(seen)) bare.push(seen);
+    await held();
+  });
   await ctx.addInitScript(() => {
     if ((window as any).__bareGuard) return;
     // Not Hewn's words: what's typed, code, a conversation (the owner's and the builder's words), and what's marked.
@@ -232,6 +242,12 @@ const guardNames = async (ctx: any) => {
   });
 };
 await guardNames(page.context());
+/**
+ * Playwright answers the guard's bindings as a user gesture (CDP userGesture), which Chrome counts as a click for 5 s,
+ * in the frame and in Hewn's page over it. A step that waits for something done without a click holds the guard's
+ * answers for `ms`, in every frame and every page (0: lets them go). A scan held meanwhile ends once they're let go.
+ */
+const holdBareGuard = (ms: number) => void (heldUntil = ms ? Date.now() + ms : 0);
 for (const make of ["newContext", "newPage"] as const) {
   const made = (browser as any)[make].bind(browser);
   (browser as any)[make] = async (...args: unknown[]) => {
@@ -1070,6 +1086,13 @@ try {
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
       await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      // Get started's step past its door lands 1.5 s late here, as on a slow Hewn: Back to Get started waits for it, so
+      // Get started never opens at its door after the app went live (the install opens its build's page at once, B5).
+      const slowSave = async (route: any) => {
+        if ((route.request().postData() ?? "").includes('"save_progress"')) await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      };
+      await page.route(/\/api\/capabilities\/get-started\/invoke$/, slowSave);
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
@@ -1086,6 +1109,7 @@ try {
       await strip.getByRole("link", { name: /Back to .*Get started ›/ }).click();
       await page.waitForURL(/#\/app\/get-started$/);
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
+      await page.unroute(/\/api\/capabilities\/get-started\/invoke$/, slowSave);
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
@@ -1165,10 +1189,17 @@ try {
       // userGesture), which Chrome counts as a click for some seconds (5 s), in the frame and in Hewn's page over it. So
       // the call runs on a timer in the page, once that's over, and says its answer in the console: no evaluate (no
       // gesture) runs while it waits.
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
-      await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
-      const noClick = (await said).text().slice("hewn-change-no-click:".length);
+      // The bare-name guard's answers are held meanwhile: they're gestures too.
+      holdBareGuard(30_000);
+      let noClick: string;
+      try {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+        const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
+        await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
+        noClick = (await said).text().slice("hewn-change-no-click:".length);
+      } finally {
+        holdBareGuard(0);
+      }
       if (noClick !== "refused") throw new Error(`hewn.change without a click in the page answered ${noClick}`);
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
@@ -2356,30 +2387,31 @@ try {
     const none = await okJson("updates", ownerApi("/hub-updates"));
     if (none.length) throw new Error(`offered at their version: ${JSON.stringify(none)}`);
     // A later version (Official Tools ship one version of each here): the page is told there is one.
-    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], notNow: false, offered: true };
+    const offer = { capabilityId: "kid-quotes", name: "Kid Quotes", id: "kid-quotes", from: 1, to: 2, official: { from: 2, to: 3 }, line: "Says who said it", changes: [{ line: "Says who said it", date: "2026-12-22" }], missing: [] as string[], behind: [] as string[], behindAs: {} as Record<string, string>, updating: [] as string[], notNow: false, offered: true };
     const install = (await sv.admin("status", {})).builds.find((b: any) => b.capabilityId === "kid-quotes");
     const posts: string[] = [];
+    const bodies: string[] = [];
     const LIST = /\/api\/hub-updates$/;
     const ONE = /\/api\/hub-updates\/[^/?]+$/;
     const INBOX = /\/api\/inbox(\?.*)?$/;
     // Turning updates off or on again fails here: the button is itself again, for another try.
     const OFFERED = /\/api\/hub-updates\/[^/?]+\/offered$/;
-    let offered = offer;
+    let offered: typeof offer | (typeof offer)[] = offer;
     await page.route(OFFERED, (route: any) => route.fulfill({ status: 500, json: { error: "internal", message: "Hewn couldn't save that" } }));
     const itselfAgain = async (button: any, name: string) => {
       await button.click();
       await page.getByText("Hewn couldn't save that").first().waitFor();
       await page.waitForFunction((n: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === n && !b.disabled && b.getAttribute("aria-busy") !== "true"), name);
     };
-    await page.route(LIST, (route: any) => route.fulfill({ json: [offered] }));
+    await page.route(LIST, (route: any) => route.fulfill({ json: [offered].flat() }));
     // Sent: answered with a build of the tool's, whose page follows.
-    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
+    await page.route(ONE, (route: any) => (posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`), bodies.push(route.request().postData() ?? ""), route.fulfill({ json: { buildId: install.buildId, capabilityId: "kid-quotes", status: "validating" } })));
     await page.route(INBOX, async (route: any) => {
       // A poll still on its way when the step unroutes is the page's own: let it go. Sent on to the loopback address
       // (sendOn): a runner whose resolver doesn't know hewn.localhost (macOS) would fail a bare fetch, and the poll hang.
       try {
         const r = await (await sendOn(route)).json();
-        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: "1 update", detail: "Kid Quotes", severity: "info", action: "Review", capabilityIds: ["kid-quotes"] }] } });
+        await route.fulfill({ json: { ...r, needs: [...r.needs.filter((n: any) => n.kind !== "updates"), { kind: "updates", id: "updates", title: [offered].flat().length === 2 ? "2 updates" : "1 update", detail: [offered].flat().map((o) => o.name).join(" and "), severity: "info", action: "Review", capabilityIds: [offered].flat().map((o) => o.capabilityId) }] } });
       } catch {}
     });
     try {
@@ -2408,6 +2440,34 @@ try {
       await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
+      // One that needs the update of a tool the owner has (#821): "Needs the update of ◎ Kid Quotes first.", counted in Update all,
+      // and started after that one, waiting for its build.
+      const blocked = { ...offer, capabilityId: "plant-log", name: "Plant Log", id: "plant-log", line: "Waters by the season", changes: [{ line: "Waters by the season", date: "2026-12-22" }], missing: ["kid-quotes"], behind: ["kid-quotes"], behindAs: { "kid-quotes": "kid-quotes" } };
+      offered = [offer, blocked];
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "2 updates" }).click();
+      const both = page.locator("dialog.upd-sheet");
+      const blockedRow = both.locator("li", { hasText: "Plant Log" });
+      await blockedRow.locator(".upd-needs", { hasText: /^Needs the update of Kid Quotes first\.$/ }).locator('a[href="#/c/kid-quotes"] .cap-ref .app-icon').waitFor();
+      if (await blockedRow.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update on the row of one that waits for another's update");
+      await both.getByRole("button", { name: "Update both" }).click();
+      await both.waitFor({ state: "detached" });
+      // Two started: counted, not named in a row.
+      await page.locator(".toast", { hasText: "Both apps are updating." }).waitFor();
+      if (posts.join() !== "POST /api/hub-updates/kid-quotes,POST /api/hub-updates/plant-log") throw new Error(`sent: ${posts.join(", ")}`);
+      if (bodies[0] || JSON.parse(bodies[1]).after !== install.buildId) throw new Error(`what each waits for: ${bodies.join(" | ")}`);
+      posts.length = bodies.length = 0;
+      // Kid Quotes' update on its way: Plant Log's waits, with no Update until Kid Quotes is live.
+      offered = { ...blocked, updating: ["kid-quotes"] };
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      await page.locator(".inbox-row", { hasText: "1 update" }).click();
+      const after = page.locator("dialog.upd-sheet");
+      await after.locator(".upd-needs", { hasText: /^Waits for the update of Kid Quotes\.$/ }).waitFor();
+      if (await after.getByRole("button", { name: /^Update/ }).count()) throw new Error("Update on the row of one that waits for another's update on its way");
+      await page.keyboard.press("Escape");
+      await after.waitFor({ state: "detached" });
       offered = offer;
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
@@ -2538,13 +2598,14 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("Hewn Feedback from Official Tools installs without GitHub, empty, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
+  await step("Hewn Feedback from Official Tools installs without GitHub, empty without its sample data, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
-    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. It has no sample data to start with.
+    // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. Sample drafts are offered, off until
+    // ticked (#844): left off, it installs empty.
     await sheet.getByText("Works with").first().waitFor();
-    if (await sheet.getByRole("checkbox", { name: /sample data/i }).count()) throw new Error("Hewn Feedback offers sample data");
+    if (await sheet.getByRole("checkbox", { name: /Start with sample data/ }).isChecked()) throw new Error("Hewn Feedback's sample data is ticked before the owner ticks it");
     await sheet.getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
     const until = Date.now() + 120_000;
@@ -2633,7 +2694,8 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post posts, and the box clears.
+      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post asks once, on the page
+      // only (a call from the page itself runs at once, #845), and posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
@@ -3187,8 +3249,9 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's hitl call: Hewn's own sheet asks first, its button is off for a moment as it shows, Cancel runs nothing, and the button runs the one call (#688)", async () => {
-    // The counter, its +1 hitl (ABI 2.9): each press of the page's +1 waits for the owner on Hewn's sheet.
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
+    // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
+    // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
     editJson(join(dir, "capability.json"), (m) => {
@@ -3205,20 +3268,61 @@ try {
       await page.goto(`${web}/#/app/hitl-counter`);
       const fr = page.frameLocator(".app-frame");
       await fr.locator("#n", { hasText: /^0$/ }).waitFor();
-      const sheet = page.locator("dialog[open]", { hasText: "Add one to the count?" });
-      const yes = sheet.getByRole("button", { name: "Add one", exact: true });
-      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
       await fr.getByRole("button", { name: "+1" }).click();
-      await sheet.waitFor();
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
+      await page.waitForTimeout(500);
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page's own call");
+
+      // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
+      const client = new Client({ name: "e2e", version: "0" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      const sheet = page.locator("dialog[open]", { hasText: "wants to increment" });
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      const r: any = await call;
+      if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
+
+      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
+      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
+      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
+      const agent = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "live" }));
+      try {
+        const parse = (x: any) => JSON.parse(x.content[0].text);
+        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
+        const files = pack.files
+          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
+      } finally {
+        await client.close();
+        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "wait" }));
+      }
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = over.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
+      // Hewn that asks.
+      await over.waitFor({ timeout: 20_000 });
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
       if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
-      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
-      await sheet.waitFor({ state: "detached" });
-      if ((await count()) !== 0) throw new Error("Cancel ran the call");
+      await over.getByRole("button", { name: "Cancel", exact: true }).click();
+      await over.waitFor({ state: "detached" });
+      if ((await count()) !== 1) throw new Error("Cancel ran the call");
       // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
       // runner slow enough that the button is on before the press, that part is left out.)
       await fr.getByRole("button", { name: "+1" }).click();
-      await sheet.waitFor();
-      const on = sheet.locator("button:not([disabled])", { hasText: "Add one" });
+      await over.waitFor({ timeout: 20_000 });
+      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
       const box = await yes.boundingBox();
       if (box && (await yes.isDisabled())) {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -3226,14 +3330,27 @@ try {
         await on.waitFor();
         await page.mouse.up();
         await page.waitForTimeout(400);
-        if (!(await sheet.isVisible()) || (await count()) !== 0) throw new Error("a press that went down while the button was off ran the call");
+        if (!(await over.isVisible()) || (await count()) !== 1) throw new Error("a press that went down while the button was off ran the call");
       } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
       // Once on, the button runs the one call, and the page has its answer.
       await on.waitFor();
       await yes.click();
-      await sheet.waitFor({ state: "detached" });
-      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
-      if ((await count()) !== 1) throw new Error("the button didn't run the call");
+      await over.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      if ((await count()) !== 2) throw new Error("the button didn't run the call");
+      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
+      await page.goto(`${web}/#/c/hitl-counter`);
+      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
+      await why.waitFor();
+      await why.getByRole("button", { name: "OK this version…" }).click();
+      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
+      await why.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      if ((await count()) !== 3) throw new Error("the page's press didn't run the call after OK this version");
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
@@ -3910,7 +4027,9 @@ export const operations = {
   });
 
   await step("a tool from a file: Share… shows its sample data, and opens on the version on screen; its fork keeps the license it came with, and the install's can be picked", async () => {
-    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
+    // An MIT LICENSE, with no license in the manifest: all rights reserved, by design, and the file goes along as it came.
+    const mit = "MIT License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n";
+    const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])), LICENSE: Buffer.from(mit) };
     const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3929,6 +4048,10 @@ export const operations = {
     await sheet.getByText(/^A fork keeps the license of .+\.$/).waitFor();
     await sheet.getByText("All rights reserved", { exact: true }).waitFor();
     if (await sheet.getByLabel("License").count()) throw new Error("a fork's license can be picked");
+    // Why it's all rights reserved: the file of the original goes along, as it came; and both authors are named.
+    await sheet.getByText(/^The license file from .+ is shared unchanged\.$/).waitFor();
+    await sheet.locator(".sub.mono", { hasText: /^Forked from .+ by Grace Hopper$/ }).locator(".cap-ref").waitFor();
+    await sheet.getByText(/^Copyright \(c\) \d{4} /).waitFor();
     await page.screenshot({ path: shot("share") });
     await sheet.getByRole("button", { name: "Done" }).click();
     await page.goto(`${web}/#/c/shared-log/v/1`);
@@ -4937,6 +5060,21 @@ export const operations = {
       await page.goto(`${web}/#/c/reading-list`);
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).waitFor();
       await settles("•••", "Info on a phone");
+      // On a version's page, •••'s Share… opens on the version on screen, as the bar's Share… does on a desktop.
+      const v = (await okJson("Reading List", ownerApi("/capabilities/reading-list"))).versions[0].version;
+      await page.goto(`${web}/#/c/reading-list/v/${v}`);
+      // The router holds Info (with its own •••) until the version page is ready: wait for it.
+      await page.locator("main.version-layout .version-what").waitFor();
+      await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
+      const asked = page.waitForRequest((r: { url(): string }) => r.url().includes("/capabilities/reading-list/share"), { timeout: 5000 });
+      await page.getByRole("menuitem", { name: "Manage" }).click();
+      await page.getByRole("menuitem", { name: "Share…" }).click();
+      if (!(await asked).url().endsWith(`/share?version=${v}`)) throw new Error(`•••'s Share… on version ${v}'s page asked for ${(await asked).url()}`);
+      const sheet = page.locator("dialog[open]", { hasText: "Share Reading List" });
+      await sheet.waitFor();
+      if ((await sheet.getByLabel("Version").inputValue()) !== String(v)) throw new Error(`•••'s Share… isn't on version ${v}`);
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();

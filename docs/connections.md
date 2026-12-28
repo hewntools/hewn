@@ -37,7 +37,7 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `list_issues`: a repository's issues, open, closed or all of them, and only those one person opened if you name them (pull requests are left out)
 - `get_issue`: one issue or pull request with its state, labels, milestone and comments
 - `get_account`: which account the secret belongs to
-- `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it, and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
+- `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it (Post on the Hewn Feedback page), and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
 - `post_access`: whether the GitHub secret (Post) works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
@@ -60,7 +60,12 @@ On its own it shows nothing on Home. Install [Issue Tracker](#issue-tracker), as
 
 Issue Tracker, in Official Apps, follows issues on GitHub through this connection. Install the connection first: Issue Tracker's page in Official Apps says it needs it, and its button goes to this connection's page.
 - **Follow:** a repository (`owner/name`, its open issues) or one issue or pull request (`owner/name#12`), or paste its GitHub link. What was said before you start following doesn't need you.
-- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date. Its sample data follows three public repositories (Hewn, workerd and the Model Context Protocol). They show as not fetched yet until you press Refresh: they are fetched like any you follow.
+- **Refresh:** fetches what you follow again. Schedule `refresh` on its Info page (say hourly) to keep its widget up to date.
+- **Sample data:** two made-up repositories, saved in Issue Tracker and never fetched from GitHub.
+  - They fill Needs you, the widget and the list from the start.
+  - Refresh leaves them out, as they aren't on GitHub.
+  - Daily Brief leaves them out too, so no made-up line reaches Telegram.
+  - **Remove sample data** on the Info page deletes them, and nothing you followed.
 - **Needs you:** an open issue or pull request needs you when someone mentions you, or replies after your last comment. Bots don't count.
   - "You" is the GitHub account the connection's secret belongs to.
   - The conversation's comments count, the first 300 of them. A pull request's reviews and review comments aren't read.
@@ -91,7 +96,7 @@ An agent can post a draft too (`post_issue`), but each post waits for you to con
 Hewn's own Telegram connection sends messages to you, and does nothing else:
 - `send_message`: a message to your own chat with your bot, as plain text, or with `html` in Telegram's formatting (bold, italics, quotes and links). A link has to show its own web address: a message with a link that hides it isn't sent, and any other tag in it shows as written. It takes no destination, so it can't reach any other chat. `silent` sends it without a sound.
 - `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
-- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account.
+- `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account. It's HITL: a call from an agent waits for you each time.
 
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
@@ -220,7 +225,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
+- **list_posts:** your posts, newest change first, or newest published first when asked, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
@@ -261,9 +266,12 @@ Click a connection on the **Connections** page. Its sections are in the order an
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
+    - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
-  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved. A suggested value in the box is saved when you leave the box.
+  - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
+  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
+  - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 

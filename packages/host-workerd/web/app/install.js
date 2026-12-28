@@ -327,13 +327,16 @@ function named(ref, conn) {
  * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
  * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
  * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
- * update's band has it).
+ * update's band has it). `behind`: those of them the owner has at an older version (an update's): when that's all of
+ * them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by `behindAs`), or, when their
+ * updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
-function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
-  // Drawn once Official Apps answer, so a connection reads as one ("the ◎ GitHub connection") and never as its id first.
-  const box = h("div", { class: cls, hidden: true });
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, cards: known = null, behind = [], behindAs = {}, updating = [] } = {}) {
+  // Drawn at once with the Official Apps known (`cards`, else the last list this page read), so it takes its place in the
+  // first paint. With none known yet, its place is kept but nothing shows until they answer, so a connection reads as one
+  // ("the ◎ GitHub connection"), not as its id; only when they don't answer at all does it show with the ids.
+  const box = h("div", { class: cls });
   const said = (cards) => {
-    box.hidden = false;
     const on = (id) => cards.find((x) => x.id === id);
     // From Get started (`guide`), the page it links to keeps the way back there.
     const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
@@ -347,6 +350,9 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
       return h("span", {}, ...words);
     };
     const one = ids.length === 1;
+    const ref = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
+    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
+    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
     if (!subject) {
       // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
       // installs it (goToNeeded), so the name isn't a link besides.
@@ -355,9 +361,18 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
-  api("/hub").then((r) => said(r.tools ?? []), () => said([]));
+  const first = known ?? shelfSeen;
+  said(first ?? []);
+  if (!first) box.style.visibility = "hidden";
+  if (!known)
+    api("/hub").then(
+      (r) => ((shelfSeen = r.tools ?? []), said(shelfSeen), (box.style.visibility = "")),
+      () => (box.style.visibility = ""),
+    );
   return box;
 }
+/** The last Official Apps list a needs-first line read, for the next one's first paint. */
+let shelfSeen = null;
 
 /** Get started, the tool whose way in waits for an install (its progress moves on once the tool is live). */
 const GET_STARTED = "get-started";
@@ -450,8 +465,18 @@ async function installSheet(p, opts = {}) {
           // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
           if (!stay) {
             if (open) {
+              // Get started goes past its door only while the owner is still on the path this install started on: one who
+              // went back and picked another since stays there (save_progress sets the path and the screen).
+              const gs = (operation, input = {}) => api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation, operationVersion: 1, input } });
+              const startedOn = gs("get_progress").then((r) => r.result?.path ?? null, () => undefined);
               let saved = null;
-              const save = () => (saved ??= api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation: "save_progress", operationVersion: 1, input: { path: "ready", screen: "agents" } } }).catch(() => {}));
+              const save = () =>
+                (saved ??= (async () => {
+                  const at = await startedOn;
+                  const now = at === undefined ? undefined : await gs("get_progress").then((r) => r.result?.path ?? null, () => undefined);
+                  if (now !== undefined && now !== at) return;
+                  await gs("save_progress", { path: "ready", screen: "agents" });
+                })().catch(() => {}));
               pastDoor.set(b.buildId, { save, saved: () => saved });
               settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
             }

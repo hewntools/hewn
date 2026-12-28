@@ -37,6 +37,7 @@
 .follow input { flex: 1; min-width: 0; }
 #follow-error { margin-top: var(--s2); }
 .fetched { margin: var(--s2) 0 0; font-size: var(--fs-xs); color: var(--danger); }
+.fetched.note { color: var(--text-2); }
 .follow #refresh { color: var(--teal); }
 #load-error { margin-top: var(--s4); }
 

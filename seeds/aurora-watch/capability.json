@@ -2,7 +2,7 @@
   "id": "aurora-watch",
   "name": "Aurora Watch",
   "purpose": "See each evening whether it's worth looking for the aurora where you are.",
-  "abi": "2.8",
+  "abi": "2.9",
   "license": "Apache-2.0",
   "hue": 182,
   "ui": {
@@ -20,6 +20,10 @@
       "geocoding-api.open-meteo.com",
       "api.open-meteo.com"
     ]
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
   },
   "operations": [
     {
@@ -455,6 +459,10 @@
               "null"
             ],
             "description": "Short sentence derived from the rating and moon"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
           }
         }
       }
@@ -626,6 +634,10 @@
               "string",
               "null"
             ]
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
           }
         }
       }
@@ -798,6 +810,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
                 }
               }
             }
@@ -888,6 +904,64 @@
       }
     },
     {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many nights and places remove_sample_data would delete: the place the sample data chose, unless you chose it again, and every night stored for it, fetched or not.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample nights and places left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the place the sample data chose and every night stored for it, and nothing you added. A sample place you chose again stays as yours, and so do the nights fetched after that.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed",
+          "nights",
+          "places"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Nights and places deleted"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "places": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
       "name": "widget_aurora",
       "version": 1,
       "description": "Show tonight's aurora chances as a widget on Home. Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours), in Aurora Watch's own look: the rating word in its colour over the sky window (stars, Kp curtains, cloud banks, the moon in its phase, hills with a lit cabin). Strip and small add Kp and cloud cover; medium adds the verdict, dark window and best hour; large adds the night's 3-hour Kp bars hatched by cloud, the moon and when it was fetched. Before tonight is fetched, the widget says so, with the dark window and moon (known offline): Fetch now on the widget runs fetch_tonight, opening the tool fetches tonight too, and a schedule for fetch_tonight keeps it fresh. Before a place is chosen, the widget asks the owner to choose one. Reads only stored data; returns what its layout (ui/widgets/aurora.html) is filled with, and its plain words as text.",
@@ -915,7 +989,12 @@
       "title": "Aurora tonight",
       "operation": "widget_aurora@1",
       "layout": "ui/widgets/aurora.html",
-      "sizes": ["strip", "small", "medium", "large"],
+      "sizes": [
+        "strip",
+        "small",
+        "medium",
+        "large"
+      ],
       "refresh": {
         "every": "30m"
       },

@@ -4,8 +4,11 @@
 // widget draws from them). It ticks an item off there and adds one there; nothing else on an item changes.
 import type { DatabaseSync } from "node:sqlite";
 
-/** What an operation gets: its database, calls to the connection, and the owner's time zone and language (ABI 2.9). */
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
+/**
+ * What an operation gets: its database, calls to the connection, the owner's time zone and language, and `sample` on a
+ * sample replay's calls, whose backlog is marked for Remove sample data (ABI 2.9).
+ */
+type Ctx = { db: DatabaseSync; sample?: boolean; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; timeZone?: string; locale?: string };
 
 type Property = { name: string; type: string; options?: string[]; groups?: { name: string; options: string[] }[] };
 type Database = { id: string; title: string; url: string; properties: Property[] };
@@ -32,6 +35,7 @@ type Row = {
   refreshed_at: string | null;
   error: string | null;
   zone: string | null;
+  sample: number;
 };
 
 const NOTION = "notion";
@@ -193,6 +197,9 @@ async function refresh(ctx: Ctx) {
   }
 }
 
+/** The items of the sample backlog, open and ticked off: 0 when the backlog isn't the sample data's. */
+const sampleItems = (r: Row) => (r.sample ? (JSON.parse(r.items) as Item[]).length + (JSON.parse(r.done) as Done[]).length : 0);
+
 function needsDatabase(db: DatabaseSync): Row & { database_id: string; done_property: string } {
   const r = row(db);
   if (!r.database_id || !r.done_property) throw new Error("No database is picked yet: pick one with choose.");
@@ -224,7 +231,8 @@ const ops = {
     const tag = input.tag_property ? d.properties.find((p) => p.name === input.tag_property) : undefined;
     if (input.tag_property && (!tag || !TAG_TYPES.includes(tag.type))) throw new Error(`"${input.tag_property}" can't be shown beside each item: pick a select, status, date, person, text or number property.`);
     ctx.db
-      .prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = ?, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = '[]', done = '[]', refreshed_at = NULL, error = NULL WHERE one = 1")
+      // A database picked in Notion takes the place of the sample backlog, if there is one.
+      .prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = ?, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = '[]', done = '[]', refreshed_at = NULL, error = NULL, sample = 0 WHERE one = 1")
       .run(d.id, d.title || "Untitled", null, d.properties.find((p) => p.type === "title")?.name ?? null, done.name, tag?.name ?? null, tag?.type ?? null);
     await refresh(ctx);
     return view(ctx.db);
@@ -306,14 +314,14 @@ const ops = {
     return { added: { id: added.id, title, url: notionUrl(added.id) }, ...view(ctx.db) };
   },
 
-  "save_backlog@1": (input: { database: { title: string; done_property: string; tag_property?: string; tag_type?: string; title_property?: string }; items: { title: string; tag?: string; days_ago?: number }[] }, { db }: Ctx) => {
+  "save_backlog@1": (input: { database: { title: string; done_property: string; tag_property?: string; tag_type?: string; title_property?: string }; items: { title: string; tag?: string; days_ago?: number }[] }, { db, sample }: Ctx) => {
     const t = Date.now();
     const items: Item[] = input.items.map((i, n) => {
       const at = new Date(t - (i.days_ago ?? 0) * 86_400_000).toISOString();
       return { id: `5a5a5a5a-aaaa-4aaa-8aaa-aaaaaaaa${String(n + 1).padStart(4, "0")}`, title: i.title, url: null, tag: i.tag ?? null, created_time: at, last_edited_time: at };
     });
     const d = input.database;
-    db.prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = NULL, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = ?, done = '[]', refreshed_at = NULL, error = NULL WHERE one = 1").run(
+    db.prepare("UPDATE backlog SET database_id = ?, database_title = ?, database_url = NULL, title_property = ?, done_property = ?, tag_property = ?, tag_type = ?, items = ?, done = '[]', refreshed_at = NULL, error = NULL, sample = ? WHERE one = 1").run(
       SAMPLE,
       d.title,
       d.title_property ?? "Name",
@@ -321,8 +329,21 @@ const ops = {
       d.tag_property ?? null,
       d.tag_property ? (d.tag_type ?? "select") : null,
       JSON.stringify(items),
+      sample ? 1 : 0,
     );
     return view(db);
+  },
+
+  // The sample backlog is one row, kept whole: its items, open and ticked off, are what Remove sample data counts.
+  "sample_rows@1": (_input: Record<string, never>, { db }: Ctx) => {
+    return { rows: sampleItems(row(db)) };
+  },
+
+  "remove_sample_data@1": (_input: Record<string, never>, { db }: Ctx) => {
+    const removed = sampleItems(row(db));
+    // Back to no database picked, as before the sample data: the page asks for one again.
+    if (removed) db.prepare("UPDATE backlog SET database_id = NULL, database_title = NULL, database_url = NULL, title_property = NULL, done_property = NULL, tag_property = NULL, tag_type = NULL, items = '[]', done = '[]', refreshed_at = NULL, error = NULL, sample = 0 WHERE one = 1 AND sample = 1").run();
+    return { removed };
   },
 
   "brief_lines@1": (_input: Record<string, never>, { db }: Ctx) => {
