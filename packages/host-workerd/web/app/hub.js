@@ -53,8 +53,7 @@ function needsLine(c, names) {
   // are on the install sheet and the app page, a row each).
   const apps = (refs) => (refs.length > 1 ? `${refs.length} apps` : refs[0]);
   const line = (...parts) => h("div", { class: "small hub-needs" }, ...parts, ".");
-  const usesLine = c.needs.model ? line("Uses a model", uses.length ? [" and ", apps(uses)] : null) : uses.length > 0 && line("Uses ", apps(uses));
-  return [usesLine, works.length > 0 && line("Works with ", apps(works))];
+  return [c.needs.model && line("Uses a model"), uses.length > 0 && line("Uses ", apps(uses)), works.length > 0 && line("Works with ", apps(works))];
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */
