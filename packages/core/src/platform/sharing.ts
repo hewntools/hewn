@@ -452,7 +452,8 @@ export class Sharing extends Domain {
     files["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
-    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy.
+    // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy. With none from the original,
+    // the fork's own copy gives way to the fork's lines, at every license, as Hewn writes that file.
     const original = fork && !fork.unread ? fork.original : fileText(files.LICENSE);
     const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
     // A fork under a license Hewn has no text for (its original has it), or locked at all rights reserved: the two lines

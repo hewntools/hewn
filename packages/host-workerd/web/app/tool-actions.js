@@ -196,6 +196,7 @@ async function setOnHome(c, on, undo = true) {
  * On Home: `moves`, its Earlier and Later (a pair, or nothing); `intoFolder()`, the lines of its Move to folder
  * submenu; `outOfFolder`; `editHome`. `onHome` and `setOnHome`: Show on Home, a switch, with what arranges Home: on
  * while the tool is on Home; away from Home (its page, Info) it is how a hidden tool comes back, as it has no tile there.
+ * `version`: the version on screen (a version's page), which Share… opens on; the live one elsewhere.
  */
 function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder, version } = {}) {
   const id = enc(c.id);

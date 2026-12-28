@@ -4869,13 +4869,18 @@ export const operations = {
       // On a version's page, •••'s Share… opens on the version on screen, as the bar's Share… does on a desktop.
       const v = (await okJson("Reading List", ownerApi("/capabilities/reading-list"))).versions[0].version;
       await page.goto(`${web}/#/c/reading-list/v/${v}`);
+      // The router holds Info (with its own •••) until the version page is ready: wait for it.
+      await page.locator("main.version-layout .version-what").waitFor();
       await page.locator(".tool-actions").first().getByRole("button", { name: "More" }).click();
       const asked = page.waitForRequest((r: { url(): string }) => r.url().includes("/capabilities/reading-list/share"), { timeout: 5000 });
       await page.getByRole("menuitem", { name: "Manage" }).click();
       await page.getByRole("menuitem", { name: "Share…" }).click();
       if (!(await asked).url().endsWith(`/share?version=${v}`)) throw new Error(`•••'s Share… on version ${v}'s page asked for ${(await asked).url()}`);
-      await page.keyboard.press("Escape");
-      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      const sheet = page.locator("dialog[open]", { hasText: "Share Reading List" });
+      await sheet.waitFor();
+      if ((await sheet.getByLabel("Version").inputValue()) !== String(v)) throw new Error(`•••'s Share… isn't on version ${v}`);
+      await sheet.getByRole("button", { name: "Done" }).click();
+      await sheet.waitFor({ state: "detached" });
       await page.goto(`${web}/#/run/reading-list`);
       const name = page.locator(".app-title > span").first();
       await name.waitFor();

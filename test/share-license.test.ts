@@ -339,6 +339,10 @@ describe("a license on a shared tool", () => {
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
     // Its own copy travels, not the original's: Share… doesn't say the original's goes unchanged.
     assert.deepEqual([l.id, l.why, l.fork?.by, l.fork?.kept], ["none", "fork", "Grace Hopper", false]);
+    // Both authors are named above it, as in every fork's LICENSE.
+    const year = new Date().getUTCFullYear();
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\nAll rights reserved.\n\n${KEPT_LICENSE}\n\n${theirs}`);
   });
 
   test("a license's author is the name on its first copyright line", () => {
