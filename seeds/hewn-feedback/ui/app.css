@@ -49,6 +49,11 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 #github { align-items: center; flex-wrap: wrap; }
 #github p { margin: 0; flex: 1; min-width: 220px; }
 #github .btn { flex: none; }
+#github .go-connection { display: inline-flex; align-items: center; gap: 4px; }
+/* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Refresh on the right; a long line wraps above it. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.foot > button { margin-left: auto; }
 
 /* ---------- The box ---------- */
 .box { display: flex; flex-direction: column; gap: 10px; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px; padding: var(--s4); }
@@ -100,6 +105,9 @@ button.tick:hover { color: var(--open); background: var(--surface-2); }
 
 @media (max-width: 640px) {
   .fb { padding-top: var(--s5); gap: var(--s5); }
+  /* A failed read's Try again and Go to the connection, stacked full width under the line. */
+  #github.danger > p { flex: 1 1 calc(100% - 20px); }
+  #github.danger > button, #github.danger > .btn { flex: 1 1 100%; justify-content: center; }
   /* What's missing for posting from here: a sentence that wraps, read from the start of the box. */
   #post-setup { text-align: start; }
   .count { font-size: 76px; }

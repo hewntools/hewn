@@ -2680,6 +2680,8 @@ try {
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
       await fb.getByText("The GitHub connection has no secret yet.", { exact: true }).waitFor();
+      // Its way there is the Refresh pattern's (#895): Go to the GitHub connection, not Open Connections.
+      if ((await fb.getByRole("link", { name: "Go to GitHub connection" }).getAttribute("href")) !== "/#/c/github") throw new Error("no Go to GitHub connection");
       if (await fb.getByText(/^Your issues show here once/).count()) throw new Error("the page still says following needs GitHub once it's allowed");
     } finally {
       for (const id of ["hewn-feedback", "github"]) {

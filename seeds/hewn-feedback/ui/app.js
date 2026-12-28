@@ -5,8 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
-  /** The screen looks at GitHub when it opens, at most this often. */
-  const LOOK_EVERY_MS = 15 * 60_000;
+  /** The screen looks at GitHub when it opens, at most this often: the listing's suggested schedule, hourly (a page can't read the owner's own). */
+  const LOOK_EVERY_MS = 60 * 60_000;
   /** How long after a draft's GitHub page was opened from here the page looks for its issue each time it's looked at again. */
   const POSTED_MS = 30 * 60_000;
   /** While Post can't post from here, the page asks at most this often (check_posting, nothing else) whether it can now. */
@@ -391,17 +391,17 @@
     if (state.busy) return;
     state.busy = true;
     $("refresh").disabled = true;
-    $("refresh").textContent = "Looking…";
+    $("refresh").textContent = "Reading…";
     const r = await call("refresh", {});
     state.busy = false;
     $("refresh").disabled = false;
     $("refresh").textContent = "Refresh";
     // GitHub not read: whether Post can post from here is still asked on its own.
-    if (r.error) return void (toast(r.error), lookForPosting());
+    // A failure is the notice above the issues, never a toast; what was read last stays under it.
+    if (r.error) return void (renderGithub({ status: "failed", error: r.error }), lookForPosting());
     // refresh asks whether Post can post from here too.
     if (r.result.github.status === "ok") state.postingChecked = true;
     await load();
-    if (!quiet && r.result.github.status === "ok") toast(r.result.matched ? `${plural(r.result.matched, "draft")} matched to ${r.result.matched === 1 ? "an issue" : "issues"} on GitHub.` : r.result.changed ? `${plural(r.result.changed, "issue")} changed.` : "Nothing new on GitHub.");
   }
 
   // ---------- Drawing ----------
@@ -410,6 +410,7 @@
     const { drafts, issues, counts, github } = state.data;
     renderHero(drafts, issues, counts, github);
     renderGithub(github);
+    drawFetched(github);
     renderDrafts(drafts);
     const changed = issues.filter((i) => i.changes.length > 0);
     renderChanged(changed);
@@ -439,6 +440,19 @@
     $("drafts-n").textContent = others ? String(others) : "";
   }
 
+  /** Go to the GitHub connection's page in Hewn, named with its glyph. */
+  const goToGithub = () => h("a", { class: "btn sm go-connection", href: "/#/c/github" }, "Go to ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " connection");
+  /** When GitHub was read, once that's longer ago than twice the hourly schedule: else nothing. */
+  function drawFetched(github) {
+    const at = github.checked_at ? Date.parse(github.checked_at) : 0;
+    $("fetched").textContent = github.status === "ok" && at && Date.now() - at > 2 * LOOK_EVERY_MS ? `GitHub read ${ago(at)}.` : "";
+  }
+  function ago(at) {
+    const min = Math.round((Date.now() - at) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    return hours < 24 ? `${hours} h ago` : `on ${fmtDay.format(new Date(at))}`;
+  }
   function renderGithub(github) {
     const box = $("github");
     box.className = "notice info";
@@ -447,10 +461,10 @@
       // allowed to call it), so one line names both, and Info has the way to each (Works with, and the grants).
       box.replaceChildren(h("p", {}, "Your issues show here once ", githubConnection(), " is installed and allowed."), h("a", { class: "btn sm", href: "/#/c/hewn-feedback" }, "Open Info"));
     } else if (github.status === "not_ready") {
-      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), h("a", { class: "btn sm", href: "/#/connections" }, "Open Connections"));
+      box.replaceChildren(h("p", {}, "The ", window.hewnCapRef("GitHub", GITHUB), " connection has no secret yet."), goToGithub());
     } else if (github.status === "failed") {
       box.className = "notice danger";
-      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"));
+      box.replaceChildren(h("p", {}, ...named(github.error ?? "GitHub couldn't be read.")), h("button", { type: "button", class: "sm", onclick: () => refresh(false) }, "Try again"), goToGithub());
     } else return void (box.hidden = true);
     box.hidden = false;
   }

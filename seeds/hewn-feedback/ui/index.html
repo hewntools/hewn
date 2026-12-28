@@ -14,7 +14,6 @@
     <header class="hero" id="hero">
       <div class="hero-top" id="hero-top">
         <h1><span class="count" id="count">–</span> <span class="count-word">open</span></h1>
-        <button type="button" class="quiet" id="refresh">Refresh</button>
       </div>
       <ol class="strip" id="strip" aria-label="Your issues and drafts" hidden></ol>
     </header>
@@ -67,6 +66,11 @@
       </details>
       <p class="empty" id="issues-empty" hidden></p>
     </section>
+
+    <footer class="foot">
+      <p class="fetched" id="fetched"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
 
   </main>
   <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
