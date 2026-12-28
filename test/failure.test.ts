@@ -70,10 +70,10 @@ describe("streamed intake replies", () => {
   });
 });
 
-test("an update that waited while its app changed: the app by name as the title, what to do under it", () => {
-  assert.deepEqual(explainFailure(["FAILED: Kid Quotes changed while this update waited.\nPress Update again if it's still offered."]), { title: "Kid Quotes changed while this update waited", detail: "Press Update again if it's still offered." });
+test("an update that waited while its app changed: only the fact, as the title (Update, where it's offered again, does the rest)", () => {
+  assert.deepEqual(explainFailure(["FAILED: Kid Quotes changed while this update waited."]), { title: "Kid Quotes changed while this update waited", detail: "" });
 });
 
-test("an update that waited for one the owner stopped: by name, what to do under it", () => {
-  assert.deepEqual(explainFailure(["FAILED: The update of the GitHub connection was stopped.\nPress Update all to try both updates again."]), { title: "The update of the GitHub connection was stopped", detail: "Press Update all to try both updates again." });
+test("an update that waited for one the owner stopped: only the fact, as the title", () => {
+  assert.deepEqual(explainFailure(["FAILED: The update of the GitHub connection was stopped."]), { title: "The update of the GitHub connection was stopped", detail: "" });
 });

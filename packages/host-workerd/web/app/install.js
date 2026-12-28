@@ -372,8 +372,10 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     };
     const one = ids.length === 1;
     const ref = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
-    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
-    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
+    // An update's dependency by glyph and name, a connection as one: "the ◎ Telegram connection".
+    const upd = (id, inner = ref(id)) => (on(id)?.kind === "connection" ? h("span", {}, "the ", inner, " connection") : inner);
+    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map((id) => upd(id))), "."));
+    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => upd(id, h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id))))), " first."));
     if (!subject) {
       // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
       // installs it (goToNeeded), so the name isn't a link besides.

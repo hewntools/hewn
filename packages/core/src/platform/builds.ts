@@ -265,9 +265,9 @@ export const NOT_IN_A_COPY = "not started again: schedules are off in this Hewn 
 
 /**
  * An update that waited for another (Update all), which failed or was stopped: an update can't be retried, both are
- * offered again. The app by its name (`name`), never a build's id: the fact, then what to do, a line each (failure.ts).
+ * offered again. The app by its name (`name`), never a build's id: only the fact, since Update all does what's left (failure.ts).
  */
-const updateWaitedFailed = (name: string, status: string) => `The update of ${name} ${status === "cancelled" ? "was stopped" : "failed"}.\nPress Update all to try both updates again.`;
+const updateWaitedFailed = (name: string, status: string) => `The update of ${name} ${status === "cancelled" ? "was stopped" : "failed"}.`;
 
 export class Builds extends Domain {
   /** An app as the owner knows it, by its name (an id only when it's gone); a connection as "the GitHub connection". */
@@ -1257,7 +1257,7 @@ export class Builds extends Domain {
     // An update that waited for another (`submitChange`'s `after`): its files are in the workspace already, and no builder runs.
     // On the version it was made for: one the owner approved or rolled back to meanwhile isn't Official Apps' to replace.
     if (noBuilderRuns(b.builder ?? "")) {
-      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${this.appName(cap.id).replace(/^the /, "The ")} changed while this update waited.\nPress Update again if it's still offered.`);
+      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${this.appName(cap.id).replace(/^the /, "The ")} changed while this update waited.`);
       this.setStep(buildId, cap.id, "spec");
       this.startBuilder(buildId, b.builder!);
       return;

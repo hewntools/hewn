@@ -561,6 +561,20 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       requestAnimationFrame(keepScroll);
     };
 
+    // An update that couldn't go on names the app by glyph and name: this one ("◎ Kid Quotes changed while this update
+    // waited"), or the one it waited for, read from that build ("The update of the ◎ GitHub connection failed").
+    const updateTitle = (title) => {
+      if (b.builder !== "bundle") return title;
+      if (/ changed while this update waited$/.test(title)) return h("span", {}, capRef(cap()), " changed while this update waited");
+      const of = /^The update of .+ (failed|was stopped)$/.exec(title);
+      if (!of || !b.dependsOn) return title;
+      const el = h("span", {}, title);
+      api(`/builds/${enc(b.dependsOn)}`).then((d) => {
+        const c = all.get(d.capabilityId);
+        if (c) put(el, "The update of ", c.kind === "connection" ? ["the ", capRef(c), " connection"] : capRef(c), ` ${of[1]}`);
+      }, () => {});
+      return el;
+    };
     const failed = () => {
       const f = b.failure ?? { title: "The build didn't pass", detail: b.log.at(-1) ?? "" };
       if (f.paused) return paused(f);
@@ -619,7 +633,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       if (!compact) setWallpaper([25, 250]);
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(","), ` ${kindWord(b)}${attempt}`]),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), updateTitle(f.title), [toolLink(","), ` ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, withCommand(f.detail)),
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" })),

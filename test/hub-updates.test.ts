@@ -289,7 +289,7 @@ describe("an update that waits for the update of what it needs (#821)", () => {
     const failed = await t.platform.settle(second.buildId);
     assert.equal(failed.status, "failed");
     // The app by its name, never a build's id: the fact as the title, what to do under it.
-    assert.deepEqual(explainFailure(failed.log), { title: "The update of the GitHub Stopped connection failed", detail: "Press Update all to try both updates again." });
+    assert.deepEqual(explainFailure(failed.log), { title: "The update of the GitHub Stopped connection failed", detail: "" });
     assert.deepEqual(t.platform.hubUpdates(USER, shelf).filter((u) => u.capabilityId === connId || u.capabilityId === appId).map((u) => u.capabilityId).sort(), [appId, connId].sort());
   });
 
