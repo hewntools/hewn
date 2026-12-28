@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A connection to GitHub. With its token it only reads: issues, one issue or pull request with its comments, and whose
-// token it holds, each a GET to api.github.com. With the optional secret for posting (GITHUB_POST), signed in for
+// token it holds, each a GET to api.github.com. With the optional GITHUB_POST, the GitHub secret (Post), signed in for
 // through the Hewn Feedback GitHub App's device sign-in on github.com, create_issue posts an issue on hewntools/hewn:
 // a hitl operation, which runs only when the owner starts or confirms it. Nothing here changes or deletes anything.
 
@@ -20,7 +20,7 @@ class GitHubError extends Error {
 /** A GET to GitHub's API with the token; the response when it's 2xx, else a GitHubError that says what to do. */
 async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   const token = ctx.secrets.GITHUB_TOKEN;
-  if (!token) throw new GitHubError(0, "No GitHub secret yet.");
+  if (!token) throw new GitHubError(0, "No GitHub secret (Token) yet.");
   const r = await fetch(`${API}${path}`, {
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "hewn-github/1 (+https://github.com/hewntools/hewn)" },
   });
@@ -74,7 +74,7 @@ type Issue = {
 type Comment = { user: User; body?: string | null; created_at: string; html_url: string };
 
 /**
- * The Hewn Feedback GitHub App, whose device sign-in gives the secret for posting. Its client id is public: the device
+ * The Hewn Feedback GitHub App, whose device sign-in gives the GitHub secret (Post). Its client id is public: the device
  * sign-in, and renewing what it gives, take no client secret, and none is kept here.
  */
 const CLIENT_ID = "Iv23liRF15WCc6WT2HEB";
@@ -82,7 +82,7 @@ const WEB = "https://github.com";
 const DEVICE_PAGE = "https://github.com/login/device";
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const UA = "hewn-github/1 (+https://github.com/hewntools/hewn)";
-/** A secret for posting that runs out within this long is renewed first (post_access). */
+/** A GitHub secret (Post) that runs out within this long is renewed first (post_access). */
 const RENEW_MS = 5 * 60_000;
 const PENDING = "GitHub doesn't have the code yet.";
 const RAN_OUT = "The code ran out.";
@@ -97,7 +97,7 @@ const SIGN_IN_ERRORS: Record<string, string> = {
 const SIGN_IN_AGAIN = "GitHub refused the GitHub secret (Post).";
 
 /**
- * The secret for posting, as kept: GitHub's user token and its refresh token, and when each runs out (milliseconds
+ * The GitHub secret (Post), as kept: GitHub's user token and its refresh token, and when each runs out (milliseconds
  * since 1970, numbers: never a string Hewn would look for in what a call returns). Which account it is comes from
  * GitHub each time (post_access), so a long login is never a stored value.
  */
@@ -248,7 +248,7 @@ export const operations = {
   },
 
   /**
-   * The owner's sign-in for the secret for posting, GitHub's device sign-in: the first call asks github.com for a code
+   * The owner's sign-in for the GitHub secret (Post), GitHub's device sign-in: the first call asks github.com for a code
    * and gives it with GitHub's device page; each next call asks once whether it was used. Not yet, or run out, or
    * turned down: the code again with a line saying so. Used: the token is kept as GITHUB_POST.
    */
@@ -272,7 +272,7 @@ export const operations = {
   },
 
   /**
-   * Whether the secret for posting works, and which account it posts as. It's renewed first when it runs out within
+   * Whether the GitHub secret (Post) works, and which account it posts as. It's renewed first when it runs out within
    * RENEW_MS, and GitHub's new refresh token is kept (it changes each time, and the old one stops working). A write,
    * so a secret it renews is kept: once renewed, the call returns whatever happens after, never throws, so the
    * update isn't lost with it.
@@ -299,7 +299,7 @@ export const operations = {
     }
   },
 
-  /** An issue on hewntools/hewn, posted with the secret for posting. Never renews it: post_access does. */
+  /** An issue on hewntools/hewn, posted with the GitHub secret (Post). Never renews it: post_access does. */
   async "create_issue@1"(input: { repo: string; title: string; body?: string }, ctx: Ctx) {
     const post = readPost(ctx);
     if (!post) throw new Error("There's no GitHub secret (Post) yet.");

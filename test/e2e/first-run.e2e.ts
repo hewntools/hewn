@@ -521,7 +521,8 @@ try {
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
     await row.getByText(/ with Fable at high effort\.$/).waitFor();
-    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
+    await page.locator(".toast", { hasText: "Claude Code builds apps with Fable at high effort." }).waitFor();
+    await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/^5 models$/).waitFor();
     await page.screenshot({ path: shot("ai") });
     // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
     // command (if any) in a block under it (#900).
@@ -534,7 +535,7 @@ try {
       ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
       ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
       ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
-      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the builders' volume is full", command: undefined }, null],
+      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the volume for builders is full", command: undefined }, null],
       ["Claude Code in Docker with Fable at high effort.", { image: true }, null],
     ];
     for (const [words, change, command] of states) {
@@ -549,7 +550,7 @@ try {
       const block = page.locator(".setting-command .command-block > span");
       if (command && (await block.textContent()) !== command) throw new Error(`under "${words}" the command reads ${await block.textContent()}`);
       if (!command && (await block.count())) throw new Error(`"${words}" has a command under it`);
-      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The builders' volume is full." }).waitFor();
+      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The volume for builders is full." }).waitFor();
       await page.context().unroute("**/api/tools");
     }
     await page.goto(`${web}/#/`);
@@ -1122,9 +1123,6 @@ try {
       // The newest build, to see that none started.
       const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
       await page.goto(`${web}/#/app/habits`);
-      // A fresh load: the step before ends with clicks in Get started's frame, and a hash change keeps that click's user
-      // activation (some seconds) and the frame's focus, which a call "without a click" here would ride on.
-      await page.reload();
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
@@ -1148,9 +1146,15 @@ try {
       if ((await inHabits(() => (window as any).hewn.canChange())) !== true) throw new Error("Habits as shipped can't open its Change box");
       if (await page.locator(".drawer").count()) throw new Error("canChange opened something");
       const before = await builds();
-      // Not from a click in the page (Hewn's own page has the focus): refused, and nothing opens.
+      // Not from a click in the page: refused, and nothing opens. Playwright runs each evaluate as a user gesture (CDP
+      // userGesture), which Chrome counts as a click for some seconds (5 s), in the frame and in Hewn's page over it. So
+      // the call runs on a timer in the page, once that's over, and says its answer in the console: no evaluate (no
+      // gesture) runs while it waits.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
-      if ((await inHabits(() => (window as any).hewn.change("Add a weekly chart of my streaks."))) !== "refused") throw new Error("hewn.change without a click in the page wasn't refused");
+      const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-change-no-click:"), timeout: 20_000 });
+      await inHabits(() => void setTimeout(() => (window as any).hewn.change("Add a weekly chart of my streaks.").then((r: string) => console.log(`hewn-change-no-click:${r}`)), 6500));
+      const noClick = (await said).text().slice("hewn-change-no-click:".length);
+      if (noClick !== "refused") throw new Error(`hewn.change without a click in the page answered ${noClick}`);
       if (await page.locator(".drawer textarea").count()) throw new Error("hewn.change without a click opened the Change box");
       // From a click in the page: the words in the box, and nothing sent.
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
@@ -1277,7 +1281,7 @@ try {
       try {
         await field.fill("github_pat_e2e");
         await key.getByRole("button", { name: "Save" }).click();
-        await key.locator(".small.muted", { hasText: "GitHub secret saved, and the GitHub page in Connections shows what's left." }).waitFor();
+        await key.locator(".small.muted", { hasText: "GitHub secret (Token) saved, and the GitHub page in Connections shows what's left." }).waitFor();
         if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
         // Saved: what Save allows is said no more.
         if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
@@ -1297,7 +1301,7 @@ try {
       try {
         await replacing.locator('input[type="password"]').fill("github_pat_e2e_2");
         await replacing.getByRole("button", { name: "Save" }).click();
-        await page.locator(".toast", { hasText: "GitHub secret saved" }).waitFor();
+        await page.locator(".toast", { hasText: "GitHub secret (Token) saved" }).waitFor();
         await replacing.waitFor({ state: "detached" });
       } finally {
         await page.unroute("**/api/capabilities/github/health");
@@ -2249,7 +2253,7 @@ try {
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
-    await key.getByText("GitHub secret", { exact: true }).waitFor();
+    await key.getByText("GitHub secret (Token)", { exact: true }).waitFor();
     // Where to paste it is the Set up sheet's to say, not this card's (#730).
     if (await key.getByText(/Paste it under|Only this connection/).count()) throw new Error(`the secret card: "${await key.innerText()}"`);
     const where = await key.getByRole("link", { name: "Where to make one ›" }).getAttribute("href");
@@ -2429,7 +2433,7 @@ try {
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
-      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\), so tonight is ready when you look$`)).waitFor();
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -2614,7 +2618,7 @@ try {
       await fb.locator("#drafts").getByRole("button", { name: "Only a body here.", exact: true }).click();
       if ((await fb.getByLabel("Subject", { exact: true }).inputValue()) !== "" || (await fb.getByLabel("Body", { exact: true }).inputValue()) !== "Only a body here.\nAnd a second line.") throw new Error("a body alone opened with its first line in Subject");
 
-      // Posting from Hewn, with the secret for posting (GitHub's side stood in for here): Post posts, and the box clears.
+      // Posting from Hewn, with the GitHub secret (Post), GitHub's side stood in for here: Post posts, and the box clears.
       await page.context().route("**/api/invoke", async (route: any) => {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
@@ -2734,7 +2738,7 @@ try {
       await page.goto(build);
       await page.locator(".card", { hasText: "Hewn Feedback is ready" }).getByRole("button", { name: "Open", exact: true }).waitFor();
       if (await page.locator("dialog[open]").count()) throw new Error("the sheet opened again on the build's page");
-      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret), not that the connection is missing.
+      // Allowed since: the page reads GitHub again as it opens, and says what's left (the GitHub secret (Token)), not that the connection is missing.
       await okJson("allow", ownerApi("/capabilities/hewn-feedback/grants/approve", "POST"));
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
@@ -2809,7 +2813,7 @@ try {
       await page.screenshot({ path: shot("connection-done-sheet") });
       await sheet.getByRole("button", { name: "Not now", exact: true }).click();
       const card = page.locator(".card", { hasText: "GitHub needs you" });
-      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret.", { exact: true }).waitFor();
+      await card.locator(".notice.warn").getByText("Allow api.github.com and github.com and add the GitHub secret (Token).", { exact: true }).waitFor();
       if (await page.getByText("Set it up to finish.").count()) throw new Error("the connection's own done card is still there");
       await page.screenshot({ path: shot("connection-done-card") });
       await card.getByRole("button", { name: "Set up…", exact: true }).click();
@@ -10860,6 +10864,8 @@ export const operations = {
       const chip = page.locator(".drawer .model-chip");
       await chip.getByText(/Fable/).waitFor();
       await chip.getByText(/high/).waitFor();
+      // As Settings › AI says it: who builds, with what, how hard.
+      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
       // Another tab picks another model: the setting changes, this tab's chip doesn't know yet.
       await sv.admin("settings", { jobModels: models({ model: "opus" }) });
       const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });

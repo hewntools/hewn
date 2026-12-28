@@ -160,7 +160,7 @@
   function drawBox() {
     const parts = typed();
     const link = postLink(parts);
-    // With the GitHub connection's secret for posting, Post makes the issue from here; else GitHub's page opens.
+    // With the GitHub secret (Post), Post makes the issue from here; else GitHub's page opens.
     const direct = state.data?.post?.direct === true;
     $("too-long").hidden = direct || link.fits || !parts.title;
     $("post").hidden = direct;
@@ -282,7 +282,7 @@
   }
 
   /**
-   * Post from here (post_issue), with the GitHub connection's secret for posting. The page asks first, on its own
+   * Post from here (post_issue), with the GitHub secret (Post). The page asks first, on its own
    * dialog. A Hewn that still holds a page's hitl call for its own sheet asks again there: the call waits for it, and is
    * asked again while the sheet is still open. Posted: the box clears, and the issue heads the list.
    */

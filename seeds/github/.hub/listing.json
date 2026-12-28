@@ -49,7 +49,7 @@
     ]
   },
   "secret": {
-    "title": "GitHub secret",
+    "title": "GitHub secret (Token)",
     "kind": "Fine-grained, made on GitHub",
     "can": [
       {

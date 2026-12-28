@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hewn Feedback: drafts written here, and the owner's issues on hewntools/hewn followed through the GitHub connection.
-// A draft is posted one of two ways. With the connection's secret for posting, post_issue makes the issue from Hewn
+// A draft is posted one of two ways. With the GitHub secret (Post), post_issue makes the issue from Hewn
 // (create_issue): both are hitl, so the owner confirms each post on a sheet in Hewn first, and an agent's call waits for them.
 // Without it, posting is a link to GitHub's New issue page that the owner opens and submits themselves.
 import type { DatabaseSync } from "node:sqlite";
@@ -233,7 +233,7 @@ function postFailure(e: unknown): string {
   return "GitHub couldn't be reached to post.";
 }
 
-/** Whether the secret for posting works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
+/** Whether the GitHub secret (Post) works, and as whom: kept for list_feedback (null: Post opens GitHub's page). */
 async function lookForPoster(ctx: Ctx): Promise<void> {
   let poster: string | null = null;
   try {
@@ -314,7 +314,7 @@ export const operations = {
   },
 
   /**
-   * A draft posted from Hewn: post_access (the secret for posting, renewed when due), then create_issue. The title and
+   * A draft posted from Hewn: post_access (the GitHub secret (Post), renewed when due), then create_issue. The title and
    * body must be the draft's as they are now, and exactly those post: what the owner confirmed is what posts. The draft
    * becomes its issue, as link_issue does.
    */
@@ -392,7 +392,7 @@ export const operations = {
   },
 
   /**
-   * Whether the secret for posting works now, and as whom (post_access, which renews it when due), with nothing else read
+   * Whether the GitHub secret (Post) works now, and as whom (post_access, which renews it when due), with nothing else read
    * from GitHub: the page asks this when Post can't post from here yet, so a sign-in on the GitHub connection page shows.
    */
   async "check_posting@1"(_input: unknown, ctx: Ctx) {

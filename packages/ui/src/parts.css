@@ -51,7 +51,7 @@ label.field.flush { margin: 0; }
 .stack-xs { display: flex; flex-direction: column; gap: 4px; }
 .clip-1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .danger-text, .list > li .sub.danger-text { color: var(--danger); }
-.warn-text { color: var(--warn); }
+.warn-text, .list > li .sub.warn-text { color: var(--warn); }
 .big-figure { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; }
 .pre-line { white-space: pre-line; margin: 6px 0 0; }
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

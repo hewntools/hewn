@@ -235,7 +235,7 @@ const SERVICES = [
     toolHue: 205,
     shows: "Follow issues across your repositories, with your own notes and priorities.",
     lede: "Your GitHub issues show up in an app on Home.",
-    key: "the GitHub secret",
+    key: "the GitHub secret (Token)",
     reaches: ["api.github.com", "github.com"],
     access: "Issues in the repositories you follow are read.",
     data: "Your repositories",
