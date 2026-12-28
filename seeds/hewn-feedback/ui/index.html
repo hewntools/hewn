@@ -16,7 +16,6 @@
         <h1><span class="count" id="count">–</span> <span class="count-word">open</span></h1>
         <button type="button" class="quiet" id="refresh">Refresh</button>
       </div>
-      <p class="hero-sub" id="hero-sub">Your issues on GitHub</p>
       <ol class="strip" id="strip" aria-label="Your issues and drafts" hidden></ol>
     </header>
 
@@ -36,12 +35,10 @@
         <label class="field full"><span class="label">Body</span><textarea id="body" rows="6" maxlength="60000"></textarea></label>
       </div>
       <p class="box-note" id="too-long" hidden>It's too long for GitHub's page, so press Post on GitHub to copy the text, then paste it there.</p>
-      <div class="match" id="match" hidden></div>
       <div class="box-foot">
-        <p class="kept" id="public">Public on GitHub</p>
-        <button type="button" class="quiet" id="new" hidden>New</button>
-        <a class="btn post" id="post" aria-describedby="public" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
-        <button type="button" class="btn post" id="post-direct" aria-describedby="public posts-as" hidden>Post</button>
+        <button type="button" class="quiet" id="delete-draft" hidden>Delete draft</button>
+        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+        <button type="button" class="btn post" id="post-direct" aria-describedby="posts-as" hidden>Post</button>
       </div>
       <p class="posts-as" id="posts-as" hidden></p>
       <p class="posts-as" id="post-setup" hidden></p>
@@ -72,12 +69,14 @@
     </section>
 
   </main>
-  <dialog id="confirm-post" role="alertdialog" aria-labelledby="confirm-post-title" aria-describedby="confirm-post-text">
-    <h2 id="confirm-post-title">Post this issue on hewntools/hewn?</h2>
-    <p id="confirm-post-text" class="muted"></p>
+  <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title"></h2>
+    <!-- The title and the text as the owner wrote them: app names in them are their words, with no glyph (data-bare-name). -->
+    <p id="confirm-text" class="muted" data-bare-name></p>
+    <div class="confirm-body" id="confirm-body" data-bare-name hidden></div>
     <div class="actions">
       <button type="button" class="ghost" data-answer="no">Cancel</button>
-      <button type="button" class="primary" data-answer="yes">Post</button>
+      <button type="button" class="primary" id="confirm-yes" data-answer="yes"></button>
     </div>
   </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>

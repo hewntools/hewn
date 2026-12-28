@@ -64,7 +64,7 @@ Then:
    ```
    ## Hewn
    My personal data and apps (e.g. activity logs, trackers) live in the `hewn` MCP server.
-   When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
+   When I ask about myself, my activities or my records, look there first: search for the Hewn app that keeps them, and use it.
    ```
 
 <a id="without-a-public-url-a-tunnel"></a>
@@ -127,7 +127,7 @@ Whatever their scopes, agents can't approve [grants](concepts.md#grants) or secr
 
 When an agent calls an operation marked **destructive**, it waits until you allow it (once) in Hewn: a banner shows on every page until you answer. The sheet for the call shows every field it sends, a field sent empty as "empty". The agent waits for you up to about 25 seconds. If you haven't answered by then, it's told to ask you and call again with the same input once you've allowed it.
 
-An operation tagged **HITL** acts in your name, such as posting an issue on GitHub or deleting a person from Gift Ideas. It runs at once only when you start it yourself: **Run** on the page of the app in Hewn, the CLI, or a button on the page of the app, which asks you first in Official Apps. Every other call to it waits for you, each time: a call from an agent, a schedule or another app. Only the input you approved runs: an agent's call changed after your yes waits again. A hitl operation can't be scheduled.
+An operation tagged **HITL** acts in your name, such as posting an issue on GitHub or deleting a person from Gift Ideas. It runs at once only when you start it yourself: **Run** on the page of the app in Hewn, the CLI, or a button on the page of the app, which asks you first in Official Apps. Every other call to it waits for you, each time: a call from an agent, a schedule or another app. For a post from Hewn Feedback, the app asks first on its own page, with the subject and the text, and **Post** there posts the issue. Only the input you approved runs: an agent's call changed after your yes waits again. A hitl operation can't be scheduled.
 
 <a id="what-agents-see"></a>
 
