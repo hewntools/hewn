@@ -609,7 +609,11 @@ async function confirmationSheet(c) {
         const ranCap = ran ? (all.get(ran.capabilityId) ?? { id: ran.capabilityId, name: ran.capabilityId }) : cap;
         toast([opWords((ran?.operation ?? c.operation).split("@")[0]), " in ", capRef(ranCap, ran?.capabilityId ?? c.capabilityId), " ran"]);
       }
-    } else toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
+    } else {
+      // The call named as the "ran" toast names it: "Claude Code may run Increment in ◎ Hitl Counter now".
+      const call = [opWords(op), " in ", capRef(cap, c.capabilityId)];
+      toast(approve ? (asker ? [`${who} may run `, ...call, " now"] : [...call, " runs now"]) : ["Stopped ", ...call]);
+    }
     pollInbox();
     close(approve);
   };

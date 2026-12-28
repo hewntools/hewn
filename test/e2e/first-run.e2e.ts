@@ -3631,6 +3631,8 @@ export const operations = {
     await sheet.locator(".sub", { hasText: /^Back to 0$/ }).waitFor();
     await page.screenshot({ path: shot("confirm") });
     await sheet.getByRole("button", { name: "Allow once" }).click();
+    // The toast names who may run which call, and the app with its glyph.
+    await page.locator(".toast", { hasText: /^Claude Code may run Reset in\s*(UC)?\s*UI Counter now$/ }).waitFor();
     const r: any = await call;
     if (r.isError || JSON.parse(r.content[0].text).result.count !== 0) throw new Error(r.content[0].text);
     await client.close();
@@ -10431,6 +10433,8 @@ export const operations = {
       await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.locator(".mono", { hasText: /^increment$/ }).waitFor();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      // The toast names the call it stopped, and the app with its glyph.
+      await page.locator(".toast", { hasText: /^Stopped Increment in\s*(HC)?\s*Hitl Counter$/ }).waitFor();
       const r: any = await call;
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
 
