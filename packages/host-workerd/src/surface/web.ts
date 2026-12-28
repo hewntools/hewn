@@ -2034,7 +2034,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code isn't signed in, so builds stop until you run this in a terminal on the machine that runs Hewn." : "Claude Code isn't signed in, so builds stop until you sign it in on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:" : "Claude Code is not signed in.\nSign in Claude Code on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {
