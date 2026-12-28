@@ -44,6 +44,9 @@ describe("Gift Ideas' page: Later rows for several people, and a renamed occasio
       await call("add_occasion", { name: "Housewarming", date: later, person_id: id });
     }
     const anniversary = (await call("add_occasion", { name: "Wedding anniversary", date: "06-08" })).id;
+    // One person's own occasion, also under Later: the row names them.
+    const ada = (await call("list_people")).people.find((p: any) => p.name === "Ada").id;
+    await call("add_occasion", { name: "Graduation", date: later, person_id: ada });
     const site = await serveCandidate({
       uiDir: resolve(SEEDS, "gift-ideas", "ui"),
       manifest: {},
@@ -63,6 +66,7 @@ describe("Gift Ideas' page: Later rows for several people, and a renamed occasio
       const rows = await until(() => ev<string[]>(`(() => { const r = [...document.querySelectorAll(".later li .t")].map((n) => n.innerText.replace(/\\s+/g, " ").trim()); return r.some((t) => t.startsWith("Housewarming")) ? r : null; })()`));
       assert.equal(rows.find((r) => r.startsWith("Housewarming")), "Housewarming 3 people", `the row is the occasion, with how many people under it: ${JSON.stringify(rows)}`);
       assert.ok(!rows.some((r) => /Ada, Ben/.test(r)), "no list of names in a title");
+      assert.ok(rows.includes("Graduation For Ada"), `one person is named under the occasion: ${JSON.stringify(rows)}`);
 
       // Renamed in its sheet: the ⋯ item and the confirm say the new name.
       await ev(`document.querySelector('[data-occasion="${anniversary}"]').click()`);
