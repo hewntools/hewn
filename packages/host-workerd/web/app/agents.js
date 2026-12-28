@@ -585,7 +585,11 @@ async function confirmationSheet(c) {
   const asker = caller.agent;
   const [op] = c.operation.split("@");
   const ids = sentWords(c.input);
-  const words = op.replace(/_/g, " ");
+  // What it wants, in the words of the operation (its confirm title, "Add one to the count?", the owner's ruling for
+  // 0.5.0): "Claude Code wants to add one to the count". An operation with no words of its own (its title is only its
+  // name) says which app: "Claude Code wants to use ◎ Hitl Counter". The mono row under it names the operation.
+  const own = c.confirm?.title && c.confirm.title !== `${opWords(op)}?` ? c.confirm.title.replace(/[?.]$/, "") : null;
+  const wants = own ? (/^[A-Z][a-z]/.test(own) ? own[0].toLowerCase() + own.slice(1) : own) : null;
   const timer = h("span", {});
   const tick = () => (timer.textContent = `Waiting ${mmss(Date.now() - Date.parse(c.createdAt))}`);
   tick();
@@ -608,11 +612,12 @@ async function confirmationSheet(c) {
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
+    title: asker ? (wants ? `${who} wants to ${wants}` : [`${who} wants to use `, capRef(cap, c.capabilityId)]) : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
     rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     // A hitl call shows the words of the operation (confirm, from the record): what the owner says yes to.
-    extra: hitl && c.confirm ? h("div", { class: "dialog-body" }, h("div", { class: "strong" }, c.confirm.title), c.confirm.summary && h("div", { class: "muted" }, c.confirm.summary)) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
+    // (Its title is the sheet title already: under the row only the summary, when it has one.)
+    extra: hitl && c.confirm ? !!c.confirm.summary && h("div", { class: "dialog-body muted" }, c.confirm.summary) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
