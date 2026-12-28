@@ -306,52 +306,60 @@
   }
 
   /**
-   * A box for the ISBN, with a Save like the Page row's and a Cancel; the cover follows. On a card without one, "Add ISBN…"
-   * opens it. From a ⋯ menu (Change ISBN… or Add ISBN…), `wrap.open()` opens it with no link of its own, and Cancel
-   * goes back to `back`.
+   * A box for the ISBN, saved on Enter or when it's left; the cover follows. On a card without one, "Add ISBN…" opens
+   * it. From a ⋯ menu (Change ISBN… or Add ISBN…), `wrap.open()` opens it with no link of its own, and Esc goes back
+   * to `back`.
    */
   function isbnLine(b, { link = true, back = null } = {}) {
     const wrap = el("div", { class: "isbn-line" });
+    // The box saves as it goes, as the page number does: on Enter or when it's left. Esc, or leaving it empty or
+    // unchanged, puts it back as it was. No Save button.
     const openForm = () => {
       const id = `isbn-${b.bookId}`;
       const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
-      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
-      const save = el("button", { type: "submit" }, "Save");
-      const close = () => { if (open) wrap.replaceChildren(open); else wrap.remove(); (open ?? wrap.back ?? back)?.focus(); };
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", enterkeyhint: "done", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
+      let done = false;
+      const close = (refocus = true) => {
+        done = true;
+        if (open) wrap.replaceChildren(open); else wrap.remove();
+        if (refocus) (open ?? wrap.back ?? back)?.focus();
+      };
       const form = el("form", { class: "page-form isbn-form", novalidate: true },
         el("label", { for: id, text: "ISBN" }),
         input,
-        save,
-        el("button", { type: "button", class: "link sm", onclick: close }, "Cancel"),
       );
       let saving = false;
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
+      // `left`: the box lost focus, so focus stays where it went.
+      const save = async (left) => {
+        if (done || saving) return;
         const isbn = input.value.trim();
-        if (saving) return;
-        if (!isbn || !isbnOk(isbn)) {
+        if (!isbn || isbn === (b.isbn || "")) return close(!left);
+        if (!isbnOk(isbn)) {
           input.setAttribute("aria-invalid", "true");
-          showErr(err, isbn ? ISBN_BAD : "Enter an ISBN.");
-          input.focus();
+          showErr(err, ISBN_BAD);
+          if (!left) input.focus();
           return;
         }
         saving = true;
         showErr(err, "");
-        save.disabled = true;
-        save.textContent = "Saving…";
+        input.setAttribute("aria-busy", "true");
         const r = await api("set_isbn", { bookId: b.bookId, isbn });
+        saving = false;
+        input.removeAttribute("aria-busy");
         if (r.error) {
-          saving = false;
-          save.disabled = false;
-          save.textContent = "Save";
           showErr(err, r.error);
           return;
         }
+        done = true;
         b.isbn = r.result.isbn;
-        // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it, or a finished book's ⋯.
+        // The page fetches a cover it doesn't have yet once it loads. Focus goes to the card's Finished it, or a finished
+        // book's ⋯, unless it went somewhere else.
+        const went = left ? document.activeElement?.id : null;
         await load();
-        (document.getElementById(`finish-${b.bookId}`) ?? document.getElementById(`more-${b.bookId}`))?.focus();
-      });
+        (went ? document.getElementById(went) : document.getElementById(`finish-${b.bookId}`) ?? document.getElementById(`more-${b.bookId}`))?.focus();
+      };
+      form.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+      input.addEventListener("blur", () => save(true));
       form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
       wrap.replaceChildren(form, err);
