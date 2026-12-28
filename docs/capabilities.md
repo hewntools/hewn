@@ -73,7 +73,7 @@ Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Whe
 ## Rules
 
 - **Contracts don't break.** A published `name@version` keeps its inputs, outputs and side effect. A breaking change is a new `name@2`, next to the old one.
-- **Migrations are append-only**, and never destroy data: no `DROP`, `DELETE FROM` or `TRUNCATE`. Before a version is promoted, they're dry-run on a copy of your live data. As it goes live, the live data is copied first, and the update goes back to that copy if it fails to go live.
+- **Migrations are append-only**, and never destroy data: no `DROP`, `DELETE FROM` or `TRUNCATE`. Before a version is promoted, they're dry-run on a copy of your live data. As it goes live, the live data is copied first, and the data goes back to that copy if the version fails to go live after its migrations ran.
 - **Tests pass before promotion.** The UI is rendered headlessly, on a desktop screen and a phone's, in light and dark, and must load without errors on both.
 
 <a id="changing-one"></a>
