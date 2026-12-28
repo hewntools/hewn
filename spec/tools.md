@@ -355,7 +355,7 @@ A connection can hold a second secret it works without, for some of its operatio
 - **`optional: true`:** the connection is ready without it. Nothing asks for it: no grant, no setup sheet. The owner adds it on the connection's page when they choose. At least one secret stays required.
 - **`operations`:** the only operations (`"name@N"`, the connection's own) given it in `ctx.secrets`, with the sign-in step. Only their `updateSecret` for it is kept.
 - **`signIn: true`:** the sign-in step (`connect@N`) fills it, through Hewn's sign-in dialog, never pasted. The other secrets are pasted as before. Without any secret marked, a connection with a sign-in step signs in for all of them, as before 2.9.
-- **`label`:** its name on the connection's page ("Secret for posting").
+- **`label`:** kept for its maker, and valid. Hewn shows it nowhere. With two or more secrets, Hewn names each from its key in words wherever it names it, the headings among them: GitHub's `GITHUB_TOKEN` and `GITHUB_POST` are "GitHub secret (Token)" and "GitHub secret (Post)". With one, it's "GitHub secret".
 
 The sign-in dialog opens with the connection's name and the secret's `description`, then calls the sign-in step. For a device sign-in, where the owner types a code on the service's own page, `needs_input` carries `code` (shown with Copy) and `link` (an `https://` address, shown with its host). The dialog shows the secret's `steps` numbered: a step's `link` is the page (the `link` from `needs_input` in its place when there is one), and the step with `suggest: "sign_in_code"` shows the code. `message` says why it asks again (the code wasn't used yet, it ran out). Once signed in, the dialog shows `afterSave`.
 

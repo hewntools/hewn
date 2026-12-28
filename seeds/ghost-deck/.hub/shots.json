@@ -6,6 +6,7 @@
         {
           "id": "d1",
           "title": "What a year of slow mornings taught me",
+          "words": 1240,
           "status": "draft",
           "days": 0,
           "hours": -2,
@@ -17,6 +18,7 @@
         {
           "id": "d2",
           "title": "The tools I'd keep if I could keep five",
+          "words": 860,
           "status": "draft",
           "days": -1,
           "excerpt": "A short list, and why each one earned its place.",
@@ -27,6 +29,7 @@
         {
           "id": "d3",
           "title": "Notes from the coast",
+          "words": 310,
           "status": "draft",
           "days": -4,
           "tags": [
@@ -36,6 +39,7 @@
         {
           "id": "d4",
           "title": "On writing in public",
+          "words": 2015,
           "status": "draft",
           "days": -9,
           "excerpt": "Half-finished thoughts are allowed."
@@ -43,6 +47,7 @@
         {
           "id": "s1",
           "title": "A year of running, in numbers",
+          "words": 1480,
           "status": "scheduled",
           "days": 2,
           "hours": 3,
@@ -53,12 +58,14 @@
         {
           "id": "s2",
           "title": "The winter reading list",
+          "words": 920,
           "status": "scheduled",
           "days": 9
         },
         {
           "id": "p1",
           "title": "Ten small tools I use every day",
+          "words": 1105,
           "status": "published",
           "days": -6,
           "tags": [
@@ -68,6 +75,7 @@
         {
           "id": "p2",
           "title": "Spring in the allotment",
+          "words": 760,
           "status": "published",
           "days": -31
         }

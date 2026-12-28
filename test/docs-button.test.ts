@@ -57,6 +57,17 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       await settle();
       assert.equal(await shown(), true, "the switch shows it again");
       assert.equal(JSON.parse(await row("Docs button")).on, true);
+      // Hidden from its menu while About is open (the page the note sends the owner to): the switch follows, so its
+      // first press shows the button again.
+      await click(".docs-btn");
+      await settle();
+      await page.eval(`[...document.querySelectorAll(".menu.context button")].find((b) => b.textContent === "Hide this button").click()`);
+      await settle();
+      assert.equal(await shown(), false);
+      assert.equal(JSON.parse(await row("Docs button")).on, false, "the switch is off once the menu hid the button");
+      await page.eval(`document.querySelector('input.switch[aria-label="Docs button"]').click()`);
+      await settle();
+      assert.equal(await shown(), true, "one press of the switch shows it");
 
       // Go to Docs opens the docs in a new tab; from then on a press goes there, with no menu.
       await page.goto(home, 2000);

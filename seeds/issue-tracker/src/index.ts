@@ -139,7 +139,7 @@ async function login(ctx: Ctx): Promise<string | null> {
 }
 // A follow's error is told apart by this text (unread, below): a change to it leaves stored rows unmarked until their
 // next refresh, which writes the new text.
-const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
+const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so check the GitHub secret (Token) under Connections.";
 /** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
 const unreadCount = (db: DatabaseSync, ownOnly = false) => Number((db.prepare(`SELECT COUNT(*) AS n FROM follows WHERE error = ?${ownOnly ? " AND sample = 0" : ""}`).get(LOGIN_UNKNOWN) as { n: number }).n);
 const setLogin = (db: DatabaseSync, me: string, sample = false) =>

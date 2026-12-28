@@ -223,13 +223,55 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await b.close();
     }
   });
+
+  test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one too until its box is left, and no example in an empty box; saved, the mark goes", async () => {
+    const dir2 = mkdtempSync(join(tmpdir(), "hewn-settings-"));
+    cpSync(join(FIXTURES, "site-connection"), dir2, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir2, "capability.json"), "utf8"));
+    const config = [...m.config, { name: "REGION", description: "The account's region, e.g. eu", suggested: "eu" }, { name: "TEAM", description: "The team to read, e.g. docs" }];
+    writeFileSync(join(dir2, "capability.json"), JSON.stringify({ ...m, id: "three-settings", name: "Three Settings", abi: "2.9", config }));
+    await installFrom(t.platform, dir2);
+    rmSync(dir2, { recursive: true, force: true });
+    t.platform.setConfig(USER, "three-settings", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "three-settings");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/three-settings`, 1000);
+      const boxes = () =>
+        page.eval<string[][]>(`[...document.querySelectorAll(".info-section .form-grid > label.field")].map((f) => [f.querySelector(".label").textContent, f.querySelector("input").value, f.querySelector("input").placeholder, f.querySelector(".setting-missing")?.textContent ?? "", !!f.querySelector(".label > .dot.warn")])`);
+      const head = await page.eval<any>(read);
+      assert.match(head.head, /^Needs setup$/m, "the head names nothing");
+      // The secret, missing too, is marked as a missing setting is: the warn dot in its slot, its words in warn text.
+      const secret = await page.eval<string>(`(() => { const li = ${rowWith("Three Settings secret")}; return [li.querySelector(":scope > .dot")?.className, li.querySelector(".sub").textContent, getComputedStyle(li.querySelector(".sub")).color === getComputedStyle(li.querySelector(":scope > .dot")).backgroundColor].join(" | "); })()`);
+      assert.equal(secret, "dot warn | Not set yet | true", "the words in the dot's warn colour, not a row's grey");
+      assert.deepEqual(await boxes(), [
+        ["The site's base URL", "https://example.com", "https://example.com", "", false],
+        ["The account's region", "eu", "", "Not set yet", true],
+        ["The team to read", "", "", "Not set yet", true],
+      ]);
+      // Saved, each line goes: the suggestion as the box is left, the other once it's filled in.
+      const box = (n: number) => `document.querySelectorAll(".info-section .form-grid > label.field input")[${n}]`;
+      await page.eval(`(() => { const i = ${box(1)}; i.focus(); i.blur(); })()`);
+      // Saving redraws the page (a skeleton first): wait for the boxes again, the second unmarked.
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid > label.field").length === 3 && !document.querySelectorAll(".info-section .form-grid > label.field")[1].querySelector(".setting-missing")`));
+      await page.eval(`(() => { const i = ${box(2)}; i.value = "docs"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`document.querySelectorAll(".info-section .form-grid .setting-missing, .info-section .form-grid .dot").length === 0 && document.querySelectorAll(".info-section .form-grid > label.field").length === 3`));
+      assert.deepEqual(t.platform.registry.config("three-settings"), { SITE_URL: "https://example.com", REGION: "eu", TEAM: "docs" });
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
 });
 
 describe("Connections' word for a connection the service refused", () => {
-  test("Refused when a pasted secret is there, though the connection signs in for another (GitHub's secret for posting); Expired only when it signs in for every secret", async () => {
+  test("Refused when a pasted secret is there, though the connection signs in for another (the GitHub secret (Post)); Expired only when it signs in for every secret", async () => {
     Object.assign(globalThis, { document: globalThis.document ?? { addEventListener() {}, hidden: false }, window: globalThis.window ?? { addEventListener() {} } });
     const { signsIn } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as { signsIn: (s?: { signIn?: boolean }[]) => boolean };
-    // GitHub: the pasted GITHUB_TOKEN, and the optional secret for posting its sign-in fills.
+    // GitHub: the pasted GITHUB_TOKEN, and the optional GitHub secret (Post) its sign-in fills.
     assert.equal(signsIn([{}, { signIn: true }]), false);
     // A connection whose sign-in fills its one secret (or all of them).
     assert.equal(signsIn([{ signIn: true }]), true);

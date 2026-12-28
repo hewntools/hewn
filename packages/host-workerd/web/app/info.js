@@ -273,8 +273,8 @@ async function infoPage(id, { at = null } = {}) {
     if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
     if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
     if (i.kind === "model") return ["Using a model"];
-    const secrets = (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name);
-    return [`The ${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secrets)}`];
+    const secrets = (cap.requires?.secrets ?? []).map((s) => s.name);
+    return [`The ${secretLabel(i.grant.slice(7), cap.name, secrets)}`];
   };
   if (saidNo.length === 1)
     notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
@@ -343,7 +343,7 @@ async function infoPage(id, { at = null } = {}) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
@@ -366,7 +366,7 @@ async function infoPage(id, { at = null } = {}) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
+        toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -733,12 +733,12 @@ async function connectionPage(c, cap, all, agents, calls) {
   const keyRows = new Map();
   // Its name, as every secret is named (the owner's ruling, "Secrets everywhere"): "Telegram secret". The service's own
   // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
-  // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among them.
-  const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
-  const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
+  const secretNames = items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7));
+  const secretName = (i) => secretLabel(i.grant.slice(7), cap.name, secretNames);
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
-  // one does, every row keeps that dot's room, so the tags and the names line up.
-  const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
+  // one does, every row keeps that dot's room, so the tags and the names line up. A secret still missing waits too:
+  // something setup needs and doesn't have has the warn dot and its words in warn text, as a missing setting has.
+  const anyWaits = items.some((i) => (i.kind === "secret" ? missingSecrets.has(i.grant.slice(7)) : !i.approved));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
@@ -747,7 +747,9 @@ async function connectionPage(c, cap, all, agents, calls) {
     const missing = missingSecrets.has(s) || (i.optional && !i.set);
     // One its own sign-in fills (ABI 2.9) has Sign in… on its row.
     const own = fills.has(s) && !signIn;
-    const sub = h("span", { class: "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    // Missing and needed (an optional one not added yet isn't): marked as a missing setting is.
+    const blocks = missingSecrets.has(s);
+    const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = own
       ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
       : signIn
@@ -755,7 +757,7 @@ async function connectionPage(c, cap, all, agents, calls) {
         : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     // The service refusing a secret (health) is about a pasted one: a secret signed in for has its own Sign in again.
     if (!own) keyRows.set(s, { sub, btn });
-    return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    return h("li", {}, dotSlot(blocks), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
@@ -777,14 +779,27 @@ async function connectionPage(c, cap, all, agents, calls) {
   const config = cap.authorization?.config ?? [];
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
-    // Named as the Allow sheet names it (its description without its example), never by the variable; the example is the placeholder.
-    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: settingExample(x.description), autocomplete: "off", spellcheck: false });
-    const field = h("label", { class: "field" }, h("span", { class: "label" }, settingLabel(x.description, x.name)), input);
+    // A setting with nothing stored is marked: a warn dot by its name and "Not set yet" under its box, a status (Needs
+    // setup in the head names nothing). A suggested value in the box isn't stored, so it's marked too, until the box is
+    // left: then it's saved, the page is drawn again, and the mark goes. A marked box has no placeholder: the example in
+    // its description read as a value. (A site setting whose stored value isn't a host is missing as well, but it has a
+    // value, so it isn't marked "Not set yet".) Named as the Allow sheet names it (its description without its
+    // example), never by the variable.
+    const missing = cap.status.missingConfig.includes(x.name);
+    const unset = missing && x.value === null;
+    const input = h("input", { type: "text", value: x.value ?? x.suggested ?? "", placeholder: unset ? "" : settingExample(x.description), autocomplete: "off", spellcheck: false });
+    const field = h(
+      "label",
+      { class: "field" },
+      h("span", { class: "label" }, unset && h("span", { class: "dot warn", "aria-hidden": "true" }), settingLabel(x.description, x.name)),
+      input,
+      unset && h("span", { class: "small warn-text setting-missing" }, "Not set yet"),
+    );
     let saved = x.value ?? "";
     // A suggested value isn't stored until the owner leaves its box: then it is, changed or not.
     let stored = x.value !== null;
     // One still missing, or one a site is read from: the head, its health and Allowed to are drawn again once it's saved.
-    const redraw = cap.status.missingConfig.includes(x.name) || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
+    const redraw = missing || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
     // Leaving a changed box fires both change and blur: the one save in flight answers both.
     let saving = null;
     const store = () => (saving ??= save().finally(() => (saving = null)));
@@ -890,12 +905,20 @@ async function connectionPage(c, cap, all, agents, calls) {
         // rows below (the secret, the setting, the ask). A stop no row shows (suspended, a version this Hewn can't run,
         // operations it depends on gone) keeps its reason here, as nothing else on the page says it.
         const noRow = cap.status.suspended || cap.status.unsupportedAbi || cap.status.missingDependencies?.length > 0;
-        put(healthLine, h("span", { class: `dot ${dot}` }), noRow && hl.detail ? `${word}, ${hl.detail}` : word);
-      } else put(healthLine, h("span", { class: `dot ${dot}` }), ok ? word : `${word}, checked ${ago(hl.checkedAt)}`, hl.detail && h("span", { class: "faint clip-1" }, hl.detail));
+        put(healthLine, noRow && hl.detail ? h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), h("span", { class: "faint" }, hl.detail)) : [h("span", { class: `dot ${dot}` }), word]);
+      } else
+        // The word, then what it says and when it was checked, each a line of its own (one sentence a line). Connected: the
+        // word and what it reaches.
+        put(
+          healthLine,
+          ok
+            ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint clip-1" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+        );
       // Under Operations, the health row only for a check that ran: needs setup is the header's to say, once.
       if (!ok && hl.status !== "needs_setup") {
-        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
-        h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
+        // The check's words as the app gives them, then when, muted, on a line of its own (the secret row carries the action).
+        put(healthRow, h("div", { class: "grow" }, h("span", { class: "mono" }, "health"), h("span", { class: "sub" }, hl.detail && h("div", {}, hl.detail), h("div", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`))), h("span", { class: `pill ${dot}` }, word.toLowerCase()));
         healthRow.hidden = false;
       } else healthRow.hidden = true;
     })
