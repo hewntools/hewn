@@ -54,7 +54,9 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 #last-failed { align-items: center; }
 #last-failed > .said { flex: 1 1 auto; min-width: 0; }
 #last-failed > .btn { flex: none; white-space: nowrap; }
-#last-failed .go-connection { display: inline-flex; align-items: center; gap: 4px; }
+/* The connection's name in the button takes the button's weight and sits on its baseline. */
+#last-failed .go-connection { display: inline-flex; align-items: baseline; gap: 4px; }
+#last-failed .go-connection .cap-ref { font-weight: inherit; }
 
 /* ---------- Sections ---------- */
 .block { margin-top: var(--s6); }

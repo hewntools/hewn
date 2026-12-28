@@ -410,12 +410,14 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await page.goto(site.url, 800);
       await until(() => page.eval<boolean>(`!document.querySelector("#github").hidden || null`));
       assert.deepEqual(await page.eval<string[]>(`[document.querySelector("#github p").textContent, document.querySelector("#github .cap-ref") ? "glyph" : "bare", document.querySelector("#github a").textContent]`), ["There's no GitHub secret (Token) yet.", "glyph", "Go to GitHub connection"]);
-      github = { status: "failed", error: "GitHub refused the GitHub secret (Token)." };
+      github = { status: "failed", error: "GitHub refused the GitHub secret (Token).", checked_at: new Date().toISOString(), read_at: new Date(Date.now() - 3 * 86_400_000).toISOString() };
       await page.goto(site.url, 800);
       assert.equal(
         await until(() => page.eval<string>(`(() => { const n = document.querySelector("#github"); return n.classList.contains("danger") ? [n.querySelector("p").textContent, n.querySelectorAll("p .cap-ref").length, n.classList.contains("named")].join(" | ") : null; })()`)),
         "GitHub refused the GitHub secret (Token). | 1 | true",
       );
+      // Under the notice, the foot says when GitHub was last read through: a look that failed just now doesn't count.
+      assert.match(await page.eval<string>(`document.querySelector("#fetched").textContent`), /^GitHub read on .+\.$/);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

@@ -690,6 +690,13 @@
                   "null"
                 ]
               },
+              "read_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When GitHub was last read through, or null before that: checked_at moves on a look that failed too."
+              },
               "error": {
                 "type": [
                   "string",
@@ -1050,6 +1057,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "read_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When GitHub was last read through, or null before that: checked_at moves on a look that failed too."
               },
               "error": {
                 "type": [

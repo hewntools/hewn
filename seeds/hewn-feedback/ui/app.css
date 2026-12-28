@@ -49,7 +49,9 @@ button.quiet:hover { background: var(--surface-2); color: var(--text); }
 #github { align-items: center; flex-wrap: wrap; }
 #github p { margin: 0; flex: 1; min-width: 220px; }
 #github .btn { flex: none; }
-#github .go-connection { display: inline-flex; align-items: center; gap: 4px; }
+/* The connection's name in the button takes the button's weight and sits on its baseline. */
+#github .go-connection { display: inline-flex; align-items: baseline; gap: 4px; }
+#github .go-connection .cap-ref { font-weight: inherit; }
 /* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Refresh on the right; a long line wraps above it. */
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }

@@ -2,6 +2,7 @@
 // Ghost, an Official connection (#685): a site's Admin API key and its address; it lists posts, reads one and writes drafts,
 // never publishing. A tool that uses it installs against it.
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -196,7 +197,7 @@ export const operations = {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
       new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
     try {
-      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request: Internal error: upstream boom.");
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request.", "plain words: Ghost's own message goes to the log");
       // No Ghost site at the address (a 404): the connection says to check it.
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
         new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? new Response("", { status: 404 }) : before(input, init)) as typeof fetch;
@@ -235,6 +236,26 @@ export const operations = {
     assert.equal(read.sample, false);
     assert.equal((await invoke("ghost-deck", "sample_rows")).rows, 0);
     assert.equal((await invoke("ghost-deck", "remove_sample_data")).removed, 0);
+  });
+
+  test("Ghost Deck's sample posts over a read that finds Ghost not set up: the widget shows no failure, as the page shows no notice", async () => {
+    // Installed by the tests before.
+    await (t.platform as any).d.sharing.replaySample("ghost-deck", "user");
+    // As a quiet read before Ghost was set up keeps it (and as it was kept before 0.5.0).
+    const kept = (error: string) => {
+      const db = new DatabaseSync(join(t.home.capabilities, "ghost-deck", "state.db"));
+      db.prepare("UPDATE deck SET error = ? WHERE one = 1").run(error);
+      db.close();
+    };
+    for (const line of ["The Ghost connection isn't set up yet.", "Set up Ghost in Connections."]) {
+      kept(line);
+      assert.equal((await invoke("ghost-deck", "get_deck")).sample, true);
+      assert.equal((await invoke("ghost-deck", "widget_deck")).failed, false, `the sample stays quiet in the widget too: ${line}`);
+    }
+    // Any other failure over the sample shows.
+    kept("Ghost refused the secret.");
+    assert.equal((await invoke("ghost-deck", "widget_deck")).failed, true);
+    await invoke("ghost-deck", "remove_sample_data");
   });
 
   test("a site's address and a key are checked before anything is sent", async () => {

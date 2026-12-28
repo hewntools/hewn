@@ -479,8 +479,9 @@
   const goToGithub = () => h("a", { class: "btn sm go-connection", href: "/#/c/github" }, "Go to ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " connection");
   /** When GitHub was read, once that's longer ago than twice the hourly schedule: else nothing. */
   function drawFetched(github) {
-    const at = github.checked_at ? Date.parse(github.checked_at) : 0;
-    $("fetched").textContent = github.status === "ok" && at && Date.now() - at > 2 * LOOK_EVERY_MS ? `GitHub read ${ago(at)}.` : "";
+    // When GitHub was last read through (read_at), past twice the schedule: under a failed read's notice too.
+    const at = github.read_at ? Date.parse(github.read_at) : 0;
+    $("fetched").textContent = at && Date.now() - at > 2 * LOOK_EVERY_MS ? `GitHub read ${ago(at)}.` : "";
   }
   function ago(at) {
     const min = Math.round((Date.now() - at) / 60000);

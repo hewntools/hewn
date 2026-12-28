@@ -66,7 +66,7 @@ type IssueRow = {
   seen_at: string | null;
   draft: number | null;
 };
-type SyncRow = { status: string; login: string | null; checked_at: string | null; error: string | null; baseline_at: string | null; poster: string | null };
+type SyncRow = { status: string; login: string | null; checked_at: string | null; read_at: string | null; error: string | null; baseline_at: string | null; poster: string | null };
 type Change = { kind: "opened" | "closed" | "reopened" | "labels" | "milestone" | "comments" | "title"; text: string };
 
 const now = () => new Date().toISOString();
@@ -74,10 +74,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Titles compared as GitHub's page might leave them: trimmed, spaces folded, case ignored. */
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
-const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, error, baseline_at, poster FROM sync WHERE one = 1").get() as SyncRow;
+const sync = (db: DatabaseSync) => db.prepare("SELECT status, login, checked_at, read_at, error, baseline_at, poster FROM sync WHERE one = 1").get() as SyncRow;
 const github = (db: DatabaseSync) => {
   const s = sync(db);
-  return { status: s.status, login: s.login, checked_at: s.checked_at, error: s.error };
+  return { status: s.status, login: s.login, checked_at: s.checked_at, read_at: s.read_at, error: s.error };
 };
 
 function draftRow(db: DatabaseSync, id: number): DraftRow {
@@ -401,7 +401,7 @@ export const operations = {
         db.prepare("UPDATE issues SET comments_read = ?, last_author = COALESCE(?, last_author), last_at = COALESCE(?, last_at) WHERE number = ?").run(full.comment_count, last?.author ?? null, last?.created_at ?? null, number);
       }
       const matched = match(db);
-      db.prepare("UPDATE sync SET status = 'ok', login = ?, error = NULL, checked_at = ?, baseline_at = COALESCE(baseline_at, ?) WHERE one = 1").run(login, at, at);
+      db.prepare("UPDATE sync SET status = 'ok', login = ?, error = NULL, checked_at = ?, read_at = ?, baseline_at = COALESCE(baseline_at, ?) WHERE one = 1").run(login, at, at, at);
       return { github: github(db), issues: count, changed: changedCount(db), matched };
     } catch (e) {
       const f = failure(e);

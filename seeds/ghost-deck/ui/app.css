@@ -95,7 +95,9 @@ a.draft:hover .d-title { text-decoration: underline; text-underline-offset: 3px;
 #fetch-error { align-items: center; }
 #fetch-error > p { flex: 1 1 auto; min-width: 0; }
 #fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
-#fetch-error .go-connection { display: inline-flex; align-items: center; gap: 4px; }
+/* The connection's name in the button takes the button's weight and sits on its baseline. */
+#fetch-error .go-connection { display: inline-flex; align-items: baseline; gap: 4px; }
+#fetch-error .go-connection .cap-ref { font-weight: inherit; }
 /* On a phone the two buttons stack under the line, full width, Try again first. */
 @media (max-width: 480px) {
   #fetch-error { flex-wrap: wrap; }
