@@ -572,18 +572,6 @@ const rememberDeleted = (list) => {
 };
 /** A deleted app, to name and draw one another app needs (#653): its name and glyph, and its own id to restore it. */
 export const deletedApp = (id) => deleted.get(id);
-/**
- * The apps an app works with but doesn't need (optional) that were deleted, each as a not-installed dependency reads
- * (`notInstalled`'s shape): readiness names only the ones it needs. `all`: the live apps; one live under the id it
- * names, or standing for it (an Official tool installed again under another id), isn't gone.
- */
-export const optionalGone = (cap, all) =>
-  [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].flatMap((x) => {
-    const d = deleted.get(x);
-    if (!d || all.has(x) || [...all.values()].some((c) => c.standsFor === x)) return [];
-    return [{ id: x, name: d.name, deleted: true, ...(d.connection ? { connection: true } : {}), ...(d.id !== x ? { answeredBy: d.id } : {}) }];
-  });
-
 export function hueOf(cap) {
   if (Number.isInteger(cap?.hue)) return cap.hue;
   let hash = 0;
