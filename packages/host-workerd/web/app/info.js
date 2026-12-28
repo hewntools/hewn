@@ -293,7 +293,7 @@ async function infoPage(id, { at = null } = {}) {
       if (!yes) return;
       await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: cap.waitsOnPage } }).then(refresh, fail);
     };
-    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version has code from an agent that you haven't approved."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, cap.status.missingModel), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set a model")));

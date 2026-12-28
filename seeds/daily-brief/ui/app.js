@@ -134,7 +134,8 @@
       if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Telegram", TELEGRAM), " connection"));
     }
     // Beside Send now: when the last brief went, and to whom, so a send that's done shows it went.
-    const last = state.sent.find((s) => !s.error);
+    // A sample brief never went: it's never the last send.
+    const last = state.sent.find((s) => !s.error && !s.sample);
     $("where").textContent = last ? `Last sent to ${last.to || "your own chat"} on Telegram on ${fmtDate.format(new Date(last.at))} at ${fmtTime.format(new Date(last.at))}.` : "Goes to your own chat on Telegram.";
     $("send").disabled = state.busy;
   }
@@ -249,7 +250,7 @@
   // ---------- Sent ----------
   /** Whether a schedule has sent a brief (or tried to): then the Schedule section has nothing left to say. */
   function scheduledOnce(sent) {
-    return sent.some((s) => s.by === "schedule");
+    return sent.some((s) => s.by === "schedule" && !s.sample);
   }
 
   function renderSent() {
@@ -263,8 +264,10 @@
       const sum = el("summary");
       sum.append(el("span", "sent-when", fmtWhen.format(new Date(s.at))));
       // Not sent: what started it as a quiet word, then "Not sent" in red (#653).
-      const meta = el("span", "sent-meta", s.error ? (TRIGGER[s.by] ? `${TRIGGER[s.by]} ` : "") : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`);
+      // A sample brief: its lines, then "Sample", and nothing about who sent it, since nothing did.
+      const meta = el("span", "sent-meta", s.error ? (TRIGGER[s.by] ? `${TRIGGER[s.by]} ` : "") : s.sample ? `${plural(s.lines, "line")} ` : `${plural(s.lines, "line")}, by ${BY[s.by] || s.by}`);
       if (s.error) meta.append(el("span", "sent-not", "Not sent"));
+      if (s.sample) meta.append(el("span", "sent-sample", "Sample"));
       sum.append(meta);
       d.append(sum);
       if (s.error) {
@@ -272,6 +275,7 @@
         sayNamed(why, s.error);
         d.append(why);
       }
+      else if (s.sample) d.append(el("p", "sent-to", "This sample brief was never sent to Telegram."));
       else if (s.to) d.append(el("p", "sent-to", `To ${s.to}`));
       d.append(el("pre", "sent-text", s.text.replace(/^Your brief for [^\n]*\n\n?/, "")));
       li.append(d);

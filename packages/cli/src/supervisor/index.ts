@@ -800,7 +800,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
         );
         send({ done: true });
       } catch (e) {
-        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
+        send({ error: (e as Error).message, retryAfterMs: (e as { retryAfterMs?: number }).retryAfterMs, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
       }
       // Checks still waiting when the build ends get no answer from the core: say so.
       for (const key of asked) {

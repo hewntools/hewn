@@ -595,6 +595,7 @@
       <span class="brand-glyph">${glyph(30)}</span>
       <div class="place-id"><h1>${esc(p.name)}</h1>
         <div class="place-meta"><span class="num">${coord(p.latitude, "N", "S")}&nbsp;&nbsp;${coord(p.longitude, "E", "W")}</span><span>${there}</span></div>
+        ${p.sample ? `<p class="place-sample">${esc(p.name)} is the sample place until you choose yours.</p>` : ""}
       </div>
       <button type="button" class="quiet" data-act="change-place" aria-expanded="${S.formOpen}">${ICON.pin}Change place</button>
     </header>`;
