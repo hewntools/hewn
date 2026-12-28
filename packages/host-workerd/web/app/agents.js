@@ -97,13 +97,13 @@ const scopeWords = (a, all) => {
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}.`;
 };
 /**
- * Its apps in words: "only Running Log", "only 3 apps", "every app except Gift Ideas", "every app except 2", or "" for
+ * Its apps in words: "only Running Log", "only 3 apps", "every app except Gift Ideas", "every app except 2 apps", or "" for
  * every tool. One app by name, more as how many: the names are in the sheet's Only some apps list. Deleted tools aren't counted.
  */
 const toolWords = (a, all) => {
   const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
   const said = names.length > 1 ? `${names.length} apps` : names[0] ?? "";
-  if (a.capabilities === "*") return said && `every app except ${names.length > 1 ? names.length : said}`;
+  if (a.capabilities === "*") return said && `every app except ${said}`;
   return said ? `only ${said}` : "no apps";
 };
 
