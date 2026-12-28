@@ -185,6 +185,40 @@ const brokenInfo = (root: string): Broken[] =>
 const broken = (file: string, code: string) => brokenRules(file, code).map((b) => `${b.file}:${b.line} ${b.rule} in ${JSON.stringify(b.text)}`);
 
 /**
+ * An operation's id where Info shows the owner its description (the first sentence): "How many habits remove_sample_data
+ * would delete". Each Official App's own ids, as snake_case words: an agent reads the rest, where an id is how it calls one.
+ */
+export function opIdsShown(root: string): string[] {
+  return readdirSync(join(root, "seeds")).flatMap((id) => {
+    try {
+      const m = JSON.parse(readFileSync(join(root, "seeds", id, "capability.json"), "utf8")) as { operations?: { name: string; description?: string }[] };
+      const ids = new Set((m.operations ?? []).map((o) => o.name));
+      return (m.operations ?? []).flatMap((o) => {
+        const first = FIRST_SENTENCE.exec((o.description ?? "").trim())?.[0] ?? o.description ?? "";
+        return (first.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []).filter((w) => ids.has(w)).map((w) => `seeds/${id} ${o.name}: ${w}`);
+      });
+    } catch {
+      return [];
+    }
+  });
+}
+
+test("Info names no Official App operation by its id: what it does, in words (a button by its label)", () => {
+  assert.deepEqual(opIdsShown(ROOT), []);
+  const root = mkdtempSync(join(tmpdir(), "copy-ids-"));
+  try {
+    mkdirSync(join(root, "seeds", "x"), { recursive: true });
+    writeFileSync(
+      join(root, "seeds", "x", "capability.json"),
+      JSON.stringify({ operations: [{ name: "remove_sample_data" }, { name: "sample_rows", description: "How many rows remove_sample_data would delete. The rest names remove_sample_data for agents." }, { name: "list_rows", description: "List rows, as other_app reads them." }] }),
+    );
+    assert.deepEqual(opIdsShown(root), ["seeds/x sample_rows: remove_sample_data"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/**
  * What the web client said when the check came in, before the rest of its copy pass (#650), and what the web client
  * and the Official Apps said when the rules of no possessive on a thing and one sentence per line came
  * in: each a file and a string, once for each
