@@ -188,6 +188,8 @@
     .place .pname { font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none; }
     .place .pname:hover { text-decoration: underline; }
     .place span { font-size: 12px; color: var(--text-2); min-height: 2.8em; }
+    /* A second line sits right under the first. */
+    .place span:has(+ .also), .place span.also { min-height: 0; }
     .place .pdocs { margin-top: auto; color: var(--leaf); font-weight: 600; font-size: 13px; text-decoration: none; }
     .in-settings { margin: 18px 0 8px; }
     .checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
