@@ -22,9 +22,9 @@ function groupItems(items) {
       continue;
     }
     if (i.kind === "call" && prev?.kind === "calls" && prev.actor === i.actor && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else if (i.kind === "model" && prev?.kind === "models" && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else out.push(i);
   }
   return out;
@@ -89,7 +89,8 @@ function callDetail(c, rowAt, alone) {
 
 function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
-  const ref = showCap && g.capabilityId ? capRef(all.get(g.capabilityId), g.capabilityId) : null;
+  // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
   // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
   // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
