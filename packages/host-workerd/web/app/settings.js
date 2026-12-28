@@ -108,7 +108,7 @@ function timeZoneSheet(current) {
   const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [current];
   return formSheet({
     title: "Time zone",
-    sub: "New schedules run in this time zone, and the ones you already have keep theirs.",
+    sub: [h("div", {}, "New schedules run in this time zone."), h("div", {}, "Schedules you already have keep their own time zone.")],
     build: (close) => {
       const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [

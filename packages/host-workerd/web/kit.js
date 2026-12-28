@@ -801,12 +801,12 @@ export const requestRows = (rows) =>
 export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
 let hitlTips = 0;
 /**
- * The HITL tag of an operation that acts in the owner's name outside Hewn (ABI 2.9), saying so on hover and on focus.
+ * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
  * `focus: false` for one inside a button, where it can't take the focus itself.
  */
 export const hitlTag = ({ focus = true } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
-  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "Acts in your name outside Hewn, so an agent call waits for you to confirm it."));
+  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
 /** Bottom-right actions: secondary first, then the primary. */

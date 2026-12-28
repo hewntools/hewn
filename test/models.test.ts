@@ -431,7 +431,7 @@ describe("model port: the platform", () => {
       assert.deepEqual([soon.id, soon.title, soon.severity, soon.action], ["anthropic", "Anthropic secret", "warn", "Replace…"]);
       assert.equal(soon.detail, "Expires in 5 days.");
       t.platform.setModelKeyExpiry(USER, "anthropic", day(-1));
-      assert.equal((await notice()).detail, "Apps can't call models until you replace it.");
+      assert.equal((await notice()).detail, "Replace it so apps can call models again.");
       assert.equal((await notice()).severity, "danger");
       // A new key without a date: the old key's date goes with it.
       assert.equal(expiry(await t.platform.setModelKey(USER, "anthropic", "sk-ant-second-key")), null);
