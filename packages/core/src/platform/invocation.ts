@@ -6,7 +6,7 @@ import { PlatformError } from "../errors.ts";
 import { Deadline, deadlineOf } from "../deadline.ts";
 import { capEntries, capError, capLines, consoleLines, ERROR_CHARS, ISOLATE_CHARS, MAX_TAIL, RAW_CHARS, SECRET_CHARS, SECRET_NEEDLES } from "../abi.ts";
 import { secretNeedles, secretsRefusal } from "../secrets.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
+import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
 import { resolveHosts } from "./grants.ts";
@@ -79,11 +79,14 @@ export class Invocation extends Domain {
     // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
     // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
     // keeps its own rule: an agent's call waits.
-    // The page counts as the owner only when the live version went live with the owner's OK (#869): one an agent's change
-    // put live without it (Auto Mode) can't act in the owner's name from its page, so the call waits, as an agent's does.
-    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && version.row.ownerOk;
+    // The page counts as the owner only when the version its frame was opened at has the owner's OK (#869): one an
+    // agent's change put live without it (Auto Mode) can't act in the owner's name from its page, so the call waits, as
+    // an agent's does. That holds for a page left open after another version goes live: its code is still the old one.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiVersion !== undefined && (origin.uiVersion === cap.activeVersion ? version.row.ownerOk : this.registry.getVersion(cap.id, origin.uiVersion)?.ownerOk === true);
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
-    const waits = op.hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
+    // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
+    const hitl = actsInOwnersName(manifest, op);
+    const waits = hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
     if (waits && !saidYes) {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
@@ -94,10 +97,10 @@ export class Invocation extends Domain {
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
       // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
       // the chain's deadline.
-      if (op.hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
+      if (hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
     }
     // What this call passes on to the calls it makes: a hitl call runs here only once started or allowed by the owner.
-    const startsHitl = !!op.hitl;
+    const startsHitl = hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.

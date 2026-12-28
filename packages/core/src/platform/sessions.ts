@@ -18,7 +18,9 @@ export class Sessions extends Domain {
     const m = this.activeManifest(capabilityId);
     if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
     const ticket = randomToken();
-    this.registry.insertUiToken(sha256(ticket), capabilityId, "ticket", Date.now() + 120_000);
+    // The frame opens at the live version: its page acts in the owner's name only while that version has the owner's
+    // OK (#869), whatever goes live while it's open.
+    this.registry.insertUiToken(sha256(ticket), capabilityId, "ticket", Date.now() + 120_000, this.registry.getCapability(capabilityId)?.activeVersion ?? null);
     return ticket;
   }
 
@@ -33,13 +35,15 @@ export class Sessions extends Domain {
   /**
    * One-time renewal for an open page in the web client whose session ran out (the owner's). Only the UI's own
    * `api/session`, under the tool's UI key, exchanges it (`redeemUiRenewal`), never `/auth`: whatever page holds one
-   * gets nothing without the key.
+   * gets nothing without the key. `version`: the one the open frame was opened at (the web client knows it from the
+   * open), which the new session keeps; without one, the session never acts in the owner's name (#869).
    */
-  createUiRenewal(capabilityId: string): string {
+  createUiRenewal(capabilityId: string, version?: number): string {
     const m = this.activeManifest(capabilityId);
     if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
     const renewal = randomToken();
-    this.registry.insertUiToken(sha256(renewal), capabilityId, "renew", Date.now() + 120_000);
+    const known = version !== undefined && this.registry.getVersion(capabilityId, version) ? version : null;
+    this.registry.insertUiToken(sha256(renewal), capabilityId, "renew", Date.now() + 120_000, known);
     return renewal;
   }
 
@@ -49,19 +53,22 @@ export class Sessions extends Domain {
   }
 
   private sessionFor(token: string, kind: "ticket" | "renew", capabilityId: string): string | undefined {
-    if (this.registry.useUiToken(sha256(token), kind) !== capabilityId) return undefined;
+    const used = this.registry.useUiToken(sha256(token), kind);
+    if (used?.capabilityId !== capabilityId) return undefined;
     const session = randomToken();
-    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + UI_SESSION_MS);
+    this.registry.insertUiToken(sha256(session), capabilityId, "session", Date.now() + UI_SESSION_MS, used.version);
     return session;
   }
 
   /**
    * The UI acts on behalf of the user, with authority attenuated to its own capability:
-   * discover + invoke on that capability only. No grants, secrets, builds or other capabilities.
+   * discover + invoke on that capability only. No grants, secrets, builds or other capabilities. `uiVersion`: the
+   * version the frame was opened at (#869).
    */
   uiAgent(session: string | undefined, capabilityId: string): Agent | undefined {
-    if (!session || this.registry.useUiToken(sha256(session), "session") !== capabilityId) return undefined;
-    return { id: `ui:${capabilityId}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities: new Set([capabilityId]) };
+    const used = session ? this.registry.useUiToken(sha256(session), "session") : undefined;
+    if (used?.capabilityId !== capabilityId) return undefined;
+    return { id: `ui:${capabilityId}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities: new Set([capabilityId]), ...(used.version !== null ? { uiVersion: used.version } : {}) };
   }
 
   /** One-time ticket for the owner's web client (`hewn open`, CLI = owner). */

@@ -3169,8 +3169,10 @@ try {
       await fr.getByRole("button", { name: "+1" }).click();
       const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
       const yes = over.getByRole("button", { name: "Add one", exact: true });
-      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
+      // Hewn that asks.
       await over.waitFor({ timeout: 20_000 });
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
       if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
       await over.getByRole("button", { name: "Cancel", exact: true }).click();
       await over.waitFor({ state: "detached" });
@@ -3195,6 +3197,19 @@ try {
       await over.waitFor({ state: "detached" });
       await fr.locator("#n", { hasText: /^2$/ }).waitFor();
       if ((await count()) !== 2) throw new Error("the button didn't run the call");
+      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
+      await page.goto(`${web}/#/c/hitl-counter`);
+      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
+      await why.waitFor();
+      await why.getByRole("button", { name: "OK this version…" }).click();
+      await page.locator("dialog[open]", { hasText: "Then calls from the page of this version that act in your name run at once." }).getByRole("button", { name: "OK this version", exact: true }).click();
+      await why.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      if ((await count()) !== 3) throw new Error("the page's press didn't run the call after OK this version");
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }

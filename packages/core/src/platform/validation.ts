@@ -1014,10 +1014,13 @@ export class Validation extends Domain {
           if (gone) dropFromHome(this.registry, build.capabilityId, gone);
         }
       : undefined;
-    // The owner's OK (#869): the owner's own build, with no agent in it. A quick change keeps the code of the version it
-    // changes, so it keeps that version's OK too: it says nothing about code the owner didn't OK.
+    // The owner's OK (#869): the owner's own build, with no agent in it, whose code doesn't come from a version without
+    // the OK (the owner's ruling, 2026-12-28). A build of all new code (an install or an Official Apps update, from a
+    // file, a link or Official Apps) or the first version has it. A build on the live version (Change…, a quick change,
+    // widgets) keeps that version's OK: a change the owner asks for on code they didn't OK doesn't OK it.
     const keepsCode = marks.manifestOnly === true || !!(build.request as { filesOnly?: unknown }).filesOnly;
-    const ownerOk = mode === undefined && (!keepsCode || !cap?.activeVersion || this.registry.getVersion(build.capabilityId, cap.activeVersion)?.ownerOk === true);
+    const allNew = build.builder === "bundle" && !keepsCode;
+    const ownerOk = mode === undefined && (allNew || !cap?.activeVersion || this.registry.getVersion(build.capabilityId, cap.activeVersion)?.ownerOk === true);
     return { version: await this.activate(build, manifest, files, code, step, ownerOk, withVersion) };
   }
 

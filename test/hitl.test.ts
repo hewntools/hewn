@@ -20,6 +20,8 @@ const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof Platf
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", additionalProperties: false, required, properties });
 const counted = { type: "object", required: ["count"], properties: { count: { type: "integer" } } };
 const page = (id: string, capabilities: Set<string> | "*" = new Set([id])): Agent => ({ id: `ui:${id}`, kind: "ui", scopes: new Set(["discover", "invoke"]), capabilities });
+/** The page of a tool as the web client opens it: a frame at the live version, by ticket and session (#869). */
+const frame = (t: ReturnType<typeof setup>, id: string): Agent => t.platform.uiAgent(t.platform.redeemUiTicket(t.platform.createUiTicket(id), id), id)!;
 
 /** ui-counter plus a hitl write `post` (each post adds one), with its confirm words, and a hitl destructive `retract` (adds one too). */
 function poster(): string {
@@ -117,7 +119,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await waits(page("relay", "*"), "poster", "post", "another tool's page");
     assert.equal(await count(), at, "nothing ran");
     // The owner's tap on the tool's own page (the owner's ruling, 2026-12-28): the page asked first, so it runs.
-    await t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title: "its own page" } });
+    await t.platform.invoke(frame(t, "poster"), { capabilityId: "poster", operation: "post", input: { title: "its own page" } });
     assert.equal(await count(), at + 1);
     const asked = waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.sideEffect, c.hitl]);
     assert.deepEqual(asked.sort(), [
@@ -134,7 +136,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
 
   test("the page counts as the owner only on a version the owner OKed: an agent's change in Auto Mode waits, one the owner approved runs at once (#869)", async () => {
     const at = await count();
-    const post = (title: string) => t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "post", input: { title } });
+    const post = (title: string) => t.platform.invoke(frame(t, "poster"), { capabilityId: "poster", operation: "post", input: { title } });
     // The owner's install: its page runs the call at once.
     await post("owner's install");
     assert.equal(await count(), at + 1);
@@ -165,6 +167,47 @@ describe("hitl: only the owner's own start runs it at once", () => {
     clear();
     // Back on the approved one, for the tests after this.
     await t.platform.rollback(USER, "poster", approved);
+  });
+
+  test("the page keeps the version it was opened at: one left open on an agent's version still waits after another goes live; the owner's own change on it doesn't OK it; OK this version does (#869)", async () => {
+    const at = await count();
+    const post = (page: Agent, title: string) => t.platform.invoke(page, { capabilityId: "poster", operation: "post", input: { title } });
+    const reword = (n: string) => (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (${n})`));
+    const change = async (by: Agent) => t.platform.settle((await t.platform.modify(by, { capabilityId: "poster", request: "change" })).buildId);
+    // An agent's change in Auto Mode, its page opened on it.
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
+    t.queue(reword("auto"));
+    assert.equal((await change(t.claude)).status, "promoted");
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
+    const openOnAuto = frame(t, "poster");
+    // The owner's own change on it: built on code without the OK, it doesn't OK it (the owner's ruling, 2026-12-28).
+    t.queue(reword("owner"));
+    assert.equal((await change(WEB_USER)).status, "promoted");
+    await assert.rejects(post(frame(t, "poster"), "owner's change on auto"), code("awaiting_confirmation"));
+    clear();
+    // An approved change goes live: a page opened now runs at once, the one left open on the agent's version still waits.
+    t.queue(reword("held"));
+    const held = await change(t.claude);
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    await post(frame(t, "poster"), "opened on the approved one");
+    assert.equal(await count(), at + 1);
+    await assert.rejects(post(openOnAuto, "left open on auto"), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 1, "nothing ran");
+    clear();
+    // A renewal for that open page keeps its version: still waits. One without a version never acts as the owner.
+    const renewed = (version?: number) => t.platform.uiAgent(t.platform.redeemUiRenewal(t.platform.createUiRenewal("poster", version), "poster"), "poster")!;
+    await assert.rejects(post(renewed(openOnAuto.uiVersion), "renewed on auto"), code("awaiting_confirmation"));
+    await assert.rejects(post(renewed(), "renewed with no version"), code("awaiting_confirmation"));
+    clear();
+    // OK this version: the owner's, on the live one, and then its page, even one left open on it, runs at once.
+    const live = t.platform.registry.getCapability("poster")!.activeVersion!;
+    await t.platform.rollback(USER, "poster", openOnAuto.uiVersion);
+    assert.throws(() => t.platform.okVersion(t.claude, "poster", openOnAuto.uiVersion!), /owner/);
+    assert.throws(() => t.platform.okVersion(WEB_USER, "poster", live), code("conflict"));
+    t.platform.okVersion(WEB_USER, "poster", openOnAuto.uiVersion!);
+    await post(openOnAuto, "after OK this version");
+    assert.equal(await count(), at + 2);
+    await t.platform.rollback(USER, "poster", live);
   });
 
   test("input that can't run fails at once, before the owner is asked: no sheet for a call a yes can't run", async () => {
@@ -240,7 +283,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await t.platform.invoke(WEB_USER, { capabilityId: "poster", operation: "retract", input: { title: "mine" } });
     assert.equal(waiting().length, 0);
     // Its own page's call runs too (the page asks first); an agent's waits, once, never twice.
-    await t.platform.invoke(page("poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } });
+    await t.platform.invoke(frame(t, "poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } });
     assert.equal(waiting().length, 0);
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
     assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true]]);
@@ -278,9 +321,21 @@ describe("hitl on Official Apps' deletes (the owner's ruling, 2026-12-28, #845)"
     for (const [id, op, input] of CALLED) {
       await assert.rejects(t.platform.invoke(t.claude, { capabilityId: id, operation: op, input }), code("awaiting_confirmation"), `${id}: an agent's call`);
       // The page's call runs: the app itself answers it (nothing by that id, its own failure), and nothing waits for the owner.
-      await assert.rejects(t.platform.invoke(page(id), { capabilityId: id, operation: op, input }), code("operation_failed"), `${id}: its page's call`);
+      await assert.rejects(t.platform.invoke(frame(t, id), { capabilityId: id, operation: op, input }), code("operation_failed"), `${id}: its page's call`);
     }
     assert.deepEqual(t.platform.confirmations(USER).filter((c) => c.status === "pending").map((c) => c.agentId).sort(), CALLED.map(() => "claude-code"));
+  });
+
+  test("an agent's call to the deprecated @1 counts as hitl: it waits each time, one at a time, and Allow all doesn't cover it", async () => {
+    for (const c of t.platform.confirmations(USER).filter((x) => x.status === "pending")) t.platform.decideConfirmation(WEB_USER, c.id, false);
+    const [id, op, input] = CALLED[0];
+    for (const kid of [999, 998]) await assert.rejects(t.platform.invoke(t.claude, { capabilityId: id, operation: op, operationVersion: 1, input: { kid } }), code("awaiting_confirmation"), `${id} ${op}@1, kid ${kid}`);
+    const two = t.platform.confirmations(USER).filter((c) => c.status === "pending" && c.operation === `${op}@1`);
+    assert.equal(two.length, 2);
+    assert.ok(two.every((c) => c.hitl), "its sheet says it acts in the owner's name");
+    assert.throws(() => t.platform.approveConfirmations(WEB_USER, two.map((c) => c.id)), /one at a time/);
+    // Its page's call runs, as the owner's: the app answers it.
+    await assert.rejects(t.platform.invoke(frame(t, id), { capabilityId: id, operation: op, operationVersion: 1, input }), code("operation_failed"));
   });
 });
 

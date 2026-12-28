@@ -57,24 +57,27 @@ test("versions stored before the owner's OK was kept get it once, from what the 
     const before = new Registry(sql);
     before.insertCapability({ id: "log", name: "Log", purpose: "p", createdBy: "user" });
     // The owner's; an agent's; an agent's the owner approved; the owner's Retry of an agent's (that agent's); the
-    // owner's quick change on the agent's version 2 (keeps its code, so its fact).
+    // owner's quick change on it (keeps its code, so its fact); the owner's change on that (keeps it too: the owner's
+    // ruling, 2026-12-28); an update from Official Apps (all new code); the owner's change on that.
     const made = [
-      ["owner", "web", {}, null],
-      ["agent", "claude-code", {}, 1],
-      ["approved", "claude-code", {}, 2],
-      ["retried", "web", { retryOf: "agent" }, 3],
-      ["quick", "web", { manifestOnly: true }, 4],
-      ["own-change", "web", {}, 5],
+      ["owner", "web", {}, null, "test"],
+      ["agent", "claude-code", {}, 1, "test"],
+      ["approved", "claude-code", {}, 2, "test"],
+      ["retried", "web", { retryOf: "agent" }, 3, "test"],
+      ["quick", "web", { manifestOnly: true }, 4, "test"],
+      ["own-change", "web", {}, 5, "test"],
+      ["update", "web", {}, 6, "bundle"],
+      ["own-after", "web", {}, 7, "test"],
     ] as const;
-    made.forEach(([id, by, request, base], i) => {
-      before.insertBuild({ id, capabilityId: "log", kind: "modify", request, requestedBy: by, baseVersion: base, builder: "test" });
+    made.forEach(([id, by, request, base, builder], i) => {
+      before.insertBuild({ id, capabilityId: "log", kind: "modify", request, requestedBy: by, baseVersion: base, builder });
       before.insertVersion({ capabilityId: "log", version: i + 1, manifest: { id: "log", name: "Log", purpose: "p", operations: [] } as any, contentHash: id, buildId: id, ownerOk: true });
     });
     before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "log", detail: "approved" });
     // As a Hewn from before it left the table.
     sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
     const after = new Registry(sql);
-    assert.deepEqual([1, 2, 3, 4, 5, 6].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true, false, false, true]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true, false, false, false, true, true]);
     sql.close?.();
   } finally {
     rmSync(dir, { recursive: true, force: true });

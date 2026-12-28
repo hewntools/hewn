@@ -294,6 +294,17 @@ export function newestByName(ops: OperationManifest[]): Map<string, OperationMan
 }
 
 /**
+ * Whether a call to `op` acts in the owner's name (hitl, ABI 2.9): it's hitl itself, or it's deprecated for a hitl
+ * operation. A delete made hitl in a new version keeps its old version for callers that haven't moved yet, and that one
+ * waits for the owner as the new one does, one call at a time: an agent can't skip the ask by calling the old one.
+ */
+export function actsInOwnersName(m: Pick<CapabilityManifest, "operations">, op: Pick<OperationManifest, "hitl" | "deprecated">): boolean {
+  if (op.hitl) return true;
+  const [name, v] = (op.deprecated?.replacement ?? "").split("@");
+  return !!name && m.operations.some((o) => o.name === name && o.version === Number(v) && o.hitl === true);
+}
+
+/**
  * What another capability is offered to call: every version that isn't deprecated, a widget's
  * operation (it returns what Home draws) or a connection's sign-in step (the owner's alone).
  */

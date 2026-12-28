@@ -638,7 +638,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -663,7 +663,9 @@ async function appPage(id, q) {
         const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
         for (const x of waiting) {
           confirmed.add(x.id);
-          const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action, hold: HITL_HOLD_MS });
+          // Why Hewn asks, not the page (#869): this version went live without the owner's OK.
+          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " went live without your approval.");
+          const yes = await confirmDialog({ title: x.confirm.title, body: [x.confirm.summary && h("div", {}, x.confirm.summary), why], confirm: x.confirm.action, hold: HITL_HOLD_MS });
           await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
         }
         if (waiting.length) return;

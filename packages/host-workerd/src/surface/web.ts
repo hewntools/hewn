@@ -7,7 +7,7 @@ import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@he
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
-import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
+import { ABI, actsInOwnersName, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
@@ -326,6 +326,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
           blockedSites: platform.blockedSites(owner, id),
           usedBy: platform.usedBy(id),
+          waitsOnPage: waitsOnPage(platform, id),
         };
       }
       // A blocked site: Allow saves a version that declares it (its next call reaches it); Ignore puts the row away.
@@ -376,9 +377,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
       case "POST renew": {
         platform.get(owner, id); // visibility
-        const ticket = platform.createUiRenewal(id);
+        const renewBody = await readJson(req).catch(() => ({}));
+        // The version the frame was opened at (the open's `version`): the new session keeps it (#869).
+        const ticket = platform.createUiRenewal(id, Number.isInteger(renewBody?.version) ? renewBody.version : undefined);
         // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
-        const load = (await readJson(req).catch(() => ({})))?.load;
+        const load = renewBody?.load;
         if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
         return { ticket };
       }
@@ -448,6 +451,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return { ok: true };
       case "POST rollback":
         return platform.rollback(owner, id, (await readJson(req)).version);
+      // OK this version (#869): the owner's OK for the live version, so its page's hitl calls run at once.
+      case "POST ok-version": {
+        const version = (await readJson(req)).version;
+        if (!Number.isInteger(version)) throw new PlatformError("invalid_request", "send { version: N }, the live version");
+        platform.okVersion(owner, id, version);
+        return { ok: true };
+      }
       case "POST purge":
         await platform.purge(owner, id, String((await readJson(req)).confirm ?? ""));
         return { ok: true };
@@ -1380,6 +1390,7 @@ async function capabilityList(platform: Platform, owner: Agent, host: Pick<Surfa
       // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
       asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
+      waitsOnPage: waitsOnPage(platform, c.id),
       // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
       // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
       // (verOf, forkOf), #672. Null for any other.
@@ -2145,4 +2156,15 @@ function toolPage(platform: Platform, raw: string | null): string | undefined {
   const id = /^[a-z0-9][a-z0-9-]{0,63}$/.exec(raw ?? "")?.[0];
   if (!id || !platform.registry.getCapability(id)?.activeVersion) return undefined;
   return `${platform.activeManifest(id).ui?.available ? "app" : "run"}/${id}`;
+}
+
+/**
+ * Whether the page of the app asks Hewn first for its hitl calls (#869): its live version went live without the owner's
+ * OK (an agent's change in Auto Mode, or a change built on one), and it has a page and an operation that acts in the
+ * owner's name. Info offers OK this version then, and the sheet over the page says why.
+ */
+function waitsOnPage(platform: Platform, id: string): boolean {
+  const live = platform.registry.getCapability(id)?.activeVersion;
+  const v = live ? platform.registry.getVersion(id, live) : undefined;
+  return !!v && !v.ownerOk && !!v.manifest.ui?.available && v.manifest.operations.some((o) => actsInOwnersName(v.manifest, o));
 }

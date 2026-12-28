@@ -277,7 +277,8 @@ CREATE TABLE IF NOT EXISTS ui_sessions (
   token_hash    TEXT PRIMARY KEY,
   capability_id TEXT NOT NULL REFERENCES capabilities(id),
   kind          TEXT NOT NULL,
-  expires_at    INTEGER NOT NULL
+  expires_at    INTEGER NOT NULL,
+  version       INTEGER
 );
 CREATE INDEX IF NOT EXISTS ui_sessions_by_expiry ON ui_sessions (expires_at);
 CREATE TABLE IF NOT EXISTS web_sessions (
@@ -613,6 +614,7 @@ const passkeyRow = (r: Row) => ({
 
 /** Columns added to a table after it first shipped (also in SCHEMA, for new homes): [table, column, type]. */
 const ADDED_COLUMNS: [string, string, string][] = [
+  ["ui_sessions", "version", "INTEGER"],
   ["capabilities", "saturation", "INTEGER"],
   ["capabilities", "source", "TEXT"],
   ["builds", "discarded_at", "TEXT"],
@@ -676,12 +678,12 @@ export class Registry {
   /**
    * The owner's OK for the versions stored before it was kept (#869), once, from what the store kept, by the rule a
    * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
-   * no agent's in its retries (an owner's Retry of an agent's build is that agent's); a quick change (manifest or files
-   * only) keeps the code of the version it was made on, and so its OK.
+   * no agent's in its retries (an owner's Retry of an agent's build is that agent's) whose code is all new (an install
+   * or an update, builder "bundle") or the first version, or else built on a version with the OK.
    */
   private ownerOkFromBuilds() {
     const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
-    const builds = new Map((this.db.prepare("SELECT id, requested_by, request, base_version FROM builds").all() as Row[]).map((r) => [r.id as string, r]));
+    const builds = new Map((this.db.prepare("SELECT id, requested_by, request, base_version, builder FROM builds").all() as Row[]).map((r) => [r.id as string, r]));
     const request = (r: Row | undefined) => {
       try {
         return (r ? JSON.parse(r.request) : {}) as { retryOf?: string; autoRetryOf?: string; manifestOnly?: unknown; filesOnly?: unknown };
@@ -705,9 +707,9 @@ export class Registry {
     for (const v of this.db.prepare("SELECT capability_id, version, build_id FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
       const b = builds.get(v.build_id);
       const r = request(b);
-      const keeps = r.manifestOnly === true || !!r.filesOnly;
+      const allNew = b?.builder === "bundle" && r.manifestOnly !== true && !r.filesOnly;
       const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
-      const yes = approved.has(v.build_id) || (ownersOwn(v.build_id) && (!keeps || base !== false));
+      const yes = approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false));
       ok.set(`${v.capability_id}:${v.version}`, yes);
       set.run(yes ? 1 : 0, v.capability_id, v.version);
     }
@@ -1493,21 +1495,28 @@ export class Registry {
     this.db.prepare("DELETE FROM config_values WHERE capability_id = ? AND name = ?").run(capabilityId, name);
   }
 
-  /** UI auth: one-time tickets (the web client's frame) and renewals (its open page's), and the sessions they are exchanged for. */
-  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number) {
-    this.db.prepare("DELETE FROM ui_sessions WHERE expires_at < ?").run(Date.now());
-    this.db
-      .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at) VALUES (?, ?, ?, ?)")
-      .run(hash, capabilityId, kind, expiresAt);
+  /** The owner's OK for a version that went live without it (OK this version, #869). */
+  setOwnerOk(capabilityId: string, version: number) {
+    this.db.prepare("UPDATE capability_versions SET owner_ok = 1 WHERE capability_id = ? AND version = ?").run(capabilityId, version);
+    this.versionRows.get(capabilityId)?.delete(version);
   }
 
-  /** Returns the capability id for a live token of that kind; tickets and renewals are consumed. */
-  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): string | undefined {
+  /** UI auth: one-time tickets (the web client's frame) and renewals (its open page's), and the sessions they are exchanged for. */
+  /** `version`: the version of the tool the frame was opened at (#869), carried from ticket to session to renewal. */
+  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number, version: number | null = null) {
+    this.db.prepare("DELETE FROM ui_sessions WHERE expires_at < ?").run(Date.now());
+    this.db
+      .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at, version) VALUES (?, ?, ?, ?, ?)")
+      .run(hash, capabilityId, kind, expiresAt, version);
+  }
+
+  /** The capability id for a live token of that kind, and the version it was opened at; tickets and renewals are consumed. */
+  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): { capabilityId: string; version: number | null } | undefined {
     const r = this.db
-      .prepare("SELECT capability_id FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
+      .prepare("SELECT capability_id, version FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
       .get(hash, kind, Date.now()) as Row | undefined;
     if (r && kind !== "session") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
-    return r?.capability_id;
+    return r ? { capabilityId: r.capability_id, version: typeof r.version === "number" ? r.version : null } : undefined;
   }
 
   insertWebToken(hash: string, kind: "ticket" | "session", expiresAt: number, userAgent?: string) {
