@@ -189,8 +189,10 @@ const READY = [
   { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water, feed, photos and what's due" },
   { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20, line: "Books you're reading, and how far in" },
 ];
-/** The agents in the cloud, on one row of the agents step. */
+/** The agents in the cloud, each on a row of its own on the agents step. */
 const CLOUD = ["claude", "chatgpt"];
+/** The kinds of agent that run on the owner's computer, whose row says so. */
+const LOCAL = ["claude-code", "codex", "opencode", "cursor", "vscode", "gemini-cli", "antigravity", "pi-harness"];
 /** A kind of agent connected (hewn.setup `connected`, Hewn's catalog ids), by its name, for a row of its own. */
 const AGENT_NAMES = {
   "claude-code": "Claude Code",
@@ -207,7 +209,7 @@ const AGENT_NAMES = {
   other: "Another agent",
 };
 /** Its mark, for the two Get started carries (logos/), else a plug on a grey tile. */
-const agentPic = (kind) => (["claude-code", "claude"].includes(kind) ? logo("claude", 32) : ["codex", "chatgpt"].includes(kind) ? logo("openai", 32) : grey("..#../.#.#./.#.#./#####/#####", 32));
+const agentPic = (kind, size = 32) => (["claude-code", "claude"].includes(kind) ? logo("claude", size) : ["codex", "chatgpt"].includes(kind) ? logo("openai", size) : grey("..#../.#.#./.#.#./#####/#####", size));
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";
 /**
@@ -674,29 +676,33 @@ const SCREENS = {
     // One row per agent. Get started hears which kinds of agent are connected (hewn.setup `connected`), never a name:
     // a connected one's row says so, and one outside the rows here gets a row of its own on top. Each Connect opens
     // Hewn's own sheet, which shows the agents on this Mac and which are connected. A hosted Hewn isn't on this Mac:
-    // its one row is the agents in the cloud, which reach it as it is (#491).
+    // its rows are the agents in the cloud, which reach it as it is (#491). Names are never joined on one row.
     const kinds = new Set(Array.isArray(setup.connected) ? setup.connected : []);
     const connect = (primary) => el("button", { class: primary ? "primary sm" : "sm", onclick: askHewn("agent") }, "Connect…");
     const connected = () => el("span", { class: "pill ok" }, "Connected");
     const row = (pic, name, line, button) => el("li", {}, pic, el("div", { class: "grow" }, el("div", {}, name), line && el("div", { class: "sub" }, line)), button);
-    // The rows are Claude Code, Codex, and claude.ai with ChatGPT, and one for any other kind connected: the connected
-    // ones come first (#837), each group in this order.
-    const shown = hosted ? [] : ["claude-code", "codex"];
-    // claude.ai and ChatGPT share a row: once both are connected it says so, and one alone gets a row of its own.
-    const cloudBoth = CLOUD.every((k) => kinds.has(k));
-    const extra = [...kinds].filter((k) => !shown.includes(k) && !(cloudBoth && CLOUD.includes(k))).map((k) => row(agentPic(k), AGENT_NAMES[k] ?? AGENT_NAMES.other, null, connected()));
+    // The rows are Claude Code, Codex, claude.ai and ChatGPT, and one for any other kind connected: the connected ones
+    // come first (#837), each group in this order.
+    const shown = [...(hosted ? [] : ["claude-code", "codex"]), ...CLOUD];
     const first = !kinds.size;
-    const cloud = el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32));
+    const onHere = (k) => (!hosted && LOCAL.includes(k) ? `On ${here()}` : null);
+    const extra = [...kinds].filter((k) => !shown.includes(k)).map((k) => row(agentPic(k), AGENT_NAMES[k] ?? AGENT_NAMES.other, onHere(k), connected()));
+    const inCloud = hosted ? null : "In the cloud, with an address of your own.";
     const rows = [
       ...extra.map((x) => [true, x]),
       [kinds.has("claude-code"), !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, kinds.has("claude-code") ? connected() : connect(first && setup.agents !== true))],
       [kinds.has("codex"), !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, kinds.has("codex") ? connected() : connect(false))],
-      [cloudBoth, cloudBoth ? row(cloud, "claude.ai, ChatGPT", null, connected()) : row(cloud, "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(first && setup.agents !== true))],
+      [kinds.has("claude"), row(logo("claude", 32), "claude.ai", inCloud, kinds.has("claude") ? connected() : hosted && connect(first && setup.agents !== true))],
+      [kinds.has("chatgpt"), row(logo("openai", 32), "ChatGPT", inCloud, kinds.has("chatgpt") ? connected() : hosted && connect(false))],
     ].filter(([, x]) => x);
+    // The picture on top: the first agent connected, in the order of the rows, or Claude Code while none is.
+    const order = [...[...kinds].filter((k) => !shown.includes(k)), ...shown];
+    const lead = order.find((k) => kinds.has(k)) ?? "claude-code";
+    const leadName = lead === "claude" ? "claude.ai" : (AGENT_NAMES[lead] ?? AGENT_NAMES.other);
     return [
       progressBar(),
       el("h1", {}, "Let an agent use your apps"),
-      el("div", { class: "dia small" }, actor(logo("claude", 40), "Claude Code"), wire(), hewnBox([READY[0]], { named: false, size: 40 })),
+      el("div", { class: "dia small" }, actor(agentPic(lead, 40), leadName), wire(), hewnBox([READY[0]], { named: false, size: 40 })),
       el(
         "ul",
         { class: "list gslist", "aria-label": "Agents" },
@@ -820,7 +826,7 @@ const SCREENS = {
         arrow(),
         node(tile(HEWN, OWN.hue, 32, 1, "brand"), `Hewn on ${here()}`, "Awake and online"),
         arrow("←"),
-        node(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", "Use your apps, as you allow"),
+        node(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "Agents in the cloud", "Use your apps, as you allow"),
       ),
       cards,
       act,
