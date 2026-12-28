@@ -109,6 +109,12 @@ export interface ShareLicense {
  */
 export type CallEffect = "read" | "write" | "destructive" | null;
 
+/** One call to another tool, as the install sheet lists it: what it does, and its description (null where nothing says). */
+export interface CallOp {
+  kind: CallEffect;
+  description: string | null;
+}
+
 /** Side effects from the mildest up: what a tool's calls to another one do is the strongest among them (effectOf). */
 const EFFECT_RANK = ["read", "write", "destructive"] as const;
 
@@ -216,7 +222,7 @@ export interface BundlePreview {
   unread: string[] | null;
   /** What it will ask for once installed (grants still happen then). */
   /** `tools[].installed`: whether you have that tool with the operations it calls; one it needs that you don't have is installed first. */
-  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect }[]; secrets: string[]; config: string[] };
+  asks: { hosts: string[]; model: { tier?: string; model?: string; images: boolean } | null; tools: { id: string; operations: string[]; optional?: true; installed: boolean; effect: CallEffect; ops: CallOp[] }[]; secrets: string[]; config: string[] };
   /** Sample calls it ships with. */
   sample: number | null;
   /** One of the Official Tools: the schedules its listing suggests, each a switch on the sheet; none for a file or a link. */
@@ -238,6 +244,8 @@ export interface BundleOrigin {
   from: ToolSource["from"];
   host?: string;
   linkHost?: string;
+  /** From Official Tools: the operations of the tools it calls, as Official Tools have them (each kind on the install sheet before you have them). */
+  shelfOps?: Record<string, { name: string; version?: number; sideEffect: string; description?: string }[]>;
 }
 
 interface Staged extends BundleOrigin {
@@ -594,7 +602,7 @@ export class Sharing extends Domain {
     const { files, sidecar, manifest } = refuseUnreadable(zip);
     await this.dropOldStaged();
     const token = randomToken(24);
-    const entry: Staged = { at: Date.now(), from: origin.from, ...(origin.host ? { host: origin.host } : {}), ...(origin.linkHost ? { linkHost: origin.linkHost } : {}) };
+    const entry: Staged = { at: Date.now(), from: origin.from, ...(origin.host ? { host: origin.host } : {}), ...(origin.linkHost ? { linkHost: origin.linkHost } : {}), ...(origin.shelfOps ? { shelfOps: origin.shelfOps } : {}) };
     // The preview first: nothing is kept of a file that can't be shown.
     const preview = this.preview(token, files, sidecar, manifest, entry);
     await this.blobs.put(`bundles/${token}.zip`, zip);
@@ -704,7 +712,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c) })),
+        tools: (m.requires?.capabilities ?? []).map((c) => ({ id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: this.effectOf(c), ops: this.callOps(c, staged.shelfOps) })),
         secrets: (m.requires?.secrets ?? []).map((x) => x.name),
         config: (m.config ?? []).map((x) => x.name),
       },
@@ -794,7 +802,15 @@ export class Sharing extends Domain {
   /** An Official tool, staged to install (with Hewn's reading): the same sheet as a file's. */
   async hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> {
     requireOwner(owner);
-    return this.stageBundle(owner, this.hubBundle(shelfTool(shelf, id)), { from: "hub" });
+    const t = shelfTool(shelf, id);
+    // The tools it calls, as Official Tools have them: what each call does, on its install sheet, before you have them.
+    const shelfOps = Object.fromEntries(
+      (manifestOf(t.files).requires?.capabilities ?? []).flatMap((c) => {
+        const o = shelf.find((x) => x.id === c.id);
+        return o ? [[c.id, manifestOf(o.files).operations.map((x) => ({ name: x.name, ...(x.version !== undefined ? { version: x.version } : {}), sideEffect: x.sideEffect, ...(x.description ? { description: x.description } : {}) }))]] : [];
+      }),
+    );
+    return this.stageBundle(owner, this.hubBundle(t), { from: "hub", shelfOps });
   }
 
   /** An Official tool as a bundle: its files, and Hewn's reading in the sidecar; made by this release. */
@@ -897,7 +913,7 @@ export class Sharing extends Domain {
     if (!this.madeByOfficialTools(capabilityId)) return null;
     const missing = this.missingFor(manifestOf(t.files));
     const behind = missing.filter((id) => this.isBehind(id, shelf));
-    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing, behind, behindAs: Object.fromEntries(behind.map((id) => [id, this.d.grants.standIn(id)])), updating: behind.filter((id) => this.updateOnItsWay(this.d.grants.standIn(id))), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing, behind, behindAs: Object.fromEntries(behind.map((id) => [id, this.d.grants.standIn(id)])), updating: behind.filter((id) => this.updateStarted(this.d.grants.standIn(id))), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
@@ -917,6 +933,15 @@ export class Sharing extends Domain {
     const source = this.registry.getVersion(mine, cap.activeVersion)?.manifest.source;
     const t = shelf.find((x) => x.id === id);
     return !!t && source?.from === "hub" && source.id === id && t.listing.version > source.version && !!this.madeByOfficialTools(mine);
+  }
+
+  /**
+   * Its update from Official Apps, started by the owner, on its way: what needs it waits for it (Update all starts it
+   * after). Any other change on its way (an agent's, a builder's) isn't one: nothing comes of it by itself.
+   */
+  private updateStarted(capabilityId: string): boolean {
+    const b = this.registry.unfinishedBuild(capabilityId);
+    return !!b && b.builder === "bundle" && b.kind === "modify";
   }
 
   /** A change to the tool on its way, or waiting for the owner's Allow: its update isn't offered again meanwhile. */
@@ -940,6 +965,22 @@ export class Sharing extends Domain {
       return i < 0 ? 1 : i;
     };
     return EFFECT_RANK[Math.max(0, ...c.operations.map(rank))];
+  }
+
+  /**
+   * Each call to another tool, one for each operation in order: what it does and its description, from that tool when
+   * you have it with all of them, else from Official Tools' copy (an install from there). Null kind where neither says:
+   * until you have it. An operation the one read doesn't have counts as a write, as in effectOf.
+   */
+  private callOps(c: { id: string; operations: string[] }, shelfOps?: Staged["shelfOps"]): CallOp[] {
+    const known: { name: string; version?: number; sideEffect: string; description?: string }[] | undefined = this.offersAll(c) ? this.activeManifest(this.d.grants.standIn(c.id)).operations : shelfOps?.[c.id];
+    return c.operations.map((op) => {
+      if (!known) return { kind: null, description: null };
+      const [name, v] = op.split("@");
+      const o = known.find((x) => x.name === name && (x.version === undefined || x.version === Number(v)));
+      const kind = (EFFECT_RANK as readonly string[]).includes(o?.sideEffect ?? "") ? (o!.sideEffect as CallEffect) : "write";
+      return { kind, description: o?.description?.trim() || null };
+    });
   }
 
   /** Whether you have this tool with every operation another one calls (what validation holds a build to). */

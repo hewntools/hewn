@@ -263,6 +263,10 @@
           "kp_good": {
             "type": "number",
             "description": "The Kp for a good chance here"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True while it's the place the sample data chose: what Aurora Watch shows is for the sample place, not the owner's."
           }
         }
       }
@@ -463,6 +467,10 @@
           "sample": {
             "type": "boolean",
             "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+          },
+          "sample_place": {
+            "type": "boolean",
+            "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
           }
         }
       }
@@ -638,6 +646,10 @@
           "sample": {
             "type": "boolean",
             "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+          },
+          "sample_place": {
+            "type": "boolean",
+            "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
           }
         }
       }
@@ -814,6 +826,10 @@
                 "sample": {
                   "type": "boolean",
                   "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+                },
+                "sample_place": {
+                  "type": "boolean",
+                  "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
                 }
               }
             }

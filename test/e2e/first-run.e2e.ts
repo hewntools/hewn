@@ -2322,6 +2322,12 @@ try {
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
       await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
+      // Its reason under it behind a Why fold, a sentence of its own, closed until it's opened.
+      const why = row.locator("details", { has: p.getByText("Why", { exact: true }) });
+      if (await why.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the schedule's Why starts open");
+      await why.locator("summary").click();
+      await why.getByText("Tonight is ready when you look.", { exact: true }).waitFor();
+      await why.locator("summary").click();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -2972,6 +2978,18 @@ try {
     await sheetFold.locator("summary").focus();
     await page.keyboard.press("Space");
     await sheet.getByText(keeps, { exact: true }).waitFor();
+    // The count of GitHub's calls, and each one a line in the fold under it with its kind, from Official Apps' GitHub.
+    const gh = sheet.locator("li", { hasText: "Works with" });
+    await gh.getByText("Optional: 5 operations", { exact: true }).waitFor();
+    const ops = gh.locator("details", { has: page.getByText("Operations", { exact: true }) });
+    await ops.locator("summary").click();
+    // Each one by the first sentence of its description, as Info shows it, whole.
+    await ops.locator("li", { hasText: "List the issues in a repository, newest first." }).getByText("Read", { exact: true }).waitFor();
+    await ops.locator("li", { hasText: "Post an issue on hewntools/hewn as the GitHub account signed in for posting." }).getByText("Write", { exact: true }).waitFor();
+    // The words start at the same place on every line, whatever the tag.
+    const xs = await ops.locator("li .grow").evaluateAll((els: Element[]) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    if (new Set(xs).size !== 1) throw new Error(`the fold's lines start at ${xs.join(", ")}`);
+    if ((await ops.locator("li").count()) !== 5) throw new Error(`the fold lists ${await ops.locator("li").count()} operations`);
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -9972,7 +9990,7 @@ export const operations = {
         const dark = url.searchParams.get("theme") === "dark";
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
           const q = new URLSearchParams(location.search);
-          window.log = { sizes: [], calls: [], first: null };
+          window.log = { sizes: [], calls: [], first: null, answered: 0 };
           const f = document.createElement("iframe");
           f.setAttribute("sandbox", "allow-scripts");
           f.style.cssText = "display:block;border:0;width:100%;height:40px";
@@ -10000,7 +10018,8 @@ export const operations = {
                 send({ method: "ui/notifications/tool-result", params: await call("widgets_show", { capabilityId: "chat-count", widget: "count" }) });
                 await new Promise((r) => setTimeout(r, 300));
               }
-              return void send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              log.answered++;
             }
           });
           document.getElementById("slot").append(f);
@@ -10119,7 +10138,20 @@ export const operations = {
             // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
             // nothing ran; allowed, it runs and the widget redraws.
             const decide = async (name: string) => {
+              // Once Hewn has the call waiting, loaded afresh: the Inbox asks as a page loads, then every 15 s, and a hash
+              // change alone waits for the next ask.
+              for (let i = 0; ; i++) {
+                const waiting = await page.evaluate(() =>
+                  fetch("/api/inbox", { headers: { "x-hewn-ui": "1" } })
+                    .then((r) => r.json())
+                    .then((x: { needs: { kind: string }[] }) => x.needs.some((n) => n.kind === "confirmation")),
+                );
+                if (waiting) break;
+                if (i >= 100) throw new Error(`${where}: the call never waited for the owner in Hewn's Inbox`);
+                await page.waitForTimeout(100);
+              }
               await page.goto(`${web}/#/accounts`);
+              await page.reload();
               const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
               await banner.waitFor({ timeout: 20_000 });
               await banner.getByRole("button", { name: "Review" }).click();
@@ -10163,7 +10195,9 @@ export const operations = {
             // And when a newer result comes in before the page's own call is answered, the answer is dropped: the newer stays.
             view = await open(`race&strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
             await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
-            await p.waitForTimeout(1500);
+            // The page's own call answered (after the newer result), and a moment for the page to take that answer.
+            await p.waitForFunction(() => (window as any).log.answered > 0, null, { timeout: 10_000 });
+            await p.waitForTimeout(200);
             const raced = await view.evaluate(() => [document.querySelectorAll("#w .jw-own").length, !!document.querySelector("#w .jw .jw-value")]);
             if (JSON.stringify(raced) !== "[0,true]") throw new Error(`${where}: a page-made answer that came after a newer result left ${JSON.stringify(raced)}`);
 
@@ -10842,6 +10876,29 @@ export const operations = {
     for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) if (!["waiting", "open", "building", "validating"].includes((await sv.admin("call", { method: "getBuild", args: [id] })).result.status)) return;
     throw new Error(`build ${id} still running`);
   };
+  await step("the Inbox's Claude Code sign-in row: the fact and where to run the command a line each, the command to copy under them, read whole by a screen reader", async () => {
+    const INBOX = /\/api\/inbox(\?.*)?$/;
+    await page.route(INBOX, async (route: any) => {
+      try {
+        const r = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...r, needs: [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", command: "hewn builder sign-in claude" }, ...r.needs.filter((n: any) => n.kind !== "builder-sign-in")] } });
+      } catch {}
+    });
+    try {
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      const row = page.locator(".inbox-row", { hasText: "Run this once" });
+      const lines = await row.locator(".stack-sm > span").allTextContents();
+      if (lines.join("|") !== "Claude Code is not signed in.|Run this once in a terminal on the machine that runs Hewn:") throw new Error(`the row's lines read ${lines.join(" | ")}`);
+      if ((await row.locator(".command-block > span").textContent()) !== "hewn builder sign-in claude") throw new Error("the row's command block");
+      const label = await row.getAttribute("aria-label");
+      if (label !== "Claude Code: Claude Code is not signed in. Run this once in a terminal on the machine that runs Hewn. Open") throw new Error(`the row reads aloud as ${label}`);
+      await page.keyboard.press("Escape");
+    } finally {
+      await page.unroute(INBOX);
+    }
+  });
+
   await step("a change goes with the model on its box's chip, even if another tab changed the setting; looked at again, the chip shows the setting (#111)", async () => {
     const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
     await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
@@ -10857,6 +10914,8 @@ export const operations = {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await newChip.getByText(/Opus/).waitFor({ timeout: 5000 });
       if (await newChip.getByText(/high/).count()) throw new Error("the chip kept the old effort");
+      // No effort set: the model alone, in the same sentence.
+      if ((await newChip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Opus") throw new Error(`the chip reads ${await newChip.innerText()}`);
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
       await page.goto(`${web}/#/run/reading-list?change=1`);
       const chip = page.locator(".drawer .model-chip");

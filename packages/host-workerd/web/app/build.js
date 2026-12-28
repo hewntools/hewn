@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, verChip, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -561,6 +561,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       requestAnimationFrame(keepScroll);
     };
 
+    // An update that couldn't go on names the app by glyph and name: this one, or the one it waited for.
+    const updateTitle = (title) => (b.builder === "bundle" ? updateFailTitle(title, all, cap()) : title);
     const failed = () => {
       const f = b.failure ?? { title: "The build didn't pass", detail: b.log.at(-1) ?? "" };
       if (f.paused) return paused(f);
@@ -619,7 +621,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       if (!compact) setWallpaper([25, 250]);
       put(
         card,
-        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), f.title, [toolLink(","), ` ${kindWord(b)}${attempt}`]),
+        head(appIcon(cap(), { size: compact ? 36 : 56, badge: "danger" }), updateTitle(f.title), [toolLink(","), ` ${kindWord(b)}${attempt}`]),
         f.detail && h("div", { class: "notice danger" }, withCommand(f.detail)),
         builtWith(b),
         b.screenshot && h("div", { class: "build-frame" }, h("img", { class: "build-shot", src: shotUrl(id), alt: "The page as rendered during validation" })),

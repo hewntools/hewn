@@ -18,7 +18,7 @@ type Ctx = {
   sample?: boolean;
 };
 type Line = { tool: string; tool_name: string; id: string; label: string; text: string; on: boolean };
-type SentRow = { id: number; at: string; text: string; lines: number; by: string; to_name: string | null; error: string | null };
+type SentRow = { id: number; at: string; text: string; lines: number; by: string; to_name: string | null; error: string | null; sample?: number };
 
 /** The tools whose lines go in the brief, in this order. Each answers brief_lines@1. */
 const TOOLS = [
@@ -194,7 +194,8 @@ const inText = (w: string) => (w === "Today" || w === "Yesterday" ? w.toLowerCas
 const notSentLine = (w: string, why: string | null) => `${/ ago$/.test(w) ? `A brief ${w}` : `${w}'s brief`} wasn't sent${becauseOf(why) || "."}`;
 
 const byWord = (kind: string | undefined) => (kind === "schedule" ? "schedule" : kind === "agent" ? "agent" : kind === "capability" ? "tool" : "you");
-const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error), because: becauseOf(plainWhy(r.error)) });
+// `sample`: one the sample data recorded, never sent: the page and the widget show it as a sample, never as the last send.
+const shape = (r: SentRow) => ({ id: r.id, at: r.at, text: r.text, lines: r.lines, by: r.by, to: r.to_name, error: plainWhy(r.error), because: becauseOf(plainWhy(r.error)), ...(r.sample ? { sample: true } : {}) });
 
 function record(db: DatabaseSync, row: Omit<SentRow, "id"> & { message_id: number | null }) {
   db.prepare("INSERT INTO sent (at, text, lines, by, to_name, message_id, error) VALUES (?, ?, ?, ?, ?, ?, ?)").run(row.at, row.text, row.lines, row.by, row.to_name, row.message_id, row.error);
@@ -264,14 +265,14 @@ export const operations = {
   },
 
   "list_sent@1"(input: { limit?: number }, { db }: Ctx) {
-    const rows = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT ?").all(input.limit ?? 30) as SentRow[];
+    const rows = db.prepare("SELECT id, at, text, lines, by, to_name, error, sample FROM sent ORDER BY id DESC LIMIT ?").all(input.limit ?? 30) as SentRow[];
     return { sent: rows.map(shape) };
   },
 
   // The widget Daily Brief draws itself (ui/widgets/brief.html): the last brief, from what it stored.
   "widget_brief@1"(_input: Record<string, never>, { db, timeZone }: Ctx) {
-    const last = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
-    const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
+    const last = db.prepare("SELECT id, at, text, lines, by, to_name, error, sample FROM sent ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
+    const lastSent = db.prepare("SELECT id, at, text, lines, by, to_name, error, sample FROM sent WHERE error IS NULL ORDER BY id DESC LIMIT 1").get() as SentRow | undefined;
     if (!last) return { none: true, failed: false, ok: false, text: "No brief has been sent yet, so send one from Daily Brief or schedule Send brief in Info › Schedules." };
     const when = (at: string) => dayWord(at, timeZone);
     // The brief's own lines: the bullets, without the heading.
@@ -279,11 +280,12 @@ export const operations = {
     const failed = last.error !== null;
     const why = plainWhy(last.error) ?? "";
     const shown = lastSent
-      ? { when: when(lastSent.at), to: lastSent.to_name ?? "", empty: bullets.length === 0, s: bullets.slice(0, 1), m: bullets.slice(0, 3), l: bullets.slice(0, 6), more: bullets.length > 3 ? `+${bullets.length - 3} more` : "", lMore: bullets.length > 6 ? `+${bullets.length - 6} more` : "" }
+      ? { when: when(lastSent.at), to: lastSent.sample ? "Sample brief" : (lastSent.to_name ?? ""), sample: !!lastSent.sample, empty: bullets.length === 0, s: bullets.slice(0, 1), m: bullets.slice(0, 3), l: bullets.slice(0, 6), more: bullets.length > 3 ? `+${bullets.length - 3} more` : "", lMore: bullets.length > 6 ? `+${bullets.length - 6} more` : "" }
       : null;
     const text = [
       failed ? `The last brief (${inText(when(last.at))}) wasn't sent${becauseOf(why)}` : "",
-      lastSent ? `Brief sent ${inText(when(lastSent.at))}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
+      lastSent && lastSent.sample ? `Sample brief for ${inText(when(lastSent.at))}, never sent: ${bullets.map((b) => b.t).join(" ")}` : "",
+      lastSent && !lastSent.sample ? `Brief sent ${inText(when(lastSent.at))}${lastSent.to_name ? ` to ${lastSent.to_name}` : ""}: ${bullets.length ? bullets.map((b) => b.t).join(" ") : "nothing from your apps."}` : "",
     ]
       .filter(Boolean)
       .join(" ")

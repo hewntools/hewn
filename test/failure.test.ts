@@ -69,3 +69,11 @@ describe("streamed intake replies", () => {
     assert.deepEqual(partialReply('{"kind":"draft"'), {});
   });
 });
+
+test("an update that waited while its app changed: only the fact, as the title (Update, where it's offered again, does the rest)", () => {
+  assert.deepEqual(explainFailure(["FAILED: Kid Quotes changed while this update waited."]), { title: "Kid Quotes changed while this update waited", detail: "" });
+});
+
+test("an update that waited for one the owner stopped: only the fact, as the title", () => {
+  assert.deepEqual(explainFailure(["FAILED: The update of the GitHub connection was stopped."]), { title: "The update of the GitHub connection was stopped", detail: "" });
+});
