@@ -378,15 +378,15 @@ const here = () => (setup.mac ? "this Mac" : "this computer");
 
 /** Where the secrets key is kept, as the rest of a sentence that starts "Secrets are locked with the secrets key". */
 const KEY_KEPT = {
-  keychain: ", kept in this Mac's Keychain.",
-  libsecret: ", kept in the keyring of this computer.",
-  file: ", kept in a file in the Hewn home folder (master.key).",
-  given: ", which you hand to Hewn each time it starts.",
+  keychain: " kept in this Mac's Keychain.",
+  libsecret: " kept in the keyring of this computer.",
+  file: " kept in a file in the Hewn home folder (master.key).",
+  given: " that you give Hewn each time it starts.",
 };
 
 /** After Allow: what happens now, and where it changes later. */
 function setSentence() {
-  return ["These are set, and you change them in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), " and each agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
+  return ["Change these later in ", el("a", { href: "/#/settings/ai" }, "Settings › AI"), ", or for one agent in ", el("a", { href: "/#/agents" }, "Agents"), "."];
 }
 
 const SCREENS = {
@@ -737,7 +737,7 @@ const SCREENS = {
         next.className = "primary";
         return said.replaceChildren(...setSentence());
       }
-      said.replaceChildren(answer === "not-now" ? "Nothing changed." : "Change these in Settings › AI, and each agent in Agents.");
+      said.replaceChildren(...(answer === "not-now" ? ["Nothing changed."] : setSentence()));
     });
     // The stops' names, each with what it is: a line apiece, the name in bold.
     const meaning = (name, line) => el("li", {}, el("b", {}, name), el("br"), line);
@@ -831,7 +831,7 @@ const SCREENS = {
         : el("div", { class: "col" }, el("span", {}, "The default folder, next to your data"), el("span", { class: "small warn-ink" }, "It's on the same disk as your data, so if the disk dies, both are lost.")),
       el("div", { class: "act" }, el("button", { class: setup.backupFolder ? "" : "primary", onclick: askHewn("backupFolder") }, setup.backupFolder ? "Change the folder…" : "Pick a folder…")),
     ),
-    el("details", { class: "fine" }, el("summary", {}, "Your secrets aren't in the copy"), el("p", { class: "small muted" }, `Secrets are locked with the secrets key${KEY_KEPT[setup.secretsKey] ?? `, kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your secrets again.`)),
+    el("details", { class: "fine" }, el("summary", {}, "Your secrets aren't in the copy"), el("p", { class: "small muted" }, `Secrets are locked with the secrets key${KEY_KEPT[setup.secretsKey] ?? ` kept on ${here()}.`} A copy restored on another machine needs that key, or you paste your secrets again.`)),
     foot(before("backups"), nextAfter("backups")),
   ],
 
