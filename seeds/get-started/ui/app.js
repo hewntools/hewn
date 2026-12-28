@@ -620,13 +620,14 @@ const SCREENS = {
   finish: {
     docs: [["All the docs", "README.md"]],
     draw: () => {
-      const place = (rows, name, href, line, docs) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), el("a", { class: "pdocs", href: DOCS_BASE + docs, target: "_blank", rel: "noopener" }, "In the docs ›"));
+      // `also`: a second line under the first, in the same words size (Home: how to delete an app).
+      const place = (rows, name, href, line, docs, also) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), also && el("span", { class: "also" }, also), el("a", { class: "pdocs", href: DOCS_BASE + docs, target: "_blank", rel: "noopener" }, "In the docs ›"));
       return [
         el("h1", {}, "Finish setup"),
         el(
           "div",
           { class: "map" },
-          place("##.##/##.##/...../##.##/##.##", "Home", "/#/", "Your apps live here.", "using-hewn.md#home"),
+          place("##.##/##.##/...../##.##/##.##", "Home", "/#/", "Your apps live here.", "using-hewn.md#home", "To delete an app, open it and choose ••• › Delete…"),
           place(".#.#./#####/.#.#./#####/.#.#.", "Agents", "/#/agents", "Choose what each agent may do.", "agents.md"),
           place("..#../.#.#./.#.#./#####/#####", "Connections", "/#/connections", "Add the secrets your apps need for other services.", "connections.md"),
           place("#.#.#/.###./##.##/.###./#.#.#", "Settings", "/#/settings", "Change how Hewn runs.", "using-hewn.md#settings"),

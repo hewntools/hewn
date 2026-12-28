@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 8,
+  "version": 9,
   "versions": [
     {
       "version": 1,
@@ -44,6 +44,11 @@
       "version": 8,
       "line": "An app installed from More in Official Apps lands on Open it, and the steps after are about that app",
       "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "Finish setup says how to delete an app",
+      "date": "2026-12-29"
     }
   ],
   "summary": {
