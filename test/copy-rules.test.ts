@@ -186,21 +186,20 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
 
 /**
  * An operation's id where Info shows the owner its description (the first sentence): "How many habits remove_sample_data
- * would delete". Each Official App's own ids, as snake_case words: an agent reads the rest, where an id is how it calls one.
+ * would delete". Any Official App's ids, as snake_case words: an agent reads the rest, where an id is how it calls one.
+ * A one-word id (health, refresh, brief) is an English word too, so only an id with an underscore is looked for.
  */
 export function opIdsShown(root: string): string[] {
-  return readdirSync(join(root, "seeds")).flatMap((id) => {
-    try {
-      const m = JSON.parse(readFileSync(join(root, "seeds", id, "capability.json"), "utf8")) as { operations?: { name: string; description?: string }[] };
-      const ids = new Set((m.operations ?? []).map((o) => o.name));
-      return (m.operations ?? []).flatMap((o) => {
-        const first = FIRST_SENTENCE.exec((o.description ?? "").trim())?.[0] ?? o.description ?? "";
-        return (first.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []).filter((w) => ids.has(w)).map((w) => `seeds/${id} ${o.name}: ${w}`);
-      });
-    } catch {
-      return [];
-    }
-  });
+  const apps = readdirSync(join(root, "seeds"))
+    .filter((id) => existsSync(join(root, "seeds", id, "capability.json")))
+    .map((id) => ({ id, m: JSON.parse(readFileSync(join(root, "seeds", id, "capability.json"), "utf8")) as { operations?: { name: string; description?: string }[] } }));
+  const ids = new Set(apps.flatMap(({ m }) => (m.operations ?? []).map((o) => o.name)));
+  return apps.flatMap(({ id, m }) =>
+    (m.operations ?? []).flatMap((o) => {
+      const first = FIRST_SENTENCE.exec((o.description ?? "").trim())?.[0] ?? o.description ?? "";
+      return (first.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []).filter((w) => ids.has(w)).map((w) => `seeds/${id} ${o.name}: ${w}`);
+    }),
+  );
 }
 
 test("Info names no Official App operation by its id: what it does, in words (a button by its label)", () => {
@@ -212,7 +211,9 @@ test("Info names no Official App operation by its id: what it does, in words (a 
       join(root, "seeds", "x", "capability.json"),
       JSON.stringify({ operations: [{ name: "remove_sample_data" }, { name: "sample_rows", description: "How many rows remove_sample_data would delete. The rest names remove_sample_data for agents." }, { name: "list_rows", description: "List rows, as other_app reads them." }] }),
     );
-    assert.deepEqual(opIdsShown(root), ["seeds/x sample_rows: remove_sample_data"]);
+    mkdirSync(join(root, "seeds", "y"));
+    writeFileSync(join(root, "seeds", "y", "capability.json"), JSON.stringify({ operations: [{ name: "post", description: "Post one, through list_rows of the other app." }] }));
+    assert.deepEqual(opIdsShown(root), ["seeds/x sample_rows: remove_sample_data", "seeds/y post: list_rows"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

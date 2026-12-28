@@ -177,7 +177,7 @@
     },
     {
       "name": "restore_book",
-      "description": "Put a removed book back as it was, with the place, rating and dates it had. It takes the book remove_book returned.",
+      "description": "Put a removed book back as it was, with the place, rating and dates it had. It puts back the book remove_book returned.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
