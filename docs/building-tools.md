@@ -101,6 +101,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
   - After an agent's change in Auto Mode, a hitl call from the page of the app waits for you, on a sheet in Hewn.
   - A change you make on that version goes live without your approval too.
   - Calls from the page run at once again when you approve a change on review, or press **OK this version** in Info.
+  - An app with a hitl operation that you had before 0.5.0 asks the same way, until you press **OK this version**.
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
