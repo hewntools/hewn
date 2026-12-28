@@ -262,7 +262,9 @@ async function infoPage(id) {
   const saidNoTo = (i) => {
     if (i.kind === "capability") {
       const verb = i.sideEffect === "read" ? "reading" : i.sideEffect === "destructive" ? "changing" : i.sideEffect === "missing" ? "using" : "writing to";
-      return [`${verb} `, capRef(all.get(i.target), i.target, { size: 16, after: "," })];
+      // One that isn't installed is named as its Needs line names it ("◎ Telegram connection"), from notInstalled.
+      const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
+      return [`${verb} `, t ? dependencyRef(t, 16, ",") : capRef(all.get(i.target), i.target, { size: 16, after: "," })];
     }
     if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `reaching ${siteWords(i.description, i.grant.slice(12), cap.name)},` : "reaching a site not set yet,"];
     if (i.kind === "host") return [`reaching ${reachText(i.grant.slice(5), i.host)},`];
