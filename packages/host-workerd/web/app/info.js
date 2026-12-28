@@ -14,7 +14,7 @@ import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
 import { modelPicker, titleCase } from "./models.js";
 import { addScheduleSheet, scheduleRow } from "./schedules.js";
-import { askFix, changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
+import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
 import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { shareButton } from "./share.js";
@@ -99,7 +99,7 @@ function startOverDialog(c, hasSample) {
           // The sample data that stopped is the builder's to fix: the toast says what happened, and the operation and its error
           // go into the Change box when the owner asks (the steward on round 2). No backup named: nothing shows or restores it.
           const failed = r.sample?.failed;
-          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => askFix(c, { caller: "user", operation: failed.operation, error: failed.error })], ms: 10_000 });
+          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => openChange(c, { m: `The sample data stopped at ${failed.operation}:\n${failed.error}\n\nFix it so the sample data goes in.` })], ms: 10_000 });
           else toast(r.sample ? `${c.name} started over with the sample data.` : `${c.name} started over.`);
           close(true);
         } catch (e) {
@@ -485,7 +485,7 @@ async function infoPage(id) {
   const removeSample = async (btn) => {
     const ok = await confirmDialog({
       title: "Remove sample data?",
-      // The steward on #807: a copy is kept first (removeSample), and the line says so plainly, not "Only…".
+      // A copy is kept first (removeSample), but nothing shows or restores it, so the line doesn't promise one (round 2).
       body: `The ${plural(sampleRows, "sample row")} ${sampleRows === 1 ? "is" : "are"} deleted.`,
       confirm: "Remove",
       danger: true,

@@ -861,7 +861,7 @@ async function main() {
       }
       if (sub !== "reset" || !id) throw new Error("usage: hewn data reset <id> [--sample] | hewn data limit [<MB>] | hewn data limit <id> <MB>|default");
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const typed = (await rl.question(`Start ${id} over: its data is deleted and the app stays.\nType ${id} to confirm: `)).trim();
+      const typed = (await rl.question(`Start ${id} over: the data is deleted and the app stays.\nType ${id} to confirm: `)).trim();
       rl.close();
       await owner(async (c) => {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
