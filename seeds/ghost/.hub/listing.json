@@ -1,5 +1,5 @@
 {
-  "line": "Connect your Ghost site to your apps and agents.",
+  "line": "Connect your Ghost site to Hewn.",
   "tags": [
     "Connection",
     "Writing"
@@ -18,7 +18,7 @@
     }
   ],
   "summary": {
-    "message": "Connect your Ghost site to your apps and agents.",
+    "message": "Connect your Ghost site to Hewn.",
     "keeps": "Nothing, since the secret is kept apart from app data and the site address is a setting.",
     "reaches": "Requests go only to your site address, with a five-minute token made from the secret, to read posts and create drafts.",
     "findings": [

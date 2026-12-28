@@ -1,7 +1,7 @@
 {
   "id": "garmin",
   "name": "Garmin",
-  "purpose": "Connect your Garmin account to your apps and agents.",
+  "purpose": "Connect your Garmin account to Hewn.",
   "description": "A connection to Garmin's Personal API with the Garmin secret, which the owner makes in Garmin Connect on the web. It trades the secret for a short-lived token by itself and renews it as needed, so no password is typed into Hewn. It reads sleep summaries, activities, daily steps, overnight HRV and Body Battery reports for a range of days (the last week by default). It has no operation that creates, changes or deletes anything on Garmin.",
   "abi": "2.9",
   "license": "Apache-2.0",

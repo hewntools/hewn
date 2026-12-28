@@ -246,6 +246,20 @@ describe("a license on a shared tool", () => {
     assert.deepEqual([l.id, l.why, l.arrivedWithout], ["MIT", "fork", false]);
   });
 
+  test("a fork whose original can't be read shares its own LICENSE as it is (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    const o = await forked(packBundle({ ...files, LICENSE: bytes(theirs) }, sidecar));
+    // The stored files of the version it came from, gone.
+    const sharing = (o.platform as any).d.sharing;
+    const load = sharing.loadVersion.bind(sharing);
+    sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.ok(license.includes("Grace Hopper"), "the notice of the original author stays");
+    assert.ok(license.endsWith(theirs), license.slice(-200));
+  });
+
   test("a license's author is the name on its first copyright line", () => {
     assert.equal(licenseAuthor("MIT License\n\nCopyright (c) 2025 Grace Hopper\n"), "Grace Hopper");
     assert.equal(licenseAuthor("BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n"), "Grace Hopper");
@@ -276,6 +290,17 @@ test("a LICENSE is read by its head, so a huge one with a long padded line answe
   licenseAuthor(huge);
   assert.equal(licenseIdOf(huge), undefined);
   assert.ok(performance.now() - started < 200, `${Math.round(performance.now() - started)} ms`);
+});
+
+test("a LICENSE file is MIT, Apache 2.0, BSD or ISC by its fixed text, and GPL is none of them", () => {
+  const bsd = "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice.\n\n2. Redistributions in binary form must reproduce the above copyright notice.\n";
+  assert.equal(licenseIdOf(TEXT_MIT("Copyright (c) 2025 Grace Hopper")), "MIT");
+  assert.equal(licenseIdOf(bsd), "BSD-2-Clause");
+  assert.equal(licenseIdOf(`${bsd}\n3. Neither the name of the copyright holder nor the names of its contributors may be used.\n`), "BSD-3-Clause");
+  assert.equal(licenseIdOf(`${bsd}\n3. All advertising materials mentioning features or use of this software must display an acknowledgement.\n`), undefined, "4-clause");
+  assert.equal(licenseIdOf("ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n"), "ISC");
+  assert.equal(licenseIdOf("Copyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.\n"), "ISC");
+  assert.equal(licenseIdOf("                    GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n"), undefined);
 });
 
 describe("the license texts and the field", () => {
