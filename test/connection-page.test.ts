@@ -489,10 +489,20 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
       await page.eval(`new Promise((done) => { const look = () => (${box} ? done(true) : setTimeout(look, 50)); look(); })`);
       assert.equal(await page.eval<boolean>(`!!${box}.closest("li").querySelector("button")`), false, "no Save button");
-      // Typed and left: saved.
+      // Typed and left: saved, in place. The page isn't drawn again (the same box, no skeleton).
+      await page.eval(`(${box}.dataset.mark = "kept")`);
       await page.eval(`(() => { const i = ${box}; i.focus(); document.execCommand("insertText", false, "3"); i.dispatchEvent(new Event("change")); i.blur(); })()`);
       await settle(3);
       assert.equal(own(), 3);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual(await page.eval<[string, number]>(`[${box}.dataset.mark ?? "", document.querySelectorAll(".skeleton").length]`), ["kept", 0], "saved in place");
+      // Enter saves and keeps the box focused, so the next number can be typed at once.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "4"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+      await settle(4);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(await page.eval<boolean>(`document.activeElement === ${box}`), true, "focus stays in the box");
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "3"); i.blur(); })()`);
+      await settle(3);
       await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
       await page.eval(`new Promise((done) => { const look = () => (${box}?.value === "3" ? done(true) : setTimeout(look, 50)); look(); })`);
       // A change event alone (a spin arrow's click) saves nothing until the box is left.
@@ -528,8 +538,15 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2000000"); i.blur(); })()`);
       await page.eval(`new Promise((done, fail) => { const end = Date.now() + 8000; const look = () => (${box}.closest("li").classList.contains("failed") ? done(true) : Date.now() > end ? fail(new Error("no failure shown")) : setTimeout(look, 50)); look(); })`);
       const failed = await page.eval<any>(`(() => { const li = ${box}.closest("li"); return { error: li.querySelector(".field-error")?.textContent ?? "", retry: [...li.querySelectorAll(".field-error button")].map((b) => b.textContent), value: ${box}.value }; })()`);
-      assert.match(failed.error, /^Couldn't save/);
+      // Only "Couldn't save": not the server's own line, with the app's id in it.
+      assert.equal(await page.eval<string>(`${box}.closest("li").querySelector(".field-error > span").textContent`), "Couldn't save");
       assert.deepEqual([failed.retry, failed.value, own()], [["Try again"], "2000000", 5]);
+      // The cap there is typed back: nothing to save, and the failure goes.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "5"); i.blur(); })()`);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.deepEqual(await page.eval<[boolean, number]>(`[${box}.closest("li").classList.contains("failed"), ${box}.closest("li").querySelectorAll(".field-error").length]`), [false, 0], "the failure goes with the cap there is");
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2000000"); i.blur(); })()`);
+      await page.eval(`new Promise((done) => { const look = () => (${box}.closest("li").classList.contains("failed") ? done(true) : setTimeout(look, 50)); look(); })`);
       // Fixed and left: saved, and the failure is gone.
       await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "6"); i.blur(); })()`);
       await settle(6);

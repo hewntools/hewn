@@ -11716,6 +11716,13 @@ export const operations = {
       await pixel.hover();
       await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
       await page.mouse.move(0, 0);
+      // From the keyboard too: Tab to the row, and the same line shows (#935).
+      await row.locator(".account-px > .tip").waitFor({ state: "hidden" });
+      await row.focus();
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Tab");
+      await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
+      await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
       if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");

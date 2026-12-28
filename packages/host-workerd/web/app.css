@@ -294,8 +294,9 @@ a.spec-name:hover { text-decoration: underline; }
 /* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
 .request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
 .request-rows > li > .pill-col { flex: none; width: 100px; display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin-top: 3px; }
-/* On a phone the column is as wide as its widest tag (destructive), so a name never starts under one. */
-@media (max-width: 560px) { .request-rows > li > .pill-col { width: 88px; min-width: max-content; } }
+/* On a phone the column is as wide as its widest tag (destructive), so a name never starts under one. Two tags
+   (destructive and HITL) go one under the other: the column doesn't widen for them, so every name starts in one place. */
+@media (max-width: 560px) { .request-rows > li > .pill-col { width: 92px; min-width: min-content; } }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 
@@ -462,7 +463,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
    model, a secret) is the row's reason to be there. Its dot and time stay on its first line. */
 .inbox-recent .row.tight.wrap.says { display: block; white-space: normal; overflow: visible; }
 .inbox-recent .row.tight.wrap.says > * { overflow: visible; text-overflow: clip; }
-.inbox-recent .row.tight.wrap.says > .cap-ref { display: inline-flex; vertical-align: bottom; min-width: 0; }
+/* The app's name wraps as words do, its glyph kept before its first word: a long name never runs past the row. */
+.inbox-recent .row.tight.wrap.says > .cap-ref { display: inline; white-space: normal; }
+.inbox-recent .row.tight.wrap.says > .cap-ref > .app-icon { display: inline-flex; vertical-align: -0.2em; margin-right: 4px; }
+.inbox-recent .row.tight.wrap.says > .cap-ref > span:last-child { overflow: visible; white-space: normal; }
 .inbox-recent > li:has(> .grow > .says) { align-items: flex-start; }
 .inbox-recent > li:has(> .grow > .says) > .dot { margin-top: calc((1lh - 8px) / 2); }
 .list > li[aria-expanded="true"]::after { transform: rotate(90deg); }
@@ -785,6 +789,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .account-px-hit { display: inline-flex; padding: 12px 6px; margin: -12px -6px; }
 .account-px > .tip { left: -9px; max-width: min(340px, calc(100vw - 2 * var(--s4))); display: flex; flex-direction: column; gap: 4px; }
 .account-px > .tip > .faint { padding-left: 14px; }
+/* From the keyboard too: the row that has focus shows its status square's line, as hovering the square does. */
+.account-row:focus-visible .account-px > .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }
