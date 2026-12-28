@@ -903,7 +903,7 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), apps with a page only; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -949,13 +949,31 @@ try {
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
       const card = page.getByRole("region", { name: "Get started" });
       if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
-      // Below the card: Official Tools as ever, without Get started itself (it's the card).
+      // Below the card: every Official App but Get started itself (it's the card), the apps first, then the connections
+      // in a group of their own, none left out and no paging (round 2).
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).waitFor();
       if (await page.locator(".hub-card", { hasText: "What Hewn is" }).count()) throw new Error("Get started is in the grid under its own card");
-      // Nor a connection: each tool under the card has a screen.
-      const names = await page.locator(".hub-card .strong").allTextContents();
-      if (names.some((n: string) => ["GitHub", "Todoist", "Garmin", "Notion", "Telegram"].includes(n.trim()))) throw new Error(`a connection under Get started's card: ${names.join(", ")}`);
+      const shelf = await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+      const conns = shelf.tools.filter((x: any) => x.kind === "connection").map((x: any) => x.name).sort();
+      const conGroup = page.getByRole("region", { name: "Connections" });
+      const inGroup = (await conGroup.locator(".hub-card .strong").allTextContents()).map((n: string) => n.trim()).sort();
+      if (JSON.stringify(inGroup) !== JSON.stringify(conns)) throw new Error(`the Connections group: ${inGroup.join(", ")}, not ${conns.join(", ")}`);
+      if ((await page.locator(".hub-card").count()) !== shelf.tools.length - 1) throw new Error(`${await page.locator(".hub-card").count()} cards under Get started's card, not ${shelf.tools.length - 1}`);
+      if (await page.locator(".hub-paging button").count()) throw new Error("paging under Get started's card");
+      // The search filters both groups: words only connections have leave the apps out and the group in; words nothing has
+      // say so, with no group.
+      const search = page.getByRole("searchbox", { name: "Search Official Apps" });
+      const appsGrid = page.locator(".hub-grid").first();
+      await search.fill("connection");
+      await page.waitForFunction(() => (document.querySelector(".hub-grid") as HTMLElement | null)?.hidden === true);
+      if ((await conGroup.locator(".hub-card").count()) !== conns.length) throw new Error("a search for connection doesn't keep the Connections group whole");
+      await search.fill("zzqx nothing has this");
+      await page.getByText("None of the Official Apps matches that.").waitFor();
+      if (await conGroup.isVisible()) throw new Error("the Connections group shows with nothing in it");
+      await search.fill("");
+      await appsGrid.locator(".hub-card").first().waitFor();
+      if (!(await conGroup.isVisible())) throw new Error("the Connections group didn't come back");
       await page.screenshot({ path: shot("get-started-install") });
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
