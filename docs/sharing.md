@@ -131,7 +131,7 @@ Info › Data › **Remove sample data** deletes the sample entries an app start
   - [Start over](#start-over) with **Install sample data** puts the sample data in again, marked.
   - Start over also deletes the entries you added, so use it only if you want those gone too.
 - Agents can do the same through the `remove_sample_data` operation of the app. How many entries went is in Activity.
-- The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List and Running Log. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
+- The Official Apps with sample data have it: Habits, Plant Log, Gift Ideas, Kid Quotes, Idea Tracker, Reading List, Running Log and Ghost Deck. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
 
 ## Start over
 

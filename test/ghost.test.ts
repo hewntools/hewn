@@ -28,6 +28,7 @@ const POST = {
   custom_excerpt: null,
   excerpt: "It snowed.",
   html: "<p>It snowed.</p>",
+  plaintext: "It snowed, and the lake froze over.",
   feature_image: null,
   tags: [{ name: "Notes" }],
   updated_at: "2026-12-20T10:00:00.000Z",
@@ -101,19 +102,21 @@ describe("Ghost connection (#685)", () => {
     assert.equal(claims.exp - claims.iat, 300);
   });
 
-  test("lists posts with filters, newest change first, without their bodies", async () => {
+  test("lists posts with filters, newest change first, without their bodies but with their word counts, and where Ghost Admin is", async () => {
     seen.length = 0;
     const r = await invoke("ghost", "list_posts", { status: "published", search: "it's winter", tag: "notes", limit: 5 });
     assert.equal(r.total, 31);
     assert.equal(r.pages, 3);
     assert.deepEqual(r.posts[0], {
       id: POST.id, title: "Winter notes", slug: "winter-notes", status: "published", url: `${SITE}/winter-notes/`,
-      edit_url: `${SITE}/ghost/#/editor/post/${POST.id}`, excerpt: "It snowed.", tags: ["Notes"], updated_at: POST.updated_at, published_at: POST.published_at,
+      edit_url: `${SITE}/ghost/#/editor/post/${POST.id}`, excerpt: "It snowed.", tags: ["Notes"], updated_at: POST.updated_at, published_at: POST.published_at, words: 7,
     });
+    assert.equal(r.admin_url, `${SITE}/ghost/`);
     const q = new URL(seen[0].url, SITE).searchParams;
     assert.equal(q.get("filter"), "status:published+title:~'it\\'s winter'+tag:'notes'");
     assert.equal(q.get("limit"), "5");
     assert.equal(q.get("order"), "updated_at desc");
+    assert.equal(q.get("formats"), "plaintext", "the text is read to count its words");
   });
 
   test("reads one post with its body", async () => {
@@ -167,7 +170,7 @@ export const operations = {
     assert.deepEqual(await invoke("post-counter", "drafts"), { total: 31 });
   });
 
-  test("Ghost Deck keeps a plain line when Ghost can't be read, never the connection's words: a refused key says where to replace it, anything else that Ghost couldn't be read", async () => {
+  test("Ghost Deck keeps the connection's reason when Ghost can't be read: a refused key says where to replace it, a broken Ghost what it said, in one sentence", async () => {
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost-deck"));
     t.platform.approveGrants(USER, "ghost-deck");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
@@ -178,12 +181,12 @@ export const operations = {
     } finally {
       t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
     }
-    // Ghost breaks (a 500): the plain line, not what the connection said.
+    // Ghost breaks (a 500): the connection's reason, its first sentence.
     const before = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
       new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
     try {
-      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't be read.");
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request: Internal error: upstream boom.");
     } finally {
       globalThis.fetch = before;
     }

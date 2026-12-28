@@ -17,13 +17,12 @@
   // Counting days needs Western digits whatever the language: en-CA, in the same zone.
   const fmtDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: globalThis.hewn?.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   const NE = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>';
-  /** The lines a failed read is kept with that say what to do: word for word as src/index.ts keeps them (message). */
-  const ACT = ["Set up Ghost in Connections.", "Ghost refused the secret, so replace it in Connections."];
   /** The connection, named with its glyph as Hewn names it. */
   const GHOST = { glyph: ".###./#####/#.#.#/#####/#.#.#", hue: 0, saturation: 0 };
   /**
    * A notice's line in `el`: "Ghost" drawn with its glyph, which takes the place of the notice's own square, and
-   * "Connections" a link to the Ghost connection's page in Hewn. It takes the page's own plain lines only.
+   * "Connections" a link to the Ghost connection's page in Hewn. The line is the one src/index.ts kept (message): its
+   * own, or the Ghost connection's reason.
    */
   function sayNamed(el, line) {
     const named = line.includes("Ghost") && !!window.hewnCapRef;
@@ -87,6 +86,8 @@
     if (d > 1 && d < 7) return `on ${fmtWeekday().format(new Date(iso))} at ${at}`;
     return `on ${fmtShort().format(new Date(iso))}`;
   }
+  /** "1,240 words", in the owner's way of writing numbers. */
+  const words = (n) => (Number.isInteger(n) ? `${new Intl.NumberFormat(globalThis.hewn?.locale).format(n)} ${n === 1 ? "word" : "words"}` : "");
   /** How long ago Ghost was read, in words. */
   function ago(at) {
     const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
@@ -110,7 +111,7 @@
 
   function row(d) {
     const title = d.title && d.title !== "Untitled" ? `<p class="d-title">${esc(d.title)}</p>` : '<p class="d-title untitled">Untitled</p>';
-    const meta = [changed(d.updated_at), ...d.tags.map((t) => `<span class="tag">${esc(t)}</span>`)].filter(Boolean);
+    const meta = [changed(d.updated_at), words(d.words), ...d.tags.map((t) => `<span class="tag">${esc(t)}</span>`)].filter(Boolean);
     const body = `${title}${d.excerpt ? `<p class="d-excerpt">${esc(d.excerpt)}</p>` : ""}${meta.length ? `<p class="d-meta">${meta.map((m) => (m.startsWith("<") ? m : `<span>${esc(m)}</span>`)).join("")}</p>` : ""}`;
     // The whole card opens the draft in the Ghost editor, in a new tab, with ↗ at its top right. One without an editor address is only a card.
     if (!(d.edit_url && /^https?:\/\//.test(d.edit_url))) return `<li><div class="draft">${body}</div></li>`;
@@ -138,10 +139,15 @@
     $("more").hidden = rest <= 0;
     $("more").textContent = rest > 0 ? `${rest} older ${rest === 1 ? "draft is" : "drafts are"} in Ghost.` : "";
     // Only a line that needs you: posts saved here, or a read three hours or more ago (a refresh runs hourly).
-    $("fetched").textContent = data.saved ? "These are made-up posts." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Ghost read ${ago(data.refreshed_at)}.` : "";
+    $("fetched").textContent = data.sample ? "These are sample posts until Ghost is read." : data.saved ? "These are made-up posts." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 3 * 3600000 ? `Ghost read ${ago(data.refreshed_at)}.` : "";
     $("fetch-error").hidden = !data.error;
-    // The stored line is a plain one: one that says what to do shows as it is, any other as the line below.
-    sayNamed($("fetch-error-text"), !data.error ? "" : ACT.includes(data.error) ? data.error : "Ghost couldn't be read.");
+    sayNamed($("fetch-error-text"), data.error ?? "");
+    // A line that doesn't name Connections gets its way there: the Ghost connection's page, where its state and secret are.
+    $("open-ghost").hidden = !data.error || data.error.includes("Connections");
+    // Ghost Admin for the site, once Ghost has said where it is.
+    const admin = data.admin_url && /^https?:\/\//.test(data.admin_url) ? data.admin_url : null;
+    $("admin").hidden = !admin;
+    if (admin) $("admin").href = admin;
   }
 
   async function refresh(quiet) {
@@ -161,8 +167,8 @@
     if (r.error) return toast(r.error);
     data = r.result;
     draw();
-    // An old read (or none): read Ghost again, quietly; what's kept stays if Ghost can't be read. Saved posts stay
-    // until Ghost can be read.
-    if (!data.saved && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
+    // An old read (or none): read Ghost again, quietly; what's kept stays if Ghost can't be read. Posts saved by hand
+    // stay until Refresh; the sample data's give way as soon as Ghost can be read.
+    if ((!data.saved || data.sample) && (data.refreshed_at === null || Date.now() - new Date(data.refreshed_at).getTime() > STALE_MS)) await refresh(true);
   })();
 })();

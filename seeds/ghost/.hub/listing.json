@@ -4,12 +4,17 @@
     "Connection",
     "Writing"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Lists posts, reads one, writes drafts",
       "date": "2026-12-26"
+    },
+    {
+      "version": 2,
+      "line": "Each post listed comes with how many words it has, and the list says where Ghost Admin is",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

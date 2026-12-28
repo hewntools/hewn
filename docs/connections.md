@@ -220,7 +220,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt and tags.
+- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
@@ -240,11 +240,12 @@ On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for 
 
 Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how long ago the last post went out and the next scheduled one, read through this connection. Install the connection first: Ghost Deck's page in Official Apps says so, with a link to it, and its **Install** waits until you have it.
 - **The deck:** the drafts waiting, drawn as a fan of cards with the count beside it, then **Last post 6 days ago.** and the next scheduled post with when it goes out.
-- **Drafts:** newest change first, each with the excerpt, the tags, when it was last changed. A press on a draft opens it in the Ghost editor, in a new tab. Ghost Deck only reads: nothing is written to Ghost.
+- **Drafts:** newest change first, each with the excerpt, when it was last changed, how many words it has and the tags. A press on a draft opens it in the Ghost editor, in a new tab. **Ghost Admin**, by **Refresh**, opens the site's Ghost Admin. Ghost Deck only reads: nothing is written to Ghost.
 - **On Home:** its widget shows the drafts waiting, the last post and the next scheduled one; the medium size adds the three newest drafts.
-- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app; when Ghost can't be read, the page and the widget say so and show it.
+- **Refresh:** the page reads Ghost again when you open it. Its install sheet suggests an hourly schedule for `refresh`. The last read stays in the app. When Ghost can't be read, the page and the widget say so and show it, the page with the reason the connection gave and **Open Ghost connection**.
 - **Your agents:** `get_deck` gives agents you allow the drafts, the last post and the next scheduled one, and `refresh` reads Ghost again.
 - **Your day:** days and times are counted in your time zone and written in your language (Settings › General).
+- **Sample data:** installed with **Start with sample data**, it shows made-up posts until Ghost is read, and the first read takes their place. [Remove sample data](sharing.md#remove-sample-data) takes them away before that.
 
 ## Health
 

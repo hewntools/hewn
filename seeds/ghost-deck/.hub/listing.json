@@ -4,12 +4,17 @@
     "Writing",
     "Daily"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "The first version",
       "date": "2026-12-27"
+    },
+    {
+      "version": 2,
+      "line": "Each draft shows how many words it has, Ghost Admin is a click away, a read that fails says why, and sample data shows the deck before Ghost is set up",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
