@@ -33,7 +33,7 @@ test("in Hewn's Docker image: a builder that isn't there is downloaded when pick
     ["docker compose exec hewn hewn builder sign-in claude", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/codex login --device-auth", "docker compose exec -u hewn hewn /hewn/builders/cli/bin/opencode auth login"],
   );
   // The web looks again while it waits for the sign-in in the terminal; only here, never outside the image.
-  assert.ok(there.every((t) => t.fix === "Not signed in · sign it in from the terminal on the machine that runs Docker" && !t.fetchable && t.signInWaits));
+  assert.ok(there.every((t) => t.fix === `${t.label} in Docker is not signed in.` && !t.fetchable && t.signInWaits));
   // OpenCode never says "no", only that it holds a credential: without one it runs on its free models or a key from the
   // environment, so it isn't shown as signed out, in the image as outside.
   const open = await toolStatus("/nowhere", () => true, (name) => (name === "opencode" ? undefined : true), { status: () => undefined }, true);

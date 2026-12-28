@@ -186,9 +186,10 @@ function datesSheet(current) {
 }
 
 /** Which login Hewn starts Claude Code with, for every build and talk on this machine: its sign-in, or your Anthropic key from Models. */
-function runsOnSheet(current, keySet) {
+async function runsOnSheet(current, keySet) {
+  const machine = await hewnMachine();
   const CHOICES = [
-    ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
+    ["sign-in", "Your sign-in", `The Claude account that Claude Code uses on ${machine.word}.`],
     ["key", "Your Anthropic secret", keySet ? ["Use it for builds that agents start while you're away.", "Anthropic bills each build."] : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
@@ -225,6 +226,17 @@ async function aiSection() {
   // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
   const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
   const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`}, ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
+  const who = (t) => `${t.label}${t.remote ? "" : ` on ${machine.word}`}`;
+  /**
+   * Builds apps, in one sentence: who builds on which model, or that it isn't signed in, as the command block under the
+   * row says what to run (Hewn's Docker image: its own words).
+   */
+  const buildsWords = (t) =>
+    t.loggedIn === false && fixCommand(t)
+      ? t.signInWaits && t.fix ? t.fix : `${who(t)} is not signed in.`
+      : ready(t)
+        ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
+        : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -235,7 +247,7 @@ async function aiSection() {
         "div",
         { class: "grow" },
         h("span", { class: "strong" }, "Builds apps"),
-        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
+        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), buildsWords(builder)] : "Not chosen"),
       ),
       // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
       chosen && builderFetchButton(builder, again),

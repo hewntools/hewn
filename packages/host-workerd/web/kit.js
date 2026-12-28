@@ -207,9 +207,17 @@ const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then(
  * log): anything else shows as the words it is.
  */
 export const withCommand = (text) => {
-  const el = h("span", {}, text);
+  // Hewn's own words put the fact and what to do on lines of their own ("The Claude Code keychain is damaged.\nRun this…:\n<command>"): a line each.
+  const lines = String(text).split("\n");
+  const el = lines.length > 1 ? h("span", { class: "stack-sm grow" }, ...lines.map((l) => h("span", {}, l))) : h("span", {}, text);
   madeCommand().then((command) => {
-    if (!command || !text.endsWith(`: ${command}`)) return;
+    if (!command) return;
+    if (lines.length > 1 && lines.at(-1) === command && lines.at(-2)?.endsWith(":")) {
+      // The command block says what to run: the fact stays, the line that says to run it goes.
+      el.replaceChildren(...lines.slice(0, -2).map((l) => h("span", {}, l)), commandBlock(command));
+      return;
+    }
+    if (!text.endsWith(`: ${command}`)) return;
     el.className = "stack-sm grow";
     el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
   });

@@ -92,7 +92,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
       // As a Hewn started after the harm: what this process kept of the password is gone.
       forgetKeychainPasswords();
       assert.equal(await claudeKeychain(root), "broken", harm);
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && e.message === `Claude Code's sign-in on this Hewn can't be opened (its keychain isn't intact). Sign it in again, in a terminal on the machine that runs Hewn: ${claudeSignInCommand(root)}`, harm);
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && e.message === `The Claude Code keychain is damaged.\nRun this in a terminal on the machine that runs Hewn:\n${claudeSignInCommand(root)}`, harm);
       assert.equal(await makeClaudeKeychain(root), "open", `${harm}: made again`);
     }
   });
@@ -104,7 +104,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     const silent = useSecurity(async (args, o) => (args[0] === "find-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
     try {
       assert.equal(await claudeKeychain(root), "unclear");
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && !e.unavailable && /the Keychain didn't answer\. Try again in a moment\.$/.test(e.message));
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && !e.unavailable && /^The Keychain didn't answer when the Claude Code keychain was opened\.\nTry again in a moment\.$/.test(e.message));
     } finally {
       useSecurity(silent);
     }
@@ -148,7 +148,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
       await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => e.notSignedIn === true && /holds files from elsewhere/.test(e.message), harm);
       assert.equal(await makeClaudeKeychain(root), "foreign", harm);
       intact(harm);
-      await assert.rejects(removeClaudeKeychain(root), /holds files from elsewhere, and they were left as they are/, harm);
+      await assert.rejects(removeClaudeKeychain(root), /holds files from elsewhere\.\nRemove those files yourself\.$/, harm);
       intact(harm);
       assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`), `${harm}: its password, Hewn's own, removed`);
     }
@@ -173,7 +173,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     await makeClaudeKeychain(root);
     const run = await claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {});
     const e = (await run.failed(new Error("exited 1"), "API Error: OAuth access token could not be refreshed: another Claude Code process is holding the refresh lock")) as Error;
-    assert.match(e.message, /was being renewed by another of its runs, which stopped partway\. Claude Code takes the renewal over within a minute or two: try again then\.$/);
+    assert.match(e.message, /^A run that renewed the Claude Code sign-in stopped partway\.\nTry again in a minute or two\.$/);
     run.done();
   });
 
@@ -197,7 +197,7 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     await makeClaudeKeychain(root);
     const silent = useSecurity(async (args, o) => (args[0] === "delete-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
     try {
-      await assert.rejects(removeClaudeKeychain(root), /password of Claude Code's keychain on this Hewn couldn't be removed/);
+      await assert.rejects(removeClaudeKeychain(root), /The Keychain didn't answer when the password of the Claude Code keychain was removed\.\nRemove "Hewn: Claude Code's keychain" in Keychain Access\.$/);
     } finally {
       useSecurity(silent);
     }
@@ -238,8 +238,8 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     await makeClaudeKeychain(root);
     rmSync(claudeUserHome(root), { recursive: true, force: true });
     const plan = (once: boolean) => uninstallPlan({ homeRoot: root, backupDir: join(root, "backups"), appDir: root, bundled: true, userHome: root, harnesses: [], exec: () => {}, service: { installed: false, uninstall: () => {} }, binDirs: [], keySource: "file", linux: false, claudeSignedInOnce: once });
-    assert.ok(!plan(false).steps.some((s) => /Claude Code's keychain/.test(s.describe)), "never signed in, nothing there: no step");
-    const step = plan(true).steps.find((s) => /Claude Code's keychain/.test(s.describe));
+    assert.ok(!plan(false).steps.some((s) => /the Claude Code keychain/.test(s.describe)), "never signed in, nothing there: no step");
+    const step = plan(true).steps.find((s) => /the Claude Code keychain/.test(s.describe));
     assert.ok(step);
     await step.run();
     assert.ok(!fake.items.has(`${CLAUDE_KEYCHAIN_SERVICE}|${keychainAccount(root)}`));

@@ -517,7 +517,7 @@ try {
     await sheet.locator("label.job-option").filter({ has: page.getByText("Fable", { exact: true }) }).locator("input").check();
     await sheet.getByLabel("Effort").selectOption("high");
     await sheet.getByRole("button", { name: "Save" }).click();
-    await row.getByText(/Fable, high effort/).waitFor();
+    await row.getByText(/ with Fable at high effort\.$/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
     // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,

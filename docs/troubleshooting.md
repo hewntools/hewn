@@ -123,11 +123,15 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 ## Building
 
-**"Claude Code isn't signed in on this Hewn"**: run the command it shows (`hewn builder sign-in claude`, with `HEWN_HOME=…` in front when Hewn runs with a home of its own) in a terminal on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build, or send your message again: the error goes once a later message gets a reply. "Claude Code's sign-in on this Hewn didn't work" means it ended (expired, or signed out elsewhere): sign it in again the same way.
+**"Claude Code isn't signed in"**: run the command it shows (`hewn builder sign-in claude`, with `HEWN_HOME=…` in front when Hewn runs with a home of its own) in a terminal on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build, or send your message again: the error goes once a later message gets a reply.
 
-**"its keychain's folder holds files from elsewhere"** (macOS): Hewn keeps Claude Code's sign-in in a keychain of its own, in Hewn's home, and won't make, open or remove anything in that folder it can't tell is its own. `hewn builder sign-in claude` says which folder: look at what's there, move it away yourself, then sign in again. "The Keychain didn't answer" is passing: try again in a moment.
+**"The Claude Code sign-in stopped working"**: the sign-in ended (it expired, or it was signed out elsewhere). Sign it in again the same way.
 
-**"Claude Code's sign-in on this Hewn was being renewed by another of its runs"**: a run stopped partway through renewing Claude Code's sign-in, and Claude Code takes the renewal over within a minute or two. Try again then.
+**"The Claude Code keychain is damaged"** (macOS): the keychain or its password isn't intact. Sign it in again the same way, which makes the keychain afresh.
+
+**"The Claude Code keychain folder holds files from elsewhere"** (macOS): Hewn keeps Claude Code's sign-in in a keychain of its own, in Hewn's home, and won't make, open or remove anything in that folder it can't tell is its own. `hewn builder sign-in claude` says which folder: look at what's there, move it away yourself, then sign in again. "The Keychain didn't answer" is passing: try again in a moment.
+
+**"A run that renewed the Claude Code sign-in stopped partway"**: a run stopped partway through renewing Claude Code's sign-in, and Claude Code takes the renewal over within a minute or two. Try again then.
 
 **"It isn't clear whether the sign-in took"** (or `hewn builder status`: "can't tell"): asked whether it's signed in, Claude Code didn't answer yes or no, and what it said instead is in brackets. Run `hewn builder status` to ask again. If it still can't tell, `hewn doctor` checks Claude Code and its sandbox. If it says not signed in, sign in again the same way.
 

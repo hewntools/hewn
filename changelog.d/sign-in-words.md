@@ -1,3 +1,4 @@
 ### Changes
 
 - **The Claude Code sign-in lines say what to run**, in the Inbox, `hewn doctor` and the terminal: "Claude Code isn't signed in, so builds stop until you run this in a terminal on the machine that runs Hewn." A failed test is named in quotes on the build page.
+- **A Claude Code sign-in or keychain error puts the fact on one line and what to do on the next**, such as "The Claude Code keychain is damaged.", then the command to run. **Settings › AI** reads "Claude Code on this Mac with Fable at high effort.", or "Claude Code on this Mac is not signed in." above the command. See [Troubleshooting](docs/troubleshooting.md#building).
