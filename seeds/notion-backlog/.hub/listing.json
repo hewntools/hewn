@@ -38,7 +38,7 @@
     },
     {
       "version": 7,
-      "line": "The sample stays clear of a failed read before Notion is set up",
+      "line": "The sample shows no failed read before Notion is set up",
       "date": "2026-12-28"
     }
   ],
