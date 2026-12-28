@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand, sessionStore, localStore } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -157,8 +157,8 @@ async function tryPage(id, q) {
   const c = all.get(capId) ?? { id: capId, name: b?.request?.name ?? capId };
   // The version it previews, kept in this tab: once decided, a held build has none to be (allowed: the one it made).
   const kept = `hewn.preview.${id}`;
-  const version = b?.previewVersion ?? b?.resultVersion ?? (Number(sessionStorage.getItem(kept)) || undefined);
-  if (version) sessionStorage.setItem(kept, String(version));
+  const version = b?.previewVersion ?? b?.resultVersion ?? (Number(sessionStore.get(kept)) || undefined);
+  if (version) sessionStore.set(kept, String(version));
   const header = appBar(c, { preview: version ?? 0, back: `#/b/${enc(id)}` }).el;
   if (!t.ticket) return view(header, h("main", { class: "try-ended" }, h("div", { class: "empty" }, appIcon(c, { size: 64 }), h("strong", {}, "This preview has ended."))));
   const left = h("span", { class: "small muted try-left" });
@@ -462,8 +462,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       const optional = (detail?.authorization?.items ?? []).filter((i) => i.optional && !i.approved && !declined.includes(i.grant));
       const asked = `hewn:optional-asked:${id}`;
       const justEnded = Date.now() - Date.parse(b.updatedAt) < 10 * 60_000;
-      if (detail?.status.ready && !connection && b.kind === "create" && !compact && !allowedHere && optional.length && justEnded && !localStorage.getItem(asked)) {
-        localStorage.setItem(asked, "1");
+      if (detail?.status.ready && !connection && b.kind === "create" && !compact && !allowedHere && optional.length && justEnded && !localStore.get(asked)) {
+        localStore.set(asked, "1");
         step = { ...step, step: "auth" };
         live();
         if (!(await grantsSheet(b.capabilityId))) return void openCapability({ ...c, ready: true }, guide ? { guide } : {}).catch(fail);
@@ -747,12 +747,13 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       };
       // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
       const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
-      const reading = b.builder === "submitted" && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
+      // A review of all of it (#845, `whole`) is read too: the code under it is mostly an agent's, never seen.
+      const reading = (b.builder === "submitted" || b.review?.whole) && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
       if (!reading) underChecks();
       put(
         card,
         head(appIcon(cap(), { size: compact ? 36 : 56, badge: "warn" }), reviewTitle(b, all), warnedWords(b.review.warnings)),
-        reviewAsks(b.review),
+        reviewAsks(b.review, b, all),
         reviewWarnings(b.review.warnings, shownFiles ? { openAt } : {}),
         checksFix,
         reading,

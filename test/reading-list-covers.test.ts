@@ -75,6 +75,17 @@ describe("Reading List: covers by ISBN (#689)", () => {
     assert.deepEqual((await call("get_covers", { bookIds: [bookId] })).covers, [{ bookId, media_type: "image/jpeg", image: JPEG.toString("base64") }]);
   });
 
+  test("the book read now shows its cover on the nightstand widget, as on the page: the kept picture, in the frame's markup", async () => {
+    const { bookId } = (await call("list_books", {})).books.find((b: any) => b.title === "Middlemarch");
+    await call("set_progress", { bookId, page: 12 });
+    const data = await call("widget_nightstand", {});
+    assert.equal(data.first.image, `data:image/jpeg;base64,${JPEG.toString("base64")}`);
+    const drawn = (await t.platform.widget(USER, "reading-list", "nightstand")).view as Record<string, { html: string }>;
+    for (const size of ["strip", "small", "medium", "large"]) assert.ok(drawn[size].html.includes(`<img class="art" src="${data.first.image}" alt="">`), size);
+    // The drawn cover's title and author give way to the picture.
+    assert.ok(!drawn.medium.html.includes("<b>Middlemarch</b>"));
+  });
+
   test("a cover Open Library doesn't have is kept as missing, and isn't asked for again", async () => {
     const { bookId } = await call("add_book", { title: "The Left Hand of Darkness", isbn: MISSING });
     assert.equal((await call("fetch_cover", { bookId })).cover, null);

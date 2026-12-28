@@ -119,7 +119,7 @@ With **Read your inbox**, an agent can build a notifier:
 
 **Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up: one app by name ("only Running Log", "every app except Aurora Watch"), and more as how many ("only 3 apps"). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
-**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access and new settings wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
+**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access, new settings and changes to apps with HITL operations wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
 
 Once **New apps and changes from agents** is set in Get started, the sheet where you approve a new agent asks this too. It starts from that answer, or from its own mode for an agent that connects again. Change it there before **Approve**. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
 

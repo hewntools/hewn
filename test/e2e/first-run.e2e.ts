@@ -57,6 +57,8 @@ let hold = Promise.resolve();
 let failNext = false;
 // Set: a change keeps the tool's screen (the seed has none).
 let keepUi = false;
+// Set: the next build's files get this edit too, and it's cleared.
+let editNext: ((ws: string) => void) | null = null;
 // Hewn's own intake, in steps that set it (none runs otherwise). A tool's Change drawer is its thread, kept in Hewn
 // (#482): a reply routed in the browser never reaches it, so steps whose drawer is read back, after a reload or from
 // another page, answer here instead.
@@ -76,6 +78,9 @@ const builder: CapabilityBuilder = {
     });
     if (job.kind === "modify") appendFileSync(join(job.workspace, "src", "index.ts"), "// Changed by request.\n");
     if (failNext) editJson(join(job.workspace, "tests", "cases.json"), (cases) => (cases[0].expect = { never: "this" }));
+    const edit = editNext;
+    editNext = null;
+    edit?.(job.workspace);
   },
 };
 const real = process.env.E2E_REAL_BUILDER === "1";
@@ -510,7 +515,7 @@ try {
     await until("live");
     // Each sentence on its own line.
     await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
-    await sheet.getByText("New access and new settings still wait for you.", { exact: true }).waitFor();
+    await sheet.getByText("New access, new settings and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
@@ -2420,6 +2425,10 @@ try {
     const deleted = page.locator(".inbox-recent li", { hasText: /^(?!.*Permanently).*Deleted/ }).filter({ hasText: "Aurora Watch" }).first();
     await deleted.waitFor();
     if ((await deleted.locator(".app-icon").first().innerText()).trim()) throw new Error("Recent draws a deleted app as a letter, not its glyph");
+    // A grant's row says what it allowed, whole: it wraps, with nothing cut off (on a phone too, in the E2E's own size).
+    const allowed = page.locator(".inbox-recent li", { hasText: "You allowed" }).first();
+    await allowed.getByText(/^(services\.swpc\.noaa\.gov|api\.met\.no|geocoding-api\.open-meteo\.com|api\.open-meteo\.com)$/).waitFor();
+    if (await allowed.locator(".says").evaluate((e: Element) => [e, ...e.querySelectorAll("*")].some((x) => x.scrollWidth > x.clientWidth + 1))) throw new Error("Recent cuts a grant's row short");
     await page.keyboard.press("Escape");
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
@@ -10459,6 +10468,149 @@ export const operations = {
   });
 
   part(4);
+
+  await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#845)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-review-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => {
+      Object.assign(m, { id: "hitl-review", name: "Hitl Review", abi: "2.9" });
+      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
+    });
+    // Its build's tests read the count only: a hitl call there would wait for nobody.
+    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
+    const installed = await sv.admin("install", { name: "Hitl Review", purpose: "Counts, and asks first", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-review", operation: "get", input: {} })).result.count;
+    const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+    try {
+      // A change that adds nothing (its purpose reworded) waits all the same: the app acts in the owner's name.
+      const parse = (x: any) => JSON.parse(x.content[0].text);
+      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-review" } }));
+      const files = pack.files
+        .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+        .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+      const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+      if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
+      // The card says why, with the app named by its glyph.
+      await page.goto(`${web}/#/b/${b.buildId}`);
+      const why = page.locator(".small.muted", { hasText: /^Changes to\s*(HR)?\s*Hitl Review wait for you because it has HITL operations\.$/ });
+      await why.waitFor({ timeout: 20_000 });
+      if (!(await why.locator(".cap-ref .app-icon").count())) throw new Error("the card names Hitl Review without its glyph");
+      await page.screenshot({ path: shot("hitl-review-card") });
+      await page.getByRole("button", { name: "Allow", exact: true }).click();
+      for (let i = 0; i < 100 && (await okJson("build", ownerApi(`/builds/${b.buildId}`))).status !== "promoted"; i++) await page.waitForTimeout(200);
+      if ((await okJson("build", ownerApi(`/builds/${b.buildId}`))).status !== "promoted") throw new Error("Allow didn't make it live");
+      // Reviewed, so its page counts as the owner: the press runs at once, with no sheet from Hewn.
+      await page.goto(`${web}/#/app/hitl-review`);
+      const fr = page.frameLocator(".app-frame");
+      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
+      await page.waitForTimeout(500);
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page of a version the owner allowed");
+    } finally {
+      await client.close();
+      await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      await ownerApi("/capabilities/hitl-review", "DELETE", { confirm: "hitl-review" }).catch(() => {});
+    }
+  });
+
+  await step("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the agent's and the owner's own, with why on the card (#845, the owner's pick B)", async () => {
+    // Running Log under another id, so the scripted builder's change (the seed's files) is the owner's too.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-whole-review-"));
+    cpSync(SEED, dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
+    const installed = await sv.admin("install", { name: "Whole Review", purpose: "Runs, reviewed whole", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // share_run@1, a write that acts in the owner's name (ABI 2.9; its tests read only, and it keeps no sample data).
+    const toHitl = (files: Map<string, string>) => {
+      const m = JSON.parse(files.get("capability.json")!);
+      m.abi = "2.9";
+      const record = m.operations.find((o: { name: string }) => o.name === "record_run");
+      m.operations.push({ ...structuredClone(record), name: "share_run", description: "Share a run", hitl: true });
+      files.set("capability.json", JSON.stringify(m, null, 2));
+      files.set("src/index.ts", files.get("src/index.ts")!.replace('  "list_runs@1"', '  "share_run@1"(input: never, ctx: never) {\n    return (operations as any)["record_run@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
+      files.set("tests/cases.json", JSON.stringify([{ name: "list", operation: "list_runs", input: {}, expect: { runs: "$any" } }]));
+      for (const p of [...files.keys()]) if (p.startsWith("sample/")) files.delete(p);
+    };
+    const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+    const parse = (x: any) => JSON.parse(x.content[0].text);
+    const submit = async (request: string, edit: (files: Map<string, string>) => void) => {
+      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "whole-review" } }));
+      const files = new Map<string, string>(
+        pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path)).map((f: { path: string; content: string }) => [f.path, f.content]),
+      );
+      edit(files);
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), capabilityId: "whole-review", request, baseVersion: pack.baseVersion } }));
+      return parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    };
+    // Both pictures, light: desktop, then an iPhone's width.
+    const shoot = async (id: string, name: string) => {
+      await page.screenshot({ path: shot(name) });
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/b/${id}`);
+        await p.locator(".small.muted", { hasText: /^All of / }).waitFor({ timeout: 20_000 });
+        await p.screenshot({ path: shot(`${name}-phone`) });
+      } finally {
+        await ctx.close();
+      }
+    };
+    const line = /^All of\s*(WR)?\s*Whole Review waits for you because it gets HITL after an agent changed it without your review\.$/;
+    try {
+      // An agent's version goes live without the owner's review.
+      const first = await submit("Reword its purpose", (f) => f.set("capability.json", f.get("capability.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
+      if (first.status !== "promoted") throw new Error(`not live: ${first.status} ${first.log?.join("\n") ?? ""}`);
+      // Its change that gives it HITL: all of it waits, the card a change's with the one line why.
+      const held = await submit("Ask before recording a run", toHitl);
+      if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
+      await page.goto(`${web}/#/b/${held.buildId}`);
+      const why = page.locator(".small.muted", { hasText: line });
+      await why.waitFor({ timeout: 20_000 });
+      if (!(await why.locator(".cap-ref .app-icon").count())) throw new Error("the card names Whole Review without its glyph");
+      if (await page.locator(".small.muted", { hasText: /wait for you because it has HITL operations/ }).count()) throw new Error("the card says why twice");
+      await page.getByText(/^Claude Code wrote a change to\s*(WR)?\s*Whole Review$/).first().waitFor();
+      await shoot(held.buildId, "whole-review-agent-card");
+      const rejected = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/reject`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
+      if (rejected !== 200) throw new Error(`reject: ${rejected}`);
+      // The owner's own change that gives it HITL waits the same way, and says the owner asked.
+      editNext = (ws) => {
+        const paths = ["capability.json", "src/index.ts", "tests/cases.json"];
+        const files = new Map<string, string>(paths.map((p) => [p, readFileSync(join(ws, p), "utf8")]));
+        toHitl(files);
+        for (const p of paths) writeFileSync(join(ws, p), files.get(p)!);
+        rmSync(join(ws, "sample"), { recursive: true, force: true });
+      };
+      const own = await sv.admin("modify", { capabilityId: "whole-review", request: "Ask before recording a run", wait: true });
+      if (own.status !== "review") throw new Error(`the owner's change not held: ${own.status} ${own.log?.join("\n") ?? ""}`);
+      await page.goto(`${web}/#/b/${own.buildId}`);
+      await page.locator(".small.muted", { hasText: line }).waitFor({ timeout: 20_000 });
+      await page.getByText(/^You asked for a change to\s*(WR)?\s*Whole Review$/).first().waitFor();
+      // Read as the agent's card is: the code under it is mostly the agent's.
+      await page.getByText("What the code does", { exact: true }).waitFor({ timeout: 20_000 });
+      await shoot(own.buildId, "whole-review-owner-card");
+      await page.getByRole("button", { name: "Allow", exact: true }).click();
+      for (let i = 0; i < 100 && (await okJson("build", ownerApi(`/builds/${own.buildId}`))).status !== "promoted"; i++) await page.waitForTimeout(200);
+      if ((await okJson("build", ownerApi(`/builds/${own.buildId}`))).status !== "promoted") throw new Error("Allow didn't make it live");
+    } finally {
+      editNext = null;
+      await client.close();
+      await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      await ownerApi("/capabilities/whole-review", "DELETE", { confirm: "whole-review" }).catch(() => {});
+    }
+  });
 
   await step("on a phone, Info's head stacks: the name beside the icon, then the purpose and Open at the head's width (#231)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });

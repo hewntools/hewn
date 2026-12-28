@@ -24,11 +24,15 @@ function forward(publicPort: number, url: URL, method: string, headers: Record<s
   return new Promise<{ status: number; headers: Record<string, string>; body: Buffer }>((resolve, reject) => {
     // A connection each (the listener may close one after its answer).
     const r = request({ host: "127.0.0.1", port: publicPort, path: `${url.pathname}${url.search}`, method, headers: { ...headers, host: url.host }, agent: false }, (m) => {
+      // A connection closed mid-answer (or the timeout below) fails the answer, not the request.
+      m.on("error", reject);
       const chunks: Buffer[] = [];
       m.on("data", (c: Buffer) => chunks.push(c));
       m.on("end", () => resolve({ status: m.statusCode!, headers: Object.fromEntries(Object.entries(m.headers).map(([k, v]) => [k, [v ?? ""].flat().join("\n")])), body: Buffer.concat(chunks) }));
     });
     r.on("error", reject);
+    // An answer that never comes fails the forward instead of holding the page's request.
+    r.setTimeout(30_000, () => r.destroy(new Error("no answer in 30 s")));
     r.end(body ?? undefined);
   });
 }
@@ -62,6 +66,8 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
   const onPublic = async ({ holdBack = false, dropCookies = false, noStorage = false } = {}) => {
     const ctx = await browser.newContext();
     const loads: string[] = [];
+    /** Forwards that failed: named in a step's failure, as what the page waited on. */
+    const forwardsFailed: string[] = [];
     await ctx.route(`${PUBLIC}/**`, async (route: any) => {
       const r = route.request();
       const { "accept-encoding": _encoding, ...headers } = await r.allHeaders();
@@ -75,7 +81,14 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
         // The mark's value and a ticket differ each time; "with": the session cookie came along.
         loads.push(`${r.url().slice(PUBLIC.length).replace(/signed-in=[^&#]*/, "signed-in").replace(/ticket=[^&#]*/, "ticket")} ${/__Host-hewn_web=/.test(headers.cookie ?? "") ? "with" : "without"}`);
       }
-      const res = await send(new URL(r.url()), r.method(), headers, r.postDataBuffer());
+      // A forward the listener refused (it never saw the request) is tried once more; any other failure fails the
+      // request in the page, as a request the listener may have handled isn't sent twice (a sign-in ticket is good once).
+      // A route left neither fulfilled nor aborted would hold that request forever, and the page with it.
+      const forwardOnce = () => send(new URL(r.url()), r.method(), headers, r.postDataBuffer());
+      const res = await forwardOnce()
+        .catch((e: NodeJS.ErrnoException) => (e.code === "ECONNREFUSED" ? forwardOnce() : Promise.reject(e)))
+        .catch((e: Error) => (forwardsFailed.push(`${r.method()} ${r.url().slice(PUBLIC.length)}: ${e.message}`), null));
+      if (!res) return route.abort("connectionreset");
       for (const h of ["transfer-encoding", "connection", "keep-alive", ...(dropCookies ? ["set-cookie"] : [])]) delete res.headers[h];
       await route.fulfill(res);
     });
@@ -86,6 +99,15 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><a id="out" href="${to}">To Hewn</a><button id="pop" onclick='window.w = window.open(${JSON.stringify(to)})'>Open Hewn</button>` });
       });
     }
+    // Home here is Home, whatever is installed: a Hewn with only Get started opens it from Home once a visit, and each
+    // window here is a visit of its own. Not where the steps look.
+    await ctx.addInitScript(() => {
+      try {
+        if (location.hostname === "hewn.example.com") sessionStorage.setItem("hewn.getStarted.opened", "1");
+      } catch {
+        // No site storage (noStorage below): Home goes on without it.
+      }
+    });
     if (noStorage) await ctx.addInitScript(() => Object.defineProperty(window, "sessionStorage", { get: () => { throw new DOMException("The operation is insecure.", "SecurityError"); } }));
     // The device's passkey answers the sign-in.
     await ctx.exposeFunction("e2ePasskey", (challenge: string) => passkey.get(challenge, new URL(PUBLIC).hostname, PUBLIC));
@@ -111,7 +133,7 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
       for (let i = 0; i < 50 && loads.length < n; i++) await page.waitForTimeout(100);
       await page.waitForTimeout(500);
     };
-    return { ctx, page, loads, follow, settle };
+    return { ctx, page, loads, follow, settle, forwardsFailed };
   };
   const expectLoads = (loads: string[], want: string[]) => {
     if (loads.join(", ") !== want.join(", ")) throw new Error(`loads: ${loads.join(", ")}; expected ${want.join(", ")}`);
@@ -119,7 +141,11 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
   /** The web client open at Home (its tools), the mark the signed-out page added gone from the address. */
   const atHome = (page: any) =>
     page.waitForFunction((home: string) => location.href === home && !document.getElementById("signed-out") && !!document.querySelector("#app > main.home, #app > .moment"), `${PUBLIC}/`).catch(async (e: Error) => {
-      throw new Error(`not at Home: ${await page.evaluate(() => `${location.href} ${[...document.querySelectorAll("#app > *")].map((x) => `${x.tagName}.${x.className}`).join(" ")}`)} (${e.message.split("\n")[0]})`);
+      // What the page says too: a page Home failed to draw shows why (an error box, Try again), which names the cause.
+      const at = await page
+        .evaluate(() => `${location.href} ${[...document.querySelectorAll("#app > *")].map((x) => `${x.tagName}.${x.className}`).join(" ")} saying "${(document.querySelector("#app main")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 300)}"`)
+        .catch((x: Error) => `(the page can't be read: ${x.message.split("\n")[0]})`);
+      throw new Error(`not at Home: ${at} (${e.message.split("\n")[0]})`);
     });
 
   try {
@@ -256,14 +282,26 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
     });
 
     await step("a page that opens Hewn in a window of its own keeps no handle on it, so it can't move Hewn to an address of its choosing (#166)", async () => {
-      const { ctx, page } = await onPublic();
+      const { ctx, page, forwardsFailed } = await onPublic();
       try {
         const { ticket } = await sv.admin("web-ticket", {});
         await page.goto(`${PUBLIC}/auth?ticket=${ticket}`);
         await page.waitForURL(`${PUBLIC}/#/passkey`);
         await page.goto(`${ELSEWHERE}/?to=${encodeURIComponent(`${PUBLIC}/#/activity`)}`);
+        // Hewn's answers in the window it opens that weren't a plain yes: a red here names what Home stopped on.
+        // And those still waiting for an answer: a page that never draws waits on one.
+        const off: string[] = [];
+        const waiting = new Set<any>();
+        const name = (r: any) => `${r.method()} ${r.url().slice(PUBLIC.length)}`;
+        ctx.on("request", (r: any) => r.url().startsWith(PUBLIC) && waiting.add(r));
+        ctx.on("requestfinished", (r: any) => waiting.delete(r));
+        ctx.on("response", (r: any) => r.url().startsWith(PUBLIC) && r.status() >= 400 && off.push(`${r.status()} ${name(r.request())}`));
+        ctx.on("requestfailed", (r: any) => (waiting.delete(r), r.url().startsWith(PUBLIC) && off.push(`failed ${name(r)}: ${r.failure()?.errorText}`)));
         const [hewn] = await Promise.all([ctx.waitForEvent("page"), page.locator("#pop").click()]);
-        await atHome(hewn);
+        await atHome(hewn).catch((e: Error) => {
+          const still = [...waiting].map(name);
+          throw new Error(`${e.message}; answers not a yes: ${off.join(", ") || "none"}; still waiting: ${still.join(", ") || "none"}; forwards failed: ${forwardsFailed.join(", ") || "none"}`);
+        });
         if (!(await page.evaluate(() => (window as any).w.closed))) throw new Error("the opener still holds Hewn's window");
         await page.evaluate((to: string) => {
           try {

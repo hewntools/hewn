@@ -86,7 +86,7 @@ Use it (as the owner; talks to the running Hewn)
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
   connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
-                      models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
+                      models secret <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
                       | tier <tier> <model-id>|--suggested | cap [<app>] <usd>|none
                       | price <provider/model> <in> <out> (USD per M tokens) | check
                       | set <app> <tier>|<provider/model> (what it uses; no builder)
@@ -99,7 +99,7 @@ Use it (as the owner; talks to the running Hewn)
                       an app's call log
   watch [buildId]     follow a build live (default: the current one, or wait for the next)
   review [approve|reject <buildId>]
-                      agents' changes waiting for you (to a connection, or adding operations)
+                      changes from agents that wait for you
   restore <id>        bring back a deleted app, with its data
   resume <id>         run a suspended app again (it worked over 10 s without a pause, 3 times in an hour)
   rollback <id> [version]
@@ -769,6 +769,8 @@ async function main() {
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
+          if (r.whole) console.log(r.whole === "has" ? "    all of the app waits: it gets HITL after an agent changed it without your review" : "    all of the app waits: it can use HITL after an agent changed it without your review");
+          else if (r.hitl) console.log(r.hitl === "has" ? "    the app has HITL operations, so changes to it wait for you" : "    the app can use HITL operations of another app, so changes to it wait for you");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);
@@ -1232,8 +1234,9 @@ const perM = (p?: { input: number; output: number }) => (p ? `${usd(p.input * 1e
 async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>) {
   const [sub, a, b, x] = positional();
   const PROVIDERS = ["anthropic", "openai", "openrouter"];
-  if (sub === "key") {
-    if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models key anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
+  // `key` is the old name, kept working until 0.6.0 and left out of the help (#507).
+  if (sub === "secret" || sub === "key") {
+    if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models secret anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
     if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} secret removed`));
     const from = option("from");
     const key = from ? readSecretSource(from) : await askHidden(rl, `${a} secret (input hidden): `);
@@ -1252,7 +1255,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   }
   if (sub === "tier") {
     const m = await c.call("models");
-    if (!m.provider) throw new Error("no provider yet: hewn models key <provider>");
+    if (!m.provider) throw new Error("no provider yet: hewn models secret <provider>");
     const prov = m.providers.find((p: any) => p.id === m.provider);
     if (flag("suggested")) {
       await c.call("setModelSettings", { tiers: { [m.provider]: Object.fromEntries(m.tierNames.map((t: string) => [t, prov.suggested.tiers[t] ?? null])) } });
@@ -1285,7 +1288,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   }
   if (sub === "check") {
     const m0 = await c.call("models");
-    if (!m0.provider) throw new Error("no provider yet: hewn models key <provider>");
+    if (!m0.provider) throw new Error("no provider yet: hewn models secret <provider>");
     const m = await c.call("checkModelProvider", a ?? m0.provider);
     const p = m.providers.find((p: any) => p.id === (a ?? m0.provider));
     return void console.log(p.check?.ok ? `✔ ${p.id} secret works (${p.models.length} models)` : `✖ The ${p.label ?? p.id} secret couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
@@ -1293,7 +1296,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   if (sub === "list") {
     const m = await c.call("models");
     const prov = m.providers.find((p: any) => p.id === (a ?? m.provider));
-    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models key <provider>`);
+    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models secret <provider>`);
     for (const y of prov.models) console.log(`  ${y.id.padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
     return;
   }
@@ -1306,7 +1309,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
 
   const m = await c.call("models");
   if (!m.provider) {
-    console.log("No model provider yet. Apps that use a model can't run.\n  hewn models key anthropic|openai|openrouter");
+    console.log("No model provider yet. Apps that use a model can't run.\n  hewn models secret anthropic|openai|openrouter");
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);
@@ -1341,7 +1344,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
     for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);
     if (st.retiredModel) console.log(`  ✖ ${st.retiredModel.model} is no longer available: hewn models set ${id} ${st.retiredModel.successor ?? "<provider/model>"}`);
-    else if (st.missingModel) console.log(`  ✖ model: ${st.missingModel}${/provider is set up/.test(st.missingModel) ? " (hewn models key <provider>)" : ""}`);
+    else if (st.missingModel) console.log(`  ✖ model: ${st.missingModel}${/provider is set up/.test(st.missingModel) ? " (hewn models secret <provider>)" : ""}`);
     if (st.unsupportedAbi) console.log(`  ✖ ${st.unsupportedAbi}: upgrade Hewn, or roll it back`);
     if (!items.length) console.log("  requires nothing");
   };

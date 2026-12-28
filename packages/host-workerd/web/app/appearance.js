@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Appearance (client-only): the owner's choice of light or dark, else the system's.
-import { BRAND, enc } from "../kit.js";
+import { BRAND, enc, localStore } from "../kit.js";
 
 export { applyTheme, isDark, shotUrl, THEME_KEY, themeNow, withTheme };
 
@@ -14,7 +14,7 @@ const shotUrl = (buildId, sheet) => {
 };
 
 const THEME_KEY = "hewn.theme";
-function applyTheme(t = localStorage.getItem(THEME_KEY) ?? "system") {
+function applyTheme(t = localStore.get(THEME_KEY) ?? "system") {
   if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
   else delete document.documentElement.dataset.theme;
   // An open tool follows (tool.js tells its frame).

@@ -56,6 +56,51 @@ export const resumeRefreshes = () => {
 };
 export const refreshesHeld = () => !!held;
 
+/**
+ * The tab's or the browser's storage (sessionStorage, localStorage) that never throws. With site storage turned off,
+ * or full, a value is kept in the page instead, for this page load only.
+ */
+const guardedStore = (name) => {
+  const kept = new Map();
+  const area = () => window[name];
+  return {
+    get: (key) => {
+      if (kept.has(key)) return kept.get(key);
+      try {
+        return area().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set: (key, value) => {
+      try {
+        area().setItem(key, String(value));
+        kept.delete(key);
+      } catch {
+        kept.set(key, String(value));
+        // A full store keeps no older value either, so a reload doesn't bring that back.
+        try {
+          area().removeItem(key);
+        } catch {
+          // Storage turned off: nothing stored there.
+        }
+      }
+    },
+    remove: (key) => {
+      kept.delete(key);
+      try {
+        area().removeItem(key);
+      } catch {
+        // Nothing stored there to remove.
+      }
+    },
+  };
+};
+/** sessionStorage that never throws (see guardedStore). */
+export const sessionStore = guardedStore("sessionStorage");
+/** localStorage that never throws (see guardedStore). */
+export const localStore = guardedStore("localStorage");
+
 /** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>
   !document.hidden

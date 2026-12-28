@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -67,10 +67,10 @@ const drawerWidth = (w) => Math.round(Math.max(DRAWER_MIN, Math.min(w, window.in
  * narrows it, and the width comes back when there's room again.
  */
 function resizable(el, grip) {
-  let chosen = Number(localStorage.getItem(DRAWER_WIDTH)) || null;
+  let chosen = Number(localStore.get(DRAWER_WIDTH)) || null;
   const fit = () => chosen && (el.style.width = `${drawerWidth(chosen)}px`);
   const set = (w) => ((chosen = drawerWidth(w)), fit());
-  const keep = () => chosen && localStorage.setItem(DRAWER_WIDTH, String(chosen));
+  const keep = () => chosen && localStore.set(DRAWER_WIDTH, String(chosen));
   fit();
   grip.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -634,7 +634,7 @@ async function appPage(id, q) {
       else barEl.style.removeProperty("--app-theme");
       barEl.classList.toggle("themed", !!color);
     }
-    if (m.type === "scroll") sessionStorage.setItem(scrollKey, String(Number(m.y) || 0));
+    if (m.type === "scroll") sessionStore.set(scrollKey, String(Number(m.y) || 0));
     // An operation failed in the tool's own screen: what failed comes from Hewn's record, not the page.
     if (m.type === "failed") showFix();
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
@@ -660,7 +660,7 @@ async function appPage(id, q) {
       loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
       postTheme();
-      const y = Number(sessionStorage.getItem(scrollKey) ?? 0);
+      const y = Number(sessionStore.get(scrollKey) ?? 0);
       if (y > 0) frame.contentWindow.postMessage({ hewn: 1, type: "restore-scroll", y }, "*");
     }
   };
@@ -853,7 +853,7 @@ function runForm(id, cap, op) {
   const fields = Object.entries(props).map(([name, schema]) => [name, field(name, schema, required.has(name))]);
   const memoryKey = `hewn.inputs.${id}.${op.name}`;
   try {
-    const remembered = JSON.parse(localStorage.getItem(memoryKey) ?? "{}");
+    const remembered = JSON.parse(localStore.get(memoryKey) ?? "{}");
     for (const [name, f] of fields) if (name in remembered) f.write(remembered[name]);
   } catch {
     // nothing remembered
@@ -880,7 +880,7 @@ function runForm(id, cap, op) {
     const head = (pill) => h("div", { class: "row between result-head" }, h("div", { class: "eyebrow" }, "Result"), pill);
     try {
       const r = await api(`/capabilities/${enc(id)}/invoke`, { method: "POST", body: { operation: op.name, operationVersion: op.version, input } });
-      localStorage.setItem(memoryKey, JSON.stringify(input));
+      localStore.set(memoryKey, JSON.stringify(input));
       put(result, head(h("span", { class: "pill ok with-dot" }, `ok, ${Math.round(performance.now() - started)}ms`)), renderResult(r.result));
     } catch (e) {
       put(result, head(h("span", { class: "pill danger with-dot" }, `failed, ${Math.round(performance.now() - started)}ms`)), errorBox(e), fixButton(() => askFix(cap, { caller: "user", operation: `${op.name}@${op.version}`, error: e.message, input: JSON.stringify(input).slice(0, 2000) })), e.data?.details ? h("pre", { class: "code" }, JSON.stringify(e.data.details, null, 2)) : "");
