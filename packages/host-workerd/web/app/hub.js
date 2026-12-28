@@ -284,7 +284,7 @@ async function hubToolPage(id, q) {
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : (needFirst ? goToNeeded(needFirst, shelf, { guide: !!guide, cls: "primary lg" }) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 })),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
-      !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide }),
+      !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide, cards: shelf }),
       h(
         "div",
         { class: "hub-cols" },

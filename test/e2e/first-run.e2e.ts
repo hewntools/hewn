@@ -1086,6 +1086,13 @@ try {
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
       await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      // Get started's step past its door lands 1.5 s late here, as on a slow Hewn: Back to Get started waits for it, so
+      // Get started never opens at its door after the app went live (the install opens its build's page at once, B5).
+      const slowSave = async (route: any) => {
+        if ((route.request().postData() ?? "").includes('"save_progress"')) await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      };
+      await page.route(/\/api\/capabilities\/get-started\/invoke$/, slowSave);
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = page.locator("dialog[open]", { hasText: "Install Idea Tracker" });
       await sheet.getByRole("button", { name: "Install", exact: true }).click();
@@ -1102,6 +1109,7 @@ try {
       await strip.getByRole("link", { name: /Back to .*Get started ›/ }).click();
       await page.waitForURL(/#\/app\/get-started$/);
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
+      await page.unroute(/\/api\/capabilities\/get-started\/invoke$/, slowSave);
       // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
