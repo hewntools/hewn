@@ -44,6 +44,12 @@ export interface Readiness {
    * copy that answered under another id ("telegram-2"), the one to name and restore. Missing when there are none.
    */
   notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; answeredBy?: string }[];
+  /**
+   * The tools it works with but doesn't need (optional) that were deleted while it was allowed to call them, as
+   * `notInstalled` names them: the deleted copy that answers (`answeredBy`), restored the same way. One it was never
+   * allowed to call, or one removed for good, isn't here: nothing it does waits on it. Missing when there are none.
+   */
+  optionalGone?: { id: string; name: string | null; deleted: true; connection?: true; answeredBy?: string }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -93,7 +99,7 @@ export class Grants extends Domain {
     const shownDeclined = declinedGrants.filter(shownGrant);
     const shownSaidNo = requiredDeclined.filter(shownGrant);
     const shownMissing = missingDependencies.filter((d) => sees(d.split("/")[0]));
-    const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap((id) => {
+    const goneOf = (id: string) => {
       const row = this.registry.getCapability(this.answerFor(capabilityId, id));
       if (row?.activeVersion && !row.archivedAt) return [];
       // The deleted one that answered ("telegram-2", an Official tool installed again under another id) is the one
@@ -104,7 +110,13 @@ export class Grants extends Domain {
       const had = answered ?? this.registry.getCapability(id);
       const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(had.id)); } catch { return false; } })();
       return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id && sees(had.id) ? { answeredBy: had.id } : {}) }];
-    });
+    };
+    const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap(goneOf);
+    // Optional ones: deleted, and once allowed (a grant to it, as answerFor finds the copy it was for).
+    const allowed = new Set(this.registry.capabilityGrants(capabilityId).map((g) => calleeOf(g.grant)[0]));
+    const optionalGone = [...new Set((req.capabilities ?? []).filter((c) => c.optional && allowed.has(c.id) && sees(c.id)).map((c) => c.id))]
+      .flatMap(goneOf)
+      .filter((t): t is typeof t & { deleted: true } => !!t.deleted);
     return {
       ready,
       missingSecrets,
@@ -115,6 +127,7 @@ export class Grants extends Domain {
       ...(onlySaidNo ? { onlySaidNo } : {}),
       missingDependencies: shownMissing,
       ...(notInstalled.length ? { notInstalled } : {}),
+      ...(optionalGone.length ? { optionalGone } : {}),
       ...(unsupportedAbi ? { unsupportedAbi } : {}),
       ...(missingModel ? { missingModel } : {}),
       ...(req.model?.model && this.platform.retiredModel(req.model.model) ? { retiredModel: { model: req.model.model, ...this.platform.retiredModel(req.model.model) } } : {}),

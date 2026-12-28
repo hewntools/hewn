@@ -100,3 +100,38 @@ describe("an app it needs, deleted", () => {
     assert.match(st.userAction!, /the owner installs what it needs from Official Apps in the Hewn web client, and one that isn't there needs a change to this app\.$/);
   });
 });
+
+describe("an app it works with but doesn't need, deleted (follow-up to #827)", () => {
+  let t: ReturnType<typeof setup>;
+  before(() => (t = setup()));
+  after(() => t.cleanup());
+
+  const install = async (id: string, name: string) => {
+    const preview = await t.platform.hubStage(USER, SEEDS, id);
+    const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    return b.capabilityId;
+  };
+
+  test("only one it was allowed to call is named, as the copy its grants were for; one never allowed isn't", async () => {
+    await install("telegram", "Telegram");
+    const brief = await install("daily-brief", "Daily Brief");
+    const habits = await install("habits", "Habits");
+    t.platform.approveGrants(USER, brief);
+    // Issue Tracker comes after, and Daily Brief is never allowed to call it.
+    await install("github", "GitHub");
+    const issues = await install("issue-tracker", "Issue Tracker");
+    assert.ok(t.platform.readiness(brief).pendingGrants.includes(`capability:${issues}/brief_lines@1`));
+    t.platform.archive(USER, issues);
+    assert.equal(t.platform.readiness(brief).optionalGone, undefined, "never allowed: nothing to say");
+    t.platform.archive(USER, habits);
+    assert.deepEqual(t.platform.readiness(brief).optionalGone, [{ id: "habits", name: "Habits", deleted: true }]);
+    // Installed again under another id, allowed, deleted: that copy is named, the one its grants were for.
+    const again = await install("habits", "Habits");
+    assert.equal(again, "habits-2");
+    assert.equal(t.platform.readiness(brief).optionalGone, undefined, "live again");
+    t.platform.approveGrants(USER, brief);
+    t.platform.archive(USER, again);
+    assert.deepEqual(t.platform.readiness(brief).optionalGone, [{ id: "habits", name: "Habits", deleted: true, answeredBy: "habits-2" }]);
+  });
+});

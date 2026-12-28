@@ -284,7 +284,7 @@ Its name is free meanwhile: install it again, and the new one takes its name.
 - A folder whose `capability.json` names the deleted app's id is refused by `hewn install <dir>` until you restore it or delete it forever.
 - Restore puts the deleted app back beside the new one under a free name ("Notion 2"), and the apps that call the new one stay with it.
 - While no copy is installed, an app that needs it names the copy you deleted last, with **Restore**. What you allowed for that copy counts again once it's back.
-- An app that works with it but doesn't need it (Daily Brief with Garmin Trend) says on Info that it was deleted, with **Restore**, and runs without it meanwhile.
+- An app that works with it but doesn't need it (Daily Brief with Garmin Trend) says on Info that it was deleted, with **Restore**, and runs without it meanwhile. It says so only when you had allowed it to use the deleted one.
 
 ## From the terminal
 

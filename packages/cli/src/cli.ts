@@ -756,7 +756,11 @@ async function main() {
         const verb: Record<string, string> = { read: "READ", write: "CHANGE", destructive: "DELETE" };
         for (const b of list) {
           const r = b.review;
-          const what = b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new app,` : `${b.requestedBy} asked for a new app,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
+          // The owner's own, held (a review of all of an app): as its card says, "You asked for a change to".
+          const yours = b.requestedBy === "web" || b.requestedBy === "user" || String(b.requestedBy).startsWith("ui:");
+          const what = yours
+            ? b.kind === "create" ? "You asked for a new app," : "You asked for a change to"
+            : b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new app,` : `${b.requestedBy} asked for a new app,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
           console.log(`${b.buildId}  ${what} ${b.capabilityId}`);
           // What your builder read in an agent's own code, or why it wasn't read.
           const read = b.reading;
