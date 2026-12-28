@@ -47,17 +47,39 @@ export function licenseFile(id: string, o: { year: number; toolName: string; hol
  */
 export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
 
+/** How much of a LICENSE is read for its author and its license: its head, where both are (a shared one can be MBs). */
+const HEAD = { chars: 4096, lines: 40, line: 200 };
+const headLines = (license: string) =>
+  license
+    .slice(0, HEAD.chars)
+    .split("\n")
+    .slice(0, HEAD.lines)
+    .map((l) => l.trim().slice(0, HEAD.line));
+/** "Copyright (c) 2019-2025, Name": the name is the rest of the line, read without a lazy group (a line is capped first). */
+const COPYRIGHT = /^Copyright\s+(?:\(c\)\s*|©\s*)?\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(\S.*)$/i;
+
 /**
- * The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any.
- * The line of a license text itself (GPL's "Free Software Foundation, Inc.") and the stand-in Hewn writes when no name
- * was given ("the Plant Care authors") name no author.
+ * The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any,
+ * without a trailing "All rights reserved.". The line of a license text itself (GPL's "Free Software Foundation, Inc.")
+ * and the stand-in Hewn writes when no name was given ("the Plant Care authors") name no author.
  */
 export function licenseAuthor(license: string | undefined): string | null {
-  for (const m of (license ?? "").matchAll(/^\s*Copyright\s+(?:\(c\)|©)\s*\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(.+?)\s*$/gim)) {
+  for (const line of headLines(license ?? "")) {
+    const m = COPYRIGHT.exec(line);
+    if (!m) continue;
     if (/Free Software Foundation/i.test(m[1])) continue;
-    return /^the .+ authors$/i.test(m[1]) ? null : m[1].slice(0, 80);
+    const name = m[1].replace(/[\s.,]*All rights reserved\.?$/i, "").replace(/[\s.,]+$/, "");
+    return !name || /^the .+ authors$/i.test(name) ? null : name.slice(0, 80);
   }
   return null;
+}
+
+/** The license a LICENSE file is, by its title, for an app whose manifest names none: MIT or Apache 2.0, else undefined. */
+export function licenseIdOf(license: string | undefined): string | undefined {
+  const head = headLines(license ?? "").join("\n");
+  if (/^MIT License$/im.test(head) || /^Permission is hereby granted, free of charge,/im.test(head)) return "MIT";
+  if (/^Apache License$/im.test(head) && /^Version 2\.0, January 2004$/im.test(head)) return "Apache-2.0";
+  return undefined;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

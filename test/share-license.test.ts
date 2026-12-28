@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A license on a shared tool (ABI 2.7): chosen on Share…, remembered per tool, written into the bundle when it's packed.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { packBundle, unpackBundle } from "@hewntools/core/bundle.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
-import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile } from "@hewntools/core/licenses.ts";
+import { KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, licenseIdOf } from "@hewntools/core/licenses.ts";
 import { ABI_FEATURES, validateManifest } from "@hewntools/core/manifest.ts";
 import { editJson, installFrom, SEED, setup } from "./helpers.ts";
 
@@ -166,13 +166,13 @@ describe("a license on a shared tool", () => {
   });
 
   /** `bundle` installed on another Hewn (from Official Apps with `hub`), then changed there by its owner: a fork, its v1 (#731). */
-  const forked = async (bundle: Uint8Array, hub = false) => {
+  const forked = async (bundle: Uint8Array, hub = false, edit?: (ws: string) => void) => {
     other = setup();
     const p = await other.platform.stageBundle(USER, bundle, hub ? { from: "hub" } : undefined);
     await other.platform.settle((await other.platform.installBundle(USER, p.token, { name: "Running Log", sample: true })).buildId);
     const b = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "a change of mine" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)),
+      (ws) => (editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)), edit?.(ws)),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(other.platform.versionLabels("running-log")!.get(2)!.forked, true);
@@ -199,6 +199,9 @@ describe("a license on a shared tool", () => {
     // Sharing the fork, by download or link, leaves the license picked for the install as it was.
     await o.platform.shareBundle(USER, "running-log");
     assert.equal((await o.platform.shareCheck(USER, "running-log", 1)).license.id, "MIT", "a download of the fork kept the install's pick");
+    const { token } = await o.platform.createShareLink(USER, "running-log", {});
+    assert.equal(manifestOf((await o.platform.sharedBundle(token)).bundle).license, "Apache-2.0");
+    assert.equal((await o.platform.shareCheck(USER, "running-log", 1)).license.id, "MIT", "a link to the fork kept the install's pick");
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT", version: 9 }), /no version 9/);
   });
 
@@ -224,6 +227,25 @@ describe("a license on a shared tool", () => {
     assert.equal(license, `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\n\n${KEPT_LICENSE}\n\n${theirs}`);
   });
 
+  test("a fork shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper");
+    const o = await forked(packBundle({ ...files, LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "Copyright (c) 2026 Someone Else\n\nAll mine now.\n"));
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}`), license.slice(-300));
+    assert.ok(!license.includes("Someone Else"), "the fork's edit to the LICENSE it came with isn't the notice that travels on");
+  });
+
+  test("a fork of an app whose manifest names no license keeps the license its LICENSE file is (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    const l = (await o.platform.shareCheck(USER, "running-log")).license;
+    assert.deepEqual([l.id, l.why, l.arrivedWithout], ["MIT", "fork", false]);
+  });
+
   test("a license's author is the name on its first copyright line", () => {
     assert.equal(licenseAuthor("MIT License\n\nCopyright (c) 2025 Grace Hopper\n"), "Grace Hopper");
     assert.equal(licenseAuthor("BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n"), "Grace Hopper");
@@ -232,6 +254,8 @@ describe("a license on a shared tool", () => {
     assert.equal(licenseAuthor("Copyright © 2019-2025 the Plant Care authors"), null);
     assert.equal(licenseAuthor("                    GNU GENERAL PUBLIC LICENSE\n\n Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>\n"), null);
     assert.equal(licenseAuthor("No notice here."), null);
+    assert.equal(licenseAuthor("Copyright 2025 Grace Hopper"), "Grace Hopper", "a bare year");
+    assert.equal(licenseAuthor("Copyright (c) 2025 Grace Hopper. All rights reserved."), "Grace Hopper");
     assert.equal(licenseAuthor(undefined), null);
   });
 
@@ -242,6 +266,16 @@ describe("a license on a shared tool", () => {
     assert.equal(manifestOf(bundle).license, "GPL-3.0-or-later");
     assert.match(licenseOf(bundle)!, /^Copyright \(c\) \d{4} the Running Log authors\n\nThis program is free software: [^\n]*any later version\.\n\n {20}GNU GENERAL PUBLIC LICENSE\n/);
   });
+});
+
+test("a LICENSE is read by its head, so a huge one with a long padded line answers at once", () => {
+  const padded = `Copyright (c) 2025 ${" ".repeat(5_000_000)}x`;
+  const huge = `${"x".repeat(4000)}\n${"Copyright (c) 2025 a  ".repeat(250_000)}`;
+  const started = performance.now();
+  assert.equal(licenseAuthor(padded), null, "a line past its cap names no one");
+  licenseAuthor(huge);
+  assert.equal(licenseIdOf(huge), undefined);
+  assert.ok(performance.now() - started < 200, `${Math.round(performance.now() - started)} ms`);
 });
 
 describe("the license texts and the field", () => {
