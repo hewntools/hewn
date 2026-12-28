@@ -2610,6 +2610,10 @@ try {
     const deleted = page.locator(".inbox-recent li", { hasText: /^(?!.*Permanently).*Deleted/ }).filter({ hasText: "Aurora Watch" }).first();
     await deleted.waitFor();
     if ((await deleted.locator(".app-icon").first().innerText()).trim()) throw new Error("Recent draws a deleted app as a letter, not its glyph");
+    // A grant's row says what it allowed, whole: it wraps, with nothing cut off (on a phone too, in the E2E's own size).
+    const allowed = page.locator(".inbox-recent li", { hasText: "You allowed" }).first();
+    await allowed.getByText(/^(services\.swpc\.noaa\.gov|api\.met\.no|geocoding-api\.open-meteo\.com|api\.open-meteo\.com)$/).waitFor();
+    if (await allowed.locator(".says").evaluate((e: Element) => [e, ...e.querySelectorAll("*")].some((x) => x.scrollWidth > x.clientWidth + 1))) throw new Error("Recent cuts a grant's row short");
     await page.keyboard.press("Escape");
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
