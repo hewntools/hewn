@@ -24,7 +24,7 @@
   ],
   "summary": {
     "message": "Work through a backlog kept in Notion.",
-    "keeps": "Which database you picked and the two properties used from it, the last list of open items read from Notion (their titles, links and the property shown beside each), when it was read, and the items ticked off here today.",
+    "keeps": "The database you picked and the open items last read from Notion are kept in the app with the items ticked off today.",
     "reaches": "",
     "findings": [
       {

@@ -3015,7 +3015,7 @@ try {
   });
 
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
-    const keeps = "What you write, until it's posted, and your issues on hewntools/hewn.";
+    const keeps = "What you write until it's posted and your issues on hewntools/hewn are kept in the app.";
     await page.goto(`${web}/#/new/tools/hewn-feedback`);
     const what = page.locator(".hub-what");
     const fold = what.locator("details", { has: page.getByText("Data", { exact: true }) });
@@ -3100,7 +3100,7 @@ try {
     await rule.waitFor({ state: "detached" });
   });
 
-  await step("Info: Deny a host a tool asks for, it says you said no, then Allow it", async () => {
+  await step("Info: Deny a host a tool asks for, it says not allowed, then Allow it", async () => {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

@@ -928,8 +928,16 @@ export class Sharing extends Domain {
   /** After an install from a file went live: replay its sample data if the owner asked for it. Never fails the build. */
   async afterInstall(build: BuildRow, step: (message: string) => void) {
     if (build.kind !== "create" || build.builder !== "bundle" || !(build.request as { sample?: boolean }).sample) return;
-    const r = await this.replaySample(build.capabilityId, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
-    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}` : `sample data: ${r.calls} calls`);
+    const id = build.capabilityId;
+    // Under its promotion lock, as Start over replays it, so a version queued meanwhile can't migrate the data while it does.
+    const r = await this.platform.promotionLock(id, async () => {
+      const r = await this.replaySample(id, build.requestedBy).catch((e) => ({ calls: 0, of: 0, failed: { index: 0, operation: "", error: (e as Error).message } }));
+      // Sample data that stopped part way leaves no rows of it, as on Start over: the app starts empty. Never fails the build:
+      // a version that's live stays live, and the step says what's left.
+      const emptied = r.failed && r.calls > 0 ? await this.d.data.emptyAgain(id, build.requestedBy, ["sample", "Data emptied after sample data stopped"]).then(() => true, (e) => (step(`emptying it again failed: ${(e as Error).message}`), false)) : false;
+      return { ...r, emptied };
+    }, `${id} is getting its sample data`);
+    step(r.failed ? `sample data stopped at call ${r.failed.index + 1} (${r.failed.operation}): ${r.failed.error}${r.emptied ? "; none of it was kept" : ""}` : `sample data: ${r.calls} calls`);
   }
 
   /**
