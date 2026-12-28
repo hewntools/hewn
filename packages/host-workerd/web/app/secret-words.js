@@ -40,6 +40,14 @@ export function ownPart(name, tool = "") {
  * Among two or more of one app (`names`), each says which by its name in words, as Share and the Inbox do:
  * "Tally secret (Webhook token)".
  */
+/**
+ * A secret with a name of its own (ABI 2.9 `label`), named as every other secret is (the owner's ruling, "Tally secret
+ * (Webhook token)"): the app's secret, then the label. One that starts "Secret" reads on ("Secret for posting" of
+ * GitHub: "GitHub secret for posting"), any other goes in brackets ("Tally secret (Webhook token)"). Without an app, the
+ * label as it is.
+ */
+export const labelledSecret = (app, label) => (!app ? label : /^secret\s/i.test(label) ? `${app} secret ${label.slice(7)}` : `${app} secret (${label})`);
+
 export const secretLabel = (name, tool = "", names = [name]) => (tool ? `${tool} secret${names.length > 1 ? ` (${ownPart(name, tool)})` : ""}` : keyName(name));
 
 /**

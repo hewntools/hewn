@@ -4,7 +4,7 @@
 // "not-now", never a value.
 import { andList, api, appIcon, buttonWaits, capRef, caps, enc, fail, failFold, h, invalidateCaps, modal, sheetActions, sheetHead, sheetSteps, toast } from "../kit.js";
 import { go } from "./frame.js";
-import { grantsSheet, keychainLine, keyLink, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
+import { grantsSheet, keychainLine, keyLink, labelledSecret, pasteStep, secretLabel, secretStepItems, signInNames } from "./grants.js";
 import { installSheet, toolRef } from "./install.js";
 import { installOnItsWay, OPEN_WAIT_MS, settled } from "./install-wait.js";
 import { openCapability } from "./tool-actions.js";
@@ -54,7 +54,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
       // Headed and boxed as the Allow sheet does it: "Todoist secret" (the service's own word is in the steps), "Paste
       // value" in its box, no label.
       // One with a name of its own (ABI 2.9 `label`) is called that, and the others are named without it.
-      const label = secret.label ?? secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name));
+      const label = secret.label ? labelledSecret(cap.name, secret.label) : secretLabel(secret.name, cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name));
       const input = h("input", { type: "password", autocomplete: "off", spellcheck: false, placeholder: "Paste value", "aria-label": label });
       const said = h("div", { class: "small error", role: "alert" });
       // Saved, nothing wrong: said quietly, not as an alert.

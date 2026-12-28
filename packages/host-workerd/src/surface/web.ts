@@ -13,7 +13,7 @@ import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
 import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
 import { nextLabel } from "@hewntools/core/platform/context.ts";
 import { type HubCard, secretOwnPart } from "@hewntools/core/platform/sharing.ts";
-import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
+import { labelledSecret, secretsWords } from "@hewntools/core/platform/secret-words.ts";
 import { localOf } from "@hewntools/core/local.ts";
 import type { Schedule } from "@hewntools/core/schedules.ts";
 import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
@@ -1861,17 +1861,12 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
   // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
-  // Tally secret (Webhook token)"), and one with a label by the label ("the GitHub secret for posting").
+  // Tally secret (Webhook token)"), and one with a label as labelledSecret has it ("the GitHub secret for posting").
   const secretInWords = (capId: string, name: string) => {
     const app = nameOf(capId);
     const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
     const label = all.find((x) => x.name === name)?.label;
-    if (label) {
-      // Lower case as grants.js inSentence has it: a plain first word, never a name or a word of the app name.
-      const first = label.split(/\s/)[0];
-      const said = /^\p{Lu}[\p{Ll}']*$/u.test(first) && !app.split(/\s+/).includes(first) ? label[0].toLowerCase() + label.slice(1) : label;
-      return label.includes(app) ? `the ${said}` : `the ${app} ${said}`;
-    }
+    if (label) return `the ${labelledSecret(app, label)}`;
     return `the ${app} secret${all.filter((x) => !x.label).length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
   };
   // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).

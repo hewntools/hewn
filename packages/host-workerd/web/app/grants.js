@@ -2,7 +2,7 @@
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
 import { actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
-import { keyName, secretLabel } from "./secret-words.js";
+import { keyName, labelledSecret, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
 import { hostOf, privateHost } from "./hosts.js";
 import { botUsername, pasteStep, stepParts } from "./secret-steps.js";
@@ -10,7 +10,7 @@ import { PROVIDERS, titleCase, usd } from "./models.js";
 import { changeHref } from "./tool-actions.js";
 import { quickModelChange } from "./tool-model.js";
 
-export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
+export { signInNames, botUsername, keychainLine, keyLink, pasteStep, secretStepItems, grantRow, grantsSheet, grantText, hostOf, inSentence, keyName, kindPill, labelledSecret, secretLabel, setUpText, perCall, providerKeyBlock, reachText, settingExample, settingLabel, settingRow, signInDialog, tierModel, TIERS, wontRun };
 
 // ---------- D1 / D2 / O4: the grants sheet (a Request; approved, the same rows with Revoke) ----------
 
@@ -31,7 +31,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among the others.
-  return h("span", {}, i.secretLabel ?? secretLabel(i.grant.slice(7), tool, secrets));
+  return h("span", {}, i.secretLabel ? labelledSecret(tool, i.secretLabel) : secretLabel(i.grant.slice(7), tool, secrets));
 }
 
 /** Where a key is made, as a link button: "Open t.me/BotFather ↗". */
@@ -485,7 +485,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
               if (!input.value) return input.focus();
               try {
                 await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
+                toast(`${i.secretLabel ? labelledSecret(c.name, i.secretLabel) : secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)))} replaced`);
                 render(current);
               } catch (e) {
                 fail(e);

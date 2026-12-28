@@ -7,6 +7,7 @@
 // install or Start over, and written by the owner as a new version. Owner only, but for what a
 // link serves (the token is the authority there).
 import { type Agent, requireOwner } from "../auth.ts";
+import { labelledSecret } from "./secret-words.ts";
 import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
@@ -491,8 +492,7 @@ export class Sharing extends Domain {
       const plain = secrets.filter((s) => !s.label);
       for (const s of secrets) {
         const value = this.secrets.get(c.id, s.name);
-        const own = s.label ? (/^secret /i.test(s.label) ? ` ${s.label.slice(7)}` : ` (${s.label})`) : "";
-        if (value) out.push({ value, label: `your ${name} secret${own || (plain.length > 1 ? ` (${secretOwnPart(s.name, name)})` : "")}`, kind: "secret" });
+        if (value) out.push({ value, label: `your ${s.label ? labelledSecret(name, s.label) : `${name} secret${plain.length > 1 ? ` (${secretOwnPart(s.name, name)})` : ""}`}`, kind: "secret" });
       }
     }
     for (const p of MODEL_PROVIDERS) {

@@ -5,14 +5,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { secretOwnPart, secretWords } from "../packages/core/src/platform/sharing.ts";
+import { labelledSecret as coreLabelled, secretsWords } from "../packages/core/src/platform/secret-words.ts";
 
 type Words = {
   keyName: (name: string, tool?: string) => string;
   ownPart: (name: string, tool?: string) => string;
   secretLabel: (name: string, tool?: string, names?: string[]) => string;
+  labelledSecret: (app: string, label: string) => string;
   lookBody: (n: { secrets?: string; secretCount?: number; disconnected?: boolean }, who: string) => string;
 };
-const { keyName, ownPart, secretLabel, lookBody } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/secret-words.js"))) as Words;
+const { keyName, ownPart, secretLabel, labelledSecret, lookBody } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/secret-words.js"))) as Words;
 
 test("one secret is the app's secret; one of two or more says which, by its name in words", () => {
   assert.equal(secretLabel("WEBHOOK_TOKEN", "Tally"), "Tally secret");
@@ -53,4 +55,15 @@ test("Look…: change it (or them) where you got it, then let the agent build ag
   // Disconnected already: nothing to disconnect.
   assert.equal(lookBody({ secrets: "Tally secret", disconnected: true }, "an agent"), "Change the Tally secret where you got it, then let an agent build again.");
   for (const n of [{ secrets: "Tally secret" }, {}, { secrets: "a and b", secretCount: 2 }]) assert.equal(lookBody(n, "X").split(/[.!?] /).length, 1, "one sentence");
+});
+
+test("a secret with a name of its own has one name everywhere: the app's secret, then the label (the owner's ruling)", () => {
+  for (const named of [labelledSecret, coreLabelled]) {
+    assert.equal(named("GitHub", "Secret for posting"), "GitHub secret for posting");
+    assert.equal(named("Tally", "Webhook token"), "Tally secret (Webhook token)");
+    assert.equal(named("", "Secret for posting"), "Secret for posting");
+  }
+  // The Inbox reads back what Share and the Inbox write: any label, not only "Secret for …".
+  assert.equal(secretsWords([`your ${coreLabelled("GitHub", "Secret to post with")}`]), "GitHub secret to post with");
+  assert.equal(secretsWords([`your ${coreLabelled("Tally", "Webhook token")}`, "your GitHub secret"]), "Tally secret (Webhook token) and GitHub secret");
 });

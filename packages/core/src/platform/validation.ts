@@ -1394,6 +1394,7 @@ const allowOf = (m: CapabilityManifest, grants: string[]): NonNullable<BuildRevi
   // Every secret it declares that has no name of its own (`label`), when there are two or more: the card names each
   // of them in words among all of them, even one asked for alone.
   ...((m.requires?.secrets ?? []).filter((s) => !s.label).length > 1 ? { secretNames: (m.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name) } : {}),
+  ...((m.requires?.secrets ?? []).some((s) => s.label) ? { secretLabels: Object.fromEntries((m.requires?.secrets ?? []).filter((s) => s.label).map((s) => [s.name, s.label!])) } : {}),
   ...(m.requires?.model ? { model: m.requires.model } : {}),
 });
 

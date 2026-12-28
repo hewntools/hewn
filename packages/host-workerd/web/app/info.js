@@ -7,7 +7,7 @@ import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
-import { grantsSheet, grantText, kindPill, opSummary, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
+import { grantsSheet, grantText, kindPill, opSummary, labelledSecret, secretLabel, settingExample, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
@@ -344,7 +344,7 @@ async function infoPage(id) {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-        toast(`${i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
+        toast(`${i.secretLabel ? labelledSecret(cap.name, i.secretLabel) : secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).filter((s) => !s.label).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
         fail(e);
@@ -711,7 +711,7 @@ async function connectionPage(c, cap, all, agents, calls) {
   // word for it ("bot token") is only in the sheet's steps. One of two or more says which ("Tally secret (Webhook token)").
   // One with a name of its own (ABI 2.9 `label`, "Secret for posting") is called that, and isn't counted among them.
   const secretNames = items.filter((i) => i.kind === "secret" && !i.secretLabel).map((i) => i.grant.slice(7));
-  const secretName = (i) => i.secretLabel ?? secretLabel(i.grant.slice(7), cap.name, secretNames);
+  const secretName = (i) => (i.secretLabel ? labelledSecret(cap.name, i.secretLabel) : secretLabel(i.grant.slice(7), cap.name, secretNames));
   // The tags in one column, as a held change's rows have them: a row that waits has its dot before the tag, and when
   // one does, every row keeps that dot's room, so the tags and the names line up.
   const anyWaits = items.some((i) => i.kind !== "secret" && !i.approved);
