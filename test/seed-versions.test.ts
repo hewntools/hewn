@@ -21,9 +21,9 @@ const git = (...args: string[]) => {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
 };
 
-// 0.5.0's release candidates before its tag: afea1279 was the candidate Hewns ran before rc1, and an Official App
-// changed since it must still offer the update there. Drop an entry once a release tag follows it.
-const CANDIDATES = ["afea1279"];
+// 0.5.0's release candidates before its tag: afea1279 was the candidate Hewns ran before rc1, and 31ebceac is rc2. An
+// Official App changed since one must still offer the update there. The list goes once 0.5.0 is tagged.
+const CANDIDATES = ["afea1279", "31ebceac"];
 
 const seeds = readdirSync(join(ROOT, "seeds")).filter((s) => existsSync(join(ROOT, "seeds", s, ".hub", "listing.json")));
 const listing = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, ".hub", "listing.json"), "utf8"));

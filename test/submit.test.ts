@@ -367,7 +367,7 @@ describe("submit: the same gate as any build", () => {
   });
 });
 
-describe("Checking required: an agent's changes wait for the owner (Full auto: full-auto.test.ts)", () => {
+describe("Checking required: an agent's changes wait for the owner (Auto Mode: full-auto.test.ts)", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(async () => {
     t = setup();
