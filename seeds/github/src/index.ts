@@ -20,7 +20,7 @@ class GitHubError extends Error {
 /** A GET to GitHub's API with the token; the response when it's 2xx, else a GitHubError that says what to do. */
 async function get(ctx: Ctx, path: string, what: string): Promise<Response> {
   const token = ctx.secrets.GITHUB_TOKEN;
-  if (!token) throw new GitHubError(0, "No GitHub secret yet.");
+  if (!token) throw new GitHubError(0, "No GitHub secret (Token) yet.");
   const r = await fetch(`${API}${path}`, {
     headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", "user-agent": "hewn-github/1 (+https://github.com/hewntools/hewn)" },
   });

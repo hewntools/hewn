@@ -141,7 +141,7 @@ describe("seeds", () => {
     // Its card no longer shows it (#675): the page and the install sheet do.
     assert.ok(!("secret" in t.platform.hubCards(USER, shelf).find((c) => c.id === "github")!));
     const page = t.platform.hubDetail(USER, shelf, "github");
-    assert.equal(page.secretCard?.title, "GitHub secret");
+    assert.equal(page.secretCard?.title, "GitHub secret (Token)");
     assert.ok(page.secretCard?.can.some((r) => r.what === "Write anything" && r.word === "none" && r.tone === "no"));
     assert.equal(t.platform.hubDetail(USER, shelf, "habits").secretCard, null);
   });
@@ -941,7 +941,7 @@ describe("seeds", () => {
         try {
           await call("issue-tracker", "follow_repo", { repo: "u/x" });
           const r = await call("issue-tracker", "refresh");
-          const why = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
+          const why = "Your GitHub account couldn't be read, so check the GitHub secret (Token) under Connections.";
           assert.deepEqual(r.follows, [{ repo: "u/x", number: null, issues: 1, error: why }]);
           const w = await call("issue-tracker", "widget_attention");
           assert.deepEqual([w.unread, w.none, w.shown], [true, false, "–"], "not All caught up, and no 0");
