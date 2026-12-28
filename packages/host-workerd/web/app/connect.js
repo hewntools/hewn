@@ -125,7 +125,7 @@ function connectDialog(agentId) {
             !finished && !error && signIn && h("div", { class: "small" }, "No browser page opened? ", h("a", { href: signIn, target: "_blank", rel: "noopener" }, "Open the sign-in page"), "."),
             waiting,
             finished && !error && offer,
-            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the apps."),
+            finished && !error && h("div", { class: "small faint" }, `Start a new ${x.label} session to use the apps.`),
             (error || finished) && sheetActions(error ? h("button", { onclick: showList }, "Back") : h("button", { class: "primary", onclick: () => close(true) }, "Done")),
           );
         };
