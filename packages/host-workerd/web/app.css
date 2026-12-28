@@ -63,7 +63,8 @@ body > .wallpaper { position: fixed; }
 /* While a sheet is open on a phone, a drag over it never scrolls the page behind it (#662). */
 @media (max-width: 760px) { html:has(dialog[open]:modal) { overflow: hidden; } }
 /* A bright button on the page behind blurs into a band through the glass: a sheet's strong blur is heavier here,
-   without the boost in colour, and the page under the sheet takes it too. */
+   without the boost in colour, and the page under the sheet takes it too. What uses the token inside a sheet (a
+   tooltip, a ••• menu) gets it as well. */
 dialog { --blur-strong: blur(60px) brightness(var(--glass-dim)); }
 dialog[open]::backdrop { -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 /* ---- the preview page ---- */
