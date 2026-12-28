@@ -1,10 +1,10 @@
 {
-  "line": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
+  "line": "See which GitHub issues need you.",
   "tags": [
     "Code",
     "Work"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,10 +20,15 @@
       "version": 3,
       "line": "Follows pull requests too, and shows what needs you on one page",
       "date": "2026-12-27"
+    },
+    {
+      "version": 4,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Follow GitHub issues across your repositories, see what needs you, and keep your own priority and note on each.",
+    "message": "See which GitHub issues need you.",
     "keeps": "What you follow, each issue as GitHub last gave it and as you last saw it, and your priority and note on each are kept in the app.",
     "reaches": "",
     "findings": [

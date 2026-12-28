@@ -1,10 +1,10 @@
 {
-  "line": "Read your Notion databases, tick items off and add new ones.",
+  "line": "Connect your Notion databases to your apps and agents.",
   "tags": [
     "Connection",
     "Tasks"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "Mark an item not done again, and setup steps for the Notion secret",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Read your Notion databases, tick items off and add new ones.",
+    "message": "Connect your Notion databases to your apps and agents.",
     "keeps": "Your secret is kept in the secret store.",
     "reaches": "Requests go to Notion's API (api.notion.com) with your secret, to read databases and items, mark items done or not done again, and add items.",
     "findings": [

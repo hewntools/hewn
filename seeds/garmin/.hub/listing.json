@@ -1,10 +1,10 @@
 {
-  "line": "Read your Garmin sleep, activities, steps and recovery.",
+  "line": "Connect your Garmin account to your apps and agents.",
   "tags": [
     "Connection",
     "Health"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "Setup steps for the Garmin secret, and a link to Garmin Connect",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Read your Garmin sleep, activities, steps and recovery.",
+    "message": "Connect your Garmin account to your apps and agents.",
     "keeps": "Your secret is kept in the secret store, and the short-lived token Garmin trades it for is kept in memory.",
     "reaches": "Requests go to Garmin's Personal API (personal.connectapi.garmin.com) with your secret, to get a short-lived token and read your own data.",
     "findings": [

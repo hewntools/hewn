@@ -1,10 +1,10 @@
 {
-  "line": "Write feedback on Hewn and follow your issues on GitHub.",
+  "line": "Post feedback on Hewn as GitHub issues.",
   "tags": [
     "Hewn",
     "Code"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "A posted draft is matched to the issue it became, and closed issues fold away",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Write feedback on Hewn and follow your issues on GitHub.",
+    "message": "Post feedback on Hewn as GitHub issues.",
     "keeps": "What you write, until it's posted, and your issues on hewntools/hewn.",
     "reaches": "",
     "findings": [

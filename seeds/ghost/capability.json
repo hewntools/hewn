@@ -1,7 +1,7 @@
 {
   "id": "ghost",
   "name": "Ghost",
-  "purpose": "Use posts from your Ghost site in your apps and agents, and have them write drafts for you to finish.",
+  "purpose": "Connect your Ghost site to your apps and agents.",
   "description": "A connection to the Admin API of a Ghost site, with the Ghost secret, from a custom integration. It lists posts on the site (drafts, published and scheduled, by title or tag), reads one with the body, and creates drafts. It never publishes, schedules, changes or deletes a post: a draft it creates stays a draft until you publish it in Ghost.",
   "abi": "2.9",
   "license": "Apache-2.0",
