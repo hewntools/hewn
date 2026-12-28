@@ -261,9 +261,12 @@ Click a connection on the **Connections** page. Its sections are in the order an
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
+    - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
-  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved. A suggested value in the box is saved when you leave the box.
+  - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
+  - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
+  - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
