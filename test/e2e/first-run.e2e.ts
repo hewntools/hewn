@@ -3079,7 +3079,7 @@ try {
     await rule.waitFor({ state: "detached" });
   });
 
-  await step("Info: Deny a host a tool asks for, it says you said no, then Allow it", async () => {
+  await step("Info: Deny a host a tool asks for, it says not allowed, then Allow it", async () => {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });

@@ -362,8 +362,11 @@ export class Data extends Domain {
     }, `${capabilityId} is being started over`);
   }
 
-  /** Empty its data again after sample data stopped part way (no new copy: the data from before Start over is in the one just made). */
-  private async emptyAgain(capabilityId: string, actor: string): Promise<void> {
+  /**
+   * Empty its data again after sample data stopped part way, under its promotion lock (no new copy: after Start over the
+   * data from before is in the one just made, and a new install had none). `said`: its entry in Activity.
+   */
+  async emptyAgain(capabilityId: string, actor: string, said: [action: "start-over" | "sample", detail: string] = ["start-over", "data emptied again after the sample data stopped"]): Promise<void> {
     const cap = this.registry.getCapability(capabilityId)!;
     const active = await this.loadVersion(capabilityId, cap.activeVersion!);
     const live = { capabilityId };
@@ -373,7 +376,7 @@ export class Data extends Domain {
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
     // Activity reads it after "Sample data stopped…": the rows that went in are gone again.
-    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied again after the sample data stopped", actor);
+    this.registry.addLifecycleEvent(capabilityId, ...said, actor);
     this.logger(`${capabilityId}: emptied again after its sample data stopped`);
   }
 
