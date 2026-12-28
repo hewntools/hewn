@@ -116,7 +116,7 @@ async function shareSheet(c, { version } = {}) {
                     h("span", {}, chosen.label),
                     h("span", { class: "sub" }, `${why}${chosen.line}`),
                     // A fork left to the owner: the license file of the original goes with it, whatever is picked.
-                    l.fork && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " goes with it, after yours."),
+                    l.fork && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " is shared too, after the one you pick."),
                   ),
                   select,
                 ),
