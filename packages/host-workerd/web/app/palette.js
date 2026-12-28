@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The command palette (⌘K, "/"): tools, places and actions in one search.
-import { api, appIcon, caps, enc, fail, h, modal, toast } from "../kit.js";
+import { api, appIcon, caps, enc, fail, h, modal, toast, localStore } from "../kit.js";
 import { installFromFileOrLink } from "./install.js";
 import { addConnectionSheet } from "./accounts.js";
 import { jobPicker } from "./agents.js";
@@ -54,7 +54,7 @@ async function paletteItems() {
     act("Back up now", () => api("/backups", { method: "POST" }).then((b) => toast(`Backed up, ${Math.round(b.bytes / 1024)} KB`), fail), "backup", "backup"),
     act(`Switch to ${isDark() ? "light" : "dark"} appearance`, () => {
       const t = isDark() ? "light" : "dark";
-      localStorage.setItem(THEME_KEY, t);
+      localStore.set(THEME_KEY, t);
       applyTheme(t);
     }, "theme dark light mode", "appearance"),
     act("Keyboard shortcuts", () => shortcutsDialog(), "keys help", "keys"),

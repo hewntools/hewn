@@ -3,7 +3,7 @@
 // once Go to Docs was chosen, a press opens the docs at once. Settings › About shows or hides it. Both are kept in
 // this browser, as the appearance is.
 
-import { DOCS_URL, h, menuFrom, pixelGlyph, rowCells } from "../kit.js";
+import { DOCS_URL, h, menuFrom, pixelGlyph, rowCells, localStore } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { inboxBtn } from "./inbox.js";
 
@@ -17,8 +17,8 @@ const USED_KEY = "hewn.docsButtonUsed";
 /** The docs, in a new tab. */
 const openDocs = () => window.open(DOCS_URL, "_blank", "noopener");
 
-const used = () => localStorage.getItem(USED_KEY) === "1";
-const docsButtonShown = () => localStorage.getItem(HIDDEN_KEY) !== "hidden";
+const used = () => localStore.get(USED_KEY) === "1";
+const docsButtonShown = () => localStore.get(HIDDEN_KEY) !== "hidden";
 
 const docsBtn = h("button", { type: "button", class: "docs-btn", "aria-label": "Docs", title: "Docs" }, pixelGlyph(rowCells(PALETTE_GLYPHS.question)));
 
@@ -37,8 +37,8 @@ function paint() {
 
 /** Shows or hides the button (Settings › About, and the menu's Hide this button). */
 function showDocsButton(on) {
-  if (on) localStorage.removeItem(HIDDEN_KEY);
-  else localStorage.setItem(HIDDEN_KEY, "hidden");
+  if (on) localStore.remove(HIDDEN_KEY);
+  else localStore.set(HIDDEN_KEY, "hidden");
   paint();
 }
 
@@ -48,7 +48,7 @@ docsBtn.addEventListener("click", () => {
     [
       "Go to Docs ↗",
       () => {
-        localStorage.setItem(USED_KEY, "1");
+        localStore.set(USED_KEY, "1");
         paint();
         openDocs();
       },

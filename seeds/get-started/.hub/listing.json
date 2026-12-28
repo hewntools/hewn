@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -33,6 +33,11 @@
     {
       "version": 6,
       "line": "Six steps with one app, from the install to a change, with a checklist and the docs beside them",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "A refusal shows the app glyph beside the app name",
       "date": "2026-12-28"
     }
   ],
