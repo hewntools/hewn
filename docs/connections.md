@@ -220,7 +220,7 @@ It deletes and archives nothing in Notion.
 ## Hewn's Ghost connection
 
 Hewn's own Ghost connection reads posts on your Ghost site and writes drafts:
-- **list_posts:** your posts, newest change first, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
+- **list_posts:** your posts, newest change first, or newest published first when asked, a page at a time; drafts, published or scheduled posts, or all, by words in the title or by a tag. Each has a link on the site and in the Ghost editor, the excerpt, the tags and how many words it has, and the list says where Ghost Admin is.
 - **get_post:** one post, body included, as HTML.
 - **create_draft:** a draft with a title and, if you give them, a body in HTML, an excerpt and tags.
 
