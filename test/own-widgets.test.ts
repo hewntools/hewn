@@ -197,6 +197,13 @@ describe("a tool's own widget: filling the layout", () => {
       assert.ok(ownViews(read.layout!, { title: "t", image: bad }, ["small"]).small!.html.includes('<img src="" alt="">'), bad);
     // Text elsewhere still counts as markup, and the pictures have a cap of their own.
     assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"]), /markup is over 24 KB/);
+    // However the src is written: single quotes, upper case, a section inside it.
+    for (const tpl of [`<img src='{{image}}' alt="">`, `<IMG SRC="{{image}}" alt="">`, `<img src="{{#image}}{{image}}{{/image}}" alt="">`]) {
+      const r = parseLayout(`<template data-size="small"><div>${tpl}<b>{{title}}</b></div></template>`, ["small"]);
+      assert.deepEqual(r.errors, [], tpl);
+      assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"]).small!.html.includes(cover), tpl);
+      assert.ok(!ownViews(r.layout!, { title: "t", image: "https://covers.example/x.jpg" }, ["small"]).small!.html.includes("covers.example"), tpl);
+    }
     const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
     assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"]), /images are over 96 KB/);
   });

@@ -202,13 +202,13 @@ export const OWN_MAX = 24_000;
 export const OWN_TEXT_MAX = 2000;
 /**
  * What the images in one size's markup may come to (an `<img src="{{cover}}">` filled with a `data:image/…;base64,`),
- * besides OWN_MAX: a book cover of 180 × 270 px is about 32 000 characters so, more than the markup may hold.
+ * besides OWN_MAX: a book cover of 180 × 270 px is about 32 000 characters, more than the markup may hold.
  */
 export const OWN_IMAGES_MAX = 96_000;
 /** An image a widget can show, in its data: a picture in a data URL, base64. The frame loads `data:` images and nothing else. */
 const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-/** The images filled into a size's markup (each `src="data:image/…"`), in characters: counted apart from the markup. */
-const imageChars = (html: string) => (html.match(/\bsrc="data:image\/[a-z]+;base64,[A-Za-z0-9+/]+={0,2}"/g) ?? []).reduce((n, a) => n + a.length - 6, 0);
+/** The images filled into a size's markup (each `src="data:image/…"`, either quote, any case), in characters: counted apart from the markup. */
+const imageChars = (html: string) => [...html.matchAll(/\bsrc=(["'])(data:image\/[a-z]+;base64,[A-Za-z0-9+/]+={0,2})\1/gi)].reduce((n, m) => n + m[2].length, 0);
 
 /** A layout file, read: its CSS and a template for each size it has. */
 export interface Layout {
