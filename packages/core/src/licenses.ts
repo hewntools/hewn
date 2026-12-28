@@ -47,10 +47,17 @@ export function licenseFile(id: string, o: { year: number; toolName: string; hol
  */
 export const forkedFromLine = (app: string, by: string | null) => `Forked from ${app}${by ? ` by ${by}` : ""}`;
 
-/** The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any. */
+/**
+ * The author a LICENSE names on its first copyright line ("Copyright (c) 2025, Grace Hopper" → "Grace Hopper"), if any.
+ * The line of a license text itself (GPL's "Free Software Foundation, Inc.") and the stand-in Hewn writes when no name
+ * was given ("the Plant Care authors") name no author.
+ */
 export function licenseAuthor(license: string | undefined): string | null {
-  const m = /^\s*Copyright\s+(?:\(c\)|©)\s*\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(.+?)\s*$/im.exec(license ?? "");
-  return m ? m[1].slice(0, 80) : null;
+  for (const m of (license ?? "").matchAll(/^\s*Copyright\s+(?:\(c\)|©)\s*\d{4}(?:\s*[-–]\s*\d{4})?,?\s+(.+?)\s*$/gim)) {
+    if (/Free Software Foundation/i.test(m[1])) continue;
+    return /^the .+ authors$/i.test(m[1]) ? null : m[1].slice(0, 80);
+  }
+  return null;
 }
 
 /** Where a LICENSE that came with the tool goes when it's shared under another license: under the new one, as it was. */

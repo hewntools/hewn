@@ -43,10 +43,10 @@ An app built on your Hewn starts at MIT, and one of the Official Apps at Apache 
 
 **Your name** in the field under it goes on the apps built on your Hewn, all of them, links already made included. An app that came from elsewhere is someone else's work: your name never goes on it, and a `LICENSE` it came with travels on. Shared under the same license, it goes as it came; under another, the new license comes first and the one it came with follows, as it was; all rights reserved adds nothing and drops nothing it came with.
 
-**A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". Its license is the one the original came with, locked, and the row says so. The original's author and yours are both named:
+**A fork** is an app that came from elsewhere and that you changed: Info says "Forked from". The license of a fork is the one the original came with, locked, and the row says so. When a `LICENSE` is written, the original's author and you are both named:
 
-- The line "Forked from Daily Brief by Hewn" comes first, then your copyright line under it.
-- The author is Hewn for one of the Official Apps. For another app, the author is the name on the first copyright line of the `LICENSE` it came with.
+- The line "Forked from Daily Brief by Hewn" comes right above your copyright line.
+- The author is Hewn for one of the Official Apps. For another app, the author is the name on the first copyright line of the `LICENSE` it came with. When that names no one, the line is "Forked from Plant Care".
 - A `LICENSE` the original came with travels on after yours, as it was.
 
 ## Links

@@ -196,6 +196,9 @@ describe("a license on a shared tool", () => {
     // Its license is picked on its own sheet (the version on it), though the fork is live.
     assert.equal((await o.platform.setShareLicense(USER, "running-log", { license: "MIT", version: 1 })).id, "MIT");
     assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "Apache-2.0", "the fork stays locked");
+    // Sharing the fork, by download or link, leaves the license picked for the install as it was.
+    await o.platform.shareBundle(USER, "running-log");
+    assert.equal((await o.platform.shareCheck(USER, "running-log", 1)).license.id, "MIT", "a download of the fork kept the install's pick");
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT", version: 9 }), /no version 9/);
   });
 
@@ -211,10 +214,23 @@ describe("a license on a shared tool", () => {
     assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}`), "the notice it came with stays, as it was");
   });
 
+  test("a fork of an app under a license Hewn has no text for writes its two lines above the LICENSE it came with (#825)", async () => {
+    await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
+    const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
+    const theirs = "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\nRedistribution and use in source and binary forms are permitted.\n";
+    const manifest = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify({ ...manifest, license: "BSD-3-Clause" })), LICENSE: bytes(theirs) }, sidecar));
+    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
+    assert.equal(license, `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\n\n${KEPT_LICENSE}\n\n${theirs}`);
+  });
+
   test("a license's author is the name on its first copyright line", () => {
     assert.equal(licenseAuthor("MIT License\n\nCopyright (c) 2025 Grace Hopper\n"), "Grace Hopper");
     assert.equal(licenseAuthor("BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n"), "Grace Hopper");
-    assert.equal(licenseAuthor("Copyright © 2019-2025 The Plant Care authors"), "The Plant Care authors");
+    assert.equal(licenseAuthor("Copyright © 2019-2025 Plant Care contributors"), "Plant Care contributors");
+    // The stand-in Hewn writes with no name given, and the line of a license text itself, name no author.
+    assert.equal(licenseAuthor("Copyright © 2019-2025 the Plant Care authors"), null);
+    assert.equal(licenseAuthor("                    GNU GENERAL PUBLIC LICENSE\n\n Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>\n"), null);
     assert.equal(licenseAuthor("No notice here."), null);
     assert.equal(licenseAuthor(undefined), null);
   });
