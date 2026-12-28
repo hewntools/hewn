@@ -252,12 +252,14 @@
         showErr(err, r.error);
         return;
       }
-      const refocus = document.activeElement === input;
+      // The cards are drawn again: focus stays where it went (another card's page, Finished it, ⋯), and a page typed in another card stays typed.
+      const focusId = document.activeElement?.id;
+      const typed = [...document.querySelectorAll(".page-big")].filter((i) => i !== input && i.value !== i.defaultValue).map((i) => [i.id, i.value]);
       b.page = r.result.page;
       render();
       toast(r.result.percent != null ? `${b.title}: page ${num.format(b.page)}, ${r.result.percent}%` : `${b.title}: page ${num.format(b.page)}`);
-      const again = document.getElementById(`page-${b.bookId}`);
-      if (again && refocus) again.focus();
+      for (const [id, v] of typed) { const i = document.getElementById(id); if (i) i.value = v; }
+      if (focusId) document.getElementById(focusId)?.focus();
     };
     const form = el("form", { class: "page-field", novalidate: true },
       el("span", { class: "unit", "aria-hidden": "true", text: "page" }),
@@ -285,6 +287,7 @@
         el("div", { class: "titles" },
           el("h3", { text: b.title }),
           b.author ? el("p", { class: "author", text: b.author }) : null,
+          isbn,
         ),
         form,
       ),
@@ -295,9 +298,8 @@
       ) : null,
       eta ? el("p", { class: "pace", text: eta }) : null,
       err,
-      isbn,
       el("div", { class: "controls" },
-        el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
+        el("button", { type: "button", id: `finish-${b.bookId}`, class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
         more,
       ),
     );
@@ -315,7 +317,7 @@
       const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
       const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
       const save = el("button", { type: "submit" }, "Save");
-      const close = () => { wrap.replaceChildren(...(open ? [open] : [])); (open ?? wrap.back ?? back)?.focus(); };
+      const close = () => { if (open) wrap.replaceChildren(open); else wrap.remove(); (open ?? wrap.back ?? back)?.focus(); };
       const form = el("form", { class: "page-form isbn-form", novalidate: true },
         el("label", { for: id, text: "ISBN" }),
         input,
@@ -346,9 +348,9 @@
           return;
         }
         b.isbn = r.result.isbn;
-        // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it.
+        // The page fetches a cover it doesn't have yet once it loads; focus goes to the card's Finished it, or a finished book's ⋯.
         await load();
-        $(`#page-${CSS.escape(b.bookId)}`)?.closest(".now-card")?.querySelector(".controls > button:not(.del-x)")?.focus();
+        (document.getElementById(`finish-${b.bookId}`) ?? document.getElementById(`more-${b.bookId}`))?.focus();
       });
       form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
@@ -363,12 +365,21 @@
 
   /** A book's ⋯ menu: each item a [label, onPick, danger] that runs with the menu closed. */
   function moreMenu(b, items) {
-    const more = el("details", { class: "more" });
-    const summary = el("summary", { "aria-label": `More for ${b.title}` }, moreGlyph());
-    more.append(summary, el("div", { class: "more-menu" },
-      ...items.map(([label, onPick, danger]) => el("button", { type: "button", class: danger ? "danger-text" : "", onclick: (e) => { more.open = false; onPick(e.currentTarget, summary); } }, label)),
+    const more = el("details", { class: "book-more" });
+    const summary = el("summary", { id: `more-${b.bookId}`, "aria-label": `More for ${b.title}` }, moreGlyph());
+    more.append(summary, el("div", { class: "menu book-menu" },
+      ...items.map(([label, onPick, danger]) => el("button", { type: "button", class: danger ? "danger" : "", onclick: (e) => { more.open = false; onPick(e.currentTarget, summary); } }, label)),
     ));
     more.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { e.preventDefault(); more.open = false; summary.focus(); } });
+    // A press outside, Tab past it, or another ⋯ opening shuts it.
+    more.addEventListener("focusout", (e) => { if (e.relatedTarget && !more.contains(e.relatedTarget)) more.open = false; });
+    more.addEventListener("toggle", () => {
+      if (!more.open) return;
+      for (const d of document.querySelectorAll("details.book-more[open]")) if (d !== more) d.open = false;
+      const outside = (e) => { if (!more.contains(e.target)) more.open = false; };
+      document.addEventListener("pointerdown", outside, true);
+      more.addEventListener("toggle", () => document.removeEventListener("pointerdown", outside, true), { once: true });
+    });
     return more;
   }
 
