@@ -325,7 +325,7 @@ function installFirstButton(id, cards, { guide = false, close = null, cls = "sm"
 /**
  * The tools something needs that the owner doesn't have, each linked to its page in Official Tools, and that they go
  * first. `subject`: what needs them when it isn't named above (an update's "v2"). Without one, as on the sheet or the
- * page that already names the app (the owner, #642): "Install the ◎ GitHub connection first.", with a button that
+ * page that already names the app (the owner, #642): "Needs the ◎ GitHub connection.", as its card says it, with a button that
  * installs it, as the card's does. `cls`: its box (a notice of its own by default, or a line inside another, as an
  * update's band has it).
  */
@@ -346,10 +346,10 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     };
     const one = ids.length === 1;
     if (!subject) {
-      // "Install the ◎ GitHub connection first.", each one a link to its page, and the button that installs the first.
+      // "Needs the ◎ GitHub connection.", the fact first (each one a link to its page), then the button that installs it.
       const linked = (id) => (on(id) ? link(id, toolRef(id, { shelf: cards })) : h("span", { class: "mono" }, id));
       const first = firstNeeded(ids, cards);
-      return put(box, h("span", { class: "grow" }, "Install ", ...refList(needsWords(ids, cards, linked), " first.")), first && h("div", { class: "row-buttons" }, installFirstButton(first, cards, { guide, close })));
+      return put(box, h("span", { class: "grow" }, "Needs ", ...refList(needsWords(ids, cards, linked), ".")), first && h("div", { class: "row-buttons" }, installFirstButton(first, cards, { guide, close })));
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };

@@ -1918,7 +1918,7 @@ try {
     await page.goto(`${web}/#/new/tools/issue-tracker`);
     const first = page.locator(".install-first");
     await first.getByRole("button", { name: "Install GitHub connection" }).waitFor();
-    if ((await first.locator(".grow").textContent())?.replace(/\s+/g, " ").trim() !== "Install the GitHub connection first.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
+    if ((await first.locator(".grow").textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
     if (await first.locator(".install-first-btn svg.btn-glyph").count()) throw new Error("Install GitHub has the install mark besides the glyph");
     await first.getByRole("button", { name: "Install GitHub connection" }).click();
     await sheetFor.waitFor();
@@ -1932,7 +1932,7 @@ try {
       installSheet(await kit.api("/hub/issue-tracker/stage", { method: "POST" }), { from: "Official App" });
     });
     const itsSheet = page.locator("dialog[open]", { hasText: "Install Issue Tracker" });
-    await itsSheet.locator(".install-first").getByText("Install the GitHub connection first.").waitFor();
+    await itsSheet.locator(".install-first").getByText("Needs the GitHub connection.").waitFor();
     if (!(await itsSheet.getByRole("button", { name: "Install", exact: true }).isDisabled())) throw new Error("Issue Tracker's own Install is on without GitHub");
     await itsSheet.getByRole("button", { name: "Install GitHub connection" }).click();
     await itsSheet.waitFor({ state: "detached" });
