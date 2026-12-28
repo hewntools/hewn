@@ -4,7 +4,8 @@
 // what changed can be told; the owner's priority and note live in a table a refresh never touches.
 import type { DatabaseSync } from "node:sqlite";
 
-type Ctx = { db: DatabaseSync; call: (capability: string, operation: string, input: unknown) => Promise<unknown> };
+/** `sample` is true on a sample replay's calls (ABI 2.9): the follows, issues and login they write are marked, for Remove sample data. */
+type Ctx = { db: DatabaseSync & { transaction<T>(fn: () => T): T }; call: (capability: string, operation: string, input: unknown) => Promise<unknown>; sample?: boolean };
 
 type Priority = "urgent" | "high" | "normal" | "low";
 /** An issue as the GitHub connection gives it (list_issues gives the milestone's title; get_issue the milestone). */
@@ -124,7 +125,8 @@ function issueRow(db: DatabaseSync, repo: string, number: number): Row {
 
 /** The owner's GitHub login, in lower case: kept, or asked of the connection once (null when it can't say). */
 async function login(ctx: Ctx): Promise<string | null> {
-  const kept = (ctx.db.prepare("SELECT value FROM settings WHERE key = 'me'").get() as { value: string } | undefined)?.value;
+  // A login the sample data gave is made up: a fetch from GitHub asks the connection for the real one.
+  const kept = (ctx.db.prepare("SELECT value FROM settings WHERE key = 'me' AND sample = 0").get() as { value: string } | undefined)?.value;
   if (kept) return kept;
   try {
     const me = String(((await ctx.call(GITHUB, "get_account@1", {})) as { login?: string }).login ?? "").toLowerCase();
@@ -140,8 +142,8 @@ async function login(ctx: Ctx): Promise<string | null> {
 const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
 /** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
 const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error = ?").get(LOGIN_UNKNOWN) as { n: number }).n);
-const setLogin = (db: DatabaseSync, me: string) =>
-  db.prepare("INSERT INTO settings (key, value) VALUES ('me', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(me.toLowerCase());
+const setLogin = (db: DatabaseSync, me: string, sample = false) =>
+  db.prepare("INSERT INTO settings (key, value, sample) VALUES ('me', ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, sample = excluded.sample").run(me.toLowerCase(), sample ? 1 : 0);
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -172,13 +174,14 @@ function readTalk(db: DatabaseSync, repo: string, i: GitHubIssue, talk: Comment[
  * Keep an issue as GitHub gave it. `baseline`: the first fetch of what was just followed, so it
  * counts as seen (following a repository doesn't make every issue in it new).
  */
-function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean, me: string | null = null) {
-  keep(db, repo, i, baseline);
+function upsert(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean, me: string | null = null, sample = false) {
+  keep(db, repo, i, baseline, sample);
   // get_issue (or save_issues) gave the comments themselves: what they say decides whether it needs the owner.
   if (Array.isArray(i.comments) && me) readTalk(db, repo, i, i.comments, me);
 }
 
-function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean) {
+/** `sample`: written by a sample replay. An issue kept again by any other call is the owner's from then on. */
+function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean, sample = false) {
   const milestone = typeof i.milestone === "string" ? i.milestone : (i.milestone?.title ?? null);
   const labels = JSON.stringify(i.labels ?? []);
   const comments = i.comment_count ?? (Array.isArray(i.comments) ? i.comments.length : i.comments) ?? 0;
@@ -189,18 +192,19 @@ function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean)
     // list_issues doesn't say why an issue was closed: what get_issue said stays while the state does.
     const reason = i.state_reason !== undefined ? i.state_reason : known.state === state ? known.state_reason : null;
     db.prepare(
-      "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ? WHERE repo = ? AND number = ?",
-    ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, repo, i.number);
+      "UPDATE issues SET title = ?, state = ?, state_reason = ?, author = ?, labels = ?, milestone = ?, comments = ?, created_at = COALESCE(?, created_at), updated_at = ?, closed_at = ?, url = COALESCE(?, url), fetched_at = ?, sample = MIN(sample, ?) WHERE repo = ? AND number = ?",
+    ).run(i.title, state, reason, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at, sample ? 1 : 0, repo, i.number);
     if (i.pull_request !== undefined) db.prepare("UPDATE issues SET pull_request = ? WHERE repo = ? AND number = ?").run(i.pull_request ? 1 : 0, repo, i.number);
     return;
   }
   db.prepare(
     `INSERT INTO issues (repo, number, title, state, state_reason, author, labels, milestone, comments, created_at, updated_at, closed_at, url, fetched_at,
-       seen_state, seen_title, seen_labels, seen_comments, seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       seen_state, seen_title, seen_labels, seen_comments, seen_at, sample)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     repo, i.number, i.title, state, i.state_reason ?? null, i.author ?? null, labels, milestone, comments, i.created_at ?? null, i.updated_at ?? null, i.closed_at ?? null, i.url ?? null, at,
     ...(baseline ? [state, i.title, labels, comments, at] : [null, null, null, null, null]),
+    sample ? 1 : 0,
   );
   if (i.pull_request) db.prepare("UPDATE issues SET pull_request = 1 WHERE repo = ? AND number = ?").run(repo, i.number);
 }
@@ -209,8 +213,15 @@ function keep(db: DatabaseSync, repo: string, i: GitHubIssue, baseline: boolean)
 const firstFetch = (db: DatabaseSync, repo: string, number: number) =>
   ((db.prepare("SELECT refreshed_at FROM follows WHERE repo = ? AND number = ?").get(repo, number) as { refreshed_at: string | null } | undefined)?.refreshed_at ?? null) === null;
 
-const follow = (db: DatabaseSync, repo: string, number: number) =>
-  db.prepare("INSERT INTO follows (repo, number, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(repo, number, now());
+/** `sample`: a follow the sample data made. One the owner makes again is theirs from then on. */
+const follow = (db: DatabaseSync, repo: string, number: number, sample = false) =>
+  db.prepare("INSERT INTO follows (repo, number, added_at, sample) VALUES (?, ?, ?, ?) ON CONFLICT (repo, number) DO UPDATE SET sample = MIN(sample, excluded.sample)").run(repo, number, now(), sample ? 1 : 0);
+
+/**
+ * What Remove sample data deletes: the issues, follows and login the sample data wrote. A sample follow with an issue
+ * of the owner's in its repository stays, unmarked, as that issue hangs on it.
+ */
+const SAMPLE_FOLLOWS = "follows WHERE sample = 1 AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.repo = follows.repo AND i.sample = 0)";
 
 /** What the GitHub connection said when a call failed, its own words. */
 const said = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 300);
@@ -335,14 +346,14 @@ const TONE: Record<Change["kind"], string> = { new: "new", closed: "closed", reo
 export const operations = {
   async "follow_repo@1"(input: { repo: string }, ctx: Ctx) {
     const repo = repoKey(input.repo);
-    follow(ctx.db, repo, 0);
+    follow(ctx.db, repo, 0, ctx.sample);
     const r = await fetchFollow(ctx, repo, 0);
     return { follows: [r], changed: changedCount(ctx.db) };
   },
 
   async "follow_issue@1"(input: { repo: string; number: number }, ctx: Ctx) {
     const repo = repoKey(input.repo);
-    follow(ctx.db, repo, input.number);
+    follow(ctx.db, repo, input.number, ctx.sample);
     const r = await fetchFollow(ctx, repo, input.number);
     return { follows: [r], changed: changedCount(ctx.db) };
   },
@@ -361,7 +372,8 @@ export const operations = {
     const repo = input.repo ? repoKey(input.repo) : null;
     // The stalest first, and none started once the time is mostly spent: a call has 30 s, and the ones not reached
     // are the first the next refresh reads.
-    const all = ctx.db.prepare("SELECT repo, number FROM follows ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
+    // A follow from the sample data is made up, and isn't on GitHub: it isn't fetched, so it shows no error.
+    const all = ctx.db.prepare("SELECT repo, number FROM follows WHERE sample = 0 ORDER BY refreshed_at IS NOT NULL, refreshed_at, number = 0 DESC, repo, number").all() as { repo: string; number: number }[];
     const wholes = new Set(all.filter((f) => f.number === 0).map((f) => f.repo));
     const out = [];
     const started = Date.now();
@@ -384,13 +396,14 @@ export const operations = {
     return operations["save_issues@2"](input, ctx);
   },
 
-  "save_issues@2"(input: { repo: string; issues: GitHubIssue[]; me?: string }, { db }: Ctx) {
+  "save_issues@2"(input: { repo: string; issues: GitHubIssue[]; me?: string }, { db, sample }: Ctx) {
     const repo = repoKey(input.repo);
-    follow(db, repo, 0);
+    follow(db, repo, 0, sample);
     const baseline = firstFetch(db, repo, 0);
-    if (input.me) setLogin(db, input.me);
-    const me = (db.prepare("SELECT value FROM settings WHERE key = 'me'").get() as { value: string } | undefined)?.value ?? null;
-    for (const i of input.issues) upsert(db, repo, i, baseline, me);
+    if (input.me) setLogin(db, input.me, sample);
+    // A login the sample data gave counts only for the sample data.
+    const me = (db.prepare("SELECT value FROM settings WHERE key = 'me' AND (sample = 0 OR ?)").get(sample ? 1 : 0) as { value: string } | undefined)?.value ?? null;
+    for (const i of input.issues) upsert(db, repo, i, baseline, me, sample);
     db.prepare("UPDATE follows SET refreshed_at = ?, error = NULL WHERE repo = ? AND number = 0").run(now(), repo);
     return { saved: input.issues.length, changed: changedCount(db) };
   },
@@ -401,6 +414,8 @@ export const operations = {
     const was = (db.prepare("SELECT priority, note FROM notes WHERE repo = ? AND number = ?").get(repo, input.number) as { priority: Priority | null; note: string } | undefined) ?? { priority: null, note: "" };
     const priority = input.priority === undefined ? was.priority : input.priority;
     const note = input.note === undefined ? was.note : input.note.trim();
+    // A sample issue with your priority or note on it is yours from then on: Remove sample data leaves it.
+    db.prepare("UPDATE issues SET sample = 0 WHERE repo = ? AND number = ?").run(repo, input.number);
     db.prepare("INSERT INTO notes (repo, number, priority, note, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (repo, number) DO UPDATE SET priority = excluded.priority, note = excluded.note, updated_at = excluded.updated_at").run(
       repo, input.number, priority, note, now(),
     );
@@ -415,6 +430,23 @@ export const operations = {
     const at = now();
     const marked = db.prepare(`UPDATE issues SET seen_state = state, seen_title = title, seen_labels = labels, seen_comments = comments, seen_at = ?, cleared_at = ?, needs_why = NULL, needs_at = NULL ${where}`).run(at, at, ...args).changes;
     return { marked: Number(marked) };
+  },
+
+  "sample_rows@1"(_input: unknown, { db }: Ctx) {
+    const n = (from: string) => Number((db.prepare(`SELECT COUNT(*) AS n FROM ${from}`).get() as { n: number }).n);
+    // Follows and issues, as the page shows them: the made-up login goes with them, uncounted.
+    return { rows: n("issues WHERE sample = 1") + n(SAMPLE_FOLLOWS) };
+  },
+
+  "remove_sample_data@1"(_input: unknown, { db }: Ctx) {
+    return db.transaction(() => {
+      const issues = Number(db.prepare("DELETE FROM issues WHERE sample = 1").run().changes);
+      // A sample follow with an issue of yours in its repository stays, as yours.
+      db.prepare("UPDATE follows SET sample = 0 WHERE sample = 1 AND EXISTS (SELECT 1 FROM issues i WHERE i.repo = follows.repo)").run();
+      const follows = Number(db.prepare("DELETE FROM follows WHERE sample = 1").run().changes);
+      db.prepare("DELETE FROM settings WHERE sample = 1").run();
+      return { removed: issues + follows, follows, issues };
+    });
   },
 
   "list_follows@1"(_input: unknown, { db }: Ctx) {

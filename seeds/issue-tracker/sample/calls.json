@@ -1,0 +1,25 @@
+[
+  {"operation": "save_issues", "version": 2, "input": {"repo": "acme/garden-app", "me": "robin-gardens", "issues": [
+    {"number": 14, "title": "Watering reminder fires twice", "state": "open", "author": "robin-gardens", "labels": ["bug"], "created_at": "2026-12-19T08:30:00Z", "updated_at": "2026-12-22T09:14:00Z",
+     "body": "Since the last update every reminder comes twice, a minute apart.",
+     "comments": [{"author": "mira-k", "body": "Seeing this too on Android. @robin-gardens could it be the time zone change?", "created_at": "2026-12-22T09:14:00Z"}]},
+    {"number": 15, "title": "Add a frost warning", "state": "open", "author": "jonas-b", "labels": ["enhancement"], "created_at": "2026-12-18T17:02:00Z", "updated_at": "2026-12-24T07:45:00Z",
+     "body": "A heads-up the evening before a frost, for plants that live outside.",
+     "comments": [{"author": "robin-gardens", "body": "I can take this one after the holidays.", "created_at": "2026-12-20T10:00:00Z"}, {"author": "jonas-b", "body": "The weather service has a frost index, maybe use that.", "created_at": "2026-12-24T07:45:00Z"}]},
+    {"number": 16, "title": "Plant photos load slowly in the list", "state": "open", "author": "mira-k", "labels": ["performance"], "comments": 2, "created_at": "2026-12-15T12:00:00Z", "updated_at": "2026-12-21T16:20:00Z"},
+    {"number": 17, "title": "Group plants by room", "state": "open", "author": "mira-k", "labels": ["enhancement"], "pull_request": true, "created_at": "2026-12-21T14:10:00Z", "updated_at": "2026-12-26T19:30:00Z",
+     "body": "Adds a room to each plant and groups the list by it.",
+     "comments": [{"author": "robin-gardens", "body": "Looks good, one question about the empty room.", "created_at": "2026-12-23T11:00:00Z"}, {"author": "mira-k", "body": "Answered, and pushed a fix for the empty room.", "created_at": "2026-12-26T19:30:00Z"}]},
+    {"number": 12, "title": "Crash when a plant has no photo", "state": "closed", "state_reason": "completed", "author": "jonas-b", "labels": ["bug"], "comments": 3, "created_at": "2026-12-02T09:00:00Z", "updated_at": "2026-12-10T15:00:00Z", "closed_at": "2026-12-10T15:00:00Z"}
+  ]}},
+  {"operation": "save_issues", "version": 2, "input": {"repo": "acme/garden-docs", "issues": [
+    {"number": 3, "title": "Explain how reminders are worked out", "state": "open", "author": "robin-gardens", "labels": ["docs"], "comments": 1, "created_at": "2026-12-11T10:00:00Z", "updated_at": "2026-12-17T08:00:00Z"},
+    {"number": 4, "title": "Screenshots are out of date", "state": "open", "author": "mira-k", "labels": ["docs"], "created_at": "2026-12-20T09:00:00Z", "updated_at": "2026-12-26T08:12:00Z",
+     "body": "The screenshots still show the old plant list.",
+     "comments": [{"author": "jonas-b", "body": "@robin-gardens do you have the new ones from the group-by-room work?", "created_at": "2026-12-26T08:12:00Z"}]}
+  ]}},
+  {"operation": "save_issues", "version": 2, "input": {"repo": "acme/garden-app", "issues": [
+    {"number": 16, "title": "Plant photos load slowly in the list", "state": "open", "author": "mira-k", "labels": ["performance", "good first issue"], "comments": 4, "created_at": "2026-12-15T12:00:00Z", "updated_at": "2026-12-27T10:05:00Z"},
+    {"number": 18, "title": "Dark mode for the calendar", "state": "open", "author": "jonas-b", "labels": ["enhancement"], "comments": 0, "created_at": "2026-12-27T13:40:00Z", "updated_at": "2026-12-27T13:40:00Z"}
+  ]}}
+]
