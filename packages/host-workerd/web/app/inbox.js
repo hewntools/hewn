@@ -238,7 +238,7 @@ async function renderInbox() {
         { class: "grow" },
         h("span", { class: "title" }, n.title),
         // A call that waits names where it came from with the app's glyph (#782's review).
-        h("span", { class: `small muted ${n.command ? "" : "clip-1"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : n.detail),
+        h("span", { class: `small muted ${n.command ? "" : "clip-1 inbox-detail"}` }, n.kind === "confirmation" && n.operation && !callerOf(n, all, { words: cadenceWords }).agent ? [opWords(n.operation), " ", ...callerOf(n, all, { words: cadenceWords }).from, " waits for you"] : n.detail),
         // Only a terminal can do it (Claude Code's sign-in): the command, whole, to copy without opening the row.
         n.command && h("div", { class: "inbox-command", onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, commandBlock(n.command)),
       ),

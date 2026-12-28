@@ -607,6 +607,8 @@ dialog .sheet-steps { flex-wrap: wrap; }
 .inbox-panel .inbox-row.usage-ask > .row { margin-left: calc(8px + var(--s3)); }
 .inbox-panel hr { width: auto; }
 .blocking-banner .dot { flex: none; }
+/* On a phone an Inbox line wraps to two lines before it's cut, so what to do after the fact still shows (the steward on round 2). */
+@media (max-width: 640px) { .inbox-detail.clip-1 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } }
 
 /* F4 Edit Home */
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
