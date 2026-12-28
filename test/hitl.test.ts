@@ -449,7 +449,7 @@ describe("changing a hitl or a second secret", () => {
     assert.deepEqual(contractBreaks(hitl, deletes), ["extra@1: sideEffect changed write -> destructive"]);
   });
 
-  test("on Full auto, a second secret given to more operations, no longer optional, or new waits for the owner", async () => {
+  test("in Auto Mode, a second secret given to more operations, no longer optional, or new waits for the owner", async () => {
     for (const [what, edit] of [
       ["given to health too", (m: any) => m.requires.secrets[1].operations.push("health@1")],
       ["no longer optional", (m: any) => delete m.requires.secrets[1].optional],

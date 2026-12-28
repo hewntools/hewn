@@ -104,7 +104,7 @@ function firstLine(c, names = {}) {
   const shelf = names.shelf ?? [];
   const link = (id) => {
     const x = shelf.find((t) => t.id === id);
-    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
+    return x ? h("a", { class: "hub-card-first", href: `${HEWNS_TOOLS}/${enc(id)}${names.guide ? `?${GUIDE}` : ""}` }, toolRef(id, names), x.kind === "connection" ? " connection" : "") : toolRef(id, names);
   };
   // As andList joins them: "A, B and C", each comma kept with the name before it.
   const ns = c.missing.map(link);
@@ -142,7 +142,7 @@ function hubCard(c, { modelReady = true, names, guide = false } = {}) {
     const why = waits ? h("p", { class: "small warn-text hub-card-why", id: `hub-first-${c.id}`, role: "status", hidden: true }, ...firstLine(c, names)) : null;
     const button = installButton({ class: "sm hub-card-install", "aria-label": `Install ${c.name}`, ...(waits ? { "aria-disabled": "true", title: firstWords(c, names?.shelf), "aria-describedby": why.id } : {}) });
     // One sheet for a double tap: the second waits for the first to open.
-    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, { open: guide }).catch(fail)));
+    button.addEventListener("click", waits ? () => (why.hidden = false) : oneAtATime(() => installFromHub(c.id, guidedInstall(c, guide)).catch(fail)));
     install = { why, button };
   }
   // The card is a box, its name the link (stretched over the whole card), so Install can sit in it as a button of its own.
@@ -171,10 +171,15 @@ async function modelIsReady() {
 }
 
 /** Stage an Official tool and open the install sheet (Hewn's reading ships with it; a name you have already is offered as "<name> 2"). `open`: the tool opens once it's installed (Get started's way in). */
-async function installFromHub(id, { open = false } = {}) {
+async function installFromHub(id, { open = false, guide = false } = {}) {
   const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  return installSheet(preview, { from: "Official App", open });
+  return installSheet(preview, { from: "Official App", open, guide });
 }
+/**
+ * How Install goes from Get started: an app opens once it's live (and takes Get started on past its door); a connection,
+ * which waits for its secret, only keeps the way back to Get started.
+ */
+const guidedInstall = (t, guide) => (!guide ? {} : t.kind === "connection" ? { guide: true } : { open: true });
 
 /** Get started's way into Official Tools (#488): its address asks for it, and Get started is there to go back to. */
 const GET_STARTED = "get-started";
@@ -190,22 +195,26 @@ async function hubPage(q) {
   const here = stillHere();
   page(TO_NEW, 960, skeleton("30%", "90%", "90%"));
   const [{ tools }, modelReady, all] = await Promise.all([api("/hub"), modelIsReady(), caps().catch(() => new Map())]);
-  const names = { all, shelf: tools };
   if (!here()) return;
   const guide = guided(q, all);
-  // Under Get started's card, the grid holds tools to try, each with a screen: not Get started itself (it's the card
-  // above it), not a connection (it holds a service's sign-in, and opens from Connections), and not one that needs a
-  // tool you don't have yet (Issue Tracker without GitHub's connection): its Install would wait.
-  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED && t.kind !== "connection" && !t.missing.length) : tools;
+  // `guide`: the links on a card keep the way back to Get started.
+  const names = { all, shelf: tools, guide: !!guide };
+  // Under Get started's card, every Official App but Get started itself (it's the card above it): the apps, then the
+  // connections in a group of their own (round 2). One that needs another first says so on its card, as anywhere.
+  const listed = guide ? tools.filter((t) => t.id !== GET_STARTED) : tools;
   let filter = q?.get("tag") ?? "all";
   let text = "";
   let at = 0;
   const grid = h("div", { class: "hub-grid" });
+  // From Get started: the connections' own group, under the apps, with no paging (all of them show).
+  const connGrid = h("div", { class: "hub-grid" });
+  const connGroup = h("section", { class: "hub-group", "aria-labelledby": "hub-conn-h", hidden: true }, h("h2", { id: "hub-conn-h" }, "Connections"), connGrid);
   const paging = h("div", { class: "row between hub-paging" });
   const chips = h("div", { class: "row tight wrap grow" });
   // Popular tags: the ones on the most tools.
   const counts = new Map();
-  for (const t of listed) for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  // From Get started, the apps' tags: the connections' would push them out of the six.
+  for (const t of listed) if (!guide || t.kind !== "connection") for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   const popular = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6).map(([t]) => t);
   const search = h("input", { type: "search", class: "grow", placeholder: `Search ${listed.length} apps`, "aria-label": "Search Official Apps" });
   search.addEventListener("input", () => ((text = search.value.trim().toLowerCase()), (at = 0), draw()));
@@ -213,7 +222,18 @@ async function hubPage(q) {
   const draw = () => {
     put(chips, chip("all", "All"), h("button", { class: `chip plain ${filter === "official" ? "selected" : ""}`, onclick: () => ((filter = "official"), (at = 0), draw()) }, brandTile(16), "Official"), popular.length > 0 && h("span", { class: "chip-divider" }), popular.map((t) => chip(t, t)));
     const shown = listed.filter((t) => (filter === "all" || filter === "official" ? true : t.tags.includes(filter)) && (!text || `${t.name} ${t.line} ${t.tags.join(" ")}`.toLowerCase().includes(text)));
-    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map((c) => hubCard(c, { modelReady, names, guide: !!guide })) : h("div", { class: "muted hub-none" }, "None of the Official Apps matches that."));
+    const card = (c) => hubCard(c, { modelReady, names, guide: !!guide });
+    const none = h("div", { class: "muted hub-none" }, "None of the Official Apps matches that.");
+    if (guide) {
+      const apps = shown.filter((t) => t.kind !== "connection");
+      const conns = shown.filter((t) => t.kind === "connection");
+      put(grid, apps.length ? apps.map(card) : conns.length ? null : none);
+      grid.hidden = !apps.length && !!conns.length;
+      put(connGrid, conns.map(card));
+      connGroup.hidden = !conns.length;
+      return put(paging);
+    }
+    put(grid, shown.length ? shown.slice(at, at + PER_PAGE).map(card) : none);
     const pages = shown.length > PER_PAGE;
     put(
       paging,
@@ -229,6 +249,7 @@ async function hubPage(q) {
     h("div", { class: "row hub-head" }, h("h1", { class: "flush" }, "Official Apps"), search, installButton({ onclick: () => installFromFileOrLink().catch(fail) }, "Install from a file or link…")),
     h("div", { class: "row" }, chips),
     grid,
+    guide && connGroup,
     paging,
   );
 }
@@ -257,7 +278,7 @@ async function hubToolPage(id, q) {
   const mine = t.installedAs && all.find((c) => c.id === t.installedAs);
   // The screen sets out the tool with its widget; the widget alone only when there's no screen.
   const shots = t.images.includes("screen") ? ["screen"] : t.images.filter((n) => n === "widget");
-  const install = oneAtATime(() => installFromHub(t.id, { open: guide }).catch(fail));
+  const install = oneAtATime(() => installFromHub(t.id, guidedInstall(t, guide)).catch(fail));
   // Q5 its source: the install sheet's code browser, on the tool as it ships.
   const source = () => sourceSheet(t, { code: `/hub/${enc(t.id)}/code` }).catch(fail);
   // The tools it names, by name with their glyphs.
@@ -289,7 +310,7 @@ async function hubToolPage(id, q) {
         mine ? h("span", { class: "row tight" }, installButton({ onclick: install }, "Install a copy"), h("button", { class: "primary lg", onclick: () => openCapability(mine).catch(fail) }, "Open")) : installButton({ class: "primary lg", onclick: install, disabled: t.missing.length > 0 }),
       ),
       // A tool it calls that you don't have: installed first, so Install waits.
-      !mine && t.missing.length > 0 && firstNotice(t.missing),
+      !mine && t.missing.length > 0 && firstNotice(t.missing, undefined, { guide }),
       h(
         "div",
         { class: "hub-cols" },
