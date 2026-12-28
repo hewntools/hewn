@@ -108,12 +108,12 @@ function timeZoneSheet(current) {
   const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [current];
   return formSheet({
     title: "Time zone",
-    sub: "New schedules run in this time zone, and the ones you already have keep theirs.",
+    sub: [h("div", {}, "New schedules run in this time zone."), h("div", {}, "Schedules you already have keep their own time zone.")],
     build: (close) => {
       const select = h("select", { "aria-label": "Time zone" }, zones.map((z) => [z, zoneWords(z)]).sort(([, a], [, b]) => a.localeCompare(b)).map(([z, w]) => h("option", { value: z, selected: z === current }, w)));
       return [
         h("label", { class: "field" }, h("span", { class: "label" }, "Time zone"), select),
-        h("button", { class: "link self-start", onclick: () => (select.value = browserZone()) }, `Use the browser time zone (${zoneWords(browserZone())})`),
+        h("button", { class: "link self-start zone-use", onclick: () => (select.value = browserZone()) }, `Use the browser time zone: ${zoneWords(browserZone())}`),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), h("button", { class: "primary", onclick: () => (close(), saveSettings({ timeZone: select.value }, `Time zone: ${zoneWords(select.value)}`)) }, "Save")),
       ];
     },
@@ -189,7 +189,7 @@ function datesSheet(current) {
 function runsOnSheet(current, keySet) {
   const CHOICES = [
     ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
-    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic, best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
+    ["key", "Your Anthropic secret", keySet ? ["Use it for builds that agents start while you're away.", "Anthropic bills each build."] : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
     title: "Runs on",
@@ -197,7 +197,7 @@ function runsOnSheet(current, keySet) {
     build: (close) => {
       const radios = CHOICES.map(([value, text, sub]) => {
         const r = h("input", { type: "radio", name: "runs-on", value, checked: value === current, disabled: value === "key" && !keySet && current !== "key", "aria-label": text });
-        return { value, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small faint" }, sub)), r) };
+        return { value, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), [sub].flat().map((line) => h("span", { class: "small faint" }, line))), r) };
       });
       const save = h("button", { class: "primary" }, "Save");
       save.addEventListener("click", () => {
@@ -406,7 +406,7 @@ async function remoteSection() {
         remote.passkeys.map((p) => setting(p.name, `${p.works ? "Passkey" : `For ${p.host}, not the current address`}, added ${ago(p.createdAt)}, last used ${p.lastUsedAt ? ago(p.lastUsedAt) : "never"}`, h("button", { class: "sm ghost danger", onclick: removePasskey(p) }, "Remove"))),
         !remote.passkeys.length && setting("None yet", settings?.hosted ? "Added on the device that uses them: sign in there from your account, then add one." : remote.url ? `Added on the device that uses them: sign in there with ${CLI} open --print, then add one.` : "Passkeys work on the public address."),
         // Not once this browser has one for this address (made here, or signed in with).
-        remote.here === "public" && passkeysSupported() && !remote.passkeys.some((p) => p.works && knownPasskeys().includes(p.id)) && setting("Add a passkey", "On this device: it signs in with Face ID, a fingerprint or the screen lock", h("button", { class: "sm", onclick: addHere }, "Add passkey")),
+        remote.here === "public" && passkeysSupported() && !remote.passkeys.some((p) => p.works && knownPasskeys().includes(p.id)) && setting("Add a passkey", "On this device, you sign in with Face ID, a fingerprint or the screen lock", h("button", { class: "sm", onclick: addHere }, "Add passkey")),
       ),
     h(
       "div",
