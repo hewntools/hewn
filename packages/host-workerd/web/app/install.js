@@ -10,7 +10,7 @@ import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
-import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
+import { afterWait, OPEN_WAIT_MS, pastDoorSave, settled } from "./install-wait.js";
 import { titleCase } from "./models.js";
 import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
@@ -489,17 +489,17 @@ async function installSheet(p, opts = {}) {
           // One of the three apps Get started offers becomes the app its steps are about (ready-<id>).
           if (!stay) {
             if (open) {
-              // Get started goes past its door only while the owner is still on the path this install started on: one who
-              // went back and picked another since stays there (save_progress sets the path and the screen).
+              // Get started goes past its door only while the owner is still where this install started (pastDoorSave):
+              // one who went on, or picked another path, since stays there (save_progress sets the path and the screen).
               const gs = (operation, input = {}) => api(`/capabilities/${GET_STARTED}/invoke`, { method: "POST", body: { operation, operationVersion: 1, input } });
-              const startedOn = gs("get_progress").then((r) => r.result?.path ?? null, () => undefined);
+              const where = () => gs("get_progress").then((r) => ({ path: r.result?.path ?? null, screen: r.result?.screen ?? null }), () => undefined);
+              const startedOn = where();
               let saved = null;
               const save = () =>
                 (saved ??= (async () => {
                   const at = await startedOn;
-                  const now = at === undefined ? undefined : await gs("get_progress").then((r) => r.result?.path ?? null, () => undefined);
-                  if (now !== undefined && now !== at) return;
-                  await gs("save_progress", { path: "ready", screen: "agent", done: [`ready-${p.id}`] });
+                  const next = pastDoorSave(at, at === undefined ? undefined : await where(), p.id);
+                  if (next) await gs("save_progress", next);
                 })().catch(() => {}));
               pastDoor.set(b.buildId, { save, saved: () => saved });
               settled(() => api(`/builds/${enc(b.buildId)}`), READY_WAIT_MS, { every: 1000 }).then((done) => (done?.status === "promoted" ? save() : pastDoor.delete(b.buildId)));
