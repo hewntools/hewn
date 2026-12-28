@@ -1553,7 +1553,7 @@ describe("seeds", () => {
           assert.deepEqual(
             preview.lines.map((l: { tool: string; id: string; text: string; on: boolean }) => [l.tool, l.id, l.text, l.on]),
             [
-              ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
+              ["habits", "yesterday", "Yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
               ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).", true],
             ],
@@ -1561,9 +1561,9 @@ describe("seeds", () => {
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal(briefs()[0].parse_mode, "HTML");
-          assert.equal(sent.text, `${heading()}\n\nHabits\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(sent.text, `${heading()}\n\nHabits\n• Yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();

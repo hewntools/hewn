@@ -172,10 +172,10 @@ export const operations = {
         id: "yesterday",
         label: "How yesterday went",
         text: (count === habits.length
-          ? `Habits yesterday: all ${habits.length} done.`
+          ? `Yesterday: all ${habits.length} done.`
           : count === 0
-            ? `Habits yesterday: none of ${habits.length} done.`
-            : `Habits yesterday: ${count} of ${habits.length} done. Missed: ${missed.map((h) => h.name).join(", ")}.`
+            ? `Yesterday: none of ${habits.length} done.`
+            : `Yesterday: ${count} of ${habits.length} done. Missed: ${missed.map((h) => h.name).join(", ")}.`
         ).slice(0, 300),
       });
     // Streaks as of today: a habit not checked in yet today still has yesterday's run.
