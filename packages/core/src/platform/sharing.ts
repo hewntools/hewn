@@ -113,7 +113,7 @@ export type CallEffect = "read" | "write" | "destructive" | null;
  * What the calls to another tool do, as the install sheet's row tags it: the most any of them does (read, write,
  * destructive), the same words the Operations fold under it shows. Null (Use) where any of them is unknown.
  */
-const rowEffect = (ops: CallOp[]): CallEffect => (ops.length && ops.every((o) => o.kind) ? EFFECT_RANK[Math.max(...ops.map((o) => EFFECT_RANK.indexOf(o.kind as (typeof EFFECT_RANK)[number])))] : null);
+const rowEffect = (ops: CallOp[]): CallEffect => (ops.every((o) => o.kind) ? EFFECT_RANK[Math.max(0, ...ops.map((o) => EFFECT_RANK.indexOf(o.kind as (typeof EFFECT_RANK)[number])))] : null);
 
 /** One call to another tool, as the install sheet lists it: what it does, and its description (null where nothing says). */
 export interface CallOp {
