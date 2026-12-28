@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 8,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -37,7 +37,7 @@
       "date": "2026-12-28"
     },
     {
-      "version": 8,
+      "version": 7,
       "line": "Suggest lines from your other apps, and see when the last brief went",
       "date": "2026-12-28"
     }
