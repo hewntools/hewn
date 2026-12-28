@@ -1,5 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 "use strict";
+
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
 (() => {
   const app = document.getElementById("app");
   const toasts = document.getElementById("toasts");
@@ -798,7 +813,7 @@
     if (!el.firstChild) el.innerHTML = `<footer class="foot"><p class="fetched"></p><button type="button" class="sm" data-act="refresh">Refresh</button><p class="visually-hidden" role="status"></p></footer>`;
     const at = S.tonight ? Date.parse(S.tonight.fetched_at) : NaN;
     // Only a line that needs you: a sample forecast (#884), or a read older than twice the schedule.
-    el.querySelector(".fetched").textContent = S.tonight?.sample ? "This is a sample forecast until the forecast is read." : Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${fetchedText(S.tonight.fetched_at)}.` : "";
+    el.querySelector(".fetched").textContent = S.tonight?.sample ? "This is a sample forecast until the forecast is read." : Number.isFinite(at) && Date.now() - at > 2 * SCHEDULE_MS ? `Forecast read ${readAgo(S.tonight.fetched_at)}.` : "";
     const on = S.fetch === "fetching";
     const button = el.querySelector("button");
     button.setAttribute("aria-disabled", String(on));

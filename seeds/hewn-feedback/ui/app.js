@@ -2,6 +2,21 @@
 (() => {
   "use strict";
 
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const fmtDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone });
@@ -476,13 +491,7 @@
   function drawFetched(github) {
     // When GitHub was last read through (read_at), past twice the schedule: under a failed read's notice too.
     const at = github.read_at ? Date.parse(github.read_at) : 0;
-    $("fetched").textContent = at && Date.now() - at > 2 * LOOK_EVERY_MS ? `GitHub read ${ago(at)}.` : "";
-  }
-  function ago(at) {
-    const min = Math.round((Date.now() - at) / 60000);
-    if (min < 60) return `${Math.max(1, min)} min ago`;
-    const hours = Math.round(min / 60);
-    return hours < 24 ? `${hours} h ago` : `on ${fmtDay.format(new Date(at))}`;
+    $("fetched").textContent = at && Date.now() - at > 2 * LOOK_EVERY_MS ? `GitHub read ${readAgo(at)}.` : "";
   }
   function renderGithub(github) {
     const box = $("github");

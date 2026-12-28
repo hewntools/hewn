@@ -2,6 +2,21 @@
 (() => {
   "use strict";
 
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -66,14 +81,6 @@
   };
   // The link out (#681's pattern): Todoist's own mark with the open-in-new icon; its label says where it goes.
   const OUT = `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.39.014.512-.18.105-8.026 4.618-8.333 4.795-.311.18-.69.181-1 .002C5.196 11.175 0 8.15 0 8.15v2.83l4.098 2.38c.31.18.694.177 1.004 0 .26-.148 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.39.014.511-.18.106-8.026 4.619-8.333 4.795-.311.18-.69.182-1 .002C5.196 14.31 0 11.284 0 11.284v2.83l4.098 2.38c.31.18.694.177 1.004 0 .26-.148 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.39.014.511-.18.106-8.026 4.619-8.333 4.795-.311.18-.69.182-1 .002C5.196 17.443 0 14.418 0 14.418V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z"/></svg><svg class="ne" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg>`;
-  /** How long ago Todoist was read, in words. */
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtShort.format(new Date(at))}`;
-  }
 
   function row(t) {
     const p = t.priority >= 2 ? ` p${5 - t.priority}` : "";
@@ -129,7 +136,7 @@
     $("calm").hidden = blank || unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
     // Only a line that needs you: a sample list, or a read older than twice the schedule.
-    $("fetched").textContent = data.saved ? "These are sample tasks until Todoist is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Todoist read ${ago(data.refreshed_at)}.` : "";
+    $("fetched").textContent = data.saved ? "These are sample tasks until Todoist is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Todoist read ${readAgo(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
     const said = BEFORE[data.error] ?? data.error;

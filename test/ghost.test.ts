@@ -192,12 +192,12 @@ export const operations = {
     } finally {
       t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
     }
-    // Ghost breaks (a 500): the connection's reason, its first sentence.
+    // Ghost breaks (a 500): nothing the owner can act on, so the fallback.
     const before = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
       new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
     try {
-      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request.", "plain words: Ghost's own message goes to the log");
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't be read.", "the fallback: Ghost's own message goes to the log");
       // No Ghost site at the address (a 404): the connection says to check it.
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
         new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? new Response("", { status: 404 }) : before(input, init)) as typeof fetch;

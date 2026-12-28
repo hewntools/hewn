@@ -45,8 +45,10 @@ function ownReason(m: string): string | null {
   const from = m.slice(at).replace(/^: /, "");
   const first = from.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? from;
   // Plain words only: what follows a colon is Ghost's own message or an address ("Ghost couldn't take the request:
-  // Internal error…"), which goes to the log, not the notice.
+  // Internal error…"), which goes to the log, not the notice. A request Ghost couldn't take says nothing the owner can
+  // act on: it is the fallback (DS › Refresh: refused, a limit, can't reach, else "couldn't be read").
   if (first.startsWith("The request wasn't sent")) return "The request to Ghost wasn't sent.";
+  if (first.startsWith("Ghost couldn't take the request")) return null;
   const colon = first.indexOf(": ");
   const plain = colon < 0 ? first : `${first.slice(0, colon)}.`;
   return plain.length > 240 ? `${plain.slice(0, 239).trimEnd()}…` : plain;

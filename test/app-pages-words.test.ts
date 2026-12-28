@@ -3,6 +3,7 @@
 // and a call that fails shows one plain line, not the operation's name and the raw error. A line of the app's own that
 // says what to do (a photo that's too large, a secret Garmin refused) comes through as it is.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { findBrowser, launchBrowser, PHONE, serveCandidate, type Screen } from "@hewntools/cli/visual.ts";
@@ -417,7 +418,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
         "GitHub refused the GitHub secret (Token). | 1 | true",
       );
       // Under the notice, the foot says when GitHub was last read through: a look that failed just now doesn't count.
-      assert.match(await page.eval<string>(`document.querySelector("#fetched").textContent`), /^GitHub read on .+\.$/);
+      assert.match(await page.eval<string>(`document.querySelector("#fetched").textContent`), /^GitHub read 3 days ago\.$/);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
@@ -640,5 +641,28 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       await b.close();
       await site.close();
     }
+  });
+});
+
+describe("the line at the foot after a Refresh: one way to say how long ago, in every app (DS › Refresh)", () => {
+  const APPS = ["garmin-trend", "todoist-today", "notion-backlog", "issue-tracker", "hewn-feedback", "ghost-deck", "aurora-watch"];
+  const source = (app: string) => {
+    const s = readFileSync(resolve(import.meta.dirname, "..", "seeds", app, "ui", "app.js"), "utf8");
+    const at = s.indexOf("  function readAgo(at) {");
+    assert.ok(at >= 0, `${app} has readAgo`);
+    return s.slice(at, s.indexOf("\n  }\n", at) + 4);
+  };
+
+  test("the same words in all seven: minutes, hours, days up to 6, then the day with no clock time", () => {
+    const one = source(APPS[0]);
+    for (const app of APPS) assert.equal(source(app), one, `${app} says it as the others do`);
+    const readAgo = new Function("globalThis", `${one}; return readAgo;`)({ hewn: { locale: "en-US", timeZone: "UTC" } }) as (at: number) => string;
+    const MIN = 60_000;
+    const back = (ms: number) => readAgo(Date.now() - ms);
+    assert.deepEqual(
+      [back(40 * MIN), back(60 * MIN), back(5 * 60 * MIN), back(24 * 60 * MIN), back(3 * 1440 * MIN), back(6 * 1440 * MIN)],
+      ["40 min ago", "1 hour ago", "5 hours ago", "1 day ago", "3 days ago", "6 days ago"],
+    );
+    assert.equal(readAgo(Date.UTC(2026, 0, 2, 17, 44)), "on Jan 2");
   });
 });

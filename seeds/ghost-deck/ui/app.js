@@ -2,6 +2,21 @@
 (() => {
   "use strict";
 
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -92,14 +107,6 @@
   }
   /** "1,240 words", in the owner's way of writing numbers. */
   const words = (n) => (Number.isInteger(n) ? `${new Intl.NumberFormat(globalThis.hewn?.locale).format(n)} ${n === 1 ? "word" : "words"}` : "");
-  /** How long ago Ghost was read, in words. */
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtShort().format(new Date(at))}`;
-  }
 
   /** The deck: a card per draft waiting, up to five, fanned; an empty outline when there are none. */
   function drawDeck(n) {
@@ -141,7 +148,7 @@
     $("more").hidden = rest <= 0;
     $("more").textContent = rest > 0 ? `${rest} older ${rest === 1 ? "draft is" : "drafts are"} in Ghost.` : "";
     // Only a line that needs you: posts not read from Ghost, or a read older than twice the schedule.
-    $("fetched").textContent = data.sample ? "These are sample posts until Ghost is read." : data.saved ? "These posts were saved here, not read from Ghost." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Ghost read ${ago(data.refreshed_at)}.` : "";
+    $("fetched").textContent = data.sample ? "These are sample posts until Ghost is read." : data.saved ? "These posts were saved here, not read from Ghost." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Ghost read ${readAgo(data.refreshed_at)}.` : "";
     // Sample posts, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
     const said = data.error ? (BEFORE[data.error] ?? data.error) : "";
     failed(data.sample && said === ACT[0] && !byHand ? "" : said);

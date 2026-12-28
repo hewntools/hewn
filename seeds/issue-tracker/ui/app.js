@@ -5,6 +5,21 @@
 (() => {
   "use strict";
 
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -114,7 +129,7 @@
     $("foot").hidden = state.follows.length === 0;
     // Only a line that needs you: sample issues, or a read older than twice the schedule, a day (Issue Tracker suggests none).
     const last = lastRead();
-    $("fetched").textContent = sampleOnly ? "These are sample issues until GitHub is read." : last && Date.now() - last > 2 * STALE_MS ? `GitHub read ${ago(last)}.` : "";
+    $("fetched").textContent = sampleOnly ? "These are sample issues until GitHub is read." : last && Date.now() - last > 2 * STALE_MS ? `GitHub read ${readAgo(last)}.` : "";
   }
 
   /** The lines kept before 0.5.0, each with its step: read as the line that replaced it until the next read. */
@@ -129,13 +144,6 @@
   const STALE_MS = 24 * 3600 * 1000;
   /** When GitHub was last read, by the follow read most recently; null before any. */
   const lastRead = () => Math.max(0, ...state.follows.map((x) => (x.refreshed_at ? new Date(x.refreshed_at).getTime() : 0))) || null;
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    return h < 24 ? `${h} h ago` : `on ${fmtWhen.format(new Date(at))}`;
-  }
 
   /** A read that failed as a whole (the call itself), shown until the next read: it stands over what the follows say. */
   let readFailed = false;

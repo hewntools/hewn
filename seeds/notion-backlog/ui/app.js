@@ -2,6 +2,21 @@
 (() => {
   "use strict";
 
+  /**
+   * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
+   * days up to 6, then the day with no clock time, in the owner's way of writing dates.
+   */
+  function readAgo(at) {
+    const ms = typeof at === "number" ? at : new Date(at).getTime();
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (min < 60) return `${Math.max(1, min)} min ago`;
+    const hours = Math.round(min / 60);
+    if (hours < 24) return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+    const days = Math.round(hours / 24);
+    if (days <= 6) return `${days} ${days === 1 ? "day" : "days"} ago`;
+    return `on ${new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: globalThis.hewn?.timeZone }).format(new Date(ms))}`;
+  }
+
   const $ = (id) => document.getElementById(id);
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -58,15 +73,6 @@
     setTimeout(() => t.remove(), 4500);
   }
 
-  function ago(at) {
-    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
-    if (min < 1) return "just now";
-    if (min < 60) return `${min} min ago`;
-    const h = Math.round(min / 60);
-    if (h < 24) return `${h} h ago`;
-    const d = Math.round(h / 24);
-    return d < 30 ? `${d} d ago` : `on ${fmtShort.format(new Date(at))}`;
-  }
   /** When an item was added: today, or its day in the locale's short date ("24 Dec"). */
   const added = (at) => (new Date(at).toDateString() === new Date().toDateString() ? "Added today" : `Added ${fmtShort.format(new Date(at))}`);
   /** A date property's value ("2026-12-30") in words; anything else as it is. */
@@ -186,7 +192,7 @@
     $("count").parentElement.hidden = blank;
     $("calm").hidden = blank || (data.refreshed_at === null && !data.saved) || data.count > 0;
     // Only a line that needs you: a sample list, or a read older than twice the schedule.
-    $("fetched").textContent = data.saved ? "These are sample items until Notion is read." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Notion read ${ago(data.refreshed_at)}.` : "";
+    $("fetched").textContent = data.saved ? "These are sample items until Notion is read." : data.refreshed_at && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Notion read ${readAgo(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     // The sample isn't read on open (below), so a notice over it comes from Refresh by hand.
     failed(!data.error ? "" : ACT.includes(BEFORE[data.error] ?? data.error) ? (BEFORE[data.error] ?? data.error) : "Notion couldn't be read.");
