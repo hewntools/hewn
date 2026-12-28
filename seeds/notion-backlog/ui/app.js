@@ -2,6 +2,9 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
   /**
    * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
    * days up to 6, then the day with no clock time, in the owner's way of writing dates.
@@ -222,7 +225,7 @@
     sayWithLink($("fetch-error-text"), line);
     if (!line) $("fetch-share").hidden = true;
     const go = $("go-connection");
-    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Notion", NOTION), " connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Notion", NOTION), " connection"));
   }
 
   /** A read of Notion: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */

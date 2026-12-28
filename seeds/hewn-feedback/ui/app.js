@@ -2,6 +2,9 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
   /**
    * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
    * days up to 6, then the day with no clock time, in the owner's way of writing dates.
@@ -486,7 +489,7 @@
   }
 
   /** Go to the GitHub connection's page in Hewn, named with its glyph. */
-  const goToGithub = () => h("a", { class: "btn sm go-connection", href: "/#/c/github" }, "Go to ", window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " connection");
+  const goToGithub = () => h("a", { class: "btn sm go-connection", href: "/#/c/github" }, "Go to ", inName(window.hewnCapRef("GitHub", { ...GITHUB, size: 16 }), " connection"));
   /** When GitHub was read, once that's longer ago than twice the hourly schedule: else nothing. */
   function drawFetched(github) {
     // When GitHub was last read through (read_at), past twice the schedule: under a failed read's notice too.

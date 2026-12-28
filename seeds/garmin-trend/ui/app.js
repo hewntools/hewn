@@ -2,6 +2,9 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
   /**
    * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
    * days up to 6, then the day with no clock time, in the owner's way of writing dates.
@@ -224,7 +227,7 @@
     $("fetch-error").hidden = !line;
     sayNamed($("fetch-error-text"), line);
     const go = $("go-connection");
-    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("Garmin", GARMIN), " connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("Garmin", GARMIN), " connection"));
   }
 
   /** The connection, named with its glyph as Hewn names it (#653). */

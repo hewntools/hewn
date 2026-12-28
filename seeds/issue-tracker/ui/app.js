@@ -5,6 +5,9 @@
 (() => {
   "use strict";
 
+  /** Words that go on after a tool's name in a button go in the name's own span, so they follow it after a space (ui.css). */
+  const inName = (ref, words) => (ref.lastElementChild.append(words), ref);
+
   /**
    * How long ago a read went through, for the line at the foot, as Hewn says "Checked 2 min ago": minutes, hours, then
    * days up to 6, then the day with no clock time, in the owner's way of writing dates.
@@ -154,7 +157,7 @@
     sayNamed($("fetch-error-text"), line);
     $("fetch-error").classList.toggle("named", !!window.hewnCapRef && line.includes("GitHub"));
     const go = $("go-connection");
-    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("GitHub", GITHUB), " connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", inName(window.hewnCapRef("GitHub", GITHUB), " connection"));
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
