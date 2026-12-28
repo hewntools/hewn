@@ -4477,8 +4477,10 @@ export const operations = {
       await tile.and(page.locator('[aria-label$=", last build failed"]')).waitFor();
       await tile.click();
       await page.waitForURL(new RegExp(`#/b/${b.buildId}$`));
-      // The tool, one click away.
-      await page.locator(".build-head").getByRole("link", { name: "Reading List" }).click();
+      // The tool, one click away, named with its glyph.
+      const toolRef = page.locator(".build-head").getByRole("link", { name: "Reading List" });
+      await toolRef.locator(".cap-ref .app-icon").waitFor();
+      await toolRef.click();
       await page.waitForURL(/#\/run\/reading-list$/);
     } finally {
       await page.evaluate(async (id: string) => fetch(`/api/builds/${id}/discard`, { method: "POST", headers: { "x-hewn-ui": "1" } }), b.buildId);
