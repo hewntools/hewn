@@ -20,7 +20,9 @@ test("hewn review: the owner's own held change and new app say You asked, an age
   const held = [
     { buildId: "b-1", kind: "modify", capabilityId: "habits", requestedBy: "web", request: { request: "Ask before posting" }, review },
     { buildId: "b-2", kind: "create", capabilityId: "poster", requestedBy: "user", request: { request: "A poster" }, review },
-    { buildId: "b-3", kind: "modify", capabilityId: "habits", requestedBy: "claude-code", request: { request: "Post" }, review },
+    { buildId: "b-3", kind: "modify", capabilityId: "habits", requestedBy: "claude-code", request: { request: "Post" }, review: { ...review, whole: undefined } },
+    { buildId: "b-4", kind: "modify", capabilityId: "habits", requestedBy: "web", request: { request: "Post too" }, review: { ...review, whole: undefined } },
+    { buildId: "b-5", kind: "modify", capabilityId: "habits", requestedBy: "user", submittedBy: "user", request: { request: "Mine" }, review },
   ];
   const server = createServer((req, res) => {
     if (answerProof(req, res)) return;
@@ -43,6 +45,9 @@ test("hewn review: the owner's own held change and new app say You asked, an age
     assert.match(out, /^b-1 {2}You asked for a change to habits$/m);
     assert.match(out, /^b-2 {2}You asked for a new app, poster$/m);
     assert.match(out, /^b-3 {2}claude-code wants to add to habits$/m);
+    // Not all of it reviewed: what it adds, as the card says ("You asked to add “Post it” to").
+    assert.match(out, /^b-4 {2}You asked to add to habits$/m);
+    assert.match(out, /^b-5 {2}You wrote and submitted a change to habits$/m);
     assert.doesNotMatch(out, /\bweb wants\b|\buser asked\b/);
   } finally {
     server.close();

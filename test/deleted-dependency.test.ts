@@ -133,5 +133,10 @@ describe("an app it works with but doesn't need, deleted (follow-up to #827)", (
     t.platform.approveGrants(USER, brief);
     t.platform.archive(USER, again);
     assert.deepEqual(t.platform.readiness(brief).optionalGone, [{ id: "habits", name: "Habits", deleted: true, answeredBy: "habits-2" }]);
+    // An agent that can't see Habits is told nothing of it.
+    const store = t.platform.agentStore;
+    const narrow = store.authenticate(store.issue(store.approveDirect("narrow", ["discover", "invoke"], [brief, "telegram"])).access_token)!;
+    assert.equal(t.platform.readiness(brief, narrow).optionalGone, undefined);
+    assert.doesNotMatch(JSON.stringify(t.platform.readiness(brief, narrow)), /habits-2|Habits/);
   });
 });
