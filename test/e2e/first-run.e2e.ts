@@ -541,7 +541,8 @@ try {
         await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
         await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) });
       });
-      await page.evaluate(() => sessionStorage.clear());
+      // The way back to Get started goes, and Home's own open of it stays used for this visit.
+      await page.evaluate(() => (sessionStorage.clear(), sessionStorage.setItem("hewn.getStarted.opened", "1")));
     }
   });
 
