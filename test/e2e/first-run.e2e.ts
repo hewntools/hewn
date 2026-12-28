@@ -2368,6 +2368,8 @@ try {
       if (await blockedRow.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update on the row of one that waits for another's update");
       await both.getByRole("button", { name: "Update both" }).click();
       await both.waitFor({ state: "detached" });
+      // Two started: counted, not named in a row.
+      await page.locator(".toast", { hasText: "Both apps are updating." }).waitFor();
       if (posts.join() !== "POST /api/hub-updates/kid-quotes,POST /api/hub-updates/plant-log") throw new Error(`sent: ${posts.join(", ")}`);
       if (bodies[0] || JSON.parse(bodies[1]).after !== install.buildId) throw new Error(`what each waits for: ${bodies.join(" | ")}`);
       posts.length = bodies.length = 0;

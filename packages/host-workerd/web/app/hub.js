@@ -429,8 +429,8 @@ async function updatesSheet(only) {
         close(true);
         // Started: out of the Inbox's Updates row at once.
         pollInbox();
-        // Each named as everywhere else, glyph and name.
-        if (started.length) toast([...refList(started), ` ${started.length === 1 ? "is" : "are"} updating`]);
+        // One is named, glyph and name, and more are counted.
+        if (started.length) toast(started.length === 1 ? [started[0], " is updating."] : started.length === 2 ? "Both apps are updating." : `${started.length} apps are updating.`);
       });
       draw();
       return [
