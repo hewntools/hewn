@@ -507,11 +507,11 @@ try {
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a change to an app not installed");
     if (!/#\/app\/get-started/.test(page.url())) throw new Error(`Get started's change went on to ${page.url()}`);
     try {
-      // Installed from its first step, with one tap.
+      // Installed from its first step, with one tap: Get started goes on to the app's step.
       await getStarted().getByRole("button", { name: "Install an app" }).click();
       const habits = getStarted().getByRole("list", { name: "Official Apps" }).locator('li[data-app="habits"]');
       await habits.getByRole("button", { name: "Install" }).click();
-      await habits.getByText("Installed").waitFor({ timeout: 60_000 });
+      await getStarted().getByRole("heading", { name: "Habits is ready" }).waitFor({ timeout: 60_000 });
       await toChange();
       // No builder yet: who builds comes first, in Hewn's own sheet.
       toIntake = 0;
