@@ -2857,6 +2857,16 @@ try {
       if ((await sizes.getByRole("button", { name: /^Medium,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("Medium isn't picked");
       for (const gone of ["Describe a new one ›", "Cancel"]) if (await widgets.getByRole("button", { name: gone }).count()) throw new Error(`the ready page has "${gone}"`);
       if (await card.locator('img[alt^="The widgets"]').count()) throw new Error("the picture of its widgets is still there");
+      // On a phone the picked size is in view: the strip scrolls to it while the owner hasn't scrolled it.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForFunction(() => {
+        const strip = document.querySelector('.ready-widgets [role="group"][aria-label="Today, size"]');
+        const picked = strip?.querySelector('button[aria-pressed="true"]')?.parentElement;
+        if (!strip || !picked) return false;
+        const [s, p] = [strip.getBoundingClientRect(), picked.getBoundingClientRect()];
+        return p.left >= s.left - 1 && p.right <= s.right + 1;
+      }, undefined, { timeout: 10_000 });
+      await page.setViewportSize({ width: 1280, height: 860 });
       await page.screenshot({ path: shot("ready-widgets") });
       // Another size, then Add to Home: that size goes on Home, and the button is On Home with the ring on it.
       await sizes.getByRole("button", { name: /^Small,/ }).click();

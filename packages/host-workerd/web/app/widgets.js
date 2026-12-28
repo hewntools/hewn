@@ -637,6 +637,17 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   load();
   // Named by its widget: the add sheet shows several strips at once.
   const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
+  // The pressed size in view while the strip shows and whenever it changes width (#846): on a phone the size picked
+  // from the start can sit past the right edge. Once the owner scrolls the strip, it stays where they left it.
+  let moved = false;
+  for (const kind of ["pointerdown", "wheel", "keydown"]) el.addEventListener(kind, () => (moved = true), { passive: true });
+  new ResizeObserver(() => {
+    const p = picks.find((x) => x.s === size)?.el;
+    if (moved || !p || !el.clientWidth) return;
+    const [er, pr] = [el.getBoundingClientRect(), p.getBoundingClientRect()];
+    if (pr.right > er.right) el.scrollLeft += pr.right - er.right + 16;
+    else if (pr.left < er.left) el.scrollLeft -= er.left - pr.left + 16;
+  }).observe(el);
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
@@ -647,7 +658,9 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
     locked = true;
     for (const p of picks) p.btn.setAttribute("aria-disabled", "true");
   };
-  return { el, bar: scrollBar(el), load, press, lock };
+  const bar = scrollBar(el);
+  bar.addEventListener("pointerdown", () => (moved = true));
+  return { el, bar, load, press, lock };
 }
 
 /**
