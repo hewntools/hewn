@@ -6,7 +6,7 @@ import { buildJobs, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService, installReady, openReady } from "./connect-service.js";
-import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
+import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
@@ -29,7 +29,7 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
 function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
     const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
-    return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+    return { el: bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
@@ -48,7 +48,7 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
       c.kind === "connection"
         ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`)
         : guide
-          ? h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))
+          ? [homeMark(), h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))]
           : glassBack("Home", "#/"),
     center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, forked),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),

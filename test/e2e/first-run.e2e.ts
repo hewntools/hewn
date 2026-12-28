@@ -3264,7 +3264,7 @@ try {
     if (status.capabilities.find((c: any) => c.id === "reading-list")?.version !== 2) throw new Error("Cancel restored it");
   });
 
-  await step("Back goes to the page the owner came from: Home, Info, Versions, then Back to Info and Back to Home; a version page opened from a link goes back to its Info (#661)", async () => {
+  await step("Back goes to the page the owner came from: Home, Info, Versions, then Back to Info, and the Hewn mark to Home, since Back would only go there; a version page opened from a link goes back to its Info (#661)", async () => {
     const back = (p: any) => p.locator(".topbar-left .glass-bar a");
     await page.goto(`${web}/#/`);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
@@ -3273,9 +3273,14 @@ try {
     await page.goto(`${web}/#/c/reading-list/versions`);
     await page.getByRole("heading", { name: "Versions", exact: true }).waitFor();
     // Versions' Back is Info, under the tool's name and glyph, and goes there; Info's is Home, where the owner came from.
+    // The Hewn mark sits before it, and goes Home from any page (D8).
+    if ((await page.locator(".topbar-left > .home-mark").getAttribute("href")) !== "#/") throw new Error("Versions has no Hewn mark that goes Home");
     await back(page).filter({ hasText: "Reading List" }).click();
     await page.waitForURL(/#\/c\/reading-list$/);
-    await back(page).filter({ hasText: /^‹ Home$/ }).click();
+    await page.locator(".info-section", { hasText: "Versions" }).waitFor();
+    // Info's Back would go Home, where the owner came from: it isn't shown, and the Hewn mark at the far left goes there (D8).
+    if (await back(page).count()) throw new Error(`Info has a Back that only goes Home: ${await back(page).first().textContent()}`);
+    await page.locator(".topbar-left > .home-mark").click();
     await page.waitForURL(/#\/$/);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
     // From Official Tools to a tool's Info: Back goes to Official Tools, as Back.
