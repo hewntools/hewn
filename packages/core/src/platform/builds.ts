@@ -61,6 +61,8 @@ export interface BuildView {
   screenshot?: boolean;
   /** Its widgets' sheet, drawn beside the UI's screenshot (GET /api/builds/:id/screenshot?sheet=widgets). */
   widgetSheet?: boolean;
+  /** The owner's reader read its code as a submission's (or said why it didn't): an agent's, or a review of all of a tool (#845). */
+  read?: boolean;
   /** Where the build is in its pipeline, while in flight. */
   step?: BuildStepState;
   /** The owner's review list only: what the reader said of a held submission's code, or why it wasn't read. */
@@ -2297,7 +2299,8 @@ export class Builds extends Domain {
   async readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> {
     requireOwner(owner);
     const found = this.mustBuild(buildId);
-    const live = found.status === "promoted" && found.builder === "submitted" && found.resultVersion !== null ? found.resultVersion : null;
+    // An agent's submission, or a review of all of a tool (#845: read as a submission is, `wasRead`), once it's live.
+    const live = found.status === "promoted" && (found.builder === "submitted" || wasRead(found)) && found.resultVersion !== null ? found.resultVersion : null;
     const b = live === null ? this.heldBuild(owner, buildId) : found;
     const running = this.askedReads.get(b.id);
     if (running) return running;
@@ -2765,6 +2768,7 @@ export class Builds extends Domain {
     // Builds made on a 0.4.9 pre-release logged "(screenshot with the sample data)", and their logs keep it.
     if (b.log.some((l) => /\(screenshot (attached|with the sample data)/.test(l))) view.screenshot = true;
     if (b.log.some((l) => /\(widget sheet attached/.test(l))) view.widgetSheet = true;
+    if (b.builder === "submitted" || wasRead(b)) view.read = true;
     // The step afterInstall writes when an install's sample data stops (sharing.ts): the build page says so, with Ask builder to fix.
     const sample = b.log.map((l) => /sample data stopped at call \d+ \(([^)]*)\): (.*?)(?:; none of it was kept)?$/s.exec(l)).find(Boolean);
     if (sample) view.sampleFailed = { operation: sample[1], error: sample[2] };
@@ -3485,6 +3489,10 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
           .join("; ")
       : "an agent's new tools and changes wait for the owner's approval";
 
+/** Whether the owner's reader read a build's code as a submission's: its log has readSubmission's last line. */
+// The whole line, after its attempt: a line that ends with an agent's words (a thrown error's message) could say it too.
+const wasRead = (b: BuildRow) => b.log.some((l) => /^(attempt \d+: )?(code read by the owner's reader|the code wasn't read)$/.test(l));
+
 /** The line a held build's log says why in (`reviewReason`, in parentheses). */
 const WHY_HELD = /(waiting for the owner's review before it goes live) \(.*\)$/;
 /** A log line without why a build is held: that says the requesting agent's approval mode, which is the owner's to know. */
@@ -3496,8 +3504,10 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
-function seenBy(agent: Agent, view: BuildView): BuildView {
-  if (agent.kind === "user") return view;
+function seenBy(agent: Agent, owner: BuildView): BuildView {
+  if (agent.kind === "user") return owner;
+  // Whether the owner's reader read it is the owner's to know (`read`).
+  const { read: _read, ...view } = owner;
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {

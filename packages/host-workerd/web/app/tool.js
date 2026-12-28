@@ -492,8 +492,6 @@ async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
-/** How long the Post (or other) button of a page's hitl sheet stays off once the sheet shows (as browsers do for permission prompts). */
-const HITL_HOLD_MS = 500;
 /** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
 const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
@@ -514,7 +512,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, liveCount: Number.isInteger(o.liveCount) ? o.liveCount : null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -610,7 +608,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null, liveCount: gate.opened?.liveCount ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -621,29 +619,6 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
-  // A hitl call from a page whose version went live without the owner's OK (an agent's change in Auto Mode, #869) waits
-  // for the owner; the page of one the owner did OK runs its own at once. The page nudges (session.js, "waiting"), and Hewn draws its
-  // own small sheet from its record of the call (/confirmations, the owner's session), never from the page's words: the
-  // page can't draw or press it. Its button allows that one call, Cancel says no. A nudge with nothing waiting does
-  // nothing. The record may be a moment behind the nudge: a few looks, half a second apart. The page picks when the
-  // sheet opens, so its button waits half a second, and takes only a press that went down on it after that (`hold`).
-  const confirmed = new Set();
-  let looking = null;
-  const confirmWaiting = () =>
-    (looking ??= (async () => {
-      for (let look = 0; look < 4; look++) {
-        const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
-        for (const x of waiting) {
-          confirmed.add(x.id);
-          // Why Hewn asks, not the page (#869): this version went live without the owner's OK.
-          const why = h("div", { class: "small" }, "This version of ", capRef(c, id), " has code from an agent that you haven't approved.");
-          const yes = await confirmDialog({ title: x.confirm.title, body: [x.confirm.summary && h("div", {}, x.confirm.summary), why], confirm: x.confirm.action, hold: HITL_HOLD_MS });
-          await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
-        }
-        if (waiting.length) return;
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    })().finally(() => (looking = null)));
   // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
   let allowStart = null;
   const onMessage = (e) => {
@@ -681,8 +656,6 @@ async function appPage(id, q) {
     }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
-    // A call that may wait for the owner (session.js): Hewn's own confirm sheet, from Hewn's record.
-    if (m.type === "waiting") confirmWaiting();
     if (m.type === "ready") {
       loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
