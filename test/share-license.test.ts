@@ -184,7 +184,7 @@ describe("a license on a shared tool", () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "none" });
     const o = await forked((await t.platform.shareBundle(USER, "running-log")).bundle, true);
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn", locked: true }], "the owner's changes are theirs");
+    assert.deepEqual([l.id, l.why, l.elsewhere, l.copyright, l.fork], ["Apache-2.0", "fork", false, `Copyright (c) ${year} Ada Lovelace`, { app: "Running Log", by: "Hewn", line: "Forked from Running Log by Hewn" }], "the owner's changes are theirs");
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: Apache-2\.0/);
     assert.equal((await o.platform.setShareLicense(USER, "running-log", { license: "Apache-2.0" })).id, "Apache-2.0", "its own license is no change");
     const shared = (await o.platform.shareBundle(USER, "running-log")).bundle;
@@ -254,20 +254,21 @@ describe("a license on a shared tool", () => {
     return forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(license) }, sidecar));
   };
 
-  test("a fork whose original came with a LICENSE Hewn can't read for sure keeps the picker: all rights reserved until the owner picks, and its credit line (#825)", async () => {
-    const theirs = TEXT_MIT("Copyright (c) 2025 Grace Hopper").replace("MIT License", "MIT License, except the logo");
-    const o = await forkWith(`${theirs}\nThe logo is mine.\n`);
+  test("a fork whose original came with a LICENSE that isn't a license word for word is locked at all rights reserved, and that LICENSE goes as it came (#825)", async () => {
+    const theirs = `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nThe logo is mine.\n`;
+    const o = await forkWith(theirs);
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.arrivedWithout, l.elsewhere, l.fork], ["none", "fork-open", false, false, { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper", locked: false }]);
-    // The owner picks: the fork goes under it, and the LICENSE it came with follows, as it came.
-    const picked = await o.platform.setShareLicense(USER, "running-log", { license: "GPL-3.0-or-later" });
-    assert.deepEqual([picked.id, picked.why, picked.fork?.locked], ["GPL-3.0-or-later", "chosen", false]);
-    const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
-    assert.ok(license.startsWith("Forked from Running Log by Grace Hopper\nCopyright (c) "), license.slice(0, 120));
-    assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}\nThe logo is mine.\n`), license.slice(-200));
+    assert.deepEqual([l.id, l.why, l.arrivedWithout, l.fork], ["none", "fork", true, { app: "Running Log", by: "Grace Hopper", line: "Forked from Running Log by Grace Hopper" }]);
+    await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: none/);
+    assert.equal(licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle), theirs);
   });
 
-  test("a fork left at all rights reserved shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
+  test("a fork whose original came with a blank LICENSE is locked at all rights reserved, as one with none (#825)", async () => {
+    const o = await forkWith("  \n\n \t\n");
+    assert.deepEqual([(await o.platform.shareCheck(USER, "running-log")).license.id, (await o.platform.shareCheck(USER, "running-log")).license.why], ["none", "fork"]);
+  });
+
+  test("a fork locked at all rights reserved shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
@@ -280,7 +281,7 @@ describe("a license on a shared tool", () => {
   test("a fork of a 0BSD app keeps 0BSD, locked (#825)", async () => {
     const o = await forkWith("Copyright (C) 2025 by Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.\n");
     const l = (await o.platform.shareCheck(USER, "running-log")).license;
-    assert.deepEqual([l.id, l.why, l.fork?.locked], ["0BSD", "fork", true]);
+    assert.deepEqual([l.id, l.why], ["0BSD", "fork"]);
     await assert.rejects(o.platform.setShareLicense(USER, "running-log", { license: "MIT" }), /a fork keeps the license of Running Log: 0BSD/);
   });
 
@@ -405,6 +406,8 @@ test("a LICENSE file is read as a license only when the whole text is that licen
   assert.equal(licenseIdOf(SPDX_0BSD), "0BSD");
   assert.equal(licenseIdOf(APACHE.replace("Copyright [yyyy] [name of copyright owner]", "Copyright 2019-2025 Grace Hopper Inc.")), "Apache-2.0", "its appendix filled in");
   assert.equal(licenseIdOf(TEXT_MIT("Copyright (c) 2019, 2021 Grace Hopper <grace@example.com>. All rights reserved.")), "MIT", "years, an address, all rights reserved");
+  // The common real MIT heads.
+  for (const line of ["Copyright (c) Grace Hopper", "Copyright (c) Meta Platforms, Inc. and affiliates.", "Copyright (c) 2015-present Grace Hopper", "Copyright © 2025 Grace Hopper (https://example.com)", "Copyright (c) 2025 grace@example.com", "(c) 2025 Grace Hopper"]) assert.equal(licenseIdOf(TEXT_MIT(line)), "MIT", line);
 });
 
 test("a LICENSE that is half a license, or a license changed, is none: the fork's owner picks (#825)", () => {
@@ -417,6 +420,11 @@ test("a LICENSE that is half a license, or a license changed, is none: the fork'
     "a copyright line with terms after it": TEXT_MIT("Copyright (c) 2025 Grace Hopper. Not for commercial use; the MIT terms below apply only to non-profits."),
     "a (c) line that is terms": TEXT_MIT("(c) you may not sell this"),
     "a credit line with terms": `Forked from X, but no redistribution allowed\n${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}`,
+    "a copyright line, then not for commercial use": TEXT_MIT("Copyright (c) 2025 Grace Hopper, not for commercial use"),
+    "a copyright line, then - no resale": TEXT_MIT("Copyright (c) 2025 Grace Hopper - no resale"),
+    "a copyright line, then but you may not": TEXT_MIT("Copyright (c) 2025 Grace Hopper but you may not sell it"),
+    "a 60k-dot header line": TEXT_MIT(`Copyright (c) 2025 ${".".repeat(60_000)}`),
+    "a 60k-dot line in the text": `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}${".".repeat(60_000)}\n`,
     "4-clause": SPDX_BSD3.replace(BSD_CLAUSE3, "\n3. All advertising materials mentioning features or use of this software must\n   display the following acknowledgement: This product includes software\n   developed by Grace Hopper.\n" + BSD_CLAUSE3.replace("3.", "4.")),
     "BSD with a clause added": SPDX_BSD3.replace(BSD_TAIL, `\n4. Be nice.\n${BSD_TAIL}`),
     "ISC grant alone": "ISC License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted.\n",

@@ -92,24 +92,45 @@ const APACHE_FILLED = /copyright (?:\(c\) |© )?\d{4}(?: ?[-–,] ?\d{4})*,? [^;
 /** The longest LICENSE read for its license: Apache 2.0's text with room to spare (a shared one can be MBs). */
 const KNOWN_MAX = 64 * 1024;
 /** What heads a LICENSE above the license's own words: a title, copyright lines, a fork's credit line. */
-const HEADER = [
-  /^$/,
-  // A copyright line and nothing more: years, then a name with no sentence after it ("Grace Hopper. Not for sale" isn't).
-  /^(?:copyright\s+(?:\(c\)\s*|©\s*)?|©\s*|\(c\)\s*)(?:\d{4}(?:\s*[-–,]\s*\d{4})*|\[year\]|\[yyyy\]),?\s+(?:by\s+)?(?![^;:]*\.\s+\S)[^;:]{1,100}$/i,
-  /^all rights reserved\.?$/i,
-  /^forked from [^.,;:]+(?: by [^.,;:]+)?$/i,
+const TITLE = [
   /^(?:the )?mit license(?: \(mit\))?$/i,
   /^bsd [23]-clause license$/i,
   /^(?:the )?isc license(?: \(isc\))?$/i,
   /^(?:bsd zero clause license|zero-clause bsd)(?: \(0bsd\))?$/i,
 ];
+/** The longest header line read: a longer one is no header, so the text is no license Hewn reads. */
+const HEADER_LINE = 200;
+/**
+ * A copyright line and nothing more: "Copyright (c) 2015-present Grace Hopper, Inc. and affiliates. All rights
+ * reserved.", years left out or not, an address or a link after the name. Words that set terms ("not for commercial
+ * use", "- no resale", "but you may not…") make it something else.
+ */
+function copyrightLine(line: string): boolean {
+  const m = /^(?:copyright\s+(?:\(c\)\s*|©\s*)?|©\s*|\(c\)\s*)(.*)$/i.exec(line);
+  if (!m) return false;
+  const name = m[1]
+    .replace(/[\s.,]*all rights reserved\.?$/i, "")
+    .replace(/^(?:\d{4}(?:\s*[-–,]\s*(?:\d{4}|present))*|\[year\]|\[yyyy\]),?\s*/i, "")
+    .replace(/^by\s+/i, "")
+    // An address or a link is read as one word (its dots are no sentence).
+    .replace(/<[^<>\s]+>|\bhttps?:\/\/[^\s)]+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "address")
+    .replace(/\b(Inc|Ltd|Co|Corp|LLC|GmbH|AB|AS|BV)\./g, "$1")
+    .replace(/[\s.,]+$/, "")
+    .trim();
+  if (!name || name.length > 100 || /[;:]|\.\s+\S|\s[-–—]\s/.test(name)) return false;
+  return !/\b(?:not|no|but|except|only|unless|may|must|without|non-commercial|noncommercial|resale|sell|reserved)\b/i.test(name);
+}
+/** A header line, read once at most HEADER_LINE long: blank, a title, a copyright line, or "Forked from X by Y". */
+function headerLine(raw: string): boolean {
+  if (raw.length > HEADER_LINE) return false;
+  const line = raw.trim();
+  return !line || /^all rights reserved\.?$/i.test(line) || /^forked from [^.,;:]+(?: by [^.,;:]+)?$/i.test(line) || TITLE.some((t) => t.test(line)) || copyrightLine(line);
+}
 /** A LICENSE's own words, from the first line that isn't its header, in one case and with white space as one space. */
 function normalized(license: string): string {
   const lines = license.replace(/\r\n?/g, "\n").split("\n");
   let first = 0;
-  // A copyright line's "All rights reserved." is read as part of it.
-  const head = (line: string) => line.trim().replace(/(?<=\S)[\s.,]*all rights reserved\.?$/i, "");
-  while (first < lines.length && HEADER.some((h) => h.test(head(lines[first])))) first++;
+  while (first < lines.length && headerLine(lines[first])) first++;
   return lines.slice(first).join(" ").replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
 }
 

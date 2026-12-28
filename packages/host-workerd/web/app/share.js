@@ -95,8 +95,7 @@ async function shareSheet(c, { version } = {}) {
           api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value, version: check.version } }).then((next) => (check = { ...check, license: next }), fail),
         );
         const why = l.arrivedWithout ? "It arrived without a license. " : "";
-        // A fork (#825): the license of the app it was forked from, locked, so one line says so in place of the picker. One
-        // whose original came with a LICENSE Hewn can't read for sure keeps the picker.
+        // A fork (#825): the license of the app it was forked from, locked, so one line says so in place of the picker.
         const forkedOf = l.fork && capRef({ ...c, name: l.fork.app }, c.id, { size: 14, after: "." });
         return h(
           "div",
@@ -105,21 +104,9 @@ async function shareSheet(c, { version } = {}) {
           h(
             "ul",
             { class: "list" },
-            l.fork?.locked
+            l.fork
               ? h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, "A fork keeps the license of ", forkedOf)))
-              : h(
-                  "li",
-                  {},
-                  h(
-                    "div",
-                    { class: "grow" },
-                    h("span", {}, chosen.label),
-                    h("span", { class: "sub" }, `${why}${chosen.line}`),
-                    // A fork left to the owner: the license file of the original goes with it, whatever is picked.
-                    l.fork && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " is shared too, after the one you pick."),
-                  ),
-                  select,
-                ),
+              : h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
             l.id !== "none" &&
               h(
                 "li",
