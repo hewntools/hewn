@@ -57,6 +57,8 @@ let hold = Promise.resolve();
 let failNext = false;
 // Set: a change keeps the tool's screen (the seed has none).
 let keepUi = false;
+// Set: the next build's files get this edit too, and it's cleared.
+let editNext: ((ws: string) => void) | null = null;
 // Hewn's own intake, in steps that set it (none runs otherwise). A tool's Change drawer is its thread, kept in Hewn
 // (#482): a reply routed in the browser never reaches it, so steps whose drawer is read back, after a reload or from
 // another page, answer here instead.
@@ -76,6 +78,9 @@ const builder: CapabilityBuilder = {
     });
     if (job.kind === "modify") appendFileSync(join(job.workspace, "src", "index.ts"), "// Changed by request.\n");
     if (failNext) editJson(join(job.workspace, "tests", "cases.json"), (cases) => (cases[0].expect = { never: "this" }));
+    const edit = editNext;
+    editNext = null;
+    edit?.(job.workspace);
   },
 };
 const real = process.env.E2E_REAL_BUILDER === "1";
@@ -10503,6 +10508,95 @@ export const operations = {
       await client.close();
       await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
       await ownerApi("/capabilities/hitl-review", "DELETE", { confirm: "hitl-review" }).catch(() => {});
+    }
+  });
+
+  await step("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the agent's and the owner's own, with why on the card (#823, the owner's pick B)", async () => {
+    // Running Log under another id, so the scripted builder's change (the seed's files) is the owner's too.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-whole-review-"));
+    cpSync(SEED, dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
+    const installed = await sv.admin("install", { name: "Whole Review", purpose: "Runs, reviewed whole", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    // share_run@1, a write that acts in the owner's name (ABI 2.9; its tests read only, and it keeps no sample data).
+    const toHitl = (files: Map<string, string>) => {
+      const m = JSON.parse(files.get("capability.json")!);
+      m.abi = "2.9";
+      const record = m.operations.find((o: { name: string }) => o.name === "record_run");
+      m.operations.push({ ...structuredClone(record), name: "share_run", description: "Share a run", hitl: true });
+      files.set("capability.json", JSON.stringify(m, null, 2));
+      files.set("src/index.ts", files.get("src/index.ts")!.replace('  "list_runs@1"', '  "share_run@1"(input: never, ctx: never) {\n    return (operations as any)["record_run@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
+      files.set("tests/cases.json", JSON.stringify([{ name: "list", operation: "list_runs", input: {}, expect: { runs: "$any" } }]));
+      for (const p of [...files.keys()]) if (p.startsWith("sample/")) files.delete(p);
+    };
+    const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+    const client = new Client({ name: "e2e", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+    await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+    const parse = (x: any) => JSON.parse(x.content[0].text);
+    const submit = async (request: string, edit: (files: Map<string, string>) => void) => {
+      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "whole-review" } }));
+      const files = new Map<string, string>(
+        pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path)).map((f: { path: string; content: string }) => [f.path, f.content]),
+      );
+      edit(files);
+      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), capabilityId: "whole-review", request, baseVersion: pack.baseVersion } }));
+      return parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+    };
+    // Both pictures, light: desktop, then an iPhone's width.
+    const shoot = async (id: string, name: string) => {
+      await page.screenshot({ path: shot(name) });
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" });
+      await ctx.addCookies(await page.context().cookies());
+      const p = await ctx.newPage();
+      try {
+        await p.goto(`${web}/#/b/${id}`);
+        await p.locator(".small.muted", { hasText: /^All of / }).waitFor({ timeout: 20_000 });
+        await p.screenshot({ path: shot(`${name}-phone`) });
+      } finally {
+        await ctx.close();
+      }
+    };
+    const line = /^All of\s*(WR)?\s*Whole Review waits for you because it gets HITL after an agent changed it without your review\.$/;
+    try {
+      // An agent's version goes live without the owner's review.
+      const first = await submit("Reword its purpose", (f) => f.set("capability.json", f.get("capability.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
+      if (first.status !== "promoted") throw new Error(`not live: ${first.status} ${first.log?.join("\n") ?? ""}`);
+      // Its change that gives it HITL: all of it waits, the card a change's with the one line why.
+      const held = await submit("Ask before recording a run", toHitl);
+      if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
+      await page.goto(`${web}/#/b/${held.buildId}`);
+      const why = page.locator(".small.muted", { hasText: line });
+      await why.waitFor({ timeout: 20_000 });
+      if (!(await why.locator(".cap-ref .app-icon").count())) throw new Error("the card names Whole Review without its glyph");
+      if (await page.locator(".small.muted", { hasText: /wait for you because it has HITL operations/ }).count()) throw new Error("the card says why twice");
+      await page.getByText(/^Claude Code wrote a change to\s*(WR)?\s*Whole Review$/).first().waitFor();
+      await shoot(held.buildId, "whole-review-agent-card");
+      const rejected = await page.evaluate(async (id: string) => (await fetch(`/api/builds/${id}/reject`, { method: "POST", headers: { "x-hewn-ui": "1" } })).status, held.buildId);
+      if (rejected !== 200) throw new Error(`reject: ${rejected}`);
+      // The owner's own change that gives it HITL waits the same way, and says the owner asked.
+      editNext = (ws) => {
+        const paths = ["capability.json", "src/index.ts", "tests/cases.json"];
+        const files = new Map<string, string>(paths.map((p) => [p, readFileSync(join(ws, p), "utf8")]));
+        toHitl(files);
+        for (const p of paths) writeFileSync(join(ws, p), files.get(p)!);
+        rmSync(join(ws, "sample"), { recursive: true, force: true });
+      };
+      const own = await sv.admin("modify", { capabilityId: "whole-review", request: "Ask before recording a run", wait: true });
+      if (own.status !== "review") throw new Error(`the owner's change not held: ${own.status} ${own.log?.join("\n") ?? ""}`);
+      await page.goto(`${web}/#/b/${own.buildId}`);
+      await page.locator(".small.muted", { hasText: line }).waitFor({ timeout: 20_000 });
+      await page.getByText(/^You asked for a change to\s*(WR)?\s*Whole Review$/).first().waitFor();
+      await shoot(own.buildId, "whole-review-owner-card");
+      await page.getByRole("button", { name: "Allow", exact: true }).click();
+      for (let i = 0; i < 100 && (await okJson("build", ownerApi(`/builds/${own.buildId}`))).status !== "promoted"; i++) await page.waitForTimeout(200);
+      if ((await okJson("build", ownerApi(`/builds/${own.buildId}`))).status !== "promoted") throw new Error("Allow didn't make it live");
+    } finally {
+      editNext = null;
+      await client.close();
+      await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      await ownerApi("/capabilities/whole-review", "DELETE", { confirm: "whole-review" }).catch(() => {});
     }
   });
 

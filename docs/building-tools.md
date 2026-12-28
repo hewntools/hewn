@@ -99,6 +99,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
 - **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
   - A change to an app with an operation tagged HITL waits for you too, and so does a change to an app allowed to use a HITL operation of another app. A change that adds such an operation, or asks to use one, waits the same way, as does a new app with one. The card says why, as in "Changes to ◎ Hewn Feedback wait for you because it has HITL operations."
+  - When an agent changed an app without your review, a change that first gives it HITL, its own or the use of another app's, waits for a review of all of it, listed as new. That includes your own Change…. The card says "All of ◎ Habits waits for you because it gets HITL after an agent changed it without your review."
   - After an agent's change in Auto Mode, a hitl call from the page of the app waits for you, on a sheet in Hewn.
   - A change you make on that version goes live without your approval too.
   - Calls from the page run at once again when you approve a change on review, or press **OK this version** in Info.

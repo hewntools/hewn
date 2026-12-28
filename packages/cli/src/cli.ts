@@ -769,7 +769,8 @@ async function main() {
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
-          if (r.hitl) console.log(r.hitl === "has" ? "    the app has HITL operations, so changes to it wait for you" : "    the app can use HITL operations of another app, so changes to it wait for you");
+          if (r.whole) console.log(r.whole === "has" ? "    all of the app waits: it gets HITL after an agent changed it without your review" : "    all of the app waits: it can use HITL after an agent changed it without your review");
+          else if (r.hitl) console.log(r.hitl === "has" ? "    the app has HITL operations, so changes to it wait for you" : "    the app can use HITL operations of another app, so changes to it wait for you");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);

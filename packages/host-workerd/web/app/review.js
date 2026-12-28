@@ -6,6 +6,7 @@ import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, sec
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { hitlReasonParts } from "./review-words.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -24,11 +25,14 @@ function reviewTitle(b, all) {
   const ref = capRef(all.get(b.capabilityId), b.capabilityId);
   // A fix you asked for of a held change's warnings: held again, for you to allow.
   if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new app, " : "The builder fixed the warnings in ", ref);
-  const ops = b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
+  // A review of all of a tool (#823, `whole`) lists every operation as new: the title stays a change's, naming none.
+  const ops = b.review.whole ? [] : b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
   // A new tool: everything in it is new.
   if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new app, ` : `${who} asked for a new app, `, ref);
   // A change the agent wrote itself (submitted) says so; else it asked Hewn's builder for it.
   if (b.builder === "submitted") return h("span", { class: "title-ref" }, ops.length ? [`${who} wrote a change that adds ${andList(ops)} to `, ref] : [`${who} wrote a change to `, ref]);
+  // The owner's own change, held (#823): "You asked for a change to ◎ X".
+  if (who === "You") return h("span", { class: "title-ref" }, ops.length ? [`You asked to add ${andList(ops)} to `, ref] : ["You asked for a change to ", ref]);
   return h("span", { class: "title-ref" }, ops.length ? [`${who} wants to add ${andList(ops)} to `, ref] : [`${who} wants to change `, ref]);
 }
 
@@ -62,9 +66,10 @@ function reviewAsks(r, b, all) {
   // The app named as everywhere, with its glyph; a connection as "the ◎ GitHub connection".
   const c = b && all?.get(b.capabilityId);
   const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
-  const because = r.hitl === "has" ? "because it has HITL operations." : "because it can use HITL operations.";
-  // A new app: the app itself waits, not changes to it.
-  const hitl = r.hitl && b && h("div", { class: "small muted" }, ...(b.kind === "create" ? [...appNamed("The "), ` waits for you ${because}`] : ["Changes to ", ...appNamed(), ` wait for you ${because}`]));
+  const parts = b && hitlReasonParts(r, b.kind);
+  const hitl = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
+  // All of it waits (#823, `whole`): that one line, the card's only reason (what it asks for is in the rows below).
+  if (r.whole && hitl) return hitl;
   if (!lines.length) return hitl || null;
   const rest = h("div", { class: "small muted" }, lines.join(" "));
   return hitl ? [hitl, rest] : rest;

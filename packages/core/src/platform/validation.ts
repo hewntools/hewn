@@ -971,32 +971,32 @@ export class Validation extends Domain {
   }
 
   /**
-   * Rule 2 (#823): whether an agent's change in Auto Mode waits for the owner's review because the tool acts in the
-   * owner's name. "has": it has a hitl operation, live or in this change (one added counts, one removed too). "uses": it
-   * may call another tool's hitl operation, one it asks for (live or in this change) or holds a grant to, in the tool
-   * that answers for the one it names (answerFor: an Official tool installed under another id). Its page's calls count
-   * as the owner's, so the code behind them is never an agent's the owner hasn't seen. A tool the agent can't see, or one
-   * not installed, is left out: whether the change waits says nothing of the owner's other tools (as `asked` below), and
-   * a call through to it from the page waits for the owner anyway (invocation: a hitl call the owner didn't start).
+   * Whether `manifests` make the tool act in the owner's name (#823). "has": one has a hitl operation (one added counts,
+   * one removed too). "uses": it may call another tool's, in the tool that answers for the one it names (answerFor: an
+   * Official tool installed under another id): one it holds an approved grant to (`grants`), whoever can see that tool,
+   * as the grant was the owner's to give; or one a manifest asks for. `cut`: of those asked for, only in a tool the
+   * agent can see, the answer for whether the change waits: whether it does says nothing of the owner's other tools (as
+   * `asked` in decide), and a call to one left out from the page waits for the owner anyway (a hitl call the owner
+   * didn't start). The owner's card has the whole answer.
    */
-  private hitlOf(build: BuildRow, live: CapabilityManifest | undefined, manifest: CapabilityManifest): "has" | "uses" | undefined {
-    const versions = [live, manifest].filter((m): m is CapabilityManifest => !!m);
+  private hitlIn(build: BuildRow, manifests: (CapabilityManifest | undefined)[], grants: boolean, cut: boolean): "has" | "uses" | undefined {
+    const versions = manifests.filter((m): m is CapabilityManifest => !!m);
     if (versions.some((m) => m.operations.some((o) => actsInOwnersName(m, o)))) return "has";
-    const viewer = this.viewerOf(build);
+    const viewer = cut ? this.viewerOf(build) : undefined;
     // Another tool's operation, by its key ("post_issue@1"), as the live version of the tool answering for it has it.
-    const actsFor = (named: string, key: string) => {
+    const actsFor = (named: string, key: string, seen: boolean) => {
       const callee = this.d.grants.answerFor(build.capabilityId, named);
-      if (callee === build.capabilityId || (viewer && !this.canSee(viewer, callee))) return false;
+      if (named === build.capabilityId || callee === build.capabilityId || (seen && viewer && !this.canSee(viewer, callee))) return false;
       const c = this.registry.getCapability(callee);
       const m = c?.activeVersion ? this.registry.getVersion(callee, c.activeVersion)?.manifest : undefined;
       const op = m?.operations.find((o) => opKey(o.name, o.version) === key);
       return !!m && !!op && actsInOwnersName(m, op);
     };
     const asked = versions.flatMap((m) => (m.requires?.capabilities ?? []).flatMap((c) => c.operations.map((key) => [c.id, key] as const)));
-    const granted = [...this.registry.grants(build.capabilityId)]
-      .filter((g) => g.startsWith("capability:"))
-      .map((g) => g.slice("capability:".length).split("/") as [string, string]);
-    return [...asked, ...granted].some(([named, key]) => named !== build.capabilityId && actsFor(named, key)) ? "uses" : undefined;
+    const granted = grants
+      ? [...this.registry.grants(build.capabilityId)].filter((g) => g.startsWith("capability:")).map((g) => g.slice("capability:".length).split("/") as [string, string])
+      : [];
+    return granted.some(([named, key]) => actsFor(named, key, false)) || asked.some(([named, key]) => actsFor(named, key, true)) ? "uses" : undefined;
   }
 
   private async decide(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
@@ -1013,9 +1013,25 @@ export class Validation extends Domain {
     const viewer = this.viewerOf(build);
     const asked = askedGrants(manifest, (callee, op) => (!viewer || this.canSee(viewer, this.d.grants.answerFor(build.capabilityId, callee))) && this.d.grants.offersTo(build.capabilityId, callee, op));
     const asks = mode === "live" ? asksOf(live, manifest, asked) : undefined;
-    const hitl = mode === "live" ? this.hitlOf(build, live, manifest) : undefined;
-    const held = mode === "wait" || asks || moved || hitl ? (base ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
-    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
+    // Rule 2 (#823): an agent's change in Auto Mode to a tool that acts in the owner's name, live or with this change,
+    // waits for the owner's review: its page's calls count as the owner's, so the code behind them is never an agent's
+    // the owner hasn't seen. Whether it waits is by what the agent can see (`cut`); the card has the whole answer.
+    const hitlOf = (cut: boolean) => (mode === "live" ? this.hitlIn(build, [live, manifest], true, cut) : undefined);
+    const hitl = hitlOf(false);
+    const hitlSeen = hitl && hitlOf(true);
+    // The owner's pick B (#823): a change that makes a tool act in the owner's name for the first time (its first hitl
+    // operation, or its first allowed use of another tool's) on a tool an agent's version of went live unreviewed waits
+    // for the owner's review of all of it, as a new tool's: the agent's code under it was never seen. Whoever asked, the
+    // owner too. Not an install or an Official Apps update: all of its code is new, and none of it an agent's.
+    const bundled = build.builder === "bundle" && (build.request as { manifestOnly?: unknown }).manifestOnly !== true && !(build.request as { filesOnly?: unknown }).filesOnly;
+    const firstOf = (cut: boolean) => (!bundled && live && !this.hitlIn(build, [live], true, cut) ? this.hitlIn(build, [manifest], false, cut) : undefined);
+    const unreviewed = () => this.registry.agentVersionUnreviewed(build.capabilityId);
+    const whole = firstOf(false) && unreviewed() ? firstOf(false) : undefined;
+    const wholeSeen = whole && firstOf(true);
+    // What the agent can't be told: a reason that comes only from a tool it can't see.
+    const unseen = [hitl && !hitlSeen && ("hitl" as const), whole && !wholeSeen && ("whole" as const)].filter((x) => !!x);
+    const held = mode === "wait" || asks || moved || hitlSeen || wholeSeen ? (base && !whole ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), ...(whole ? { whole } : {}), ...(unseen.length ? { unseen } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);

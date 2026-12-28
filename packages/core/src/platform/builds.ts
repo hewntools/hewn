@@ -3453,10 +3453,14 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
  * Why a build waits for the owner, as its log and the agent read it: never naming an agent's approval mode (another
  * agent may have retried this one's build), only what holds it.
  */
-const reviewReason = (r: BuildReview, fix = false) =>
+// What comes only from a tool the agent can't see (`unseen`) isn't said: the agent reads this.
+const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}), ...(review.unseen?.includes("whole") ? { whole: undefined } : {}) }, fix);
+const reasonOf = (r: BuildReview, fix: boolean) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
-    : r.moved
+    : r.whole
+      ? `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call an operation that acts"} in the owner's name (hitl), and an agent's version of it went live without the owner's review: the owner reviews all of it`
+      : r.moved
       ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
       : r.asks || r.hitl
       ? [
@@ -3483,7 +3487,7 @@ function seenBy(agent: Agent, view: BuildView): BuildView {
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {
-    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, allow, ...review } = view.review;
+    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
     // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
     const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;

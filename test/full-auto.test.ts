@@ -297,6 +297,94 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(asked.review!.hitl, "uses");
   });
 
+  test("an approved grant to a HITL operation holds the change whoever can see that app; one only asked for, in an app the agent can't see, doesn't, and the owner's card says it (#823)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    const store = t.platform.agentStore;
+    // An agent that sees Running Log alone, not Poster.
+    const narrow = store.authenticate(store.issue(store.approveDirect("narrow-agent", ["discover", "invoke", "create", "modify"], ["running-log"])).access_token)!;
+    mode(narrow, "live");
+    const uses = (ws: string) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }])));
+    // Asked for and said no to: Running Log asks for post@1 and holds no grant to it.
+    const asked = await modify(t.claude, uses);
+    assert.equal((await t.platform.approveBuild(WEB_USER, asked.buildId, { declined: ["capability:poster/post@1"] })).status, "promoted");
+    assert.ok(!t.platform.registry.grants("running-log").has("capability:poster/post@1"));
+    const unseen = await modify(narrow, reword);
+    assert.equal(unseen.status, "promoted", `asked for only, in an app it can't see: ${unseen.log.join("\n")}`);
+    // Held for something else, the owner's card has the whole answer, the agent's log not (#823's shape 1).
+    const host = await modify(narrow, asking({ hosts: ["api.example.com"] }));
+    assert.equal(host.status, "review", host.log.join("\n"));
+    assert.deepEqual([host.review!.asks?.grants, host.review!.hitl, host.review!.unseen], [["host:api.example.com"], "uses", ["hitl"]]);
+    assert.ok(!host.log.some((l) => l.includes("owner's name")), host.log.join("\n"));
+    const asSeen = t.platform.getBuild(narrow, host.buildId);
+    assert.deepEqual([asSeen.review?.hitl, (asSeen.review as any)?.unseen], [undefined, undefined]);
+    assert.ok(!String(asSeen.instructions ?? "").includes("owner's name"), String(asSeen.instructions));
+    await t.platform.rejectBuild(USER, host.buildId);
+    // Granted: the owner allows it, and the narrow agent's change waits, though it can't see Poster.
+    t.platform.registry.approveGrant("running-log", "capability", "poster/post@1", USER.id);
+    const granted = await modify(narrow, (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (granted)`)));
+    assert.equal(granted.status, "review", granted.log.join("\n"));
+    assert.equal(granted.review!.hitl, "uses");
+  });
+
+  test("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the owner's own too (#823, the owner's pick B)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    // An agent's version goes live unreviewed.
+    assert.equal((await modify(t.claude, reword, "ui-counter")).status, "promoted");
+    // The agent's change that adds a hitl operation: all of it waits, every operation listed as new.
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", "has"]);
+    const ops = t.platform.activeManifest("ui-counter").operations.length;
+    assert.equal(added.review!.newOperations.length, ops + 1, "every operation, as a new app's");
+    assert.ok(added.log.some((l) => l.includes("the owner reviews all of it")), added.log.join("\n"));
+    await t.platform.rejectBuild(USER, added.buildId);
+    // The owner's own Change… that adds it waits the same way.
+    const own = await modify(WEB_USER, addHitl, "ui-counter");
+    assert.equal(own.status, "review", own.log.join("\n"));
+    assert.deepEqual([own.review!.hitl, own.review!.whole], [undefined, "has"]);
+    assert.equal(own.review!.newOperations.length, ops + 1);
+    assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
+    // Its first: once live, a change waits by rule 2 alone, on a normal review.
+    const after = await modify(t.claude, reword, "ui-counter");
+    assert.deepEqual([after.status, after.review!.hitl, after.review!.whole], ["review", "has", undefined]);
+    assert.equal(active("ui-counter"), 3);
+  });
+
+  test("the first allowed use of a HITL operation, on an app an agent changed without review, waits for a review of all of it (#823, the owner's pick B)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    const own = await modify(WEB_USER, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }]))));
+    assert.equal(own.status, "review", own.log.join("\n"));
+    assert.equal(own.review!.whole, "uses");
+  });
+
+  test("with no agent version live unreviewed, a change that gives an app HITL is reviewed as a change (#823, the owner's pick B)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    // The owner's own: goes live, nothing an agent wrote under it.
+    const own = await modify(WEB_USER, addHitl, "ui-counter");
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    // An agent's version the owner approved on review, then its change in Auto Mode that adds one: a normal review.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
+    cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => ((m.id = "counter-b"), (m.name = "Counter B")));
+    await installFrom(t.platform, dir);
+    const fresh = "counter-b";
+    const reviewed = await modify(t.claude, reword, fresh);
+    assert.equal(reviewed.status, "review");
+    assert.equal((await t.platform.approveBuild(WEB_USER, reviewed.buildId)).status, "promoted");
+    mode(t.claude, "live");
+    const added = await modify(t.claude, addHitl, fresh);
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", undefined]);
+    assert.deepEqual(added.review!.newOperations.map((o) => o.key), ["post@1"], "only what's new");
+  });
+
   test("the owner's own change goes live whatever the agents' modes, built on an agent's version too", async () => {
     const { t, mode, modify } = h;
     mode(t.claude, "live");
