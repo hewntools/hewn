@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
+import { docsButtonShown, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -504,10 +505,8 @@ async function dataSection() {
 }
 
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
-/** The public docs and changelog, on GitHub. */
-const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 /** Every field the usage counts send, and the release check's requests. */
-const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
+const SENDS_URL = `${DOCS_BASE}what-hewn-sends.md`;
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** The usage counts' setting, as Settings › About words it (#522). */
 const usageWhy = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
@@ -543,6 +542,9 @@ async function aboutSection() {
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on" : "Checking for new versions is off"));
   // Off until the owner says yes: not answered sends nothing either.
   const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
+  // The ? by the Inbox, kept in this browser as the appearance is.
+  const docsButton = h("input", { type: "checkbox", class: "switch", checked: docsButtonShown(), "aria-label": "Docs button" });
+  docsButton.addEventListener("change", () => showDocsButton(docsButton.checked));
   usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
   settingsFrame(
@@ -587,7 +589,8 @@ async function aboutSection() {
         h("div", { class: "small muted upgrade-foot" }, `Until you update, you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
-      setting("Docs", "Getting started, building apps, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
+      setting("Docs", "How every part of Hewn works.", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
+      setting("Docs button", "The ? by the Inbox opens the docs.", docsButton),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),

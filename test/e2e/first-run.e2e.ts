@@ -1090,6 +1090,9 @@ try {
       // The newest build, to see that none started.
       const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
       await page.goto(`${web}/#/app/habits`);
+      // A fresh load: the step before ends with clicks in Get started's frame, and a hash change keeps that click's user
+      // activation (some seconds) and the frame's focus, which a call "without a click" here would ride on.
+      await page.reload();
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
