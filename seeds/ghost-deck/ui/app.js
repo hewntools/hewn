@@ -144,8 +144,8 @@
     sayNamed($("fetch-error-text"), data.error ?? "");
     // A line that doesn't name Connections gets its way there: the Ghost connection's page, where its state and secret are.
     $("open-ghost").hidden = !data.error || data.error.includes("Connections");
-    // "Open Ghost connection", with the connection's glyph by its name.
-    if (window.hewnCapRef && !$("open-ghost").querySelector(".cap-ref")) $("open-ghost").replaceChildren("Open ", window.hewnCapRef("Ghost", GHOST), " connection");
+    // "Go to Ghost connection", with the connection's glyph by its name.
+    if (window.hewnCapRef && !$("open-ghost").querySelector(".cap-ref")) $("open-ghost").replaceChildren("Go to ", window.hewnCapRef("Ghost", GHOST), " connection");
     // Ghost Admin for the site, once Ghost has said where it is.
     const admin = data.admin_url && /^https?:\/\//.test(data.admin_url) ? data.admin_url : null;
     $("admin").hidden = !admin;

@@ -1,5 +1,5 @@
 {
-  "line": "See which Ghost drafts are waiting to go out.",
+  "line": "See which drafts in Ghost are waiting to go out.",
   "tags": [
     "Writing",
     "Daily"
@@ -23,7 +23,7 @@
     }
   ],
   "summary": {
-    "message": "See which Ghost drafts are waiting to go out.",
+    "message": "See which drafts in Ghost are waiting to go out.",
     "keeps": "The drafts, scheduled posts and last post last read from Ghost, and when they were read, are kept in the app.",
     "reaches": "",
     "findings": [

@@ -370,7 +370,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Open Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
+  test("Ghost Deck: a stored read error shows as kept, Ghost drawn with its glyph, a reason with Go to Ghost connection, and a refused secret linking Connections", { skip, timeout: TEST_MS }, async () => {
     await installFrom(t.platform, resolve(SEEDS, "ghost"));
     t.platform.setConfig(USER, "ghost", "GHOST_API_URL", "https://blog.example.com");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${"a".repeat(24)}:${"0f".repeat(32)}`);

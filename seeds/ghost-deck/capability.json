@@ -1,7 +1,7 @@
 {
   "id": "ghost-deck",
   "name": "Ghost Deck",
-  "purpose": "See which Ghost drafts are waiting to go out.",
+  "purpose": "See which drafts in Ghost are waiting to go out.",
   "description": "Drafts, scheduled posts and the last published post come through the Ghost connection's list_posts; the last read is kept, and the widget draws from it. Nothing is written to Ghost: each draft opens in the Ghost editor, to be finished there.",
   "abi": "2.9",
   "license": "Apache-2.0",
@@ -31,7 +31,7 @@
   "operations": [
     {
       "name": "refresh",
-      "description": "Read the drafts, the scheduled posts and the last published post from Ghost again, and keep them. When Ghost can't be read, what's kept stays, with why (error).",
+      "description": "Read the drafts, the scheduled posts and the last published post from Ghost again. What was read is kept, and when Ghost can't be read, what's kept stays, with why (error).",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -775,7 +775,7 @@
     },
     {
       "name": "save_posts",
-      "description": "Use a list of posts from somewhere else in place of Ghost's, until Ghost is read.",
+      "description": "Use a list of posts from somewhere else in place of the posts from Ghost, until Ghost is read.",
       "version": 1,
       "sideEffect": "write",
       "inputSchema": {
@@ -1212,7 +1212,7 @@
     },
     {
       "name": "sample_rows",
-      "description": "How many posts remove_sample_data would take away: those from the sample data, until Ghost is read or other posts are saved.",
+      "description": "How many sample posts Remove sample data would take away. Sample posts stay until Ghost is read or other posts are saved.",
       "version": 1,
       "sideEffect": "read",
       "inputSchema": {
@@ -1236,7 +1236,7 @@
     },
     {
       "name": "remove_sample_data",
-      "description": "Take away the posts from the sample data, and nothing read from Ghost or saved after. The page reads Ghost again when it opens.",
+      "description": "Take away the sample posts and keep what was read from Ghost or saved. The page reads Ghost again when it opens.",
       "version": 1,
       "sideEffect": "destructive",
       "inputSchema": {
