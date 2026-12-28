@@ -323,8 +323,10 @@ function named(ref, conn) {
  * update's band has it).
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
-  const box = h("div", { class: cls });
+  // Drawn once Official Apps answer, so a connection reads as one ("the ◎ GitHub connection") and never as its id first.
+  const box = h("div", { class: cls, hidden: true });
   const said = (cards) => {
+    box.hidden = false;
     const on = (id) => cards.find((x) => x.id === id);
     // From Get started (`guide`), the page it links to keeps the way back there.
     const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
@@ -346,8 +348,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     }
     put(box, h("span", { class: "grow" }, subject, " depends on ", refList(ids.map((id) => named(id, !one)), ","), " so ", one ? link(ids[0], "install it first") : "install them first", "."));
   };
-  said([]);
-  api("/hub").then((r) => said(r.tools ?? []), () => {});
+  api("/hub").then((r) => said(r.tools ?? []), () => said([]));
   return box;
 }
 
