@@ -3,7 +3,7 @@
   "tags": [
     "Reading"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
       "version": 3,
       "line": "Covers from Open Library for books with an ISBN, and the sample data removed in one step",
       "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A book you're reading shows the page as the big number, which saves as you leave it, and a finished book can get a new ISBN",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

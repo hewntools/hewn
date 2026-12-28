@@ -209,51 +209,73 @@
     );
   }
 
+  // Three pixel dots, centred, for the ⋯ menu.
+  function moreGlyph() {
+    const g = svg("svg", { viewBox: "0 0 5 5", "shape-rendering": "crispEdges", "aria-hidden": "true", class: "more-glyph" });
+    for (const x of [0, 2, 4]) g.append(svg("rect", { x, y: 2, width: 1, height: 1 }));
+    return g;
+  }
+
+  // A book on the nightstand (D5): the cover, title and author, and the page as the big number, which is the field:
+  // tap it, type, and it saves on Enter or when you leave it. With a page count, a thin bar and "of 412" under it.
+  // Finished it is the one button, and Remove sits in the ⋯ menu.
   function nowCard(b, pace) {
     const p = pct(b);
     const atEnd = p === 100;
     const err = el("p", { class: "notice danger", role: "alert", hidden: true });
     const input = el("input", {
-      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`,
-      max: b.pages || null, "aria-describedby": `of-${b.bookId}`,
+      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`, class: "page-big",
+      max: b.pages || null, "aria-label": "Page", "aria-describedby": b.pages ? `of-${b.bookId}` : null,
+      style: `--digits:${Math.max(1, String(b.page).length)}`,
       onfocus: (e) => e.target.select(),
+      oninput: (e) => e.target.style.setProperty("--digits", Math.max(1, e.target.value.length)),
     });
-    const save = el("button", { type: "submit" }, "Save");
-    const form = el("form", { class: "page-form", novalidate: true },
-      el("label", { for: `page-${b.bookId}`, text: "Page" }),
-      input,
-      b.pages ? el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }) : null,
-      save,
-    );
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    let busy = false;
+    const savePage = async () => {
+      if (busy) return;
       const page = Number(input.value);
       if (input.value.trim() === "" || !Number.isInteger(page) || page < 0) {
-        input.setAttribute("aria-invalid", "true");
+        input.value = b.page;
+        input.style.setProperty("--digits", Math.max(1, String(b.page).length));
         showErr(err, "Enter a whole page number.");
-        input.focus();
         return;
       }
+      if (page === b.page) { input.removeAttribute("aria-invalid"); showErr(err, ""); return; }
       input.removeAttribute("aria-invalid");
       showErr(err, "");
-      save.disabled = true;
-      save.textContent = "Saving…";
+      busy = true;
       const r = await api("set_progress", { bookId: b.bookId, page });
+      busy = false;
       if (r.error) {
-        save.disabled = false;
-        save.textContent = "Save";
+        input.value = b.page;
+        input.style.setProperty("--digits", Math.max(1, String(b.page).length));
         showErr(err, r.error);
         return;
       }
+      const refocus = document.activeElement === input;
       b.page = r.result.page;
       render();
       toast(r.result.percent != null ? `${b.title}: page ${num.format(b.page)}, ${r.result.percent}%` : `${b.title}: page ${num.format(b.page)}`);
       const again = document.getElementById(`page-${b.bookId}`);
-      if (again) again.focus();
-    });
+      if (again && refocus) again.focus();
+    };
+    const form = el("form", { class: "page-field", novalidate: true },
+      el("span", { class: "unit", "aria-hidden": "true", text: "page" }),
+      input,
+    );
+    form.addEventListener("submit", (e) => { e.preventDefault(); savePage(); });
+    input.addEventListener("change", savePage);
 
     const left = b.pages ? b.pages - b.page : null;
-    const eta = pace && left > 0 ? `${spanWords(Math.ceil(left / pace))} at your pace` : null;
+    // The bar and "of 304" say how far: under them, only how long at your pace, once there is a pace.
+    const span = pace && left > 0 ? spanWords(Math.ceil(left / pace)) : null;
+    const eta = span ? `${span[0].toUpperCase()}${span.slice(1)} to go at your pace.` : atEnd ? "Last page reached." : null;
+    // A card with an ISBN changes it from ⋯; one without has Add ISBN… on the card.
+    const isbn = isbnLine(b, { link: !b.isbn });
+    const more = moreMenu(b, [
+      b.isbn && ["Change ISBN…", (_, back) => { isbn.back = back; isbn.open(); }],
+      ["Remove", (btn) => removeBook(b, btn), true],
+    ].filter(Boolean));
     return el("article", { class: "now-card" + (atEnd ? " at-end" : ""), style: `--cloth:${cloth(b)}`, "aria-label": b.title },
       el("div", { class: "cover", "aria-hidden": "true", "data-cover": b.bookId },
         el("span", { class: "cover-t", text: b.title }),
@@ -264,38 +286,36 @@
           el("h3", { text: b.title }),
           b.author ? el("p", { class: "author", text: b.author }) : null,
         ),
-        p != null
-          ? el("div", { class: "pct", "aria-label": `${p} percent read` }, el("span", { class: "big", text: String(p) }), el("span", { class: "unit", text: "%" }))
-          : el("div", { class: "pct" }, el("span", { class: "unit", text: "page" }), el("span", { class: "big", text: num.format(b.page) })),
-      ),
-      b.pages ? bookmark(b, p) : null,
-      left == null ? null : el("p", { class: "togo" },
-        el("strong", { text:
-          atEnd ? "Last page reached."
-            : b.page === 0 ? `Not started, ${num.format(b.pages)} pages ahead`
-            : `${num.format(left)} ${left === 1 ? "page" : "pages"} to go` }),
-        eta ? el("span", { class: "eta", text: eta }) : null,
-      ),
-      el("div", { class: "controls" },
         form,
-        el("span", { class: "spacer" }),
-        el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
-        delX(b),
       ),
+      b.pages ? el("div", { class: "thin" },
+        el("div", { class: "thin-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
+          el("i", { style: `width:${p}%` })),
+        el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }),
+      ) : null,
+      eta ? el("p", { class: "pace", text: eta }) : null,
       err,
-      b.isbn ? null : isbnLine(b),
+      isbn,
+      el("div", { class: "controls" },
+        el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
+        more,
+      ),
     );
   }
 
-  /** A book without an ISBN: "Add ISBN…" opens a box for one, with a Save like the Page row's and a Cancel; its cover follows. */
-  function isbnLine(b) {
+  /**
+   * A box for the ISBN, with a Save like the Page row's and a Cancel; the cover follows. On a card without one, "Add ISBN…"
+   * opens it. From a ⋯ menu (Change ISBN… or Add ISBN…), `wrap.open()` opens it with no link of its own, and Cancel
+   * goes back to `back`.
+   */
+  function isbnLine(b, { link = true, back = null } = {}) {
     const wrap = el("div", { class: "isbn-line" });
-    const open = el("button", { type: "button", class: "link sm", onclick: () => {
+    const openForm = () => {
       const id = `isbn-${b.bookId}`;
       const err = el("p", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
-      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err` });
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
       const save = el("button", { type: "submit" }, "Save");
-      const close = () => { wrap.replaceChildren(open); open.focus(); };
+      const close = () => { wrap.replaceChildren(...(open ? [open] : [])); (open ?? wrap.back ?? back)?.focus(); };
       const form = el("form", { class: "page-form isbn-form", novalidate: true },
         el("label", { for: id, text: "ISBN" }),
         input,
@@ -334,9 +354,22 @@
       input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
       wrap.replaceChildren(form, err);
       input.focus();
-    } }, "Add ISBN…");
-    wrap.append(open);
+    };
+    const open = link ? el("button", { type: "button", class: "link sm", onclick: openForm }, "Add ISBN…") : null;
+    if (open) wrap.append(open);
+    wrap.open = openForm;
     return wrap;
+  }
+
+  /** A book's ⋯ menu: each item a [label, onPick, danger] that runs with the menu closed. */
+  function moreMenu(b, items) {
+    const more = el("details", { class: "more" });
+    const summary = el("summary", { "aria-label": `More for ${b.title}` }, moreGlyph());
+    more.append(summary, el("div", { class: "more-menu" },
+      ...items.map(([label, onPick, danger]) => el("button", { type: "button", class: danger ? "danger-text" : "", onclick: (e) => { more.open = false; onPick(e.currentTarget, summary); } }, label)),
+    ));
+    more.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { e.preventDefault(); more.open = false; summary.focus(); } });
+    return more;
   }
 
   // shrink a cover's title until its longest word fits whole instead of breaking mid-word
@@ -350,13 +383,6 @@
         t.style.fontSize = `${size}px`;
       }
     }
-  }
-
-  function bookmark(b, p) {
-    return el("div", { class: "bookmark", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
-      el("div", { class: "edge" }, el("div", { class: "read", style: `width:${p}%` })),
-      el("div", { class: "ribbon", style: `left:${p}%` }),
-    );
   }
 
   // ---------- want to read: the pile ----------
@@ -399,6 +425,21 @@
       wrap.append(el("button", { type: "button", class: "link more", onclick: () => { showAllPile = !showAllPile; render(); } },
         showAllPile ? "Show fewer" : `Show all ${want.length}`));
     }
+  }
+
+  // A finished book's ⋯: its ISBN (added or changed, for the cover on the shelf) and Remove, with Undo in a toast.
+  function doneMore(b) {
+    const more = moreMenu(b, [
+      [b.isbn ? "Change ISBN…" : "Add ISBN…", (_, back) => {
+        const li = more.closest("li");
+        li.querySelector(".isbn-line")?.remove();
+        const line = isbnLine(b, { link: false, back });
+        li.append(line);
+        line.open();
+      }],
+      ["Remove", (btn) => removeBook(b, btn), true],
+    ]);
+    return more;
   }
 
   // A row's pixel ✕ (#666): the book goes at once, with Undo in a toast.
@@ -548,7 +589,7 @@
           b.finishedOn ? el("span", { class: "abs", text: dateLabel(b.finishedOn) }) : null,
           b.finishedOn ? el("span", { class: "rel", text: relDay(b.finishedOn) }) : null,
         ),
-        delX(b),
+        doneMore(b),
       ));
     }
     wrap.append(ul);
