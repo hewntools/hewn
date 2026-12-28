@@ -525,7 +525,7 @@ try {
     // time limit each). Elsewhere, who builds is saved as its picker saves it (Claude Code), for the steps after.
     if (onlyPart && onlyPart !== 2) {
       const put = await page.evaluate(() =>
-        fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ intake: "claude-code", builder: "claude-code", jobsChosen: ["intake", "builder"] }) }).then((r) => r.status),
+        fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ intake: "claude", builder: "claude", jobsChosen: ["intake", "builder"] }) }).then((r) => r.status),
       );
       if (put !== 200) throw new Error(`saving who builds answered ${put}`);
       return;
