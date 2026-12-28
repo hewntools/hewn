@@ -62,6 +62,13 @@ describe("an Official App that changed lists a higher version", () => {
     });
 });
 
+// Breaks a base already has against the release before it, so they can't be undone: Issue Tracker v3 at rc2 changed
+// save_issues@1, which a Hewn with v2 refused (#820). v4 puts @1 back as v2 had it, which a Hewn that installed v3
+// fresh on rc2 refuses in turn. These go with the CANDIDATES list.
+const KNOWN_BREAKS: Record<string, string[]> = {
+  "31ebceac": ["comments: type changed", "body: removed", "pull_request: removed"].map((b) => `issue-tracker: save_issues@1 input $.issues[].${b}`).concat("issue-tracker: save_issues@1 input $.me: removed"),
+};
+
 describe("an Official App's update keeps the operations it had", () => {
   const manifest = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, "capability.json"), "utf8"));
   for (const base of bases)
@@ -69,7 +76,7 @@ describe("an Official App's update keeps the operations it had", () => {
       const breaks = seeds.flatMap((s) => {
         const then = git("show", `${base}:seeds/${s}/capability.json`);
         return then.ok ? contractBreaks(JSON.parse(then.out), manifest(s)).map((b) => `${s}: ${b}`) : [];
-      });
+      }).filter((b) => !KNOWN_BREAKS[base]?.includes(b));
       assert.deepEqual(breaks, [], "keep the old version of each operation as it was, and add a new version (op@2) for the change");
     });
 });
