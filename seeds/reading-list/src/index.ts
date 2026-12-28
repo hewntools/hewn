@@ -298,7 +298,7 @@ export const operations = {
       };
     };
     const words = (b: BookRow) => `${b.title}${b.author ? ` by ${b.author}` : ""}, ${percent(b) !== null ? `${percent(b)}% read` : `page ${b.page}`}`;
-    // The book read now shows its own cover, as on the page: the stored picture, in a data URL (a widget frame loads
+    // The book being read shows its own cover, as on the page: the stored picture, in a data URL (a widget frame loads
     // nothing from outside). One too big for a widget (Hewn takes 96 KB of pictures a size) keeps the drawn cover.
     const imageOf = (b: BookRow) => {
       const c = b.isbn ? coverOf(db, b.isbn) : undefined;
