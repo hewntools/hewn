@@ -275,6 +275,9 @@ describe("model port: the platform", () => {
     assert.equal(ready().ready, true);
     t.platform.revokeGrant(USER, "word-explainer", "model:light");
     assert.deepEqual(ready().pendingGrants, ["model:light"]);
+    // Undo gives it back (#827).
+    t.platform.approveGrant(USER, "word-explainer", "model:light");
+    assert.equal(ready().ready, true);
   });
 
   test("the owner changes a capability's model: tier ↔ pinned, a new version without the builder", async () => {

@@ -3073,8 +3073,10 @@ try {
     const saidNo = page.locator(".info-notice", { hasText: "Reaching api.example.com isn't allowed, so this app can't run." });
     await saidNo.waitFor();
     await page.locator(".pill.with-dot", { hasText: "not allowed" }).waitFor();
-    // Under Allowed to, the row says what it does, and "not allowed" is its state by Allow, with no dot.
-    await page.locator("li", { hasText: "Reach api.example.com" }).locator(".pill:not(.with-dot)", { hasText: "not allowed" }).waitFor();
+    // Under Allowed to, the row's line says "Not allowed" in plain words, by Allow, with no pill and no dot (#889).
+    const said = page.locator("li", { hasText: "Reach api.example.com" });
+    await said.locator(".sub", { hasText: /^Not allowed$/ }).waitFor();
+    if (await said.locator(".pill", { hasText: "not allowed" }).count()) throw new Error("a pill on the row after a no");
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
@@ -3121,7 +3123,7 @@ try {
     }
   });
 
-  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore it brings it back (#653)", async () => {
+  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore brings it back (#653)", async () => {
     // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
     const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
@@ -3136,21 +3138,42 @@ try {
       await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
       await page.goto(`${web}/#/c/telegram-streaks`);
-      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
-      // allow for an app that isn't there.
-      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
+      // Info: the connection by its name and its own glyph (#822: it was its letters), what happened to it with Restore,
+      // and no ask to allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^The Spare Telegram connection was deleted\./ });
+      await needs.getByRole("button", { name: "Restore", exact: true }).waitFor();
       await needs.waitFor();
+      await needs.locator(".cap-ref .app-icon svg.glyph").waitFor();
       await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
-      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      // The ask says what the operation does there, as it will once the connection is back (#822: it said Use).
+      const held = page.locator("li", { hasText: "The connection was deleted." });
+      await held.waitFor();
+      await held.getByRole("button", { name: "Restore", exact: true }).waitFor();
+      await held.getByText(/^Write to Spare Telegram connection$/).waitFor();
       if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
-      // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
+      // Settings › Data: the deleted connection with its glyph (#828), and Delete forever asks for its id typed, as Start
+      // over does (#828: it asked for the name).
+      await page.goto(`${web}/#/settings/data`);
+      const deletedRow = page.locator(".setting", { hasText: "Spare Telegram" });
+      await deletedRow.locator(".app-icon svg.glyph").waitFor();
+      await deletedRow.getByRole("button", { name: "Delete forever…" }).click();
+      const forever = page.locator("dialog", { hasText: "forever?" });
+      await forever.getByText("Type e2e-telegram to confirm", { exact: true }).waitFor();
+      const typed = forever.getByRole("textbox", { name: "Type e2e-telegram to confirm" });
+      await typed.fill("Spare Telegram");
+      if (!(await forever.getByRole("button", { name: "Delete forever" }).isDisabled())) throw new Error("Delete forever is on with the name typed");
+      await typed.fill("e2e-telegram");
+      if (await forever.getByRole("button", { name: "Delete forever" }).isDisabled()) throw new Error("Delete forever is off with the id typed");
+      await forever.getByRole("button", { name: "Cancel" }).click();
+      await forever.waitFor({ state: "detached" });
+      // Home: what it needs, and Restore brings the connection back, so the ask to it waits for your approval.
       await page.goto(`${web}/#/`);
-      const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
+      const tile = page.locator(".tile-widget", { hasText: /Needs the .*Spare Telegram connection\./ });
       await tile.waitFor();
-      await tile.getByRole("button", { name: "Restore it", exact: true }).click();
+      await tile.getByRole("button", { name: "Restore", exact: true }).click();
       await page.locator(".toast", { hasText: "Restored" }).waitFor();
       await page.locator(".tile-widget", { hasText: "Waits for your approval." }).waitFor();
-      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore it left the connection deleted");
+      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore left the connection deleted");
     } finally {
       for (const id of ["telegram-streaks", "e2e-telegram"]) await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id }).catch(() => {});
       rmSync(root, { recursive: true, force: true });
@@ -11796,10 +11819,20 @@ export const operations = {
       await deny.waitFor();
       await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
-      const said = page.locator(".toast", { hasText: /Said no to it, and .*runs once you set what it says first\./ });
+      // One fact, the no: the Set… row and its dot say what's left.
+      // The tool named is whichever other one this part installed first (Link Counter in part 4, not always Reading List).
+      const said = page.locator(".toast", { hasText: new RegExp(`Maybe Counter may not (write to|read|change) .*${other.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.$`) });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("runs once you set what it says first.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (/won't run|runs once/.test(text)) throw new Error(`the toast says: ${text}`);
+      // Every grant can be revoked, model access too (#827): Info's model row has Revoke beside its tier.
+      await page.goto(`${web}/#/c/maybe-counter`);
+      const modelRow = page.locator("li", { has: page.getByText("Use a model", { exact: true }) });
+      await modelRow.locator(".tier-select").waitFor();
+      await modelRow.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.locator(".toast", { hasText: "Revoked model access" }).waitFor();
+      const after = (await okJson("maybe-counter", ownerApi("/capabilities/maybe-counter"))).status;
+      if (!after.pendingGrants.includes(modelGrant)) throw new Error(`Revoke left model access allowed: ${JSON.stringify(after.pendingGrants)}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.

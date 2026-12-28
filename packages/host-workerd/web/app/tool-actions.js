@@ -13,6 +13,7 @@ import {
   h,
   hueOf,
   invalidateCaps,
+  invalidateDeleted,
   lineAside,
   menuFrom,
   modal,
@@ -444,13 +445,13 @@ async function deleteDialog(c) {
   if (!ok) return;
   try {
     await api(`/capabilities/${enc(c.id)}`, { method: "DELETE", body: { confirm: c.id } });
-    invalidateCaps();
+    invalidateDeleted();
     toast(["Deleted ", capRef(c, c.id)], {
       dot: "",
       undo: async () => {
         const again = routeAgain({ once: true, ignoreQuery: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
-        invalidateCaps();
+        invalidateDeleted();
         toast(["Restored ", capRef(c, c.id)]);
         again();
       },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -453,24 +453,24 @@ async function dataSection() {
   const restore = (d) => async () => {
     try {
       await api(`/capabilities/${enc(d.id)}/restore`, { method: "POST" });
-      invalidateCaps();
+      invalidateDeleted();
       toast(`Restored ${d.name}`);
       again();
     } catch (e) {
       fail(e);
     }
   };
-  // Delete forever keeps type-the-name (decided): it can't be undone.
+  // Delete forever has the id typed, as Start over (the owner's ruling, 2026-12-28): it can't be undone.
   const purge = (d) => async () => {
-    const typed = h("input", { type: "text", placeholder: d.name, autocomplete: "off", "aria-label": "Type the name to confirm" });
+    const typed = h("input", { type: "text", placeholder: d.id, autocomplete: "off", "aria-label": `Type ${d.id} to confirm` });
     const ok = await modal(
       (close) => {
         const yes = h("button", { class: "danger solid", disabled: true, onclick: () => close(true) }, "Delete forever");
-        typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.name));
+        typed.addEventListener("input", () => (yes.disabled = typed.value.trim() !== d.id));
         return [
           h("h2", { class: "title-ref" }, "Delete ", capRef(d, d.id, { size: 24 }), " forever?"),
-          h("div", { class: "muted dialog-body" }, "The code, versions, data, logs and secrets are removed for good, and only a backup brings them back."),
-          h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.name), " to confirm"), typed),
+          h("div", { class: "muted dialog-body" }, "Only a backup brings back the code, versions, data, logs and secrets."),
+          h("label", { class: "field" }, h("span", { class: "label" }, "Type ", h("b", {}, d.id), " to confirm"), typed),
           sheetActions(h("button", { onclick: () => close(false) }, "Cancel"), yes),
         ];
       },
@@ -480,6 +480,8 @@ async function dataSection() {
     try {
       await api(`/capabilities/${enc(d.id)}/purge`, { method: "POST", body: { confirm: d.id } });
       toast([capRef(d, d.id), " permanently deleted"], { dot: "" });
+      // Pages name a deleted app from the cached list: this one is gone from it.
+      invalidateDeleted();
       again();
     } catch (e) {
       fail(e);

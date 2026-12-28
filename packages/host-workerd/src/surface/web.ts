@@ -295,7 +295,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (body.conversation !== undefined && body.held === undefined && body.failed === undefined) platform.startThread(owner, b);
       return b;
     }
-    if (url.searchParams.get("archived") === "1") return platform.archived(owner);
+    if (url.searchParams.get("archived") === "1") return deletedList(platform, owner);
     return withEtag(req, await capabilityList(platform, owner, host));
   }
 
@@ -411,9 +411,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // One call in the log, opened to its lines (Activity's logId).
         return platform.callLogEntryFor(owner, id, Number(arg));
       case "GET icon": {
-        platform.get(owner, id);
+        // A deleted app's too, for the owner: its row in Settings › Data, and where an app that needs it names it.
+        const deleted = platform.archived(owner).some((a) => a.id === id);
+        if (!deleted) platform.get(owner, id);
         // ?default=1: the builder's glyph, without the owner's (what Use default goes back to).
-        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1" });
+        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1", keep: !deleted });
         if (!icon) throw new PlatformError("not_found", "no icon");
         // Uploaded SVGs are untrusted: sandboxed, no scripts, even if opened directly on this origin.
         return new Response(body(icon.data), {
@@ -1362,6 +1364,25 @@ async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<Sur
     t.name ??= card?.name ?? null;
     if (card?.kind === "connection") t.connection = true;
   }
+}
+
+/**
+ * The deleted apps (Settings › Data), each drawn as on Home: its icon's kind and its colours. `standsFor`: the Official
+ * tool one installed under another id ("telegram-2") answers for, so an app that names "telegram" finds it.
+ */
+async function deletedList(platform: Platform, owner: Agent) {
+  return Promise.all(
+    platform.archived(owner).map(async (a) => {
+      const from = platform.registry.getCapability(a.id)?.source;
+      return {
+        ...a,
+        iconKind: await platform.iconKind(a.id, { keep: false }).catch(() => null),
+        hue: platform.hueOf(a.id),
+        saturation: platform.saturationOf(a.id),
+        ...(from?.from === "hub" && from.id && from.id !== a.id ? { standsFor: from.id } : {}),
+      };
+    }),
+  );
 }
 
 /** Home: active capabilities plus capabilities whose first build is still in flight. */
