@@ -263,10 +263,21 @@ export const archivedConflict = (c: { id: string; name: string; displayName?: st
 /** Why an interrupted build wasn't started again (its log line; failure.ts explains it). */
 export const NOT_IN_A_COPY = "not started again: schedules are off in this Hewn (HEWN_SCHEDULES=off), so it starts no build by itself";
 
-/** An update that waited for another (Update all), which failed or was stopped: an update can't be retried, both are offered again. */
-const updateWaitedFailed = (dependsOn: string, status: string) => `build ${dependsOn}, which it waited for, ${status}; both updates are offered again, so press Update all again`;
+/**
+ * An update that waited for another (Update all), which failed or was stopped: an update can't be retried, both are
+ * offered again. The app by its name (`name`), never a build's id: only the fact, since Update all does what's left (failure.ts).
+ */
+const updateWaitedFailed = (name: string, status: string) => `The update of ${name} ${status === "cancelled" ? "was stopped" : "failed"}.`;
 
 export class Builds extends Domain {
+  /** An app as the owner knows it, by its name (an id only when it's gone); a connection as "the GitHub connection". */
+  private appName(capabilityId: string): string {
+    const c = this.registry.getCapability(capabilityId);
+    if (!c) return capabilityId;
+    const name = c.displayName ?? c.name;
+    return c.activeVersion && isConnection(this.activeManifest(c.id)) ? `the ${name} connection` : name;
+  }
+
   private buildModelFor: (builder: string) => { model?: string; effort?: string };
   private agentBuildModels?: (builder: string) => string[];
   private modelEfforts?: (builder: string, model: string) => Promise<string[] | undefined>;
@@ -882,7 +893,7 @@ export class Builds extends Domain {
       // Paused: the change queued behind it keeps its turn.
       if (paused && this.queued(b)) continue;
       if (dep.status !== "promoted" && !this.queued(b)) {
-        this.failBuild(b.id, b.builder === "bundle" && !paused ? updateWaitedFailed(buildId, dep.status) : `build ${buildId}, which it waited for, ${paused ? "paused; continue that one, then retry this one" : `${dep.status}; retry that one, then this one`}`);
+        this.failBuild(b.id, b.builder === "bundle" && !paused ? updateWaitedFailed(this.appName(dep.capabilityId), dep.status) : `build ${buildId}, which it waited for, ${paused ? "paused; continue that one, then retry this one" : `${dep.status}; retry that one, then this one`}`);
         continue;
       }
       try {
@@ -1124,7 +1135,7 @@ export class Builds extends Domain {
       // Looked at again now the files are in: the build it waits for may have ended meanwhile.
       const dep = this.mustBuild(dependsOn);
       if (dep.status === "failed" || dep.status === "cancelled") {
-        this.failBuild(buildId, updateWaitedFailed(dependsOn, dep.status));
+        this.failBuild(buildId, updateWaitedFailed(this.appName(dep.capabilityId), dep.status));
         return this.buildView(this.mustBuild(buildId));
       }
       if (dep.status !== "promoted") {
@@ -1246,7 +1257,7 @@ export class Builds extends Domain {
     // An update that waited for another (`submitChange`'s `after`): its files are in the workspace already, and no builder runs.
     // On the version it was made for: one the owner approved or rolled back to meanwhile isn't Official Apps' to replace.
     if (noBuilderRuns(b.builder ?? "")) {
-      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${cap.id} changed while this update waited; press Update again`);
+      if (cap.activeVersion !== b.baseVersion) return this.failBuild(buildId, `${this.appName(cap.id).replace(/^the /, "The ")} changed while this update waited.`);
       this.setStep(buildId, cap.id, "spec");
       this.startBuilder(buildId, b.builder!);
       return;
@@ -2881,7 +2892,7 @@ export function freeName(registry: Rows, name: string): string {
 const failedChecks = (log: string[]) => {
   const f = explainFailure(log);
   // Not the warnings (they come before the failure, and would push it out of the tail).
-  return `The previous build failed: ${f.title}. ${f.detail}\nIts validation log ended with:\n${log.filter((l) => !/(^|: )warning: /.test(l)).slice(-8).join("\n")}`;
+  return `The previous build failed: ${f.title}.${f.detail ? ` ${f.detail}` : ""}\nIts validation log ended with:\n${log.filter((l) => !/(^|: )warning: /.test(l)).slice(-8).join("\n")}`;
 };
 
 /** The files that differ between a version and its change (added, changed or removed), for the reader. */

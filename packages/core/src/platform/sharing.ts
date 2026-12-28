@@ -913,7 +913,7 @@ export class Sharing extends Domain {
     if (!this.madeByOfficialTools(capabilityId)) return null;
     const missing = this.missingFor(manifestOf(t.files));
     const behind = missing.filter((id) => this.isBehind(id, shelf));
-    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing, behind, behindAs: Object.fromEntries(behind.map((id) => [id, this.d.grants.standIn(id)])), updating: behind.filter((id) => this.updateOnItsWay(this.d.grants.standIn(id))), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
+    return { capabilityId, name: cap.displayName ?? cap.name, id: t.id, from: cap.activeVersion, to: this.registry.latestVersionNumber(capabilityId) + 1, official: { from: source.version, to: t.listing.version }, line: t.listing.versions.find((v) => v.version === t.listing.version)?.line ?? null, changes: t.listing.versions.filter((v) => v.version > source.version).sort((a, b) => b.version - a.version).map((v) => ({ line: v.line, date: v.date })), missing, behind, behindAs: Object.fromEntries(behind.map((id) => [id, this.d.grants.standIn(id)])), updating: behind.filter((id) => this.updateStarted(this.d.grants.standIn(id))), notNow: (this.registry.getKv<Record<string, number>>(UPDATES_NOT_NOW)?.[capabilityId] ?? 0) >= t.listing.version, offered: !(this.registry.getKv<string[]>(UPDATES_NOT_OFFERED) ?? []).includes(capabilityId) };
   }
 
   /** Your tool that is this one: installed from Official Tools (under any name) first, else one of the same id. */
@@ -933,6 +933,15 @@ export class Sharing extends Domain {
     const source = this.registry.getVersion(mine, cap.activeVersion)?.manifest.source;
     const t = shelf.find((x) => x.id === id);
     return !!t && source?.from === "hub" && source.id === id && t.listing.version > source.version && !!this.madeByOfficialTools(mine);
+  }
+
+  /**
+   * Its update from Official Apps, started by the owner, on its way: what needs it waits for it (Update all starts it
+   * after). Any other change on its way (an agent's, a builder's) isn't one: nothing comes of it by itself.
+   */
+  private updateStarted(capabilityId: string): boolean {
+    const b = this.registry.unfinishedBuild(capabilityId);
+    return !!b && b.builder === "bundle" && b.kind === "modify";
   }
 
   /** A change to the tool on its way, or waiting for the owner's Allow: its update isn't offered again meanwhile. */
