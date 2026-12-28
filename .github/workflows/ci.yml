@@ -116,7 +116,8 @@ jobs:
   # macos.yml runs the same steps on macOS: keep the two in step (Node's version, the browser and playwright-core's
   # version, the E2E and its screenshots). macOS runs the whole E2E in one go; here it runs in parts, side by side,
   # each on a fresh Hewn (test/e2e/first-run.e2e.ts says which steps go together). Each part's timeout is about 1.5
-  # times its job's time, so a part that grows slow fails and gets seen: split it or speed it up, don't raise it.
+  # times its job's time, so a part that grows slow fails and gets seen: split it or speed it up, and raise it only
+  # once the parts take about the same time.
   e2e:
     needs: gate
     if: needs.gate.outputs.full == 'true'
