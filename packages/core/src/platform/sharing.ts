@@ -20,7 +20,7 @@ import { breather, Domain, madeByOfficial, shownWords } from "./context.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { MODEL_KEYS } from "./models.ts";
 import { candidateFiles } from "./submissions.ts";
-import { forkedFromLine, KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, licenseIdOf, NO_LICENSE, noticeLine } from "../licenses.ts";
+import { forkedFromLine, KEPT_LICENSE, LICENSE_CHOICES, licenseAuthor, licenseFile, NO_LICENSE, noticeLine } from "../licenses.ts";
 
 /** A staged bundle (uploaded, not installed) is dropped after a day. */
 const STAGED_MS = 24 * 3600_000;
@@ -72,7 +72,7 @@ interface Fork {
   by: string | null;
   id: string;
   original: string | undefined;
-  /** The base version's files couldn't be read: its LICENSE is unknown, so the fork's own goes as it is. */
+  /** The base version's files couldn't be read: its LICENSE is unknown, so the fork's own goes as it is (`original`). */
   unread: boolean;
 }
 
@@ -96,9 +96,10 @@ export interface ShareLicense {
   /**
    * A fork: the app it was forked from and that app's author ("Hewn" for an Official App, else the name on the first
    * copyright line of the LICENSE it came with, null without one), and the line above the fork's own copyright line,
-   * "Forked from Daily Brief by Hewn". Its license is that app's, locked; the copyright line is the owner's.
+   * "Forked from Daily Brief by Hewn". Its license is that app's, locked; the copyright line is the owner's. `kept`: a
+   * LICENSE that app came with goes with the fork, as it came.
    */
-  fork: { app: string; by: string | null; line: string } | null;
+  fork: { app: string; by: string | null; line: string; kept: boolean } | null;
 }
 
 /**
@@ -214,6 +215,8 @@ export interface BundlePreview {
   schedules: SuggestedSchedule[];
   /** The license it comes with (its manifest's SPDX id); null: none, all rights reserved. */
   license: string | null;
+  /** It comes with a LICENSE file: with no `license`, that file is what the authors wrote (never read for an id). */
+  licenseFile: boolean;
   files: number;
   /** Its name, or the first free "Name 2", "Name 3"… */
   suggestedName: string;
@@ -356,14 +359,16 @@ export class Sharing extends Domain {
     if (loaded === undefined) {
       // The fork's own LICENSE is then what credits and licenses it, as it is what travels. The fork may have changed
       // that copy, but nothing else is left to read.
-      const own = await this.loadVersion(capabilityId, version).then((v) => (v?.files.LICENSE ? text(v.files.LICENSE) : undefined), () => undefined);
-      return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: licenseAuthor(own), id: base.manifest.license ?? licenseIdOf(own) ?? NO_LICENSE, original: undefined, unread: true };
+      const own = await this.loadVersion(capabilityId, version).then((v) => fileText(v?.files.LICENSE), () => undefined);
+      return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by: licenseAuthor(own), id: base.manifest.license ?? NO_LICENSE, original: own, unread: true };
     }
-    const original = loaded?.files.LICENSE ? text(loaded.files.LICENSE) : undefined;
+    const original = fileText(loaded?.files.LICENSE);
     // Official Apps are Hewn's; another's author is the one its own LICENSE names, if it came with one.
     const by = hub ? "Hewn" : licenseAuthor(original);
-    // Its license: the manifest's, Apache 2.0 for an Official App, or what its LICENSE file is when the manifest names none.
-    const id = base.manifest.license ?? (hub ? "Apache-2.0" : (licenseIdOf(original) ?? NO_LICENSE));
+    // Its license: the manifest's, or Apache 2.0 for an Official App. A manifest that names none is all rights reserved,
+    // whatever a LICENSE file says: its text is never read for a license (a few words in it can take rights away), and
+    // it goes with the fork as it came.
+    const id = base.manifest.license ?? (hub ? "Apache-2.0" : NO_LICENSE);
     return { manifest: base.manifest, from: label.base.from, app: base.manifest.name, by, id, original, unread: false };
   }
 
@@ -379,7 +384,7 @@ export class Sharing extends Domain {
       const id = fork.id;
       const choices = LICENSE_CHOICES.some((c) => c.id === id) ? LICENSE_CHOICES : [...LICENSE_CHOICES, { id, label: id, line: "The license its manifest names." }];
       const copyright = noticeLine(id, { year, toolName: m.name, ...(holder ? { holder } : {}) });
-      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by) } };
+      return { id, why: "fork", choices, copyright, holder, elsewhere: false, arrivedWithout: id === NO_LICENSE && fork.from !== "hub", fork: { app: fork.app, by: fork.by, line: forkedFromLine(fork.app, fork.by), kept: fork.original !== undefined } };
     }
     const chosen = this.registry.getKv<string>(licenseKey(capabilityId));
     const own = m.license;
@@ -447,12 +452,14 @@ export class Sharing extends Domain {
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
     // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy.
-    const original = fork && !fork.unread ? fork.original : files.LICENSE ? text(files.LICENSE) : undefined;
+    const original = fork && !fork.unread ? fork.original : fileText(files.LICENSE);
     const notice = { year: new Date().getUTCFullYear(), toolName: manifest.name, ...(license.holder && !license.elsewhere ? { holder: license.holder } : {}) };
     // A fork under a license Hewn has no text for (its original has it): the two lines alone, above the original.
     const file = license.id === NO_LICENSE ? undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (license.fork && original ? `${license.fork.line}\n${noticeLine(license.id, notice)}` : undefined));
     // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
     if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
+    // A fork locked at all rights reserved: the original's LICENSE alone, as it came.
+    if (!file && license.fork && original) files.LICENSE = bytes(original);
     const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
@@ -697,6 +704,7 @@ export class Sharing extends Domain {
       sample: sample?.length ?? null,
       schedules: staged.from === "hub" ? suggestedSchedules(sidecar.schedules, m) : [],
       license: m.license ?? null,
+      licenseFile: fileText(files.LICENSE) !== undefined,
       files: Object.keys(files).length,
       suggestedName: freeName(this.registry, m.name),
       operations: newestOperations(m),
@@ -1123,3 +1131,9 @@ function opName(op: string): string {
   const w = op.split("@")[0].replaceAll("_", " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
+
+/** A LICENSE file's text, or undefined without one: a blank one counts as none. */
+const fileText = (file: Uint8Array | undefined): string | undefined => {
+  const t = file ? text(file) : "";
+  return t.trim() ? t : undefined;
+};

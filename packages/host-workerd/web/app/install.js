@@ -412,7 +412,8 @@ async function installSheet(p, opts = {}) {
             h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}, ${x.why}`)), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
-        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : "No license: all rights reserved by the authors"),
+        // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.
+        h("div", { class: "small faint" }, p.license ? `License: ${licenseWords(p.license)}` : p.licenseFile ? ["License: in the ", h("button", { class: "link", onclick: () => sourceSheet(p, { at: { path: "LICENSE" } }).catch(fail) }, "LICENSE file")] : "No license: all rights reserved by the authors"),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Name"), name),
         p.sample && h("label", { class: "check" }, sample, " Start with sample data ", h("span", { class: "faint" }, `(${p.sample} example ${p.sample === 1 ? "entry" : "entries"})`)),
         status,
