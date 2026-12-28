@@ -204,6 +204,8 @@
     dialog h3 { font: 650 16px/1.2 var(--display); margin: 0 0 var(--s2); }
     .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
     .dialog-head { margin-bottom: var(--s4); }
+    /* A shared occasion's sheet has no avatar: its name, then Close. */
+    .dialog-head.plain { grid-template-columns: minmax(0, 1fr) auto; }
     .more-wrap { position: relative; }
     .more-menu { max-width: min(300px, 80vw); }
     .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }

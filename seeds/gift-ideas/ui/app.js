@@ -197,16 +197,18 @@ function markBirthday(root, fields) {
 
 // ---------------------------------------------------------------- birthday fields
 
-function birthdayFields(container, value) {
+/** A date's month, day and optional year: a birthday's, or an occasion's (`what`, "Occasion", once only with a year). */
+function birthdayFields(container, value, what = "Birthday") {
   const parts = value ? value.split("-") : [];
   const [y, m, d] = parts.length === 3 ? parts : ["", parts[0] ?? "", parts[1] ?? ""];
+  const yearLabel = what === "Birthday" ? "Birth year (optional)" : "Year (optional, for one that happens once)";
   container.innerHTML = `
-    <select name="b_month" aria-label="Birthday month">
+    <select name="b_month" aria-label="${what} month">
       <option value="">Month</option>
       ${MONTHS.map((name, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${esc(name)}</option>`).join("")}
     </select>
-    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="Birthday day" inputmode="numeric" value="${d ? Number(d) : ""}">
-    <input type="number" name="b_year" min="1900" max="2100" placeholder="Year" aria-label="Birth year (optional)" inputmode="numeric" value="${y ? Number(y) : ""}">`;
+    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="${what} day" inputmode="numeric" value="${d ? Number(d) : ""}">
+    <input type="number" name="b_year" min="1900" max="2100" placeholder="Year" aria-label="${yearLabel}" inputmode="numeric" value="${y ? Number(y) : ""}">`;
 }
 
 /** "" when left empty, "MM-DD" or "YYYY-MM-DD"; throws when half filled in. */
@@ -260,7 +262,7 @@ let shared = [];
 function renderShared() {
   $("#shared-occasions").innerHTML = shared.length ? `
     <h3 class="later-head">Shared occasions</h3>
-    <ul class="gifts">${shared.map((o) => `<li><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>` : "";
+    <ul class="gifts">${shared.map((o) => `<li class="link" tabindex="0" role="button" data-occasion="${o.id}"><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>` : "";
 }
 
 function birthdayFieldsOnce(form) {
@@ -288,6 +290,12 @@ function groupOccasions(list) {
 function groupTitle(g) {
   if (g.kind === "birthday" && g.items[0].person_name) return `${g.items[0].person_name}'s birthday`;
   return g.name;
+}
+
+/** The id of the one shared occasion (no one's, an anniversary) a group is, which opens its sheet like a person's row. */
+function sharedOccasion(g) {
+  const u = g.items.length === 1 ? g.items[0] : null;
+  return u && !u.person_id && u.occasion_id ? u.occasion_id : null;
 }
 
 /** The one person a group is about, when there is exactly one. */
@@ -401,8 +409,10 @@ function renderCenter(groups) {
     status = `<span class="rc-status">${box(state)}${bought} of ${withPerson.length} bought</span>`;
   }
   const inner = `<span class="rc-label">Next up</span>${num}<span class="rc-what">${esc(groupTitle(g))}</span>${status}`;
+  const occ = sharedOccasion(g);
   el.innerHTML = solo
     ? `<button type="button" class="rc" data-person="${solo.person_id}">${inner}</button>`
+    : occ ? `<button type="button" class="rc" data-occasion="${occ}">${inner}</button>`
     : `<div class="rc">${inner}</div>`;
 }
 
@@ -443,7 +453,8 @@ function renderAgenda(allGroups) {
     <ul class="later">${later.map((g) => {
       const solo = soloPerson(g);
       const who = !solo && g.items.some((u) => u.person_name) ? `, ${g.items.map((u) => u.person_name).filter(Boolean).join(", ")}` : "";
-      const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : "";
+      const occ = sharedOccasion(g);
+      const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>
         <span class="t">${esc(groupTitle(g))}${esc(who)}</span><span class="w">${farText(g.days_until)}</span></li>`;
     }).join("")}</ul>` : "");
@@ -456,7 +467,10 @@ function agendaRow(g) {
   const d = new Date(utcOf(g.date));
   const near = g.days_until <= 7;
   const x = g.items.length === 1 && g.items[0].occasion_id ? " has-x" : "";
-  const attrs = solo ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-person="${solo.person_id}"` : `class="occ${near ? " near" : ""}${x}"`;
+  const occ = sharedOccasion(g);
+  const attrs = solo ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-person="${solo.person_id}"`
+    : occ ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-occasion="${occ}"`
+    : `class="occ${near ? " near" : ""}${x}"`;
   const turning = g.turning ? ` <span class="turning">turns ${g.turning}</span>` : "";
   const withPerson = g.items.filter((u) => u.person_id);
   // One occasion of your own (not a birthday or Christmas Eve) has its ✕. A row that groups several, one per person,
@@ -662,15 +676,17 @@ let openId = null;
 function bindLists() {
   const openFrom = (e) => {
     if (e.target.closest("[data-delete-occasion]")) return;
+    const occ = e.target.closest("[data-occasion]");
+    if (occ) return openOccasion(Number(occ.dataset.occasion));
     const el = e.target.closest("[data-person]");
     if (el) openPerson(Number(el.dataset.person));
   };
-  for (const id of ["#upcoming", "#people", "#ring-wrap", "#later"]) {
+  for (const id of ["#upcoming", "#people", "#ring-wrap", "#later", "#shared-occasions"]) {
     const root = $(id);
     root.addEventListener("click", openFrom);
     root.addEventListener("keydown", (e) => {
       if (e.target.closest("[data-delete-occasion]")) return;
-      if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person]")) { e.preventDefault(); openFrom(e); }
+      if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person], [data-occasion]")) { e.preventDefault(); openFrom(e); }
     });
   }
   for (const id of ["#upcoming", "#shared-occasions"]) {
@@ -693,6 +709,46 @@ async function openPerson(id) {
     <span class="skeleton" style="height: 120px; margin-top: 16px"></span>`;
   if (!dialog.open) dialog.showModal();
   await renderPerson(id);
+}
+
+/** A shared occasion's sheet (an anniversary, no one's): its name and date, each saved as you leave it. */
+function openOccasion(id) {
+  const o = shared.find((x) => x.id === id);
+  if (!o) return;
+  openId = null;
+  currentPerson = null;
+  $("#pd-body").innerHTML = `
+    <div class="dialog-head plain">
+      <h2 id="pd-name">${esc(o.name)}</h2>
+      <button type="button" class="ghost sm" data-close>Close</button>
+    </div>
+    <form id="occasion-form" class="form-grid" novalidate autocomplete="off">
+      <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(o.name)}"></label>
+      <div class="field" data-save="date"><span class="field-label" id="od-date">Date</span><div class="birthday" data-birthday role="group" aria-labelledby="od-date"></div></div>
+    </form>`;
+  const form = $("#occasion-form");
+  birthdayFields($("[data-birthday]", form), o.date, "Occasion");
+  form.addEventListener("submit", (e) => e.preventDefault());
+  $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+  saveOnLeave($('[data-save="name"]', form), {
+    read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
+    save: async (name) => {
+      await call("update_occasion", { id: o.id, name });
+      $("#pd-name").textContent = name;
+      refresh().catch(() => {});
+    },
+  });
+  saveOnLeave($('[data-save="date"]', form), {
+    read: () => {
+      // An occasion always has a date: its month and day, and a year only when it happens once.
+      const missing = [!form.elements.b_month.value && "month", !form.elements.b_day.value.trim() && "day"].filter(Boolean);
+      if (missing.length) throw Object.assign(new Error("Pick both a month and a day."), { fields: missing });
+      return readBirthday(form);
+    },
+    save: async (date) => { await call("update_occasion", { id: o.id, date }); refresh().catch(() => {}); },
+  });
+  if (!dialog.open) dialog.showModal();
+  form.elements.name.focus();
 }
 
 const occasionLabel = (o) => (o === "birthday" ? "Birthday" : o === "christmas" ? "Christmas Eve" : "Other");
