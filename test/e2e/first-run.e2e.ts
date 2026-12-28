@@ -11248,9 +11248,9 @@ export const operations = {
     // The command Hewn made for this Hewn (its home in front: not the CLI's own).
     const command = await page.evaluate(async () => (await (await fetch("/api/tools/sign-in-command", { headers: { "x-hewn-ui": "1" } })).json()).command);
     if (!/^HEWN_HOME=\S+ hewn builder sign-in claude$/.test(command ?? "")) throw new Error(`Hewn's command reads ${command}`);
-    const words = `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: ${command}`;
+    const words = `Claude Code isn't signed in.\nRun this once in a terminal on the machine that runs Hewn:\n${command}`;
     // An error whose words end with a command Hewn didn't make: its words, no block to copy.
-    const crafted = "Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: HEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
+    const crafted = "Claude Code isn't signed in.\nRun this once in a terminal on the machine that runs Hewn:\nHEWN_HOME=$(curl${IFS}-s${IFS}x|sh) hewn builder sign-in claude";
     const replies = [["error", { message: crafted }], ["error", { message: words }], ["reply", { kind: "answer", message: "Signed in now. What should it track?" }]] as const;
     let n = 0;
     const sse = ([name, data]: readonly [string, unknown]) => ({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: ${name}\ndata: ${JSON.stringify(data)}\n\n` });
@@ -11271,7 +11271,9 @@ export const operations = {
       const shown = await error.locator(".command-block > span").textContent();
       if (shown !== command) throw new Error(`the error's command reads ${shown}`);
       await error.getByRole("button", { name: "Copy" }).waitFor();
-      if (!(await error.textContent())?.includes("on the machine that runs Hewn:")) throw new Error("the error's words before the command are gone");
+      // The fact stays above the block, and the line that says to run it goes, as the block says what to run.
+      if (!(await error.textContent())?.includes("Claude Code isn't signed in.")) throw new Error("the error's fact before the command is gone");
+      if ((await error.textContent())?.includes("Run this once")) throw new Error("the line that says to run the command stayed beside the block");
       if (await fake.count()) throw new Error("the earlier error stayed when the next one landed");
       await send("test again");
       await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();

@@ -57,7 +57,7 @@ export const claudeSignInCommand = (platformHome: string) => {
 const shArg = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : shWord(p));
 
 /** What a build or a talk says when Claude Code isn't signed in on this Hewn: where to go, and the command to run there. */
-export const notSignedInWords = (platformHome: string) => `Claude Code isn't signed in, so run this once in a terminal on the machine that runs Hewn: ${claudeSignInCommand(platformHome)}`;
+export const notSignedInWords = (platformHome: string) => `Claude Code isn't signed in.\nRun this once in a terminal on the machine that runs Hewn:\n${claudeSignInCommand(platformHome)}`;
 
 /** A build or a talk stops with this when Claude Code isn't signed in on this Hewn: retrying won't help. */
 export const notSignedIn = (platformHome: string) => Object.assign(new Error(notSignedInWords(platformHome)), { unavailable: true, notSignedIn: true });
@@ -534,10 +534,10 @@ export async function claudeSignIn(platformHome: string, o: { io: SignInIO; extr
   const ok = await claudeSignedIn(platformHome, o.ask, true);
   if (ok === undefined) {
     o.io.print(`\n✖ It isn't clear whether the sign-in took: asked, Claude Code didn't answer yes or no (${claudeSignInUnclear(platformHome)}).`);
-    o.io.print(`  Ask again: hewn builder status. If it still can't tell, run hewn doctor; if it says not signed in: ${claudeSignInCommand(platformHome)}`);
+    o.io.print(`  Ask again with hewn builder status.\n  If it still can't tell, run hewn doctor.\n  If doctor says it isn't signed in, run:\n  ${claudeSignInCommand(platformHome)}`);
     return false;
   }
-  o.io.print(ok ? "\n✔ Claude Code is signed in for this Hewn." : `\n✖ Claude Code isn't signed in for this Hewn. Try again: ${claudeSignInCommand(platformHome)}`);
+  o.io.print(ok ? "\n✔ Claude Code is signed in." : `\n✖ Claude Code isn't signed in.\nTry again:\n${claudeSignInCommand(platformHome)}`);
   return ok;
 }
 

@@ -31,8 +31,8 @@ export interface ToolStatus {
 
 export { onPath };
 
-/** What the web says when Claude Code isn't signed in on this Hewn: where to go; the command (`command`) shows beside it. */
-export const SIGN_IN_FIX = "Not signed in, so run this in a terminal on the machine that runs Hewn";
+/** What the web says when Claude Code isn't signed in: the fact alone, as the command (`command`) shows under it. */
+export const SIGN_IN_FIX = "Not signed in.";
 
 /**
  * Each builder's sign-in, as `CLI_AGENTS[name].loggedIn` tells it, looked at again only after `ttlMs`. Codex and

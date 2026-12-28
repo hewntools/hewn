@@ -202,9 +202,9 @@ function fill(el, props, children) {
 let signInCommand;
 const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
 /**
- * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
- * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
- * log): anything else shows as the words it is.
+ * Words that end with the command Hewn made to sign Claude Code in (after ": ", or on a line of its own under a line that
+ * ends with ":"): the words, then that command to copy. Only Hewn's own command, matched whole, gets the block: a command
+ * is never taken out of the words themselves (they may come from a build's log). Words on several lines show a line each.
  */
 export const withCommand = (text) => {
   // Hewn's own words put the fact and what to do on lines of their own ("The Claude Code keychain is damaged.\nRun this…:\n<command>"): a line each.

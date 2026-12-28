@@ -240,12 +240,12 @@ describe("hewn builder sign-in claude", () => {
       assert.equal(ok, true);
       // In its home on this Hewn, never your current folder.
       assert.deepEqual(ran, [{ command: "/opt/claude", args: ["auth", "login", "--console"], dir: claudeSignInHome(t.home.root), home: claudeUserHome(t.home.root), cwd: claudeSignInHome(t.home.root) }]);
-      assert.match(lines.at(-1)!, /✔ Claude Code is signed in for this Hewn\./);
+      assert.match(lines.at(-1)!, /✔ Claude Code is signed in\.$/);
       assert.match(lines[0], /your own Claude Code stays signed in as it is/);
       // Not signed in after all: it says how to try again.
       const no = await claudeSignIn(t.home.root, { io: { print: (l) => lines.push(l) }, find, run: async () => 0, ask: async () => ({ code: 1, stdout: '{"loggedIn":false}', stderr: "" }) });
       assert.equal(no, false);
-      assert.match(lines.at(-1)!, /Try again: HEWN_HOME=\S+ hewn builder sign-in claude$/);
+      assert.match(lines.at(-1)!, /✖ Claude Code isn't signed in\.\nTry again:\nHEWN_HOME=\S+ hewn builder sign-in claude$/);
       assert.equal(await claudeSignedIn(t.home.root, async () => ({ code: 0, stdout: "not json", stderr: "" })), undefined, "can't tell");
       // An organisation's notice around its answer: still its answer.
       assert.equal(await claudeSignedIn(t.home.root, async () => ({ code: 0, stdout: 'Your organization may apply global configuration to Claude Code.\n{\n  "loggedIn": true\n}\n', stderr: "" })), true);
@@ -253,7 +253,7 @@ describe("hewn builder sign-in claude", () => {
       lines.length = 0;
       const unclear = await claudeSignIn(t.home.root, { io: { print: (l) => lines.push(l) }, find, run: async () => 0, ask: async () => ({ code: 1, stdout: "", stderr: "Can't read the current directory (EPERM).\n" }) });
       assert.equal(unclear, false);
-      assert.match(lines.join("\n"), /isn't clear whether the sign-in took: asked, Claude Code didn't answer yes or no \(it said: Can't read the current directory \(EPERM\)\.\)\.\n  Ask again: hewn builder status\. If it still can't tell, run hewn doctor; if it says not signed in: HEWN_HOME=\S+ hewn builder sign-in claude$/);
+      assert.match(lines.join("\n"), /isn't clear whether the sign-in took: asked, Claude Code didn't answer yes or no \(it said: Can't read the current directory \(EPERM\)\.\)\.\n  Ask again with hewn builder status\.\n  If it still can't tell, run hewn doctor\.\n  If doctor says it isn't signed in, run:\n  HEWN_HOME=\S+ hewn builder sign-in claude$/);
       assert.equal(claudeSignInUnclear(t.home.root), "it said: Can't read the current directory (EPERM).");
       await claudeSignedIn(t.home.root, async () => ({ code: 1, stdout: "", stderr: "", timedOut: true }));
       assert.equal(claudeSignInUnclear(t.home.root), "no answer in 20 s");
