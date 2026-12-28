@@ -189,7 +189,7 @@ function datesSheet(current) {
 function runsOnSheet(current, keySet) {
   const CHOICES = [
     ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
-    ["key", "Your Anthropic secret", keySet ? "The Anthropic secret from Models, billed by Anthropic, best for builds agents start while you're away." : "Add an Anthropic secret under Models first."],
+    ["key", "Your Anthropic secret", keySet ? ["Use it for builds that agents start while you're away.", "Anthropic bills each build."] : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
     title: "Runs on",
@@ -197,7 +197,7 @@ function runsOnSheet(current, keySet) {
     build: (close) => {
       const radios = CHOICES.map(([value, text, sub]) => {
         const r = h("input", { type: "radio", name: "runs-on", value, checked: value === current, disabled: value === "key" && !keySet && current !== "key", "aria-label": text });
-        return { value, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small faint" }, sub)), r) };
+        return { value, r, row: h("label", { class: `setting compact${r.disabled ? " faint" : ""}` }, h("div", { class: "grow stack-xs" }, h("span", {}, text), [sub].flat().map((line) => h("span", { class: "small faint" }, line))), r) };
       });
       const save = h("button", { class: "primary" }, "Save");
       save.addEventListener("click", () => {

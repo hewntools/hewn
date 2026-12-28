@@ -680,14 +680,20 @@ export function setWallpaper(hues, { dim = true } = {}) {
  * page inert and a toast there couldn't be pressed; when that sheet closes it moves out before the sheet goes.
  */
 export function toastRegion() {
-  let region = document.querySelector(".toast-region");
-  if (!region) {
-    region = h("div", { class: "toast-region", role: "status", "aria-live": "polite", popover: "manual" });
-    document.addEventListener("close", (e) => e.target === region.parentElement && raise(region, e.target), true);
-  }
+  const region = document.querySelector(".toast-region") ?? h("div", { class: "toast-region", role: "status", "aria-live": "polite", popover: "manual" });
   raise(region);
   return region;
 }
+/** A sheet that opens over toasts already shown takes them in, so they stay above it and can still be pressed. */
+export function raiseToasts() {
+  const region = document.querySelector(".toast-region");
+  if (region) raise(region);
+}
+// A sheet closing with the toasts in it: they move out first.
+document.addEventListener("close", (e) => {
+  const region = document.querySelector(".toast-region");
+  if (region && e.target === region.parentElement) raise(region, e.target);
+}, true);
 /** Into the newest open sheet (not `leaving`, one closing), else the page, and shown on top. */
 function raise(region, leaving) {
   const host = [...document.querySelectorAll("dialog")].filter((d) => d !== leaving && d.matches(":modal")).at(-1) ?? document.body;
@@ -759,6 +765,7 @@ export function modal(build, { width = 440, cls = "" } = {}) {
     dlg.append(...[build(close, dlg)].flat(Infinity).filter(Boolean));
     document.body.append(dlg);
     dlg.showModal();
+    raiseToasts();
     // No field starts focused (and ringed) unless the sheet asks for it: the dialog itself takes focus.
     if (!dlg.querySelector("[autofocus]")) {
       dlg.tabIndex = -1;
@@ -793,7 +800,7 @@ let hitlTips = 0;
  */
 export const hitlTag = ({ focus = true } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
-  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "Acts in your name outside Hewn, so a call you didn't start waits for you to confirm it."));
+  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "Acts in your name outside Hewn, so an agent call waits for you to confirm it."));
 };
 
 /** Bottom-right actions: secondary first, then the primary. */
