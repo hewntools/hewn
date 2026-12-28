@@ -526,9 +526,11 @@ try {
     // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
     // command (if any) in a block under it (#900).
     const docker = "docker compose exec hewn hewn builder sign-in claude";
+    // Where Hewn runs, as the page words it: "this Mac" on a Mac, "this computer" elsewhere (the Linux runners).
+    const here = /Mac/i.test(await page.evaluate(() => navigator.platform)) ? "this Mac" : "this computer";
     const states: [string, Record<string, unknown>, string | null][] = [
-      ["Claude Code on this Mac is not signed in.", { loggedIn: false, fix: "Not signed in.", command: "hewn builder sign-in claude" }, "hewn builder sign-in claude"],
-      ["Claude Code on this Mac is not installed.", { found: false, loggedIn: undefined, command: "npm install -g @anthropic-ai/claude-code" }, "npm install -g @anthropic-ai/claude-code"],
+      [`Claude Code on ${here} is not signed in.`, { loggedIn: false, fix: "Not signed in.", command: "hewn builder sign-in claude" }, "hewn builder sign-in claude"],
+      [`Claude Code on ${here} is not installed.`, { found: false, loggedIn: undefined, command: "npm install -g @anthropic-ai/claude-code" }, "npm install -g @anthropic-ai/claude-code"],
       ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
       ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
       ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
