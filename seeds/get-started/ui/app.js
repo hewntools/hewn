@@ -83,6 +83,19 @@ const to = (screen) => () => go({ screen });
  */
 /** The apps being installed from Start with something ready, while Hewn installs them (hewn.ask "install"). */
 const installing = new Set();
+/**
+ * How an app of Start with something ready is: "installing" while this screen waits on its install, else as Hewn says
+ * (hewn.setup `apps`, read again on coming back), never only as this screen last saw it: a reload, or a page the
+ * browser kept, shows it as it is. Hewn that doesn't say goes by the steps kept.
+ */
+const appState = (id) => {
+  if (installing.has(id)) return "installing";
+  if (gone.has(id)) return null;
+  if (setup.apps) return setup.apps[id] ?? null;
+  return progress.done.includes(`ready-${id}`) ? "installed" : null;
+};
+/** While an app installs that this screen isn't waiting on (started before a reload), Hewn is asked again now and then. */
+let lookAgain = 0;
 /** The apps marked installed whose Open found none (deleted since): they show Install again, on this visit. */
 const gone = new Set();
 /** What Start with something ready says under its list, kept across draws. */
@@ -111,8 +124,6 @@ const leave = (href, next) => async () => {
 
 /** Official Apps, with Get started's card on top and its way back (Hewn draws both). */
 const SHELF = "/#/new/tools?guide=get-started";
-/** An Official App's page, from Get started: its Install, and its way back. */
-const shelfPage = (id) => `/#/new/tools/${id}?guide=get-started`;
 
 // ---------- pictures: 5×5 glyphs on tiles (ui.css .app-icon), agents' marks, pixel art ----------
 
@@ -150,13 +161,32 @@ const HEWN = "##..#/.#..#/.####/.#..#/.#..#";
 /**
  * The Official Apps the first view draws inside Hewn, each with its own glyph and hue, and the line its card has in
  * Official Apps (test/get-started.test.ts holds them to their icon.svg, manifest and listing: one description
- * everywhere). Habits is also "or try".
+ * everywhere).
  */
 const READY = [
   { id: "habits", name: "Habits", glyph: "....#/...##/#.##./###../.#...", hue: 296, line: "Check off a few daily habits and keep your streaks going." },
   { id: "plant-log", name: "Plant Log", glyph: "#...#/.#.#./..#../#####/.###.", hue: 160, line: "Water, feed, photos and what's due" },
   { id: "reading-list", name: "Reading List", glyph: "#####/...../####./...../###..", hue: 20, line: "Books you're reading, and how far in" },
 ];
+/** The agents in the cloud, on one row of the agents step. */
+const CLOUD = ["claude", "chatgpt"];
+/** A kind of agent connected (hewn.setup `connected`, Hewn's catalog ids), by its name, for a row of its own. */
+const AGENT_NAMES = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  claude: "Claude",
+  chatgpt: "ChatGPT",
+  cursor: "Cursor",
+  vscode: "VS Code (Copilot)",
+  gemini: "Gemini",
+  "gemini-cli": "Gemini CLI",
+  antigravity: "Antigravity",
+  "pi-harness": "Pi Harness",
+  other: "Another agent",
+};
+/** Its mark, for the two Get started carries (logos/), else a plug on a grey tile. */
+const agentPic = (kind) => (["claude-code", "claude"].includes(kind) ? logo("claude", 32) : ["codex", "chatgpt"].includes(kind) ? logo("openai", 32) : grey("..#../.#.#./.#.#./#####/#####", 32));
 /** Build an app's picture: a builder's spark, in leaf. */
 const BUILD = "....#/...#./#.#../.#.../#.#..";
 /**
@@ -298,13 +328,16 @@ function progressBar() {
   );
 }
 
-/** Back, Later (Home) and Next, at the foot of every step. `next`: the step Next goes to, or a button of the step's own. */
-function foot(back, next) {
+/**
+ * Back, Later (Home) and Next, at the foot of every step. `next`: the step Next goes to, or a button of the step's own.
+ * The last step has no Later: there's nothing after it to leave for later, and its band has Go to Home.
+ */
+function foot(back, next, { later = true } = {}) {
   return el(
     "div",
     { class: "gsfoot" },
     back && el("button", { class: "ghost", onclick: to(back) }, "‹ Back"),
-    el("a", { class: "later", href: "/#/" }, "Later"),
+    later && el("a", { class: "later", href: "/#/" }, "Later"),
     typeof next === "string" ? el("button", { class: "primary", onclick: to(next) }, "Next ›") : next,
   );
 }
@@ -359,16 +392,15 @@ function setSentence() {
 const SCREENS = {
   // The first view (#679, 679-first2-a): you and your agents on either side of Hewn, both wired to the same apps in it.
   start: () => {
-    // A way in as a card: the whole card is its button (stretched over it), so "or try" can be a link of its own in it.
-    const door = (pics, title, line, onclick, extra) => el("div", { class: "ch" }, el("div", { class: "ch-pic" }, pics), el("h3", {}, el("button", { class: "ch-go", onclick }, title)), el("p", {}, line), extra);
-    const habits = READY[0];
+    // A way in as a card: the whole card is its button (stretched over it).
+    const door = (pics, title, line, onclick) => el("div", { class: "ch" }, el("div", { class: "ch-pic" }, pics), el("h3", {}, el("button", { class: "ch-go", onclick }, title)), el("p", {}, line));
     return [
       progressBar(),
       el("h1", {}, "Apps for you and your agents"),
       el(
         "div",
         { class: "dia a" },
-        actor(you(56), "You", "On the page and in widgets"),
+        actor(you(56), "You"),
         wire(),
         hewnBox(READY),
         wire(),
@@ -383,7 +415,6 @@ const SCREENS = {
           "Start with something ready",
           "An app from Official Apps, in use in a minute.",
           () => go({ path: "ready", screen: "ready" }),
-          el("div", { class: "try" }, "or try ", el("a", { class: "aref", href: shelfPage(habits.id) }, tile(habits.glyph, habits.hue, 20), habits.name)),
         ),
         door([tile(BUILD, OWN.hue, 36)], "Build an app", "Describe it in a sentence, and a coding agent builds it.", () => go({ path: "build", screen: hosted ? "describe" : "builder" })),
         door(
@@ -402,14 +433,23 @@ const SCREENS = {
   ready: () => {
     const said = el("p", { class: "said", role: "status" }, readySaid);
     const row = (a) => {
-      const done = progress.done.includes(`ready-${a.id}`) && !gone.has(a.id);
+      const now = appState(a.id);
+      const done = now === "installed";
       const act = done
-        ? [el("span", { class: "pill ok" }, "Installed"), el("button", { class: "sm", onclick: () => open(a) }, "Open")]
-        : installing.has(a.id)
+        ? el("button", { class: "sm", onclick: () => open(a) }, "Open")
+        : now === "installing"
           ? el("span", { class: "busy", role: "status" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing")
           : // One at a time: Hewn installs one app from here at once (#679).
             el("button", { class: "sm", disabled: installing.size > 0, onclick: () => install(a) }, "Install");
-      return el("li", { "data-app": a.id }, tile(a.glyph, a.hue, 40), el("div", { class: "grow col" }, el("b", {}, a.name), el("span", { class: "small muted" }, a.line)), act);
+      // As its card in Official Apps draws it (hub.js hubCard): the glyph and name, Installed beside them once it is, its
+      // line, then Official and its button at the foot.
+      return el(
+        "li",
+        { class: "card gs-card", "data-app": a.id },
+        el("div", { class: "gs-card-head" }, tile(a.glyph, a.hue, 28), el("b", {}, a.name), done && el("span", { class: "pill ok" }, "Installed")),
+        el("span", { class: "small muted" }, a.line),
+        el("div", { class: "gs-card-foot" }, el("span", { class: "official" }, tile(HEWN, OWN.hue, 16, 1, "brand"), "Official"), act),
+      );
     };
     const install = async (a) => {
       installing.add(a.id);
@@ -417,6 +457,7 @@ const SCREENS = {
       draw();
       const answer = await window.hewn.ask("install", { app: a.id });
       installing.delete(a.id);
+      await readSetup();
       if (answer === "done") {
         gone.delete(a.id);
         // Done either way; the step stays where the owner is, if they moved on while it installed.
@@ -430,10 +471,16 @@ const SCREENS = {
       readySaid = `${a.name} isn't installed now.`;
       draw();
     };
+    clearTimeout(lookAgain);
+    if (READY.some((a) => !installing.has(a.id) && appState(a.id) === "installing"))
+      lookAgain = setTimeout(async () => {
+        await readSetup();
+        if (stepOf(progress.screen) === "ready") draw();
+      }, 3000);
     return [
       progressBar(),
       el("h1", {}, "Start with something ready"),
-      el("ul", { class: "list gslist picks", "aria-label": "Official Apps" }, READY.map(row)),
+      el("ul", { class: "gs-cards", "aria-label": "Official Apps" }, READY.map(row)),
       // Where the owner is (this step) is kept already: Hewn opens the link, and the shelf's card leads back here.
       el("a", { class: "more", href: SHELF }, "More in Official Apps ›"),
       said,
@@ -561,9 +608,10 @@ const SCREENS = {
     const drawHints = () => {
       const x = EXAMPLES[picked];
       hints.replaceChildren(
-        el("div", { class: "hint" }, el("span", { class: "tag" }, "records"), el("span", {}, "what you put in: ", el("em", {}, x.records))),
-        el("div", { class: "hint" }, el("span", { class: "tag" }, "shows"), el("span", {}, "what you want to see: ", el("em", {}, x.shows))),
-        el("div", { class: "hint" }, el("span", { class: "tag" }, "asks"), el("span", {}, "what an agent could ask it: ", el("em", {}, x.asks))),
+        // The tag says what it is, and the example follows it.
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "You put in"), el("em", {}, x.records)),
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "You see"), el("em", {}, x.shows)),
+        el("div", { class: "hint" }, el("span", { class: "tag" }, "An agent asks"), el("em", {}, x.asks)),
       );
     };
     drawHints();
@@ -592,22 +640,31 @@ const SCREENS = {
       el("p", { class: "lede" }, "Say what you want to keep track of."),
       hints,
       el("div", { class: "tries" }, el("span", { class: "small muted" }, "Or try one:"), chips),
-      el("div", { class: "band" }, "The app shows up on Home when the build is done, in a few minutes."),
+      el("div", { class: "band" }, "The app is on Home in a few minutes."),
       el("div", { class: "act" }, open),
       said,
       foot(hosted ? "start" : "builder", "agents"),
     ];
   },
 
-  sent: () => [progressBar(), el("h1", {}, "It's building"), el("p", { class: "lede" }, "The app shows up on Home when the build is done."), foot("describe", "agents")],
+  sent: () => [progressBar(), el("h1", {}, "It's building"), el("p", { class: "lede" }, "The app is on Home in a few minutes."), foot("describe", "agents")],
 
   // What an agent does with Hewn (679-steps2): an agent wired to an app in Hewn, then a row per agent.
   agents: () => {
-    // One row per agent. Get started hears only whether any agent is connected, never which: each row's Connect opens
+    // One row per agent. Get started hears which kinds of agent are connected (hewn.setup `connected`), never a name:
+    // a connected one's row says so, and one outside the rows here gets a row of its own on top. Each Connect opens
     // Hewn's own sheet, which shows the agents on this Mac and which are connected. A hosted Hewn isn't on this Mac:
     // its one row is the agents in the cloud, which reach it as it is (#491).
+    const kinds = new Set(Array.isArray(setup.connected) ? setup.connected : []);
     const connect = (primary) => el("button", { class: primary ? "primary sm" : "sm", onclick: askHewn("agent") }, "Connect…");
+    const connected = () => el("span", { class: "pill ok" }, "Connected");
     const row = (pic, name, line, button) => el("li", {}, pic, el("div", { class: "grow" }, el("div", {}, name), line && el("div", { class: "sub" }, line)), button);
+    // The rows below are Claude Code, Codex, and claude.ai with ChatGPT: any other kind connected is drawn first.
+    const shown = hosted ? [] : ["claude-code", "codex"];
+    // claude.ai and ChatGPT share a row: once both are connected it says so, and one alone gets a row of its own.
+    const cloudBoth = CLOUD.every((k) => kinds.has(k));
+    const extra = [...kinds].filter((k) => !shown.includes(k) && !(cloudBoth && CLOUD.includes(k))).map((k) => row(agentPic(k), AGENT_NAMES[k] ?? AGENT_NAMES.other, null, connected()));
+    const first = !kinds.size;
     return [
       progressBar(),
       el("h1", {}, "Let an agent use your apps"),
@@ -615,9 +672,12 @@ const SCREENS = {
       el(
         "ul",
         { class: "list gslist", "aria-label": "Agents" },
-        !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, connect(setup.agents !== true)),
-        !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, connect(false)),
-        row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(setup.agents !== true)),
+        extra,
+        !hosted && row(logo("claude", 32), "Claude Code", `On ${here()}`, kinds.has("claude-code") ? connected() : connect(first && setup.agents !== true)),
+        !hosted && row(logo("openai", 32), "Codex", `On ${here()}`, kinds.has("codex") ? connected() : connect(false)),
+        cloudBoth
+          ? row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", null, connected())
+          : row(el("div", { class: "pics" }, logo("claude", 32), logo("openai", 32)), "claude.ai, ChatGPT", hosted ? null : "In the cloud, with an address of your own.", hosted && connect(first && setup.agents !== true)),
       ),
       foot(wayIn(true), nextAfter("agents")),
     ];
@@ -799,18 +859,19 @@ const SCREENS = {
     progressBar(),
     el("h1", {}, "Done for now"),
     el("p", { class: "lede" }, ownRef(), " stays on Home until you delete it."),
+    el("p", {}, "To delete an app, open it and choose ••• › Delete…"),
     el(
       "div",
       { class: "map" },
-      el("div", { class: "place" }, grey("##.##/##.##/...../##.##/##.##", 28), el("b", {}, "Home"), el("span", {}, "Your apps and their widgets.")),
-      el("div", { class: "place" }, grey(".#.#./#####/.#.#./#####/.#.#.", 28), el("b", {}, "Agents"), el("span", {}, "Who uses and changes your apps.")),
-      el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Services your apps reach, and their secrets.")),
-      el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, hosted ? "Your passkeys and your data." : "Your builder, reach from outside and backups.")),
+      el("div", { class: "place" }, grey("##.##/##.##/...../##.##/##.##", 28), el("b", {}, "Home"), el("span", {}, "Open your apps.")),
+      el("div", { class: "place" }, grey(".#.#./#####/.#.#./#####/.#.#.", 28), el("b", {}, "Agents"), el("span", {}, "Choose what each agent may do.")),
+      el("div", { class: "place" }, grey("..#../.#.#./.#.#./#####/#####", 28), el("b", {}, "Connections"), el("span", {}, "Add the secrets your apps need for other services.")),
+      el("div", { class: "place" }, grey("#.#.#/.###./##.##/.###./#.#.#", 28), el("b", {}, "Settings"), el("span", {}, hosted ? "Manage your passkeys and data." : "Choose your builder, backups and reach from outside.")),
     ),
     el("div", { class: "eyebrow", style: "margin-bottom:6px" }, "Left for later"),
     setupList(),
-    el("div", { class: "band" }, el("span", { class: "grow" }, "Open one of your apps on Home, or ask your agent about it."), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
-    foot(before("done"), null),
+    el("div", { class: "band" }, el("span", { class: "grow" }, "Your apps are on Home."), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
+    foot(before("done"), null, { later: false }),
   ],
 };
 
@@ -881,6 +942,8 @@ function setupList() {
     const now = JSON.stringify([open, left.map(([key]) => key), setup.docker]);
     if (now !== shown) {
       shown = now;
+      // A box only round steps: "Nothing left to set up." alone is a plain line.
+      list.classList.toggle("card", open.length + left.length > 0);
       list.replaceChildren(
         ...open.map(({ key, label, why, sheet, href, command }) =>
           command
@@ -917,14 +980,21 @@ function draw() {
   // A service's step carries its id ("connect-github"): one Get started doesn't connect any more goes back to the list.
   const at = progress.screen.startsWith("connect-") ? (serviceAt(progress.screen) ? "connect" : "services") : progress.screen;
   const screen = SCREENS[at] ? at : "start";
-  // The first view's diagram and three cards, the services and the styles' stops need the room.
-  root.classList.toggle("wide", screen === "start" || screen === "services" || screen === "approve");
+  // The first view's diagram and three cards, the ready apps' cards, the services and the styles' stops need the room.
+  root.classList.toggle("wide", ["start", "ready", "services", "approve"].includes(screen));
   // A part a step leaves out (`cond && el(…)`) is false: never drawn as a word.
   root.replaceChildren(...SCREENS[screen]().filter((k) => k != null && k !== false));
 }
 
-// Back on this screen (another tab, Settings, a terminal): what's set up is read again.
-const again = () => document.querySelector(".left")?.refresh?.();
+// Back on this screen (another tab, Settings, a terminal, or a page the browser kept): what's set up is read again, and
+// Start with something ready drawn as things are.
+const again = async () => {
+  document.querySelector(".left")?.refresh?.();
+  if (stepOf(progress.screen) !== "ready") return;
+  await readSetup();
+  if (stepOf(progress.screen) === "ready") draw();
+};
+addEventListener("pageshow", (e) => e.persisted && again());
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());
 addEventListener("focus", again);
 

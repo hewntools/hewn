@@ -857,8 +857,11 @@ try {
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
-    // secretsKey names a kind of place ("keychain"…), never a value.
-    if (!Object.entries(heard).every(([k, v]) => (k === "secretsKey" ? typeof v === "string" : typeof v === "boolean")) || heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
+    // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
+    // never a name); apps, the Official Apps installed or on their way, by shelf id.
+    const kindOf = ([k, v]: [string, unknown]) =>
+      k === "secretsKey" ? typeof v === "string" : k === "connected" ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x)) : k === "apps" ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing") : typeof v === "boolean";
+    if (!Object.entries(heard).every(kindOf) || heard.builder !== true || heard.agents !== true || !heard.connected?.length) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
     // Answered in Settings (here by its request), then back: done.
     await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
@@ -1173,7 +1176,7 @@ try {
       const asked = await askFromScreen(balanced);
       await sheet.getByText("Allow these changes?").waitFor({ timeout: 15_000 });
       // Get started is named with its glyph, at the top and in the note under the list.
-      await sheet.locator(".allow-from", { hasText: "about how agents work" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
+      await sheet.locator(".allow-from", { hasText: "wants to change how agents work." }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       await sheet.locator(".allow-proof", { hasText: "Suggested by" }).locator(".cap-ref", { hasText: "Get started" }).waitFor({ timeout: 15_000 });
       const rows = sheet.locator(".allow-list li");
       if ((await rows.count()) !== agentsBefore.length + 3) throw new Error(`the confirm lists ${await rows.count()} changes`);

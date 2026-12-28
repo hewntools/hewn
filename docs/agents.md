@@ -64,7 +64,7 @@ Then:
    ```
    ## Hewn
    My personal data and apps (e.g. activity logs, trackers) live in the `hewn` MCP server.
-   When I ask about myself, my activities or my records, look there first: search for and use the hewn tools.
+   When I ask about myself, my activities or my records, look there first, and use the Hewn app that keeps them.
    ```
 
 <a id="without-a-public-url-a-tunnel"></a>

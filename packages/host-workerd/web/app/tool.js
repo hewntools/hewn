@@ -2,10 +2,11 @@
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
 import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
-import { buildJobs, jobPicker } from "./agents.js";
+import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService, installReady, openReady } from "./connect-service.js";
+import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
@@ -321,7 +322,10 @@ function openFromTool(m, frame) {
 
 /**
  * How far this Hewn is set up, for Get started's list (session.js `hewn.setup`, since Hewn 0.5.0): each step done or
- * not, never a value (no key, address or name). Only Get started as shipped with Hewn may ask; anything else is refused.
+ * not, never a value (no key, address or name). `connected`: the kinds of agent connected (the catalog's ids, a
+ * desktop app as the agent it shares: "claude-code", "claude"…, "other" for one the catalog doesn't know), never a name.
+ * `apps`: each Official App installed ("installed") or on its way ("installing"), by its id on the shelf, read from
+ * Hewn each time, so a reload or a page kept by the browser shows how things are, not what the screen last saw. Only Get started as shipped with Hewn may ask; anything else is refused.
  * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
  */
 async function answerSetup(m, frame, shipped) {
@@ -332,12 +336,30 @@ async function answerSetup(m, frame, shipped) {
 
 /** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
 async function setupState() {
-  const [s, status, remote, jobs, models] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null), api("/models").catch(() => null)]);
+  const [s, status, remote, jobs, models, agents, hub, builds] = await Promise.all([
+    api("/settings"),
+    api("/status").catch(() => ({})),
+    api("/remote").catch(() => ({})),
+    buildJobs().catch(() => null),
+    api("/models").catch(() => null),
+    api("/agents").catch(() => null),
+    api("/hub").catch(() => null),
+    api("/builds?n=50&brief=1").catch(() => null),
+  ]);
   const hosted = !!s.hosted;
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
+  // The Official Apps installed or on their way: Start with something ready shows each as it is.
+  if (Array.isArray(hub?.tools)) {
+    const going = Array.isArray(builds) ? builds : [];
+    state.apps = Object.fromEntries(
+      hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installedAs ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])),
+    );
+  }
+  // Which kinds of agent are connected (F4): Get started marks their rows Connected.
+  if (Array.isArray(agents)) state.connected = [...new Set(agents.map((a) => (a && typeof a.id === "string" ? catalogOf(a) : null)).map((c) => (c ? c.shares ?? c.id : "other")))];
   // Hosted: models, the address and backups are the host's.
   if (!hosted) {
     const docker = status.docker === true;
