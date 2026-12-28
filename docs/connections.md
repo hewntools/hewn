@@ -3,6 +3,12 @@
 A **connection** is an [app](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of app that holds credentials. Other apps reach the service through the connection's [operations](concepts.md#tools), so an app can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
 They have a page of their own: **Connections** in the top bar.
+- A small square left of each connection shows its status:
+  - green when it's connected;
+  - amber when it needs you;
+  - red when the service refused its secret or it isn't working;
+  - pulsing while it's being built.
+- On a computer, hold the pointer on the square to read the status line from the top of the connection's page.
 
 ## Getting one
 

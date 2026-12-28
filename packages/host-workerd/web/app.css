@@ -689,6 +689,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .widget-choices { display: flex; flex-direction: column; gap: var(--s5); }
 .widget-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .widget-choice > .fields { margin-top: var(--s2); }
+/* The Add to Home, or On Home, of one widget among an install's widgets (#846), at the right under its sizes. */
+.ready-widget-foot { justify-content: flex-end; }
 .widget-sizes { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
 .widget-sizes .widget-preview-stage { min-height: 0; max-width: 100%; padding: var(--s3); }
 
@@ -736,6 +738,12 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 /* A state at a row's right, before its arrow, whole: a long name wraps first. */
 .account-row > .account-state { flex: none; }
 .account-user { display: inline-flex; }
+/* The status pixel left of a connection's glyph (#846, D3), its hover box under it: the line, the detail of a failed
+   check under that, in from the dot. A hit area bigger than the 8 px dot, so the pointer finds it. */
+.account-px { flex: none; margin-right: -4px; }
+.account-px-hit { display: inline-flex; padding: 12px 6px; margin: -12px -6px; }
+.account-px > .tip { left: -9px; max-width: min(340px, calc(100vw - 2 * var(--s4))); display: flex; flex-direction: column; gap: 4px; }
+.account-px > .tip > .faint { padding-left: 14px; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }

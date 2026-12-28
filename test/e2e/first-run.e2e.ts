@@ -2492,7 +2492,7 @@ try {
     await page.locator(".start-options").waitFor();
   });
 
-  await step("an install's ready page ends with its widgets, each once: named alone while the app has no data, live once it has; Add to Home… opens the add sheet, and once it's added the widget says On Home, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676)", async () => {
+  await step("an install's ready page ends with its widgets as the picker of Add to Home: each once, at every size, Medium picked; Add to Home adds the size picked, and the widget then says On Home with the ring on that size, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676, #846)", async () => {
     await page.goto(`${web}/#/new/tools/habits`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
@@ -2503,29 +2503,29 @@ try {
       await card.getByRole("button", { name: "Open", exact: true }).waitFor({ timeout: 120_000 });
       await card.getByText("Added to Home", { exact: true }).waitFor();
       const widgets = card.getByRole("region", { name: "Widgets" });
-      const add = widgets.getByRole("button", { name: "Add to Home…", exact: true });
+      const add = widgets.getByRole("button", { name: "Add to Home", exact: true });
       await add.waitFor();
-      // No data of its own yet: the widget is named alone, with no empty live one and no picture of it.
-      await widgets.getByText("Today", { exact: true }).waitFor();
-      if (await widgets.locator(".widget-preview").count()) throw new Error("a live widget shows with no data");
+      // Every size, live (its empty state, no data yet), Medium picked; none of the sheet's own buttons.
+      const sizes = widgets.getByRole("group", { name: "Today, size" });
+      for (const s of ["Strip", "Small", "Medium", "Large"]) await sizes.getByRole("button", { name: new RegExp(`^${s},`) }).waitFor();
+      if ((await sizes.getByRole("button", { name: /^Medium,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("Medium isn't picked");
+      for (const gone of ["Describe a new one ›", "Cancel"]) if (await widgets.getByRole("button", { name: gone }).count()) throw new Error(`the ready page has "${gone}"`);
       if (await card.locator('img[alt^="The widgets"]').count()) throw new Error("the picture of its widgets is still there");
       await page.screenshot({ path: shot("ready-widgets") });
-      // Its size is picked in the add sheet.
+      // Another size, then Add to Home: that size goes on Home, and the button is On Home with the ring on it.
+      await sizes.getByRole("button", { name: /^Small,/ }).click();
       await add.click();
-      const sheet = page.locator("dialog[open]", { hasText: "Add a widget" });
-      await sheet.getByRole("group", { name: "Today, size" }).getByRole("button", { name: /^Medium/ }).click();
-      await sheet.getByRole("button", { name: "Add to Home", exact: true }).click();
-      await sheet.waitFor({ state: "detached" });
       await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
-      if (await add.count()) throw new Error("Add to Home… is still there");
+      if (await add.count()) throw new Error("Add to Home is still there");
+      if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("the ring left Small");
       const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
-      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "medium")) throw new Error(`Home: ${JSON.stringify(layout)}`);
-      // With data of its own: live, at its size on Home, and still On Home.
+      if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "small")) throw new Error(`Home: ${JSON.stringify(layout)}`);
+      // With data of its own, opened again: still On Home, the ring on the size placed.
       await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
       await page.goto(`${web}/#/`);
       await page.goto(build);
-      await widgets.locator(".widget-preview.w-medium").waitFor();
       await widgets.locator(".pill.ok", { hasText: "On Home" }).waitFor();
+      if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("the ring isn't on Small after a reload");
       await card.getByRole("button", { name: "Open", exact: true }).click();
       await page.waitForURL(/#\/app\/habits/);
       await page.waitForTimeout(2_000);
@@ -11178,7 +11178,7 @@ export const operations = {
   });
 
   // Moved here from part 1, so the four parts take about the same time (each has its own timeout in ci.yml).
-  await step("an agent's new connection that waits for approval has a row on Accounts, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
+  await step("an agent's new connection that waits for approval has a row on Accounts, with an amber status pixel, which opens its build page: denied it's gone; allowed in another tab, it turns into the connection's own row by itself; Home never shows it, the Inbox does (#354)", async () => {
     // The agent may make new ones for this step only.
     const scopes = (await sv.admin("call", { method: "agents", args: [] })).result.find((x: any) => x.id === "claude-code").scopes as string[];
     await sv.admin("call", { method: "updateAgent", args: ["claude-code", { scopes: [...scopes, "create"] }] });
@@ -11200,6 +11200,14 @@ export const operations = {
       await page.waitForURL(/#\/connections$/);
       await page.getByRole("heading", { name: "Connections" }).waitFor();
       await row.getByText("waits for your approval").waitFor();
+      // Its status pixel, left of the glyph (#846): amber, named for a screen reader, the line on hover; the pill has
+      // no dot of its own.
+      const pixel = row.getByRole("img", { name: "Waits for your approval", exact: true });
+      await pixel.locator(".dot.warn").waitFor();
+      if (await row.locator(".pill.with-dot").count()) throw new Error("the pill has a dot of its own");
+      await pixel.hover();
+      await row.locator(".account-px > .tip", { hasText: "Waits for your approval" }).waitFor({ state: "visible" });
+      await page.mouse.move(0, 0);
       if (!(await row.locator(".app-icon").count())) throw new Error("the row has no icon");
       if (await row.getByRole("button").count()) throw new Error("the row has a button");
       if (await row.locator(".account-user").count()) throw new Error("the row shows what uses it");
