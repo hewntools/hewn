@@ -17,7 +17,7 @@
   let data = null;
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Garmin in Connections.", "Garmin refused the secret, so replace it in Connections."];
+  const ACT = ["The Garmin connection isn't set up yet.", "Garmin refused the secret."];
   /** A read that got part of Garmin: the server names the part that wasn't read (#653). */
   const PARTLY = /^(?:(?:Sleep|Steps|Heart rate variability and Body Battery|Activities) couldn't be read from Garmin|Part of Garmin couldn't be read)\.$/;
 
@@ -167,7 +167,6 @@
     $("headline").textContent = unread ? "Training and recovery" : data.headline;
     $("range-dates").textContent = span(data.weeks[0].start, data.today);
     // Nothing read yet: the failure notice when a read failed, else this line, never both.
-    $("unread").hidden = !unread || !!data.error;
     const n = data.last_night;
     $("night").hidden = !n || failing;
     if (n) {

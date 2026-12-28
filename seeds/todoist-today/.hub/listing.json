@@ -23,7 +23,7 @@
     },
     {
       "version": 4,
-      "line": "Refresh reads Reading… while Todoist is read, and a read that fails says why above the tasks, with Go to Todoist connection",
+      "line": "Refresh reads Reading… while Todoist is read, and a read that fails says why above the tasks, with Go to Todoist connection, and the lines about Todoist say only what happened",
       "date": "2026-12-28"
     }
   ],

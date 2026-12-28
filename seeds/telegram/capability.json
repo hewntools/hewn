@@ -26,7 +26,8 @@
           {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
           {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
           {"text": "Give it a username that ends in bot, such as this one, which is likely free:", "suggest": "bot_username"},
-          {"text": "BotFather answers with the token for your bot, a long line with a colon in it, so copy it."}
+          {"text": "BotFather answers with the token for your bot, a long line with a colon in it, so copy it."},
+          {"text": "If Telegram won't deliver, open your bot in Telegram and press Start, or unblock it."}
         ],
         "afterSave": "Once it's saved, open the page of the connection to pair your chat."
       }

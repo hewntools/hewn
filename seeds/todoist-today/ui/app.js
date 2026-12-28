@@ -19,7 +19,7 @@
   const ticking = new Set();
 
   /** The lines a failed read is kept with that say what to do. */
-  const ACT = ["Set up Todoist in Connections.", "Todoist refused the secret, so replace it in Connections."];
+  const ACT = ["The Todoist connection isn't set up yet.", "Todoist refused the secret."];
 
   /** One plain line for each action that failed. */
   const SAID = {
@@ -124,7 +124,6 @@
     const blank = !!data.error && unread;
     $("ring").hidden = blank;
     $("today-group").hidden = blank;
-    $("unread").hidden = !unread || !!data.error;
     $("calm").hidden = blank || unread || today.length + overdue.length > 0;
     drawRing(overdue.length + today.length, data.done_today.length);
     // Only a line that needs you: a sample list, or a read older than twice the schedule.

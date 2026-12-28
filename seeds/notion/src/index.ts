@@ -40,12 +40,12 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST" | "PATCH", path: stri
   })();
   // Hewn's own refusal (a host not approved, the network off) isn't Notion's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new NotionError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new NotionError(401, "Notion refused the secret, so replace it in Connections.");
+  if (r.status === 401) throw new NotionError(401, "Notion refused the secret.");
   if (r.status === 429) {
     const after = Number(r.headers.get("retry-after"));
     throw new NotionError(429, `Notion asks to slow down${Number.isFinite(after) && after > 0 ? `: try again in ${after} seconds` : ""}.`);
   }
-  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the secret. ${SHARE}`);
+  if (r.status === 404) throw new NotionError(404, `${what} isn't there, or isn't shared with the secret.`);
   throw new NotionError(r.status, `Notion answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);
 }
 
@@ -218,7 +218,7 @@ export const operations = {
     try {
       const seen = await searchDatabases(ctx, 1);
       // A status line only when it needs you: a token that sees no database yet.
-      if (!seen.results.length) return { status: "connected", detail: `No database is shared with the secret yet. ${SHARE}` };
+      if (!seen.results.length) return { status: "connected", detail: "No database is shared with the secret yet." };
       return { status: "connected" };
     } catch (e) {
       if (e instanceof NotionError && e.status === 401) return { status: "expired", detail: e.message };

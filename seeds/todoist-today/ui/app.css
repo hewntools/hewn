@@ -84,7 +84,6 @@ body { font-family: var(--body); }
 .out .ne { width: 12px; height: 12px; display: block; }
 
 .calm { margin: var(--s3) 0 0; font: 650 16px/1.3 var(--round); color: var(--leaf); }
-.unread { margin: var(--s3) 0 0; color: var(--text-2); font-size: 14px; }
 
 /* Add a task. */
 .add { display: flex; gap: 8px; margin-top: var(--s5); }

@@ -61,7 +61,7 @@ const PAGES = 20;
 const MATCH = 0.1;
 
 const CONNECT = "Connect Garmin to bring in your runs.";
-const REFUSED = "Garmin refused the secret, so replace it in Connections.";
+const REFUSED = "Garmin refused the secret.";
 const UNREAD = "Garmin couldn't be read.";
 
 /** What the Garmin connection said, without the "list_activities@1 failed: " Hewn puts before it. */

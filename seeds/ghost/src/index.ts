@@ -18,12 +18,12 @@ class GhostError extends Error {
 /** The site's API address from the setting, without a trailing slash; an error that says what to set when it's missing or odd. */
 export function siteUrl(raw: string | undefined): string {
   const s = (raw ?? "").trim();
-  if (!s) throw new GhostError(0, "No Ghost site yet, so set the site address on the connection page.");
+  if (!s) throw new GhostError(0, "No Ghost site yet.");
   let u: URL;
   try {
     u = new URL(s);
   } catch {
-    throw new GhostError(0, `"${s}" isn't a web address, so use the address of your site, e.g. https://example.ghost.io.`);
+    throw new GhostError(0, `"${s}" isn't a web address.`);
   }
   if (u.protocol !== "https:") throw new GhostError(0, "The site address needs https://.");
   // Ghost Admin's own address (".../ghost/") pasted for the site address is the site it belongs to.
@@ -31,7 +31,7 @@ export function siteUrl(raw: string | undefined): string {
 }
 
 /** A 404 for the site's posts: no Ghost site's Admin API at that address. */
-const NO_SITE = "No Ghost site answers at this address. Check the site address in the connection settings.";
+const NO_SITE = "No Ghost site answers at this address.";
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const b64urlText = (s: string) => b64url(new TextEncoder().encode(s));
@@ -63,7 +63,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
   const said = await r.text().catch(() => "");
   // Hewn's own refusal (a host not allowed, the network off) isn't Ghost's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new GhostError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret, so replace it in Connections.");
+  if (r.status === 401 || r.status === 403) throw new GhostError(r.status, "Ghost refused the secret.");
   // `what` is a thing ("That post") or, ending in a full stop, the whole sentence.
   if (r.status === 404) throw new GhostError(404, what.endsWith(".") ? what : `${what} isn't there.`);
   if (r.status === 429) throw new GhostError(429, "Ghost asks to slow down for a minute.");
@@ -74,7 +74,7 @@ async function request<T>(ctx: Ctx, method: "GET" | "POST", path: string, what: 
       return "";
     }
   })();
-  throw new GhostError(r.status, `Ghost couldn't take the request${message ? `: ${message}` : ""}. Try again in a moment.`);
+  throw new GhostError(r.status, `Ghost couldn't take the request${message ? `: ${message}` : ""}.`);
 }
 
 type GhostPost = {

@@ -4,7 +4,7 @@
     "Connection",
     "Code"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -19,6 +19,11 @@
     {
       "version": 3,
       "line": "The sign-in for posting says that you post as yourself",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health and sign-in lines say only what happened, and the two secrets are named GitHub secret (Token) and GitHub secret (Post)",
       "date": "2026-12-28"
     }
   ],

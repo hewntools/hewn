@@ -135,11 +135,12 @@ async function login(ctx: Ctx): Promise<string | null> {
     return null;
   }
 }
-// A follow's error is told apart by this text (unread, below): a change to it leaves stored rows unmarked until their
-// next refresh, which writes the new text.
-const LOGIN_UNKNOWN = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
+// A follow's error is told apart by this text (unread, below). Its step is a line of the page, not part of it.
+const LOGIN_UNKNOWN = "Your GitHub account couldn't be read.";
+/** The words a row kept before 0.5.0 (one line with its step), counted as the same until the row is read again. */
+const LOGIN_UNKNOWN_BEFORE = "Your GitHub account couldn't be read, so check the GitHub secret under Connections.";
 /** Follows whose mentions and replies weren't checked, the account's login unknown: the widget says so, never "All caught up". */
-const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error = ?").get(LOGIN_UNKNOWN) as { n: number }).n);
+const unreadCount = (db: DatabaseSync) => Number((db.prepare("SELECT COUNT(*) AS n FROM follows WHERE error IN (?, ?)").get(LOGIN_UNKNOWN, LOGIN_UNKNOWN_BEFORE) as { n: number }).n);
 const setLogin = (db: DatabaseSync, me: string) =>
   db.prepare("INSERT INTO settings (key, value) VALUES ('me', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(me.toLowerCase());
 
@@ -221,15 +222,15 @@ const said = (e: unknown) => ((e as Error)?.message ?? String(e)).slice(0, 300);
  */
 const why = (e: unknown) => {
   const m = said(e);
-  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet: give it a secret under Connections.";
+  if (/^github is not ready/.test(m)) return "The GitHub connection isn't set up yet.";
   console.log(`GitHub couldn't be read: ${m}`);
   // The GitHub connection's words: "GitHub refused the secret…" (401), "…rate limit for this secret is used up…",
   // "… isn't there, or this secret can't read it." (404), "GitHub answered 403 for …", "The request wasn't sent: …".
   // A status is matched only in those words: an issue's own number (#401 in o/r) is in the message too.
-  if (/refused the secret|bad credentials/i.test(m)) return "GitHub refused the secret, so replace it in Connections.";
+  if (/refused the (GitHub )?secret(?! \(Post\))|bad credentials/i.test(m)) return "GitHub refused the GitHub secret (Token).";
   if (/rate limit/i.test(m)) return "GitHub is asking to wait a while before it's read again.";
   if (/isn't there/i.test(m)) return "It isn't on GitHub, or the secret can't read it.";
-  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it, so check the secret in Connections.";
+  if (/GitHub answered 403\b|can't read it/i.test(m)) return "GitHub didn't let the secret read it.";
   if (/timed? ?out|fetch failed|network|ENOTFOUND|ECONNRE|request wasn't sent/i.test(m)) return "GitHub couldn't be reached.";
   return "GitHub couldn't be read.";
 };
@@ -423,7 +424,7 @@ export const operations = {
       follows: follows.map((f) => ({
         ...f,
         number: f.number || null,
-        unread: f.error === LOGIN_UNKNOWN,
+        unread: f.error === LOGIN_UNKNOWN || f.error === LOGIN_UNKNOWN_BEFORE,
         issues: Number((db.prepare(`SELECT COUNT(*) AS n FROM issues WHERE repo = ? AND state = 'open'${f.number ? " AND number = ?" : ""}`).get(...(f.number ? [f.repo, f.number] : [f.repo])) as { n: number }).n),
       })),
     };

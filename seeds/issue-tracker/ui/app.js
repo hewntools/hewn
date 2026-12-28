@@ -197,7 +197,7 @@
       html += state.needs.length
         ? `<ul class="list">${state.needs.map((i) => row({ ...find(i.key), ...i }, { needs: true })).join("")}</ul>`
         : unchecked()
-          ? `<ul class="list"><li><p class="empty-line needs-why">${esc(state.follows.find((x) => x.unread).error)}</p></li></ul>`
+          ? `<ul class="list"><li><p class="empty-line needs-why">${LOGIN_UNKNOWN[0]}</p><p class="empty-line needs-why">${LOGIN_UNKNOWN[1]}</p></li></ul>`
           : '<ul class="list"><li><p class="empty-line">Nothing needs you.</p></li></ul>';
       html += `<h2 class="sec">Open <span>${open.length}</span></h2>`;
       html += open.length ? `<ul class="list">${open.map((i) => row(i)).join("")}</ul>` : '<ul class="list"><li><p class="empty-line">No other open issues.</p></li></ul>';
@@ -215,6 +215,8 @@
     if (state.opened !== null) wireNote(state.opened);
   }
 
+  /** Needs you when the GitHub account isn't known: the fact, then the step, each a line of its own. */
+  const LOGIN_UNKNOWN = ["Your GitHub account couldn't be read.", "Check the GitHub secret under Connections."];
   const GITHUB = { glyph: "#...#/#####/#####/.###./##.#.", hue: 215, saturation: 0 };
   /**
    * A follow's kept reason in `el`: "GitHub" drawn with its glyph and "Connections" a link to the GitHub connection's

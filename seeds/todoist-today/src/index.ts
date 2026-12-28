@@ -91,15 +91,15 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * own words go to the log.
  */
 function message(e: unknown): string {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Todoist in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Todoist connection isn't set up yet.";
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Todoist couldn't be read: ${m}`);
   // The Todoist connection's words for a secret it won't take (401): "Todoist refused the secret…".
-  if (/refused the secret/i.test(m)) return "Todoist refused the secret, so replace it in Connections.";
+  if (/refused the secret/i.test(m)) return "Todoist refused the secret.";
   return "Todoist couldn't be read.";
 }
 /** The plain lines `message` keeps. A line kept before 0.5.0 (#653) may be the connection's raw words: it shows as the last. */
-const PLAIN = ["Set up Todoist in Connections.", "Todoist refused the secret, so replace it in Connections.", "Todoist couldn't be read."];
+const PLAIN = ["The Todoist connection isn't set up yet.", "Todoist refused the secret.", "Todoist couldn't be read."];
 const plainLine = (kept: string | null): string | null => (kept === null ? null : PLAIN.includes(kept) ? kept : PLAIN[2]);
 /** A real calendar day, YYYY-MM-DD (2025-13-01 and 2025-02-30 aren't), with a real time after it if there is one. */
 function realDate(date: string): boolean {

@@ -57,7 +57,7 @@ async function exchange(key: string): Promise<string> {
   await hewnRefused(r);
   if (r.status === 400 || r.status === 401 || r.status === 403) {
     cached = null; // A key Garmin refuses reads nothing more, not even with the token it gave before.
-    throw new GarminError("Garmin refused the secret, so replace it in Connections.", true);
+    throw new GarminError("Garmin refused the secret.", true);
   }
   if (!r.ok) {
     const m = await said(r);
@@ -91,7 +91,7 @@ async function get(ctx: Ctx, path: string, query: Record<string, string | number
       const body = await r.text();
       return body.trim() ? JSON.parse(body) : null;
     }
-    if (r.status === 401) throw new GarminError("Garmin refused the secret, so replace it in Connections.", true);
+    if (r.status === 401) throw new GarminError("Garmin refused the secret.", true);
     if (r.status === 429) throw new GarminError("The Garmin limit on requests is used up for now.");
     const m = await said(r);
     throw new GarminError(`Garmin answered ${r.status} for ${what}${m ? `: ${m}` : ""}.`);
