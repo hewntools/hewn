@@ -674,7 +674,7 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(t.platform.hubCards(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools).find((c) => c.id === "plant-log")!.worksWith, []);
     const preview = await t.platform.hubStage(USER, shelf, "plant-log");
     const has = (id: string) => preview.asks.tools.find((x) => x.id === id)!.installed;
-    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log"), effect: has("running-log") ? "read" : null, ops: [{ kind: "read", description: preview.asks.tools[0]!.ops[0]!.description }] }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false, effect: null, ops: [{ kind: "read", description: preview.asks.tools[1]!.ops[0]!.description }] }]);
+    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log"), effect: "read", ops: [{ kind: "read", description: preview.asks.tools[0]!.ops[0]!.description }] }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false, effect: "read", ops: [{ kind: "read", description: preview.asks.tools[1]!.ops[0]!.description }] }]);
     // Only a tool it needs is installed first: one it works with, not here, doesn't hold Install.
     assert.deepEqual(card.missing, has("running-log") ? [] : ["running-log"]);
   });

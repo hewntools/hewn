@@ -3,6 +3,12 @@
 A **connection** is an [app](concepts.md#tools) that wraps one service you have an account with: Todoist, GitHub, Notion, YNAB, a server at home. It's the only kind of app that holds credentials. Other apps reach the service through the connection's [operations](concepts.md#tools), so an app can do exactly what those operations allow: a GitHub connection without `delete_repo` can't delete a repository.
 
 They have a page of their own: **Connections** in the top bar.
+- A small square left of each connection shows the status of the connection:
+  - green when the connection is connected;
+  - amber when the connection needs you;
+  - red when the service refused the secret or the connection isn't working;
+  - pulsing while the connection is being built.
+- On a computer, hold the pointer on the square to read the status line from the top of the connection's page.
 
 ## Getting one
 
@@ -41,8 +47,6 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `post_access`: whether the GitHub secret (Post) works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
 It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
-
-On a new Hewn, Get started's **Connect something you use** walks through it in Hewn's own sheets: the connection, its token (checked with GitHub before the sheet closes) and Issue Tracker ([Quickstart](quickstart.md)).
 
 **GitHub secret (Post)** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
 - A code shows, with a link to GitHub's device page. Sign in to GitHub there, type the code, and choose **Authorize hewntools**.
@@ -101,7 +105,7 @@ Hewn's own Telegram connection sends messages to you, and does nothing else:
 It asks to reach `api.telegram.org` and for a bot's token. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
 2. Paste the token BotFather gives you, and choose **Save**.
-3. Click the connection on Connections. Its health, under **Operations**, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
+3. Click the connection on Connections. Its health, under its name, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
 4. Open the connection's page again. Your bot tells you in Telegram that it sends there now, and the page says **Sends to** and your name in Telegram ("Sends to Ada Lovelace (@ada), as @your_bot").
 
 Anyone can find a bot by its name and write to it, so only a message with the code sets your chat: any other is ignored and not kept. Only you see the code: an agent or another app that asks for it gets none, and no error carries it. The name after **Sends to** is who it sends to.
@@ -254,14 +258,14 @@ Ghost Deck, in Official Apps, shows the drafts waiting on your Ghost site, how l
 
 ## Health
 
-Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: its health only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
+Each connection reports its health: **connected**, **refused** (the service refused its secret: replace it), **expired** (a sign-in that ran out: sign in again) or **broken**. The **Connections** page lists each connection on one line: a status square on every line, the health in words only when it needs you, and the apps that use it as their glyphs at the right. Everything else is on the connection's page. When one needs you, it's in the [Inbox](using-hewn.md#the-inbox) too, a refused secret in red with what the service said. The row opens **Connections** with that connection marked, or signs you in again for one that uses a sign-in.
 
 ![The Connections page with two connections: Photo Library, refused, and Todo Service, used by Tasks Today](images/connections.png)
 
 ## A connection's page
 
 Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
-- **Operations:** run any of them from a form. `health` is among them only when its check fails, with when it ran and what it found
+- **Operations:** run any of them from a form. The health check isn't among them: the line under the name shows the connection's health
 - **Allowed to:** its secret and the sites it reaches
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
@@ -276,7 +280,7 @@ Click a connection on the **Connections** page. Its sections are in the order an
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. With two or more secrets, no row says which: the head says what the check found under **Refused**, then when it ran. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 

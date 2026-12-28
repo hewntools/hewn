@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// Get started: where the owner is in it (the path chosen, the screen, the steps done). Its screen does the rest.
+// Get started: where the owner is in it (the step, the steps seen and done, the answers set). Its screen does the rest.
 type Db = {
   prepare(sql: string): { run(...p: unknown[]): { changes: number }; get(...p: unknown[]): any };
 };
 type Ctx = { db: Db };
 type Path = "ready" | "build" | "connect" | null;
-/** How agents work, as the owner answered it here: the style picked, its answers as changed, and whether Allow set them. */
-type Style = { style: string; approvalMode: "wait" | "live"; codeReading: "always" | "asked"; secondLook: "both" | "critique" | "off"; set: boolean };
+type Answers = { approvalMode: "wait" | "live"; codeReading: "always" | "asked"; secondLook: "both" | "critique" | "off" };
+/**
+ * How agents work, as set here: every answer (one not set yet is Hewn's default), the answers Allow set (`answered`, since
+ * #839; a row from before it has none, and with set: true all three were set), and whether Allow set any.
+ */
+type Style = { style: string; set: boolean; answered?: (keyof Answers)[] } & Answers;
+/** Hewn's own defaults, for an answer not set here yet. */
+const DEFAULTS: Answers = { approvalMode: "wait", codeReading: "always", secondLook: "both" };
 type Progress = { path: Path; screen: string; done: string[]; skipped: string[]; style: Style | null; updated_at: string | null };
 /** The steps of Set up the owner may leave out (Skip): only the terminal's "Hewn runs in the background". */
 const SKIPPABLE = ["background"];
@@ -48,11 +54,12 @@ export const operations = {
     return { ...now, skipped, updated_at: at };
   },
 
-  /** How agents work: the style picked and its answers, kept as the owner leaves them; set once Hewn's Allow set them. */
-  "save_style@1": (input: Style, ctx: Ctx): Progress => {
+  /** How agents work: the answers Allow set here (the style is a placeholder name), kept for coming back; set once Hewn's Allow set them. */
+  "save_style@1": (input: { style: string; set: boolean } & Partial<Answers>, ctx: Ctx): Progress => {
     if (!STYLES.includes(input.style)) throw new Error(`No style ${input.style}: it's one of ${STYLES.join(", ")}.`);
     const now = read(ctx.db);
-    const style: Style = { style: input.style, approvalMode: input.approvalMode, codeReading: input.codeReading, secondLook: input.secondLook, set: input.set };
+    const answered = (["approvalMode", "codeReading", "secondLook"] as const).filter((k) => input[k] !== undefined);
+    const style: Style = { style: input.style, ...DEFAULTS, ...Object.fromEntries(answered.map((k) => [k, input[k]])), set: input.set, answered };
     const at = new Date().toISOString();
     ctx.db
       .prepare("INSERT INTO progress (id, path, screen, done, style, updated_at) VALUES (1, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET style = excluded.style, updated_at = excluded.updated_at")

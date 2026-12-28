@@ -193,7 +193,7 @@ Each build goes to your builder's service as `POST /v1/builds` ([the request](in
 Then the owner is never sent to a command:
 
 - Signed out, they get **Sign in** (to `HEWN_HOST_SIGNIN_URL`) or a passkey.
-- Get started shows only what applies: **Build an app** goes straight to describing an app, and **Set up** lists no builder, public address, backup folder or usage counts. The usage counts' question isn't asked, and none are sent.
+- Get started shows only what applies: its agents are the ones in the cloud, and **In Settings** lists no builder, public address, backups or usage counts. The usage counts' question isn't asked, and none are sent.
 - What you manage (address, sandbox, backup folder, upgrades, builder) isn't in Settings, nor is how long an untouched Home keeps updating: on a hosted Hewn it's always 10 minutes, and a change to it is refused.
 - Agents connect through the public address only.
 - Agents get no standing stream (MCP's GET on a session is answered with 405), since Hewn may be suspended when idle and an agent asking for its stream again would wake it. An agent hears of a changed tool list the next time it lists the tools or connects, not by a push.

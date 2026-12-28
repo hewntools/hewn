@@ -1,44 +1,54 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Get started on a hosted Hewn (#491): only what applies there. Its screen, in a browser, with Hewn's answers as a
-// hosted Hewn gives them (setup: `hosted`, the builder given, no address, backups or usage counts).
+// Get started's six steps (#839), in a browser, with Hewn's answers as the web client gives them: self-hosted, and on a
+// hosted Hewn only what applies there (#491; setup: `hosted`, the builder given, no address, backups or usage counts).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { type Browser, findBrowser, launchBrowser, type Page, PHONE } from "@hewntools/cli/visual.ts";
+import { type Browser, findBrowser, launchBrowser, type Page, PHONE, type Screen } from "@hewntools/cli/visual.ts";
 
 const UI = join(import.meta.dirname, "..", "seeds", "get-started", "ui");
 const HOSTED = { builder: true, agents: false, passkey: false, hosted: true };
+const DESKTOP: Screen = { name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 };
 const SELF = { builder: false, agents: false, passkey: false, publicAddress: false, backupFolder: false, usageCounts: false, hosted: false };
 
 /** Hewn's side of the screen, as the web client answers it: its own data kept here, setup as given, asks recorded. */
-const stub = (setup: object, progress: object) => `<script>
+const stub = (setup: object, progress: object, answers: Record<string, string>) => `<script>
   window.__asked = [];
+  window.__askedWith = [];
+  window.__allowed = [];
+  window.__calls = [];
   // Not "progress": the screen's own script has one, and classic scripts share their top-level names.
-  let kept = ${JSON.stringify(progress)};
+  let kept = ${JSON.stringify({ skipped: [], style: null, ...progress })};
+  const answers = ${JSON.stringify(answers)};
   window.hewn = {
     call: async (op, input) => {
+      window.__calls.push(op);
       if (op === "save_progress") kept = { ...kept, ...input, done: [...new Set([...(kept.done ?? []), ...(input.done ?? [])])] };
+      if (op === "skip_step") kept = { ...kept, skipped: input.skipped ? [...kept.skipped, input.step] : kept.skipped.filter((x) => x !== input.step) };
+      if (op === "save_style") kept = { ...kept, style: (window.__style = input) };
       return { result: kept };
     },
     setup: async () => (${JSON.stringify(setup)}),
-    ask: async (sheet) => (window.__asked.push(sheet), "done"),
+    ask: async (sheet, opts) => (window.__asked.push(sheet), window.__askedWith.push([sheet, opts ?? null]), answers[sheet] ?? "done"),
+    allow: async (ask) => (window.__allowed.push(ask), answers.allow ?? "done"),
   };
 </script>`;
 
-describe("Get started on a hosted Hewn (#491)", () => {
+describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   const binary = findBrowser();
   let server: Server;
   let base = "";
-  let page: { setup: object; progress: object } = { setup: HOSTED, progress: {} };
+  let page: { setup: object; progress: object; answers: Record<string, string> } = { setup: HOSTED, progress: {}, answers: {} };
   let browser: Browser | undefined;
   before(async () => {
     server = createServer((req, res) => {
-      if (req.url === "/app.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(join(UI, "app.js")));
-      if (req.url !== "/") return res.writeHead(404).end();
-      const html = readFileSync(join(UI, "index.html"), "utf8").replace('<script src="app.js"></script>', `${stub(page.setup, page.progress)}<script src="app.js"></script>`);
+      const u = (req.url ?? "/").split("?")[0];
+      if (u === "/app.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(join(UI, "app.js")));
+      if (u !== "/") return res.writeHead(404).end();
+      const html = readFileSync(join(UI, "index.html"), "utf8").replace('<script src="app.js"></script>', `${stub(page.setup, page.progress, page.answers)}<script src="app.js"></script>`);
       res.writeHead(200, { "content-type": "text/html" }).end(html);
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -50,121 +60,82 @@ describe("Get started on a hosted Hewn (#491)", () => {
     await new Promise((r) => server.close(r));
   });
 
-  const open = async (setup: object, progress: object = { path: null, screen: "start", done: [] }): Promise<Page> => {
-    page = { setup, progress };
-    const p = await browser!.page(PHONE);
+  const open = async (setup: object, progress: object = { path: null, screen: "start", done: [] }, answers: Record<string, string> = {}, device = PHONE): Promise<Page> => {
+    page = { setup, progress, answers };
+    const p = await browser!.page(device);
     await p.goto(base, 800);
     return p;
   };
-  const text = (p: Page) => p.eval<string>("document.body.innerText");
-  const leftRows = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".left li .col > span:first-child")].map((e) => e.textContent)`);
-  const blocks = (p: Page) => p.eval<number>(`document.querySelectorAll(".gsprog .sg").length`);
+  const at = (screen: string, done: string[] = ["ready-habits"]) => ({ path: null, screen, done });
+  const text = (p: Page) => p.eval<string>("document.querySelector('.main').innerText");
+  const h1 = (p: Page) => p.eval<string>("document.querySelector('h1').textContent");
+  const rowsIn = (p: Page, sel: string) => p.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
+  const settings = (p: Page) => rowsIn(p, ".checks li");
   const click = (p: Page, sel: string, hasText: string) =>
     p.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.textContent.includes(${JSON.stringify(hasText)})).click()`);
   const settle = () => new Promise((r) => setTimeout(r, 400));
   const skip = !binary && "no Chromium-based browser on this machine";
 
-  test("after the agents and how changes go live, Done for now: no address, backups or usage counts step; what's left lists only what applies; no word names a host", { skip }, async () => {
-    const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
+  test("six steps in a checklist, ticked once gone on from (the first once an app is installed); a step left before #839 opens at the step nearest it; Back and Next walk them", { skip }, async () => {
+    for (const [was, now] of [["start", "Pick your first app"], ["builder", "Pick your first app"], ["connect-github", "Pick your first app"], ["agents", "Let an agent use your apps"], ["approve", "Choose what waits for you"], ["done", "Finish setup"]]) {
+      const p = await open(SELF, at(was));
+      try {
+        assert.equal(await h1(p), now, was);
+      } finally {
+        await p.close();
+      }
+    }
+    const p = await open({ ...SELF, apps: { habits: "installed" } }, at("agent"));
     try {
-      assert.equal(await blocks(p), 5, "Start, First app, Agents, Approvals, Done: the address and the usage counts aren't steps here, and Backups isn't a segment");
-      assert.doesNotMatch(await text(p), /\bhost/i);
-      await click(p, "button", "Next");
+      // On a phone: dots, and where the owner is in words.
+      assert.equal(await p.eval<string>("document.querySelector('.side .now').textContent"), "3 of 6: Let an agent use it");
+      const classes = () => p.eval<string[]>(`[...document.querySelectorAll(".side li")].map((e) => e.className)`);
+      // An app installed ticks the first step; Open it, never shown, isn't ticked.
+      assert.deepEqual(await classes(), ["ok", "", "here", "", "", ""]);
+      await click(p, ".gsfoot button", "Next");
       await settle();
-      assert.match(await text(p), /When an agent changes an app/);
-      await click(p, "button", "Next");
+      assert.equal(await h1(p), "Change any app");
+      assert.deepEqual(await classes(), ["ok", "", "ok", "here", "", ""]);
+      await click(p, ".gsfoot button", "Back");
       await settle();
-      assert.match(await text(p), /Done for now/);
+      assert.equal(await h1(p), "Let an agent use your apps");
+      // A step in the checklist opens it.
+      await p.eval(`document.querySelectorAll(".side .stepbtn")[5].click()`);
       await settle();
-      assert.deepEqual(await leftRows(p), ["An agent connected", "A passkey"]);
-      assert.match(await text(p), /Manage your passkeys and data\./);
-      assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
-      // Its Back goes to how changes go live, past the steps it doesn't have.
-      await click(p, "button", "‹ Back");
-      await settle();
-      assert.match(await text(p), /When an agent changes an app/);
+      assert.equal(await h1(p), "Finish setup");
+      // The last step has no Next: its band has Go to Home.
+      assert.deepEqual(await rowsIn(p, ".gsfoot button"), ["‹ Back"]);
     } finally {
       await p.close();
     }
-    // Self-hosted, for comparison: every segment, the address next, and every step open on the last screen.
-    const own = await open(SELF, { path: "connect", screen: "agents", done: [] });
+  });
+
+  test("each step's docs: under the checklist on a desktop, at the step's foot on a phone, each opening in a tab of its own", { skip }, async () => {
+    const shown = (p: Page, sel: string) => p.eval<string[]>(`[...document.querySelectorAll(${JSON.stringify(sel)})].filter((e) => e.offsetParent).map((e) => e.textContent + " " + e.target + " " + e.getAttribute("href"))`);
+    const desk = await open(SELF, at("waits"), {}, DESKTOP);
     try {
-      assert.equal(await blocks(own), 6);
-      // The address is in Agents (#679): straight after the agents.
-      await click(own, "button", "Next");
-      await settle();
-      assert.match(await text(own), /Reach Hewn from outside/);
+      assert.deepEqual(await shown(desk, ".sdocs a"), [
+        "Your approval › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#your-approval",
+        "What the code does › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#what-the-code-does",
+        "The build › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#the-build",
+      ]);
+      assert.deepEqual(await shown(desk, ".docs-phone a"), []);
     } finally {
-      await own.close();
+      await desk.close();
     }
-    const last = await open(SELF, { path: "connect", screen: "done", done: [] });
+    const phone = await open(SELF, at("waits"));
     try {
-      await settle();
-      assert.equal((await leftRows(last)).length, 6);
+      assert.deepEqual(await shown(phone, ".sdocs a"), []);
+      assert.equal((await shown(phone, ".docs-phone a")).length, 3);
     } finally {
-      await last.close();
+      await phone.close();
     }
   });
 
-  test("the agents step: a hosted Hewn isn't on this Mac, so only the agents in the cloud are there, and their Connect asks Hewn's sheet", { skip }, async () => {
-    const p = await open(HOSTED, { path: "connect", screen: "agents", done: [] });
-    try {
-      const rows = () => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      assert.deepEqual(await rows(), ["claude.ai Connect…", "ChatGPT Connect…"]);
-      assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost/i);
-      await click(p, ".gslist button", "Connect…");
-      await settle();
-      assert.deepEqual(await p.eval<string[]>("window.__asked"), ["agent"]);
-    } finally {
-      await p.close();
-    }
-    // Self-hosted on a Mac: Claude Code and Codex on this Mac, each with its Connect, and the ones in the cloud, which need an address.
-    const own = await open({ ...SELF, mac: true }, { path: "connect", screen: "agents", done: [] });
-    try {
-      const rows = await own.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-      // None connected: the picture on top is Claude Code.
-      assert.equal(await own.eval<string>(`document.querySelector(".dia .actor b").textContent`), "Claude Code");
-      assert.deepEqual(rows, ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai In the cloud, with an address of your own.", "ChatGPT In the cloud, with an address of your own."]);
-    } finally {
-      await own.close();
-    }
-  });
-
-  test("the agents step shows the agents already connected first: Connected in place of Connect…, and a row of its own for one outside the rows (F4, #837)", { skip }, async () => {
-    const lead = (p: Page) => p.eval<string>(`document.querySelector(".dia .actor b").textContent`);
-    const rowsOf = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gslist li")].map((e) => e.innerText.replace(/\\s+/g, " ").trim())`);
-    const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, { path: "connect", screen: "agents", done: [] });
-    try {
-      // claude.ai and ChatGPT each have a row of their own (never "claude.ai, ChatGPT"), and OpenCode runs on this Mac.
-      assert.deepEqual(await rowsOf(p), ["OpenCode On this Mac Connected", "Claude Code On this Mac Connected", "claude.ai In the cloud, with an address of your own. Connected", "Codex On this Mac Connect…", "ChatGPT In the cloud, with an address of your own."]);
-      // The picture on top is the first agent connected.
-      assert.equal(await lead(p), "OpenCode");;
-      // Codex's Connect isn't the primary one: an agent is connected.
-      assert.equal(await p.eval<number>(`document.querySelectorAll(".gslist button.primary").length`), 0);
-    } finally {
-      await p.close();
-    }
-    // Both in the cloud: each row says so.
-    const both = await open({ ...SELF, mac: true, agents: true, connected: ["chatgpt", "claude", "other"] }, { path: "connect", screen: "agents", done: [] });
-    try {
-      assert.deepEqual(await rowsOf(both), ["Another agent Connected", "claude.ai In the cloud, with an address of your own. Connected", "ChatGPT In the cloud, with an address of your own. Connected", "Claude Code On this Mac Connect…", "Codex On this Mac Connect…"]);
-    } finally {
-      await both.close();
-    }
-    // Codex alone: on top, over Claude Code's Connect….
-    const codex = await open({ ...SELF, mac: true, agents: true, connected: ["codex"] }, { path: "connect", screen: "agents", done: [] });
-    try {
-      assert.deepEqual(await rowsOf(codex), ["Codex On this Mac Connected", "Claude Code On this Mac Connect…", "claude.ai In the cloud, with an address of your own.", "ChatGPT In the cloud, with an address of your own."]);
-      assert.equal(await lead(codex), "Codex");
-    } finally {
-      await codex.close();
-    }
-  });
-
-  test("Start with something ready shows each app as Hewn says it is, not as the screen last saw it: Installed with Open, Installing, or Install, each on a card with Official at its foot", { skip }, async () => {
-    const cards = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".gs-cards li")].map((e) => e.dataset.app + ": " + e.innerText.replace(/\\s+/g, " ").trim())`);
+  test("the first step shows each app as Hewn says it is, not as the screen last saw it: Installed with Open, Installing, or Install; one installed goes on to it", { skip }, async () => {
+    const cards = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".ocards li")].map((e) => e.dataset.app + ": " + e.innerText.replace(/\\s+/g, " ").trim())`);
     // Kept as done before, but Hewn says Plant Log is still on its way and Reading List isn't there.
-    const p = await open({ ...SELF, apps: { habits: "installed", "plant-log": "installing" } }, { path: "ready", screen: "ready", done: ["ready-habits", "ready-reading-list"] });
+    const p = await open({ ...SELF, apps: { habits: "installed", "plant-log": "installing" } }, at("install", ["ready-habits", "ready-reading-list"]));
     try {
       await settle();
       assert.deepEqual(await cards(p), [
@@ -175,59 +146,207 @@ describe("Get started on a hosted Hewn (#491)", () => {
     } finally {
       await p.close();
     }
-  });
-
-  test("Done for now with nothing left: a plain line, not a box, and no Later; it says how to delete an app", { skip }, async () => {
-    const all = { ...SELF, builder: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true };
-    const p = await open(all, { path: "connect", screen: "done", done: [] });
+    // Nothing installed: Install on each, Habits' the primary one; Plant Log's installs it, and the next step is about it.
+    const none = await open(SELF, at("install", []));
     try {
+      assert.deepEqual(await rowsIn(none, ".ocards button.primary"), ["Install"]);
+      assert.equal(await none.eval<string>(`document.querySelector(".ocards button.primary").closest("li").dataset.app`), "habits");
+      await none.eval(`document.querySelector('[data-app="plant-log"] button').click()`);
       await settle();
-      assert.equal(await p.eval<string>(`[document.querySelector(".left").className, document.querySelector(".left").innerText.trim()].join(" | ")`), "left | Nothing left to set up.");
-      assert.equal(await p.eval<number>(`document.querySelectorAll(".gsfoot .later").length`), 0);
-      assert.match(await text(p), /To delete an app, open it and choose ••• › Delete…/);
+      assert.deepEqual(await none.eval<unknown[]>("window.__askedWith"), [["install", { app: "plant-log" }]]);
+      assert.equal(await h1(none), "Plant Log is ready");
     } finally {
-      await p.close();
+      await none.close();
     }
   });
 
-  test("Build an app goes straight to describing an app, and Back to the start; Describe asks Hewn's box; no screen names a host", { skip }, async () => {
-    const p = await open(HOSTED);
+  test("the second step is about the app installed: its parts, its operations and Open; with none installed, Habits, with Install", { skip }, async () => {
+    const p = await open({ ...SELF, apps: { "reading-list": "installed" } }, at("open", ["ready-reading-list"]));
     try {
-      await click(p, "button.ch-go", "Build an app");
+      assert.equal(await h1(p), "Reading List is ready");
+      assert.deepEqual(await rowsIn(p, ".ops li"), ["write add_book", "write set_progress", "write finish_book", "read list_books", "read get_covers"]);
+      assert.match(await text(p), /Open it to note the page you're on\./);
+      await click(p, ".act button", "Open");
       await settle();
-      assert.match(await text(p), /Describe an app/);
-      assert.doesNotMatch(await text(p), /Who builds your apps/);
-      assert.doesNotMatch(await text(p), /\bhost/i);
-      await click(p, "button", "‹ Back");
-      await settle();
-      assert.match(await text(p), /What first\?/);
-      await click(p, "button.ch-go", "Build an app");
-      await settle();
-      await click(p, "button", "Describe an app…");
-      await settle();
-      assert.deepEqual(await p.eval<string[]>("window.__asked"), ["new"]);
-      assert.match(await text(p), /It's building/);
-      assert.doesNotMatch(await text(p), /\bhost/i);
+      assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["open", { app: "reading-list" }]]);
     } finally {
       await p.close();
+    }
+    const none = await open(SELF, at("open", []));
+    try {
+      assert.equal(await h1(none), "Habits");
+      assert.deepEqual(await rowsIn(none, ".act button"), ["Install Habits"]);
+    } finally {
+      await none.close();
     }
   });
 
-  test("left on the builder step (before it was hosted, or a link), it opens on describing an app; self-hosted, Backups' Next asks the usage counts", { skip }, async () => {
-    const p = await open(HOSTED, { path: "build", screen: "builder", done: [] });
+  test("the agents step: a hosted Hewn isn't on this Mac, so only the agents in the cloud are there; the try is in the first one connected", { skip }, async () => {
+    const p = await open(HOSTED, at("agent"));
     try {
-      assert.match(await text(p), /Describe an app/);
-      assert.doesNotMatch(await text(p), /Who builds your apps/);
+      assert.deepEqual(await rowsIn(p, ".gslist li"), ["claude.ai Connect…", "ChatGPT Connect…"]);
+      assert.doesNotMatch(await text(p), /On this Mac|reachable from outside|\bhost|terminal/i);
+      assert.equal(await p.eval<string>("document.querySelector('h2').textContent"), "Try it in claude.ai");
+      await click(p, ".gslist button", "Connect…");
+      await settle();
+      assert.deepEqual(await p.eval<string[]>("window.__asked"), ["agent"]);
     } finally {
       await p.close();
     }
-    const own = await open(SELF, { path: "connect", screen: "backups", done: [] });
+    // Self-hosted on a Mac: Claude Code and Codex on this Mac, and the ones in the cloud, each with its Connect.
+    const own = await open({ ...SELF, mac: true, apps: { "plant-log": "installed" } }, at("agent", ["ready-plant-log"]));
     try {
-      await click(own, "button", "Next");
-      await settle();
-      assert.match(await text(own), /Send anonymous usage counts\?/);
+      assert.deepEqual(await rowsIn(own, ".gslist li"), ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai In the cloud, with an address of your own. Connect…", "ChatGPT In the cloud, with an address of your own. Connect…"]);
+      assert.equal(await own.eval<string>("document.querySelector('h2').textContent"), "Try it in Claude Code");
+      // The try is the app installed.
+      assert.equal(await own.eval<string>("document.querySelector('.prompt q').textContent"), "Mark the fern as watered in Plant Log");
+      assert.match(await own.eval<string>("document.querySelector('.tm-term').innerText"), /Claude Code, in your terminal[\s\S]*plant-log · water@1[\s\S]*⎿ Fern is watered for today/);
     } finally {
       await own.close();
+    }
+  });
+
+  test("the agents step shows the agents already connected first: Connected in place of Connect…, and a row of its own for one outside the rows (F4, #837)", { skip }, async () => {
+    const lead = (p: Page) => p.eval<string>("document.querySelector('h2').textContent");
+    const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, at("agent"));
+    try {
+      // claude.ai and ChatGPT each have a row of their own (never "claude.ai, ChatGPT"), and OpenCode runs on this Mac.
+      assert.deepEqual(await rowsIn(p, ".gslist li"), ["OpenCode On this Mac Connected", "Claude Code On this Mac Connected", "claude.ai In the cloud, with an address of your own. Connected", "Codex On this Mac Connect…", "ChatGPT In the cloud, with an address of your own. Connect…"]);
+      assert.equal(await lead(p), "Try it in OpenCode");
+      // No Connect is the primary one: an agent is connected.
+      assert.equal(await p.eval<number>(`document.querySelectorAll(".gslist button.primary").length`), 0);
+    } finally {
+      await p.close();
+    }
+    const codex = await open({ ...SELF, mac: true, agents: true, connected: ["codex"] }, at("agent"));
+    try {
+      assert.deepEqual((await rowsIn(codex, ".gslist li"))[0], "Codex On this Mac Connected");
+      assert.equal(await lead(codex), "Try it in Codex");
+    } finally {
+      await codex.close();
+    }
+  });
+
+  test("a change to try only asks for the app's Change box with its words, and a refusal says so; four for each app", { skip }, async () => {
+    const p = await open({ ...SELF, apps: { habits: "installed" } }, at("change"));
+    try {
+      assert.deepEqual(await rowsIn(p, ".prev q"), ["Add a weekly chart of my check-ins", "Let me skip a day without losing the streak", "Show the whole year as a grid", "Add a note to each check-in"]);
+      await p.eval(`document.querySelectorAll(".prev button")[1].click()`);
+      await settle();
+      assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["change", { app: "habits", text: "Let me skip a day without losing the streak" }]]);
+      // Nothing of its own is called: no build, no send.
+      assert.deepEqual((await p.eval<string[]>("window.__calls")).filter((c) => c !== "get_progress"), []);
+    } finally {
+      await p.close();
+    }
+    const refused = await open({ ...SELF, apps: {} }, at("change", []), { change: "refused" });
+    try {
+      await refused.eval(`document.querySelector(".prev button").click()`);
+      await settle();
+      // The fact, with Install beside it: Hewn's install, and the step stays.
+      assert.equal(await refused.eval<string>("document.querySelector('.main .said').firstChild.textContent"), "Habits isn't installed.");
+      await refused.eval(`document.querySelector(".main .said button").click()`);
+      await settle();
+      assert.deepEqual(await refused.eval<unknown[]>("window.__askedWith.map(([s, o]) => [s, o?.app ?? null])"), [["change", "habits"], ["install", "habits"]]);
+      assert.equal(await h1(refused), "Change any app");
+    } finally {
+      await refused.close();
+    }
+  });
+
+  test("what waits for the owner: each pick asks Hewn for that one setting, and moves only once it's allowed", { skip }, async () => {
+    const pressed = (p: Page) => rowsIn(p, ".seg button[aria-pressed=true]");
+    const p = await open(SELF, at("waits"));
+    try {
+      // Get started can't read Hewn's settings: nothing is pressed until Allow set it here.
+      assert.deepEqual(await pressed(p), []);
+      await click(p, ".seg button", "When I ask");
+      await settle();
+      assert.deepEqual(await p.eval<unknown[]>("window.__allowed"), [{ area: "agents", set: { codeReading: "asked" } }]);
+      assert.deepEqual(await pressed(p), ["When I ask"]);
+      assert.deepEqual(await p.eval<unknown>("window.__style"), { style: "look-first", codeReading: "asked", set: true });
+    } finally {
+      await p.close();
+    }
+    const no = await open(SELF, at("waits"), { allow: "not-now" });
+    try {
+      await click(no, ".seg button", "Auto Mode");
+      await settle();
+      // Not now: as it was, with no line.
+      assert.deepEqual(await pressed(no), []);
+      assert.equal(await no.eval<string>("document.querySelector('.main .said').textContent"), "");
+    } finally {
+      await no.close();
+    }
+  });
+
+  test("Finish setup, hosted: no address, backups or usage counts, only the passkey; no word names a host", { skip }, async () => {
+    const p = await open(HOSTED, at("finish"));
+    try {
+      await settle();
+      assert.deepEqual(await settings(p), ["Passkey Signs you in from your phone and other devices. Add…"]);
+      assert.doesNotMatch(await text(p), /\bhost|backups|usage/i);
+      await click(p, ".checks button", "Add…");
+      await settle();
+      assert.deepEqual(await p.eval<string[]>("window.__asked"), ["passkey"]);
+    } finally {
+      await p.close();
+    }
+  });
+
+  test("Finish setup, self-hosted: what's left in Settings, each with its sheet or page, ticked once done; the passkey only once there's an address", { skip }, async () => {
+    const own = await open(SELF, at("finish"));
+    try {
+      await settle();
+      assert.deepEqual(await settings(own), [
+        "Backups Backups are on the same disk as the data. Change…",
+        "Remote access The public address isn't set up yet. Set up…",
+        "Send anonymous usage counts The counts help decide what to build and fix. They're sent once a day as numbers alone. What Hewn sends › Answer…",
+      ]);
+      // The usage counts' question is Hewn's own, and asked once: its row goes.
+      await click(own, ".checks button", "Answer…");
+      await settle();
+      assert.deepEqual(await own.eval<string[]>("window.__asked"), ["usage-counts"]);
+      assert.equal((await settings(own)).length, 2);
+    } finally {
+      await own.close();
+    }
+    const all = await open({ ...SELF, builder: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true }, at("finish"));
+    try {
+      await settle();
+      assert.deepEqual(await settings(all), ["Backups Every night, keeping 7 daily and 4 weekly. Change…", "✓ Remote access A public address is set up.", "✓ Passkey A passkey is set up."]);
+      assert.equal(await all.eval<string>(`document.querySelector('.place a[href="/#/connections"]').textContent`), "Connections");
+    } finally {
+      await all.close();
+    }
+  });
+
+  test("Finish setup, where Hewn's setup can't be read (a changed copy): one line says so, and no row", { skip }, async () => {
+    const changed = await open({}, at("finish"));
+    try {
+      await settle();
+      assert.deepEqual(await settings(changed), ["The setup can't be read here."]);
+    } finally {
+      await changed.close();
+    }
+  });
+
+  test("Finish setup: a step only a terminal does shows its fact and its exact command on top, and Skip leaves Hewn in a terminal", { skip }, async () => {
+    const p = await open({ ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false }, at("finish"));
+    try {
+      await settle();
+      const rows = await settings(p);
+      assert.deepEqual(rows.slice(0, 3), [
+        "Hewn stops when the terminal it runs in closes. Skip Press Ctrl-C in that terminal, then run: hewn service install Copy",
+        "Claude Code on this Mac is not signed in. hewn builder sign-in claude Copy",
+        "Apps that think need a model secret. Set up…",
+      ]);
+      await click(p, ".checks button", "Skip");
+      await settle();
+      assert.ok(!(await settings(p)).some((r) => r.includes("hewn service install")));
+      assert.ok((await settings(p)).some((r) => r.startsWith("You skipped")));
+    } finally {
+      await p.close();
     }
   });
 });

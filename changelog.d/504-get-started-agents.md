@@ -1,3 +1,3 @@
 ### New
 
-- **Get started asks what happens when an agent changes an app.** Its step shows the stops a change passes before it's live: its checks, a read of its code, a second look for a new app, and your approval. Pick a style, and **Set it up** shows the change in a confirm. Nothing changes until you press **Allow**. See the [Quickstart](docs/quickstart.md).
+- **Get started asks what waits for you when an agent changes an app.** Its step shows the stops a change passes before it's live: your approval of new apps and changes, a read of its code, and a second look for a new app. Each pick shows the change in Hewn's confirm, and nothing changes until you press **Allow**. See the [Quickstart](docs/quickstart.md#start-it).
