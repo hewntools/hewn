@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateCaps, modal, setWallpaper, sheetActions, skeleton, toast } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
+import { docsButtonShown, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
@@ -186,9 +187,10 @@ function datesSheet(current) {
 }
 
 /** Which login Hewn starts Claude Code with, for every build and talk on this machine: its sign-in, or your Anthropic key from Models. */
-function runsOnSheet(current, keySet) {
+async function runsOnSheet(current, keySet) {
+  const machine = await hewnMachine();
   const CHOICES = [
-    ["sign-in", "Your sign-in", "The Claude account Claude Code is signed in with on this Hewn."],
+    ["sign-in", "Your sign-in", `The Claude account that Claude Code uses on ${machine.word}.`],
     ["key", "Your Anthropic secret", keySet ? ["Use it for builds that agents start while you're away.", "Anthropic bills each build."] : "Add an Anthropic secret under Models first."],
   ];
   return formSheet({
@@ -218,13 +220,34 @@ function runsOnSheet(current, keySet) {
 async function aiSection() {
   const here = stillHere();
   const again = routeAgain();
-  const [{ tools, settings: s, ready, fixCommand }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
+  const [{ tools, settings: s, ready }, m, machine] = await Promise.all([buildJobs(), api("/models").catch(() => null), hewnMachine()]);
   const tile = (t) => agentTileOf(t, 20);
   const builder = tools.find((x) => x.name === s.builder);
   const catalogs = new Map([[s.builder, await api(`/tools/${enc(s.builder)}/models`).catch(() => null)]]);
   // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
   const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
   const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`}, ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
+  // Hewn's Docker image: the server says so in every state (`image`). The rest are for a Hewn from before #900.
+  const inDocker = (t) => !!(t.image || t.fetchable || t.fetching || t.fetchFailed || t.signInWaits);
+  const who = (t) => `${t.label}${t.remote ? "" : inDocker(t) ? " in Docker" : ` on ${machine.word}`}`;
+  /**
+   * Builds apps, in one sentence: who builds on which model, or the state that keeps it from building, as the command
+   * block under the row says what to run. The model comes back once it's ready.
+   */
+  const buildsWords = (t) =>
+    t.loggedIn === false
+      ? `${who(t)} is not signed in.`
+      : t.fetching
+        ? `${who(t)} is downloading…`
+        : t.fetchFailed
+          ? `${who(t)} didn't download.`
+          : notYet(t)
+            ? `${who(t)} is not downloaded.`
+            : !t.found
+              ? `${who(t)} is not installed.`
+              : ready(t)
+                ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
+                : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -235,7 +258,7 @@ async function aiSection() {
         "div",
         { class: "grow" },
         h("span", { class: "strong" }, "Builds apps"),
-        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), `${agentWords(builder)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(builder.name))}`] : "Not chosen"),
+        h("span", { class: "sub row tight" }, chosen && builder ? [tile(builder), buildsWords(builder)] : "Not chosen"),
       ),
       // Hewn's Docker image: download it (again) when it isn't there and isn't downloading.
       chosen && builderFetchButton(builder, again),
@@ -320,7 +343,10 @@ async function aiSection() {
         { class: "setting-with-extra" },
         builds,
         // Only a terminal can sign Claude Code in: the command, to copy, the row's width.
-        buildsChosen(s) && builder && fixCommand(builder) && h("div", { class: "setting-command" }, commandBlock(fixCommand(builder))),
+        // What readies it (its install or its sign-in), under the row's one sentence.
+        buildsChosen(s) && builder && !ready(builder) && builder.command && h("div", { class: "setting-command" }, commandBlock(builder.command)),
+        // Why a download failed, under the row as its own sentence: Try again on the row does it again.
+        buildsChosen(s) && builder?.fetchFailed && h("p", { class: "small muted setting-command" }, `${builder.fetchFailed[0].toUpperCase()}${builder.fetchFailed.slice(1)}${/[.!?…]$/.test(builder.fetchFailed) ? "" : "."}`),
         h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts),
       ),
       runsOn,
@@ -505,10 +531,8 @@ async function dataSection() {
 }
 
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
-/** The public docs and changelog, on GitHub. */
-const DOCS_URL = "https://github.com/hewntools/hewn/tree/main/docs#readme";
 /** Every field the usage counts send, and the release check's requests. */
-const SENDS_URL = "https://github.com/hewntools/hewn/blob/main/docs/what-hewn-sends.md";
+const SENDS_URL = `${DOCS_BASE}what-hewn-sends.md`;
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** The usage counts' setting, as Settings › About words it (#522). */
 const usageWhy = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
@@ -544,6 +568,9 @@ async function aboutSection() {
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on" : "Checking for new versions is off"));
   // Off until the owner says yes: not answered sends nothing either.
   const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
+  // The ? by the Inbox, kept in this browser as the appearance is.
+  const docsButton = h("input", { type: "checkbox", class: "switch", checked: docsButtonShown(), "aria-label": "Docs button" });
+  docsButton.addEventListener("change", () => showDocsButton(docsButton.checked));
   usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
   settingsFrame(
@@ -588,7 +615,8 @@ async function aboutSection() {
         h("div", { class: "small muted upgrade-foot" }, `Until you update, you keep getting ${minor(status.version)} updates.`),
       ),
     settingsCard(
-      setting("Docs", "Getting started, building apps, agents, your data", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open")),
+      setting("Docs", "How every part of Hewn works.", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
+      setting("Docs button", "The ? by the Inbox opens the docs.", docsButton),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),

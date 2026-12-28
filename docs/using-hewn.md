@@ -2,7 +2,9 @@
 
 `hewn open` opens Hewn in your browser, signed in, and `hewn open <tool>` opens it at that app's page. The web client runs only on the machine Hewn runs on, unless you've set up [a public URL](remote-access.md).
 
-The top bar has Search, **Home**, **Agents**, **Connections** and **Settings**, and the **Inbox** on the right.
+The top bar has Search, **Home**, **Agents**, **Connections** and **Settings**, then **?** and the **Inbox** on the right.
+
+On every other page the Hewn mark at the far left goes Home. **Back** sits beside it and goes to the page you came from, such as Info from **Versions**. When Back would only go Home, it isn't shown.
 
 ## Pages and sheets
 
@@ -92,7 +94,7 @@ Home stays up to date while it's open: an app being built fills in as it goes, a
 
 Under the box in **New**, **Install** has **Official Apps** and **A file or a link someone shared** ([Sharing apps](sharing.md#installing-a-tool-someone-shared)).
 
-**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. It's off while an app it needs isn't installed yet, and pointing at it or tapping it says why, with a link to the app to install first. The rest of the card opens the app's page in Official Apps, with:
+**Official Apps** ship with Hewn, so they work offline. Each card shows what the app is for, the apps it needs ("Uses GitHub."), the apps it works with but doesn't need ("Works with Reading List.") and whether you have it. A card for one you don't have has **Install** at its bottom right, which opens the install sheet at once. A card for one that needs an app you don't have yet says so ("Needs the GitHub connection."), and its button goes to that one's page (**Go to GitHub connection**). The rest of the card opens the app's page in Official Apps, with:
 - its screenshots, light or dark as the page is (a connection has no page: its card shows its icon)
 - its **Summary**, the reading of its code
 - its operations
@@ -132,6 +134,15 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 Press `⌘K` (or `Ctrl K`, or `/`), or click Search. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
+
+## Docs
+
+**?**, left of the Inbox, opens these docs in a new tab. The first press of **?** opens a small menu instead:
+
+- **Go to Docs** opens the docs. From then on, **?** opens them at once.
+- **Hide this button** takes **?** off the top bar. **Settings › About › Docs button** shows it again.
+
+Search finds the docs too, as **Documentation**. This browser keeps both choices.
 
 ## The Inbox
 
@@ -188,6 +199,8 @@ Type into the **Change it** box to ask for a change ([Building apps](building-to
 
 A schedule runs a read or write operation hourly, daily, weekly or on a custom cadence, in your time zone (Settings › General). Info › Schedules lists them, with a switch each and when they run next. **+ Add schedule** adds one. A schedule that one of the Official Apps suggests, left on when you installed the app, is listed here too ([Official Apps](sharing.md#official-tools)).
 
+A custom cadence written in cron reads in words when it's one of the usual kinds ("weekdays at 7:00 AM", "every 15 minutes", "monthly on the 1st at 9:00 AM"). Any other stays as written.
+
 Agents can propose a schedule, which you enable from the Inbox. A schedule that fails three times in a row pauses itself and says why. Resume it when it's fixed. While an app waits for you to allow what it reaches (just installed, or after an update that asks for more), its schedule's runs are skipped: they don't show as failed and don't count toward pausing it, and it runs at its next time once you've allowed it. Meanwhile it shows in **Info › Schedules** as waiting for your approval: press **View** there to allow what it reaches. Until then, an earlier failed run isn't shown, and **Try again** isn't offered.
 
 While the machine Hewn runs on sleeps, nothing runs. When it wakes, what came due runs once, and later schedules run on time.
@@ -231,7 +244,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-tools.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, **Data per app** (how big each app's data can get), and deleted apps ([Your data](data.md)).
-- **About:** the version, whether a newer one is out (with the command to upgrade), shortcuts, **Check for new versions**, and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
+- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, **Docs button** (the [**?** by the Inbox](#docs)), shortcuts, **Check for new versions**, and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
 
 ![Settings › AI: Builds apps set to Claude Code on the default model, the models agents may ask for, Instructions for building (none yet), and Thinks inside apps with no provider yet](images/settings-ai.png)
 
@@ -239,9 +252,9 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Phone
 
-On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (the Inbox stays), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
+On a narrow screen, Home has three columns (four at **Compact**), the menu folds into ☰ (**?** and the Inbox stay), and apps open full screen, with **•••** alone in the top bar so the app's name has the room (**Change** and, under **Manage**, **Share…** are in it). Info and **Versions** fold their bar the same way. A long name ends in …, there and on a version's page. The other pages work on a phone, but are laid out for a computer. Settings' sections wrap onto a second row, and **Appearance**'s choice sits under its name. To reach Hewn from your phone at all, see [Using Hewn from anywhere](remote-access.md).
 
-![Home on a phone: apps in a three-column grid, the menu folded into ☰ next to the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
+![Home on a phone: apps in a three-column grid, the menu folded into ☰, then ? and the Inbox, and widgets below as wide as the apps' row](images/phone-home.png)
 
 On a narrow screen, an app's Info page and a connection's page stack their head: the icon and the name, then the rest at full width (the purpose and **Open**, or a connection's status and **Set up**).
 
