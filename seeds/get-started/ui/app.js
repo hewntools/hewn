@@ -895,13 +895,13 @@ const SCREENS = {
 /** The setup steps Hewn tells of (hewn.setup): each with Hewn's own sheet for it, or the page where it's answered. */
 const SETUP = [
   // Not a sheet: only a terminal does it (the row shows its command).
-  ["background", "Hewn runs in the background", "Keeps running when the terminal closes, and starts with your computer.", null, null],
+  ["background", "Hewn runs in the background", "Keeps running after the terminal closes and starts with your computer.", null, null],
   ["builder", "Who builds your apps", "Pick a coding agent that writes the apps you describe.", "builder"],
   ["modelKey", "A model secret, for apps that think", null, "modelKey"],
-  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another, using your apps for you.", "agent"],
-  ["publicAddress", "Reach Hewn from anywhere", "An address of your own, for your phone, claude.ai and ChatGPT.", "publicAddress"],
+  ["agents", "An agent connected", "Claude Code, Codex, ChatGPT or another agent uses your apps for you.", "agent"],
+  ["publicAddress", "Reach Hewn from anywhere", "Your phone, claude.ai and ChatGPT reach Hewn at an address of your own.", "publicAddress"],
   ["passkey", "A passkey", "Signs you in from your phone and other devices.", "passkey"],
-  ["backupFolder", "A backup folder", "A copy of your data every night, best on another disk.", "backupFolder"],
+  ["backupFolder", "A backup folder", "Pick a folder on another disk for a nightly copy of your data.", "backupFolder"],
   // Not a sheet: answered in Settings › About.
   ["usageCounts", "Anonymous usage counts", "Help guide development.", null, "/#/settings/about"],
 ];
