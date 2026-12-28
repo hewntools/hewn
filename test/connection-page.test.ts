@@ -551,6 +551,14 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "6"); i.blur(); })()`);
       await settle(6);
       assert.equal(own(), 6);
+      // One the box can't hold, typed while a save is on its way: once that save is done, the box shows the cap saved
+      // again, not what can't be saved.
+      await page.eval(`(() => { const f = window.fetch; window.fetch = (u, o) => (o?.method === "PUT" ? new Promise((r) => setTimeout(r, 800)).then(() => f(u, o)) : f(u, o)); })()`);
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "8"); i.blur(); })()`);
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "3e"); i.blur(); })()`);
+      await settle(8);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual([own(), await page.eval<string>(`${box}.value`), await page.eval<boolean>(`${box}.closest("li").classList.contains("failed")`)], [8, "8", false], "the cap saved shows again");
       // Saved without a word, as a form that saves as you edit is.
       assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("At most"))`), false);
       assert.deepEqual(page.errors, []);
