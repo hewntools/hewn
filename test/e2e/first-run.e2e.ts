@@ -2370,7 +2370,7 @@ try {
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
-      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\), so tonight is ready when you look$`)).waitFor();
+      await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
