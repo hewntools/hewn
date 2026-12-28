@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { after, describe, test } from "node:test";
 import { type Agent, GET_STARTED, USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
-import { cpSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { getStartedInstall, installGetStarted } from "@hewntools/host-workerd/surface/get-started.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
 import { editJson, installSeed, setup } from "./helpers.ts";
@@ -191,39 +191,48 @@ describe("Get started (#478)", () => {
     }
   });
 
-  test("the services its Connect path lists are Official connections, and one it connects has the tool made for it among the Official Tools (#489)", () => {
+  test("what it shows of each app is the app's own: its operations and their kinds, the one its agent calls, its pictures and four changes to try (#839)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
-    const list = /^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1];
-    assert.ok(list, "app.js has its SERVICES list");
-    const services = new Function(`return ${list}`)() as { id: string; toolId?: string; reaches: string | string[] }[];
-    assert.ok(services.some((s) => s.toolId), "at least one service is connected from Get started");
-    const manifest = (id: string) => {
-      const t = shelf.tools.find((x) => x.id === id);
-      assert.ok(t, `${id} is one of the Official Tools`);
-      return JSON.parse(new TextDecoder().decode(t.files["capability.json"]));
-    };
-    for (const s of services) {
-      const conn = manifest(s.id);
-      assert.equal(conn.kind, "connection", `${s.id} is a connection`);
-      assert.deepEqual(conn.requires.hosts, [s.reaches].flat(), `${s.id} reaches what Get started says`);
-      // A service with a tool made for it among the Official Tools (needing it and no other tool) is connected from here,
-      // but for Telegram: after its token a chat is paired with the bot, which Connections walks through.
-      if (s.id === "telegram") continue;
-      const made = shelf.tools.find((x) => {
-        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
-        const needs = (m.requires?.capabilities ?? []).filter((c: { optional?: boolean }) => !c.optional).map((c: { id: string }) => c.id);
-        return m.kind !== "connection" && x.id !== "get-started" && needs.length === 1 && needs[0] === s.id;
-      });
-      assert.equal(s.toolId, made?.id, made ? `${s.id} has ${made.id} among the Official Tools: Get started names it` : `${s.id} has no tool made for it`);
-      if (!s.toolId) continue;
-      const tool = manifest(s.toolId);
-      assert.ok(tool.requires.capabilities.some((c: { id: string; optional?: boolean }) => c.id === s.id && !c.optional), `${s.toolId} is made for ${s.id}`);
+    const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; ops: [string, string][]; try: { call: string } }[];
+    const changes = new Function("el", `return ${/^const CHANGES = (\{[\s\S]*?\n\});$/m.exec(app)?.[1]}`)(() => null) as Record<string, [string, () => unknown][]>;
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    for (const a of ready) {
+      const ops = manifest(a.id).operations as { name: string; version: number; sideEffect: string }[];
+      assert.equal(a.ops.length, 5, `${a.id}: five operations`);
+      // Read for a read, write for any other (a destructive one writes too).
+      for (const [name, kind] of a.ops) assert.equal(kind, ops.find((o) => o.name === name)?.sideEffect === "read" ? "read" : "write", `${a.id}: ${name} is a ${kind}`);
+      // The agent's call, as an MCP client shows it: "<app> · <operation>@<version>".
+      const [, id, op, version] = /^(\S+) · (\w+)@(\d+)$/.exec(a.try.call) ?? [];
+      assert.equal(id, a.id, `${a.id}: the call names the app`);
+      assert.ok(ops.some((o) => o.name === op && o.version === Number(version)), `${a.id}: ${op}@${version} is one of its operations`);
+      for (const f of ["screen", "screen-dark", "widget", "widget-dark"]) assert.ok(statSync(resolve(import.meta.dirname, `../seeds/get-started/ui/pics/${a.id}-${f}.png`)).size > 0, `${a.id}: its ${f} picture`);
+      assert.equal(changes[a.id]?.length, 4, `${a.id}: four changes to try`);
+      for (const [text] of changes[a.id]) assert.ok(text.length > 0 && text.length <= 500, `${a.id}: "${text}" fits a Change box`);
     }
   });
 
-  test("a connection or an app Get started names or draws has its own glyph and hue there, as its icon.svg and manifest give them", () => {
+  test("each docs link it has goes to a page and a heading there (#839)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
-    const services = new Function(`return ${/^const SERVICES = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; toolId?: string; connGlyph?: string; connHue?: number; connS?: number; toolGlyph?: string; toolHue?: number }[];
+    const base = /^const DOCS_BASE = "([^"]+)";$/m.exec(app)?.[1];
+    assert.equal(base, "https://github.com/hewntools/hewn/blob/main/docs/");
+    // The web client's own copy, where there is one, is the same.
+    const links = resolve(import.meta.dirname, "../packages/host-workerd/web/app/links.js");
+    if (existsSync(links) && /DOCS_BASE/.test(readFileSync(links, "utf8"))) assert.match(readFileSync(links, "utf8"), new RegExp(`DOCS_BASE = "${base}"`));
+    /** A heading's anchor as GitHub writes it. */
+    const slug = (h: string) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
+    const paths = new Set([...app.matchAll(/"([a-z-]+\.md(?:#[a-z0-9-]+)?)"/g)].map((m) => m[1]));
+    assert.ok(paths.size >= 15, "app.js names its docs pages");
+    for (const p of paths) {
+      const [file, anchor] = p.split("#");
+      const page = readFileSync(resolve(import.meta.dirname, "../docs", file), "utf8");
+      if (anchor) assert.ok(page.split("\n").some((l) => /^#{1,6} /.test(l) && slug(l.replace(/^#+ /, "")) === anchor), `${p}: a heading there`);
+    }
+  });
+
+  test("an app Get started offers has its own glyph and hue there, as its icon.svg and manifest give them", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const hue = (id: string) => manifest(id).hue;
     /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
     const rows = (id: string) => {
       const grid = Array.from({ length: 5 }, () => Array(5).fill("."));
@@ -231,18 +240,7 @@ describe("Get started (#478)", () => {
       for (const [, x, y, w, h] of svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/g)) for (let j = +y; j < +y + +h; j++) for (let i = +x; i < +x + +w; i++) grid[j][i] = "#";
       return grid.map((r) => r.join("")).join("/");
     };
-    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
-    const hue = (id: string) => manifest(id).hue;
-    /** Its saturation as a tile's --s: the manifest's 0–150, default 100, over 100. */
-    const sat = (id: string) => (manifest(id).saturation ?? 100) / 100;
-    // A service's own tile is its connection's glyph (Todoist's list, #679), where it has one.
-    const todoist = services.find((x) => x.id === "todoist") as { glyph?: string; connGlyph?: string } | undefined;
-    assert.equal(todoist?.glyph, todoist?.connGlyph, "Todoist's tile in Get started is its connection's glyph");
-    for (const s of services.filter((x) => x.toolId)) {
-      assert.deepEqual([s.connGlyph, s.connHue, s.connS ?? 1], [rows(s.id), hue(s.id), sat(s.id)], `${s.id}: the connection's own glyph, hue and saturation`);
-      assert.deepEqual([s.toolGlyph, s.toolHue, 1], [rows(s.toolId!), hue(s.toolId!), sat(s.toolId!)], `${s.toolId}: the tool's own glyph and hue, at full saturation`);
-    }
-    // The apps the first view draws inside Hewn (#679), and Get started's own glyph and hue.
+    // The apps it offers (#839), and Get started's own glyph and hue.
     const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; name: string; glyph: string; hue: number; line?: string }[];
     assert.ok(ready.length > 0, "app.js has its READY list");
     for (const a of ready) {

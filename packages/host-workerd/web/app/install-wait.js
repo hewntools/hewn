@@ -11,6 +11,21 @@ export const OPEN_WAIT_MS = 60_000;
  */
 export const afterWait = (done, { sheetOpen, stillHere }) => (!sheetOpen || !stillHere ? null : done?.status === "promoted" && done.capabilityId ? "tool" : "build");
 
+/**
+ * What an install from Get started saves once it goes live (#922), given Get started's progress when Install was pressed
+ * (`at`) and now (`now`), each `{ path, screen }` or undefined when it couldn't be read: the step past its door (the
+ * agents step, the app marked as the one the steps are about), only while the owner is still where they pressed Install.
+ * One who went on along the same path keeps their step, and the app is still marked; one who picked another path since
+ * keeps it all (null). With either unread, the step past the door, as before #922.
+ */
+export function pastDoorSave(at, now, id) {
+  const done = [`ready-${id}`];
+  if (at === undefined || now === undefined) return { path: "ready", screen: "agent", done };
+  if ((now.path ?? null) !== (at.path ?? null)) return null;
+  if (now.screen !== at.screen) return { screen: now.screen, done };
+  return { path: "ready", screen: "agent", done };
+}
+
 /** A build's statuses while it's still on its way. */
 const ON_ITS_WAY = ["waiting", "open", "building", "validating"];
 

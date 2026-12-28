@@ -442,12 +442,15 @@ const agentToken = async () => {
 };
 
 try {
+  // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
+  let toIntake = 0;
+  page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
   await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit (#478)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
     await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
-    await getStarted().getByText("Apps for you and your agents").waitFor();
-    for (const door of ["Start with something ready", "Build an app", "Connect something you use"]) await getStarted().getByText(door).waitFor();
+    await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
+    for (const step of ["Install an app", "Open it", "Let an agent use it", "Change it", "Choose what waits for you", "Finish setup"]) await getStarted().getByRole("button", { name: step }).waitFor();
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.jobsChosen?.length || s.firstRunDone) throw new Error(`chosen before the owner chose: ${JSON.stringify(s.jobsChosen)}`);
     // Once a visit: Home is Home after that, with Get started's tile.
@@ -455,7 +458,7 @@ try {
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByText("Apps for you and your agents").waitFor();
+    await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     await page.screenshot({ path: shot("welcome") });
   });
 
@@ -517,30 +520,73 @@ try {
     await sheet.waitFor({ state: "detached" });
   });
 
-  await step("Get started: Build an app asks who builds, in Hewn's own sheet; Codex can't be picked and says how to fix (#478)", async () => {
+  await step("Get started: Ask for this change… on an app not installed says so and asks nothing; installed, the first asks who builds, in Hewn's own sheet, where Codex can't be picked and says how to fix, then the app's Change box holds the words, unsent (#478, #839)", async () => {
+    // Before part(1), yet it installs and deletes its own Habits: once, in part 2, beside hewn.change (the parts have a
+    // time limit each). Elsewhere, who builds is saved as its picker saves it (Claude Code), for the steps after.
+    if (onlyPart && onlyPart !== 2) {
+      const put = await page.evaluate(() =>
+        fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ intake: "claude", builder: "claude", jobsChosen: ["intake", "builder"] }) }).then((r) => r.status),
+      );
+      if (put !== 200) throw new Error(`saving who builds answered ${put}`);
+      return;
+    }
     // The agent's sheet just closed on Agents, whose page used to draw itself again once the sheet's promise settled,
     // on whatever page was shown by then, closing the picker opened in between (hewn #327).
     await page.goto(`${web}/#/app/get-started`);
-    // Its start, before any path is taken: a part left out shows no word ("false" once showed under the doors).
-    await getStarted().getByText("What first?").waitFor();
+    // Its first step: a part left out shows no word ("false" once showed under the doors).
+    await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     const stray = (await getStarted().locator("body").innerText()).match(/^(false|null|undefined)$/m);
-    if (stray) throw new Error(`Get started's start shows "${stray[0]}"`);
-    await getStarted().getByRole("button", { name: /Build an app/ }).click();
-    await getStarted().getByText("Who builds your apps?").waitFor();
-    await getStarted().getByRole("button", { name: "Choose who builds…" }).click();
-    const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
-    await picker.waitFor();
-    if (!real) {
-      if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
-      await picker.getByText(/Install it/).waitFor();
+    if (stray) throw new Error(`Get started's first step shows "${stray[0]}"`);
+    const toChange = async () => {
+      await getStarted().getByRole("button", { name: "Change it" }).click();
+      await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
+    };
+    await toChange();
+    // Habits isn't installed yet: nothing opens, not even who builds, and the step says so, with Install beside it.
+    await getStarted().getByRole("button", { name: "Ask for this change…" }).first().click();
+    const said = getStarted().locator(".said", { hasText: "Habits isn't installed." });
+    await said.waitFor();
+    await said.getByRole("button", { name: "Install Habits" }).waitFor();
+    if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a change to an app not installed");
+    if (!/#\/app\/get-started/.test(page.url())) throw new Error(`Get started's change went on to ${page.url()}`);
+    try {
+      // Installed from its first step, with one tap: Get started goes on to the app's step.
+      await getStarted().getByRole("button", { name: "Install an app" }).click();
+      const habits = getStarted().getByRole("list", { name: "Official Apps" }).locator('li[data-app="habits"]');
+      await habits.getByRole("button", { name: "Install" }).click();
+      await getStarted().getByRole("heading", { name: "Habits is ready" }).waitFor({ timeout: 60_000 });
+      await toChange();
+      // No builder yet: who builds comes first, in Hewn's own sheet.
+      toIntake = 0;
+      await getStarted().getByRole("button", { name: "Ask for this change…" }).first().click();
+      const picker = page.locator("dialog[open]", { hasText: "Who builds apps?" });
+      await picker.waitFor();
+      if (!real) {
+        if (!(await picker.locator("label.job-option", { hasText: "Codex" }).locator("input").isDisabled())) throw new Error("Codex (not installed) can be picked");
+        await picker.getByText(/Install it/).waitFor();
+      }
+      await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
+      await picker.getByRole("button", { name: "Use Claude Code" }).click();
+      await picker.waitFor({ state: "detached" });
+      // Picked: Habits opens with the words in its own Change box, and nothing is sent.
+      await page.waitForURL(/#\/app\/habits\?change=1&guide=get-started$/);
+      const box = page.locator(".drawer textarea").first();
+      await box.waitFor();
+      if ((await box.inputValue()) !== "Add a weekly chart of my check-ins") throw new Error(`Habits' Change box holds ${JSON.stringify(await box.inputValue())}`);
+      await page.waitForTimeout(800);
+      if (toIntake) throw new Error(`the first Ask for this change… sent the box ${toIntake} times`);
+      await page.screenshot({ path: shot("agents") });
+    } finally {
+      // Not installed again, for the install step later.
+      await page.evaluate(async () => {
+        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
+        await fetch("/api/capabilities/habits", { method: "DELETE", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) });
+      });
+      // The way back to Get started goes, and Home's own open of it stays used for this visit.
+      await page.evaluate(() => (sessionStorage.clear(), sessionStorage.setItem("hewn.getStarted.opened", "1")));
     }
-    await picker.locator("label.job-option", { hasText: "Claude Code" }).locator("input").check();
-    await picker.getByRole("button", { name: "Use Claude Code" }).click();
-    await picker.waitFor({ state: "detached" });
-    await getStarted().getByText("Your builder is chosen, and you can change it here or later in Settings.").waitFor();
-    // Chosen: its row offers another (Next goes on either way, none forced).
-    await getStarted().getByRole("button", { name: "Choose another…" }).waitFor();
-    await page.screenshot({ path: shot("agents") });
   });
 
   await step("Settings › AI: one Builds apps row; pick its model", async () => {
@@ -600,16 +646,6 @@ try {
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     const drawn = (await homeDraws()) - before;
     if (drawn !== 1) throw new Error(`Home was drawn ${drawn} times after Settings' picker`);
-    // The picker opened from Get started right after stays: nothing redraws over it.
-    await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("button", { name: "Choose another…" }).click();
-    const again = page.locator("dialog[open]", { hasText: "Who builds apps?" });
-    await again.waitFor();
-    await page.waitForTimeout(600);
-    if (!(await again.count())) throw new Error("the picker opened from Get started closed by itself");
-    await again.getByRole("button", { name: "Cancel" }).click();
-    await again.waitFor({ state: "detached" });
-    await getStarted().getByText("Nothing changed.").waitFor();
   });
 
   await step("Settings › AI: Second look for new apps is Critique and craft at first; Critique only and Off set the passes, and back", async () => {
@@ -726,9 +762,7 @@ try {
     }
   });
 
-  // Requests to the intake from any of the page's tabs, and an empty box with nothing sent (an address alone).
-  let toIntake = 0;
-  page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
+  // An empty box with nothing sent (an address alone).
   const nothingPut = async (p: any, where: string, box = p.getByRole("textbox", { name: "Message" })) => {
     await box.waitFor();
     await p.waitForTimeout(600);
@@ -775,52 +809,17 @@ try {
     }
   });
 
-  await step("Get started: Describe an app opens Hewn's New box over it, empty; Send sends what you typed, once; closed with no build, Get started hears so (#478)", async () => {
-    const reply = { kind: "answer", message: "Which beans, and how do you rate a brew?" };
-    await page.context().route("**/api/intake", (r: any) => r.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: `event: reply\ndata: ${JSON.stringify(reply)}\n\n` }));
-    try {
-      toIntake = 0;
-      // Get started opens where the owner left it: who builds, chosen.
-      await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("button", { name: "Next ›" }).click();
-      await getStarted().getByRole("button", { name: "Describe an app…" }).click();
-      const drawer = page.locator("aside.drawer[aria-label='New app']");
-      const box = drawer.getByRole("textbox", { name: "Message" });
-      await nothingPut(page, "Get started's New box", box);
-      await page.screenshot({ path: shot("get-started-new") });
-      await box.fill("Track my coffee beans");
-      await box.press("Enter");
-      await drawer.locator(".bubble.me", { hasText: "Track my coffee beans" }).waitFor();
-      await drawer.getByText("Which beans, and how do you rate a brew?").waitFor();
-      await page.waitForTimeout(600);
-      if (toIntake !== 1) throw new Error(`Get started's New box sent ${toIntake} times`);
-      // An answer starts no build: closed, Get started hears "not now".
-      await drawer.locator(".drawer-head").getByRole("button", { name: "Close", exact: true }).click();
-      await drawer.waitFor({ state: "detached" });
-      await getStarted().getByText("No build started.").waitFor();
-    } finally {
-      await page.context().unroute("**/api/intake");
-      await page.evaluate(() => sessionStorage.clear());
-    }
-  });
-
-  await step("the usage counts' question, once: in Get started its own step after Backups, in Hewn's own dialog, Not now sends nothing and the step doesn't come back; under the Inbox's notice of an update, the same (#492)", async () => {
-    // On the Install path, where a tool installed from Official Tools leaves Get started (its first screen after the
-    // door: the Install itself is the Official Tools step below), Next through the screens after it reaches the
-    // question: after Backups, before Done for now.
-    // Whatever screen the steps before left it on: its progress is set here.
+  await step("the usage counts' question, once: in Get started a row of Finish setup, in Hewn's own dialog, Not now sends nothing and the row doesn't come back; under the Inbox's notice of an update, the same (#492, #839)", async () => {
+    // Whatever step the steps before left it on: its progress is set here.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().locator("h1").first().waitFor();
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "ready", screen: "agents" }));
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
-    // Each Next is clicked on its own screen, once that screen is drawn: a screen is drawn only after its save_progress
-    // answers, so a click on a timer can land on the screen before again and the walk ends a screen short.
-    for (const next of ["Reach Hewn from outside", "When an agent changes an app", "Keep a copy of your data", "Send anonymous usage counts?"]) {
-      await getStarted().getByRole("button", { name: "Next ›" }).click();
-      await getStarted().getByRole("heading", { name: next }).waitFor();
-    }
+    await getStarted().getByRole("heading", { name: "Choose what waits for you" }).waitFor();
+    await getStarted().getByRole("button", { name: "Next ›" }).click();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    const usageRow = () => getStarted().locator('.checks [data-step="usage"]');
     const shots = async (name: string, show: (p: any) => Promise<void>) => {
       for (const [form, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 860 }]] as const)
         for (const scheme of ["light", "dark"] as const) {
@@ -837,33 +836,28 @@ try {
     };
     await shots("usage-step", async (p) => {
       await p.goto(`${web}/#/app/get-started`);
-      await p.frameLocator(".app-frame").getByRole("region", { name: "Usage counts" }).getByRole("button", { name: "Answer…" }).waitFor();
+      await p.frameLocator(".app-frame").locator('.checks [data-step="usage"]').getByRole("button", { name: "Answer…" }).waitFor();
     });
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Send anonymous usage counts?" }).waitFor();
-    // The bar's segments (#679): all six here, and the usage counts' question is in Done.
-    const bar = async () => [await getStarted().locator(".gsprog .sg").count(), (await getStarted().locator('.gsprog [aria-current="step"]').innerText()).trim()].join(" ");
-    if ((await bar()) !== "6 Done") throw new Error(`the bar on the usage counts' step: ${await bar()}`);
-    const card = getStarted().getByRole("region", { name: "Usage counts" });
-    await card.getByText("They stay off until you say yes.").waitFor();
-    await card.getByRole("button", { name: "Answer…" }).click();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    await usageRow().getByText("The counts help decide what to build and fix.", { exact: true }).waitFor();
+    await usageRow().getByText("They're sent once a day as numbers alone.", { exact: true }).waitFor();
+    await usageRow().getByRole("button", { name: "Answer…" }).click();
     const dlg = page.locator("dialog[open]", { hasText: "Send anonymous usage counts?" });
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
     await page.screenshot({ path: shot("usage-dialog") });
     await dlg.getByRole("button", { name: "Not now" }).click();
-    // Asked: on to the last screen, and the step isn't counted any more.
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-    if ((await bar()) !== "6 Done") throw new Error(`the bar on Done for now, the usage counts asked: ${await bar()}`);
+    // Asked: its row goes.
+    await usageRow().waitFor({ state: "detached" });
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
     // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
     if (s.usageAsked !== true) throw new Error("Get started's Not now wasn't kept as asked");
-    // Asked once: Backups' Next goes past it now.
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "connect", screen: "backups" }));
+    // Asked once: it doesn't come back.
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Keep a copy of your data" }).waitFor();
-    await getStarted().getByRole("button", { name: "Next ›" }).click();
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    await getStarted().locator('.checks [data-step="backups"]').waitFor();
+    if (await usageRow().count()) throw new Error("the usage counts' row came back once asked");
 
     // Under the Inbox's notice of an update (the notice made for the picture: Hewn's side is in upgrade-notice.test).
     // Any /api/inbox, with its query too (the open panel asks with ?recent=1).
@@ -903,27 +897,19 @@ try {
     const body = JSON.parse((await told).postData() ?? "{}");
     if (body.askedUsage !== true) throw new Error(`the notice's seen said ${JSON.stringify(body)}`);
     await page.unroute(inboxUrl);
-    // Get started as the step before left it: on the Build path's describe step.
+    // Get started as the step before left it: on Finish setup.
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("heading", { name: "Done for now" }).or(getStarted().getByRole("button", { name: "Describe an app…" })).first().waitFor();
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: "build", screen: "describe" }));
-    await page.reload();
-    await getStarted().getByRole("button", { name: "Describe an app…" }).waitFor();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
   });
 
-  await step("Get started's last screen lists only what's left for later: who builds and an agent connected aren't listed; a step done in Settings leaves the list on coming back; yes or no only (#490)", async () => {
-    // On its last screen, Done for now (where the owner left it is the describe step).
+  await step("Get started's last step lists what's left in Settings: nothing about who builds or an agent connected; what it hears is yes or no only (#490, #839)", async () => {
+    // On its last step, Finish setup, where the step before left it.
     await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("button", { name: "Describe an app…" }).waitFor();
-    const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
-    await page.reload();
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-    const steps = getStarted().getByRole("list", { name: "Set up" });
-    const row = (label: string) => steps.locator("li", { hasText: label });
-    await row("Anonymous usage counts").waitFor();
-    for (const done of ["Who builds your apps", "An agent connected"]) if ((await row(done).count()) !== 0) throw new Error(`${done} is listed as left for later`);
-    await row("Anonymous usage counts").getByRole("link", { name: "Set it up" }).waitFor();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    const steps = getStarted().getByRole("list", { name: "In Settings" });
+    await steps.locator('[data-step="backups"]').getByRole("link", { name: "Change…" }).waitFor();
+    await steps.locator('[data-step="publicAddress"]').getByRole("button", { name: "Set up…" }).waitFor();
+    for (const done of ["builder", "agents"]) if ((await steps.locator(`[data-step="${done}"]`).count()) !== 0) throw new Error(`${done} is listed in Finish setup`);
     // What the screen hears: yes or no per step, never a value.
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
@@ -933,14 +919,9 @@ try {
       k === "secretsKey" ? typeof v === "string" : k === "connected" ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x)) : k === "apps" ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing") : typeof v === "boolean";
     if (!Object.entries(heard).every(kindOf) || heard.builder !== true || heard.agents !== true || !heard.connected?.length) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
-    // Answered in Settings (here by its request), then back: done.
-    await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ usageCounts: false }) }));
-    await page.goto(`${web}/#/settings/about`);
-    await page.goBack();
-    await row("Anonymous usage counts").waitFor({ state: "detached" });
   });
 
-  await step("Get started's last screen: a step only a terminal does shows its exact command, and leaves the list on its own once it's done (#500)", async () => {
+  await step("Get started's last step: a step only a terminal does shows its fact and its exact command, and leaves the list on its own once it's done (#500, #839)", async () => {
     // This Hewn runs in a terminal (no service): the step is left, with the command and where it runs. As on the usual
     // home and port (this one has its own, where the step is left out: the command would set up another Hewn).
     await page.route("**/api/status", async (route: any) => {
@@ -950,12 +931,12 @@ try {
       } catch {}
     });
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-    const steps = getStarted().getByRole("list", { name: "Set up" });
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    const steps = getStarted().getByRole("list", { name: "In Settings" });
     const row = steps.locator("li[data-step='background']");
-    await row.getByText("Hewn runs in the background").waitFor();
+    await row.getByText("Hewn stops when the terminal it runs in closes.").waitFor();
     // Hewn in the terminal stops first: the service's Hewn can't start beside it.
-    await row.getByText("In the terminal where Hewn runs, press Ctrl-C, then run:").waitFor();
+    await row.getByText("Press Ctrl-C in that terminal, then run:").waitFor();
     if ((await row.locator("code").textContent()) !== "hewn service install") throw new Error(`the command: ${await row.locator("code").textContent()}`);
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
@@ -976,46 +957,76 @@ try {
       }
     });
 
-  await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+  await step("Get started: its first step installs an app in place with one tap, then Open opens it with its way back to Get started (#679); the steps after are about that app, and Ask for this change… only puts its words in the app's own Change box (#839); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     // Before part(1), so on Get started's screens, yet nothing after it builds on what it leaves: once, in part 4 (the
     // parts have a time limit each).
     if (onlyPart && onlyPart !== 4) return;
     try {
-      // Back to Get started's first screen.
-      await page.goto(`${web}/#/app/get-started`);
-      await getStarted().locator("h1").first().waitFor();
-      const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-      await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
-      await page.reload();
-      await getStarted().getByRole("button", { name: /Start with something ready/ }).click();
-      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      // Back to Get started's first step.
+      const toFirst = async () => {
+        // Saved through Hewn's API: just after another app's page, the frame there may still be that app's.
+        const saved = await page.evaluate(() =>
+          fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) }).then((r) => r.status),
+        );
+        if (saved !== 200) throw new Error(`saving Get started's step answered ${saved}`);
+        await page.goto(`${web}/#/app/get-started`);
+        await page.reload();
+        await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
+      };
+      await toFirst();
       const picks = getStarted().getByRole("list", { name: "Official Apps" });
       await picks.locator("li").nth(2).waitFor();
-      if ((await picks.locator("li").count()) !== 3) throw new Error("Start with something ready doesn't list three apps");
+      if ((await picks.locator("li").count()) !== 3) throw new Error("Get started's first step doesn't list three apps");
       // One tap: Installing on its row, no sheet over the step (Habits asks for nothing), then Installed and Open.
       const habits = picks.locator('li[data-app="habits"]');
+      // Builds before this install (Habits was installed once already, by the first Ask for this change… step).
+      const seen = new Set<string>((await page.evaluate(() => fetch("/api/builds?n=20&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).map((b: any) => b.buildId));
       await habits.getByRole("button", { name: "Install" }).click();
       // A reload while it installs (#847): once Hewn has its build, the card is as Hewn says it is, Installing or already
       // Installed, never Install again, and it goes on to Installed by itself.
       for (let i = 0; i < 100; i++) {
-        const b = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.text()));
-        if (b.includes('"habits"')) break;
+        const b: any[] = await page.evaluate(() => fetch("/api/builds?n=5&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
+        if (b.some((x) => !seen.has(x.buildId) && x.capabilityId === "habits")) break;
         if (i === 99) throw new Error("Habits' install didn't start");
         await page.waitForTimeout(100);
       }
       await page.reload();
-      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       await habits.waitFor();
       if (await habits.getByRole("button", { name: "Install" }).count()) throw new Error("Habits shows Install again after a reload while it installs");
       await habits.getByText("Installed").waitFor({ timeout: 60_000 });
       if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened over a one-tap install that asks for nothing");
       if (!/#\/app\/get-started$/.test(page.url())) throw new Error(`the install left Get started: ${page.url()}`);
-      // An app installed here fills First app's segment (679-install-done).
-      if (!(await getStarted().locator(".gsprog .sg").nth(1).evaluate((b: Element) => b.classList.contains("done")))) throw new Error("First app's segment isn't filled after an install");
       const live = await page.evaluate(() => fetch("/api/capabilities/habits", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
       if (live.status?.ready !== true) throw new Error(`Habits isn't ready: ${JSON.stringify(live.status)}`);
       await page.screenshot({ path: shot("get-started-ready") });
-      // Kept: back on this step, Installed and Open still.
+      // The steps after are about the app installed: its parts, its operations, an agent's call of one.
+      await getStarted().getByRole("button", { name: "Next ›" }).click();
+      await getStarted().getByRole("heading", { name: "Habits is ready" }).waitFor();
+      await getStarted().locator(".ops").getByText("check_in", { exact: true }).waitFor();
+      await getStarted().getByRole("button", { name: "Next ›" }).click();
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
+      await getStarted().getByText("habits · check_in@1").waitFor();
+      await getStarted().getByRole("button", { name: "Next ›" }).click();
+      await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
+      // Ask for this change…: Habits opens with the words in its own Change box, its way back to Get started, nothing sent.
+      toIntake = 0;
+      const newest = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
+      const buildsBefore = await newest();
+      await getStarted().getByRole("button", { name: "Ask for this change…" }).nth(1).click();
+      await page.waitForURL(/#\/app\/habits\?change=1&guide=get-started$/);
+      const changeBox = page.locator(".drawer textarea").first();
+      await changeBox.waitFor();
+      if ((await changeBox.inputValue()) !== "Let me skip a day without losing the streak") throw new Error(`Habits' Change box holds ${JSON.stringify(await changeBox.inputValue())}`);
+      await page.waitForTimeout(800);
+      if (toIntake) throw new Error(`Ask for this change… sent the box ${toIntake} times`);
+      if ((await newest()) !== buildsBefore) throw new Error("Ask for this change… started a build");
+      await page.screenshot({ path: shot("get-started-change") });
+      await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+      if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("an app's change from Get started has no way back to it");
+      await page.evaluate(() => sessionStorage.clear());
+      await toFirst();
+      // Kept: back on its first step, Installed and Open still.
       await page.reload();
       await habits.getByText("Installed").waitFor();
       await habits.getByRole("button", { name: "Open" }).click();
@@ -1031,7 +1042,7 @@ try {
       await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
       if ((await page.locator(".topbar-left a", { hasText: "Get started" }).first().getAttribute("href")) !== "#/app/get-started") throw new Error("closing Change… lost the way back to Get started");
       await page.locator(".topbar-left a", { hasText: "Get started" }).first().click();
-      await getStarted().getByRole("heading", { name: "Start with something ready" }).waitFor();
+      await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
       await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
@@ -1120,11 +1131,10 @@ try {
       await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
       await page.waitForTimeout(800);
       if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
-      // Back in Get started: the steps after a path, from the first, none forced (Next goes on, Later leaves).
+      // Back in Get started: the agents step, none forced (Next goes on).
       await page.goto(`${web}/#/app/get-started`);
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
       await getStarted().getByRole("button", { name: "Next ›" }).waitFor();
-      await getStarted().getByRole("link", { name: "Later" }).waitFor();
       await page.screenshot({ path: shot("get-started-next") });
     } finally {
       // The tool this step installed goes, for the steps after.
@@ -1134,8 +1144,8 @@ try {
         await fetch("/api/capabilities/idea-tracker/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "idea-tracker" }) });
         await fetch("/api/capabilities/habits", { method: "DELETE", headers, body: JSON.stringify({ confirm: "habits" }) });
         await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
-        // Get started back on its last screen, where the steps after this one start.
-        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
+        // Get started back on its last step, where the steps after this one start.
+        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) });
       });
     }
   });
@@ -1166,7 +1176,7 @@ try {
       }, headers);
       await promoted(buildId, "Habits' install");
       // The newest build, to see that none started.
-      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.id ?? null));
+      const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
       await page.goto(`${web}/#/app/habits`);
       await page.frameLocator(".app-frame").locator("body").waitFor();
       // Its page, once loaded (the frame's first load is its sign-in).
@@ -1253,132 +1263,6 @@ try {
     }
   });
 
-  await step("Get started: Connect something you use lists GitHub; its connection's access shows before it's installed, its token goes into Hewn's own sheet, and a stop at either keeps what's done (#489)", async () => {
-    try {
-      // From Get started's first screen.
-      await page.goto(`${web}/#/app/get-started`);
-      await getStarted().locator("h1").first().waitFor();
-      const gsFrame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-      await gsFrame.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "start" }));
-      await page.reload();
-      await getStarted().getByRole("button", { name: /Connect something you use/ }).click();
-      await getStarted().getByRole("heading", { name: "What do you already use?" }).waitFor();
-      // GitHub is picked: it has a tool made for it, as Todoist, Garmin and Notion do. Telegram opens Connections instead.
-      if ((await getStarted().getByRole("button", { name: /^GitHub/ }).getAttribute("aria-pressed")) !== "true") throw new Error("GitHub isn't picked");
-      await getStarted().getByRole("button", { name: /^Todoist/ }).click();
-      await getStarted().getByRole("button", { name: "Connect Todoist", exact: true }).waitFor();
-      await getStarted().getByRole("button", { name: /^Notion/ }).click();
-      await getStarted().getByRole("button", { name: "Connect Notion", exact: true }).waitFor();
-      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
-      await getStarted().getByRole("button", { name: "Open Connections" }).waitFor();
-      await getStarted().getByRole("button", { name: /^GitHub/ }).click();
-      await getStarted().getByRole("button", { name: "Connect GitHub", exact: true }).click();
-      await getStarted().getByRole("heading", { name: "Connect GitHub" }).waitFor();
-      // Hewn's install sheet, with what the connection asks for, before anything is installed. Cancel: nothing is.
-      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
-      const install = page.locator("dialog[open]", { hasText: "Install GitHub" });
-      await install.getByText("Reach api.github.com").waitFor();
-      await install.getByText("GITHUB_TOKEN").first().waitFor();
-      await install.getByRole("button", { name: "Cancel" }).click();
-      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
-      const has = (id: string) => page.evaluate((x: string) => fetch(`/api/capabilities/${x}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.status), id);
-      if ((await has("github")) !== 404) throw new Error("GitHub was installed after Cancel");
-      // Installed: its token sheet, Hewn's own, with where to make one and no field in Get started's screen.
-      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
-      await install.getByRole("button", { name: "Install", exact: true }).click();
-      const key = page.locator("dialog[open]", { hasText: "GitHub secret" });
-      await key.waitFor({ timeout: 60_000 });
-      // Its steps, the link on their own words, headed by the key's name; its box without a label, as on the Allow sheet; the Keychain line.
-      if ((await key.getByRole("link", { name: "GitHub's page for a new fine-grained token ↗" }).getAttribute("href")) !== "https://github.com/settings/personal-access-tokens/new") throw new Error("the token sheet doesn't link where to make one");
-      await key.getByText("Paste the token here.", { exact: true }).waitFor();
-      await key.getByLabel("GitHub secret").waitFor();
-      if (await key.locator("label.field").count()) throw new Error("the token's box has a label");
-      // What Save allows, named; the Keychain line only where the secrets' key is in the Keychain (this Hewn's /status).
-      await key.locator(".small.faint", { hasText: /^After Save, the\s*GitHub connection can reach api\.github\.com and github\.com\.$/ }).waitFor();
-      const store = await page.evaluate(() => fetch("/api/status", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((s) => s.secretsKey));
-      if (store === "keychain") await key.getByText("Secrets go to your Keychain.", { exact: true }).waitFor();
-      else if (await key.getByText("Secrets go to your Keychain.").isVisible()) throw new Error(`the Keychain line, with the secrets' key kept as "${store}"`);
-      if (await key.locator(".notice").count()) throw new Error("the token sheet still has its notice");
-      if (await getStarted().locator("input").count()) throw new Error("Get started's screen has a field");
-      await page.screenshot({ path: shot("get-started-connect-key") });
-      await key.getByRole("button", { name: "Not now" }).click();
-      await getStarted().getByText("Stopped here.", { exact: true }).waitFor();
-      // Again: the connection is there, so the token sheet comes next, with no install sheet.
-      await getStarted().getByRole("button", { name: "Connect GitHub…" }).click();
-      await key.waitFor();
-      if (await install.count()) throw new Error("the install sheet came again");
-      // Save, and GitHub's answer as the connection's health gives it: only a refusal empties the field; a service
-      // that couldn't be reached (an answer that isn't a refusal, a 5xx, no answer at all) leaves the token in it.
-      const field = key.locator('input[type="password"]');
-      const said = key.getByRole("alert");
-      for (const [answer, refused] of [
-        [(r: any) => r.fulfill({ json: { status: "expired", detail: "GitHub refused the secret." } }), true],
-        [(r: any) => r.fulfill({ json: { status: "broken", detail: "GitHub answered 502." } }), false],
-        [(r: any) => r.fulfill({ status: 503, json: { error: "unavailable" } }), false],
-        [(r: any) => r.abort("internetdisconnected"), false],
-      ] as const) {
-        await page.route("**/api/capabilities/github/health", answer);
-        try {
-          await field.fill("github_pat_e2e");
-          await key.getByRole("button", { name: "Save" }).click();
-          await said.filter({ hasText: refused ? "GitHub refused the secret." : "GitHub couldn't be reached, so the secret is saved without a check, and Save tries the check again." }).waitFor();
-          if ((await field.inputValue()) !== (refused ? "" : "github_pat_e2e")) throw new Error(`after ${refused ? "a refusal" : "no reach"}, the field holds "${await field.inputValue()}"`);
-          if (!(await key.isVisible())) throw new Error("the token sheet closed");
-        } finally {
-          await page.unroute("**/api/capabilities/github/health");
-        }
-      }
-      // Saved, but something else waits first: GitHub isn't asked, and the sheet says so quietly, not as an alert.
-      await page.route("**/api/capabilities/github/health", (r: any) => r.fulfill({ json: { status: "needs_setup", detail: "waiting for your approval", checkedAt: new Date().toISOString() } }));
-      try {
-        await field.fill("github_pat_e2e");
-        await key.getByRole("button", { name: "Save" }).click();
-        await key.locator(".small.muted", { hasText: "GitHub secret (Token) saved, and the GitHub page in Connections shows what's left." }).waitFor();
-        if ((await said.textContent())?.trim()) throw new Error(`said as an alert: ${await said.textContent()}`);
-        // Saved: what Save allows is said no more.
-        if (await key.getByText(/After Save, the/).count()) throw new Error("the saved sheet still says what Save allows");
-      } finally {
-        await page.unroute("**/api/capabilities/github/health");
-      }
-      await key.getByRole("button", { name: "Not now" }).click();
-      await key.waitFor({ state: "detached" });
-      // Replace… on the connection's page: Save there allows the secret only, so the sheet names no sites. With a site
-      // still waiting, the new secret is saved and the sheet closes, saying so (#752, #743).
-      await page.goto(`${web}/#/c/github`);
-      await page.getByRole("button", { name: "Replace…" }).click();
-      const replacing = page.locator("dialog[open]", { hasText: "GitHub secret" });
-      await replacing.waitFor();
-      if (await replacing.getByText(/After Save, the/).count()) throw new Error("Replace… names the sites the connection can reach");
-      await page.route("**/api/capabilities/github/health", (r: any) => r.fulfill({ json: { status: "needs_setup", detail: "waiting for your approval", checkedAt: new Date().toISOString() } }));
-      try {
-        await replacing.locator('input[type="password"]').fill("github_pat_e2e_2");
-        await replacing.getByRole("button", { name: "Save" }).click();
-        await page.locator(".toast", { hasText: "GitHub secret (Token) saved" }).waitFor();
-        await replacing.waitFor({ state: "detached" });
-      } finally {
-        await page.unroute("**/api/capabilities/github/health");
-      }
-      // Open Connections, and back in Get started the path goes on at its next step.
-      await okJson("Get started on its services", ownerApi("/capabilities/get-started/invoke", "POST", { operation: "save_progress", input: { path: null, screen: "services" } }));
-      await page.goto(`${web}/#/app/get-started`);
-      await page.reload();
-      await getStarted().getByRole("button", { name: /^Telegram/ }).click();
-      await getStarted().getByRole("button", { name: "Open Connections" }).click();
-      await page.waitForURL(/#\/connections/);
-      await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
-    } finally {
-      // The connection this step installed goes, for the steps after.
-      await page.evaluate(async () => {
-        const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
-        await fetch("/api/capabilities/github", { method: "DELETE", headers, body: JSON.stringify({ confirm: "github" }) });
-        await fetch("/api/capabilities/github/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "github" }) });
-        // Get started back on its last screen, where the steps after this one start.
-        await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) });
-      });
-    }
-  });
-
   await step("Hewn's Allow: Get started's ask changes nothing until Allow, Not now sets nothing, Allow sets exactly what it lists; the tool's screen can't cover the confirm or press it; a setting that can't be set is named; an ask Hewn doesn't know is refused (#497)", async () => {
     const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
@@ -1415,9 +1299,11 @@ try {
     const sheet = page.locator("dialog.allow-sheet[open]");
     try {
       await start();
+      // On Finish setup, where the In Settings list is, whichever step the steps before left it on.
+      await page.evaluate(() => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) }));
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
-      await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("list", { name: "In Settings" }).waitFor({ timeout: 15_000 });
       // Not from the owner's click (nothing clicked since the page loaded): refused, and no confirm.
       const unclicked = await Promise.race([gs().evaluate((c: unknown) => (window as any).hewn.allow(c), balanced), page.waitForTimeout(10_000).then(() => "no answer")]);
       if (unclicked !== "refused" || (await sheet.count())) throw new Error(`an ask without a click: ${unclicked}`);
@@ -1507,7 +1393,7 @@ try {
       // Back on Get started from a fresh page: the old screen's frame is gone, not still listed.
       await page.goto(`${web}/#/app/get-started`);
       await page.reload();
-      await getStarted().getByRole("list", { name: "Set up" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("list", { name: "In Settings" }).waitFor({ timeout: 15_000 });
       // The confirm itself refused (its ask ran out, was used, or Get started changed): one sentence says so, not a
       // reason per row.
       await start();
@@ -1515,7 +1401,8 @@ try {
       await askFromScreen({ area: "agents", set: { approvalMode: "live" } });
       await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
       const none = page.locator("dialog.allow-sheet[open]", { hasText: "The changes weren't set" });
-      await none.getByText("This request has expired, was already answered, or Get started was changed since, so press Set it up again.").waitFor({ timeout: 15_000 });
+      await none.getByText("This request is no longer open.").waitFor({ timeout: 15_000 });
+      await none.getByRole("link", { name: "Go to Get started" }).waitFor();
       if (await none.getByText("isn't connected any more").count()) throw new Error("a refused confirm blamed the agents");
       // Its pictures, light and dark, on a desktop and a phone.
       for (const colorScheme of ["light", "dark"] as const)
@@ -1540,15 +1427,16 @@ try {
     }
   });
 
-  await step("Get started's steps open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; finished, the step leaves Left for later; the tool hears no value (#498)", async () => {
-    // On Done for now, whose Left for later list opens each step's sheet.
+  await step("Get started's rows open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; the tool hears no value (#498, #839)", async () => {
+    // On Finish setup, whose In Settings list opens each row's sheet.
     await page.goto(`${web}/#/app/get-started`);
     const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     await getStarted().locator("h1").first().waitFor();
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
     await page.reload();
-    await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    const list = getStarted().getByRole("list", { name: "In Settings" });
+    await list.locator("li").first().waitFor();
     // Everything the web client posts to Get started's frame, kept there: answers, and anything else.
     await gs().evaluate(() => {
       const w = window as any;
@@ -1562,14 +1450,18 @@ try {
       await gs().waitForFunction((k: number) => (window as any).__heard.filter((x: string) => JSON.parse(x).type === "answer").length >= k, n, { timeout: 10_000 });
       return (await answers())[n - 1];
     };
-    const setUp = (label: string) => getStarted().getByRole("button", { name: `Set up: ${label}` });
+    const row = (key: string) => list.locator(`li[data-step="${key}"]`);
     const dialog = (title: string) => page.locator("dialog[open]", { hasText: title });
-    const settingsNow = () => page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
 
-    // The backup folder: Hewn's sheet, over the tool, where the tool can't reach.
-    await setUp("A backup folder").click();
-    const folder = dialog("Backup folder");
-    await folder.waitFor();
+    // Backups: Settings › Data, where the folder is chosen (a link, no sheet over Get started).
+    if ((await row("backups").getByRole("link", { name: "Change…" }).getAttribute("href")) !== "/#/settings/data") throw new Error("Backups' Change… doesn't go to Settings › Data");
+    // No public address here: no passkey row.
+    if (await row("passkey").count()) throw new Error("a passkey row with no public address");
+
+    // A model secret: Hewn's sheet, over the tool, where the tool can't reach. The provider, then its key sheet.
+    await row("modelKey").getByRole("button", { name: "Set up…" }).click();
+    const pick = dialog("Model secret");
+    await pick.waitFor();
     const reach = await gs().evaluate(() => {
       const cover = document.createElement("div");
       cover.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(255,0,0,.01)";
@@ -1583,130 +1475,75 @@ try {
       return parentDoc;
     });
     if (reach !== "throws") throw new Error("the tool's frame reached the page under it");
-    const save = folder.getByRole("button", { name: "Save" });
-    const box = (await save.boundingBox())!;
-    const atSave = await page.evaluate(([x, y]: number[]) => (document.elementFromPoint(x, y) as HTMLElement)?.textContent, [box.x + box.width / 2, box.y + box.height / 2]);
-    if (atSave !== "Save") throw new Error(`under Save's centre: ${atSave}`);
+    const anthropic = pick.getByText("Anthropic");
+    const box = (await anthropic.boundingBox())!;
+    const atIt = await page.evaluate(([x, y]: number[]) => (document.elementFromPoint(x, y) as HTMLElement)?.closest("dialog") !== null, [box.x + box.width / 2, box.y + box.height / 2]);
+    if (!atIt) throw new Error("the sheet isn't on top of the frame");
     const fr = (await page.locator(".app-frame").boundingBox())!;
     const atFrame = await page.evaluate(([x, y]: number[]) => document.elementFromPoint(x, y)?.tagName, [fr.x + 10, fr.y + fr.height - 10]);
     if (atFrame === "IFRAME") throw new Error("the frame is on top of the sheet's backdrop");
     if ((await page.evaluate(() => document.activeElement?.tagName)) === "IFRAME") throw new Error("the frame has the focus under the sheet");
-    await page.screenshot({ path: shot("get-started-sheet-folder") });
-    // Typed, then closed: not now, nothing saved.
-    const dir = join(root, "backups-from-get-started");
-    await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir.slice(0, 12));
-    await folder.getByRole("button", { name: "Cancel" }).click();
-    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    await setUp("A backup folder").waitFor();
-    if ((await nth(1)) !== "not-now") throw new Error(`closed: ${JSON.stringify(await answers())}`);
-    if ((await settingsNow()).backupDir) throw new Error("a closed sheet saved the folder");
-    // Saved: done, and the row says so.
-    await gs().evaluate(() => document.querySelectorAll("div[style*='2147483647']").forEach((d) => d.remove()));
-    await setUp("A backup folder").click();
-    await folder.getByRole("textbox", { name: "Backup folder" }).fill(dir);
-    await folder.getByRole("button", { name: "Save" }).click();
-    await setUp("A backup folder").waitFor({ state: "detached" });
-    if ((await nth(2)) !== "done") throw new Error(`saved: ${JSON.stringify(await answers())}`);
-    if ((await settingsNow()).backupDir !== dir) throw new Error("the folder wasn't saved");
-
-    // A model key: the provider, then its key sheet. A key typed and cancelled: not now, no key kept.
-    await setUp("A model secret, for apps that think").click();
-    await dialog("Model secret").getByText("Anthropic").click();
+    await anthropic.click();
     const key = dialog("Anthropic secret");
     await key.getByRole("textbox", { name: "Secret" }).or(key.locator("input[type=password]")).first().fill("sk-ant-e2e-partial");
     await page.screenshot({ path: shot("get-started-sheet-key") });
+    // Typed, then cancelled: not now, no key kept.
     await key.getByRole("button", { name: "Cancel" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    if ((await nth(3)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
+    await gs().evaluate(() => document.querySelectorAll("div[style*='2147483647']").forEach((d) => d.remove()));
+    if ((await nth(1)) !== "not-now") throw new Error(`key cancelled: ${JSON.stringify(await answers())}`);
     const models = await page.evaluate(() => fetch("/api/models", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (models.providers.some((p: any) => p.keySet)) throw new Error("a cancelled key sheet kept a key");
+    await row("modelKey").getByRole("button", { name: "Set up…" }).waitFor();
 
-    // A passkey and the public address, on this machine without one: the sheets say where, and closing is not now.
-    await setUp("A passkey").click();
-    await dialog("A passkey").getByText("Passkeys work on the public address").waitFor();
-    await page.screenshot({ path: shot("get-started-sheet-passkey") });
-    // No public address yet: the passkey sheet leads to its sheet, and the passkey step stays open after it.
-    await dialog("A passkey").getByRole("button", { name: "Set up the public address" }).click();
+    // The public address, on this machine without one: the sheet says how, and closing is not now.
+    await row("publicAddress").getByRole("button", { name: "Set up…" }).click();
     await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
-    await dialog("Public address").getByRole("button", { name: "Done" }).click();
-    await setUp("Reach Hewn from anywhere").click();
-    await dialog("Public address").getByText("url https://hewn.example.com").waitFor();
+    await page.screenshot({ path: shot("get-started-sheet-address") });
     await dialog("Public address").getByRole("button", { name: "Done" }).click();
     await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    if ((await nth(5)) !== "not-now" || (await answers())[3] !== "not-now") throw new Error(`passkey, address: ${JSON.stringify(await answers())}`);
-    // What the frame heard, all of it: answers only, and never the folder, a key or an address.
+    if ((await nth(2)) !== "not-now") throw new Error(`address: ${JSON.stringify(await answers())}`);
+    await row("publicAddress").getByText("The public address isn't set up yet.").waitFor();
+    // What the frame heard, all of it: answers only, and never a key or an address.
     const all = (await heard()).join("\n");
-    if (all.includes(dir) || all.includes("sk-ant") || /hewn\.example|backups-from/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);
+    if (all.includes("sk-ant") || /hewn\.example/.test(all)) throw new Error(`the tool heard a value: ${all.slice(0, 300)}`);
 
-    // Without a click (after a reload, before any): refused, and no sheet. Raced: a sheet left open would hang the call.
-    await page.reload();
-    await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor();
-    const unasked = await Promise.race([gs().evaluate(() => (window as any).hewn.ask("passkey")), new Promise((r) => setTimeout(() => r("timeout"), 5000))]);
+    // Without a click: refused, and no sheet. Playwright runs an evaluate as a user gesture (5 s of it), so the ask
+    // runs on a timer in the page, once that's over, and says its answer in the console (as #840's step does).
+    const said = page.waitForEvent("console", { predicate: (m: any) => m.text().startsWith("hewn-ask-no-click:"), timeout: 20_000 });
+    await gs().evaluate(() => void setTimeout(() => (window as any).hewn.ask("passkey").then((r: string) => console.log(`hewn-ask-no-click:${r}`)), 6500));
+    const unasked = (await said).text().slice("hewn-ask-no-click:".length);
     if (unasked !== "refused" || (await page.locator("dialog[open]").count())) throw new Error(`an ask without a click: ${unasked}`);
-    // Reach: the owner's pick stays once the address sheet closes, though the address is still unset.
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "reach" }));
-    await page.reload();
-    await getStarted().getByRole("heading", { name: "Reach Hewn from outside" }).waitFor();
-    const mine = getStarted().getByRole("button", { name: /An address of my own/ });
-    await mine.click();
-    await getStarted().getByRole("button", { name: "Set it up…" }).click();
-    await dialog("Public address").getByRole("button", { name: "Done" }).click();
-    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
-    await getStarted().getByRole("button", { name: "Set it up…" }).waitFor();
-    if ((await mine.getAttribute("aria-pressed")) !== "true") throw new Error("the pick went back to Only this Mac after the sheet");
-    // Back on its last screen, as the steps after expect.
-    await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
-    // Put back: later steps expect the default folder.
-    await page.evaluate(() => fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ backupDir: null }) }));
   });
 
-  await step("When an agent changes an app, in Get started: the first style is picked, another picked stays picked, its answers folded under Change the answers and an answer changed there stays changed, Next goes on and sets nothing, Set it up goes through Hewn's Allow, and after it a sentence says where to change them (#504)", async () => {
+  await step("Choose what waits for you, in Get started: each pick goes through Hewn's Allow for that one setting, nothing is picked until then, Not now sets nothing, Allow sets it and the pick shows and stays; Next goes on and sets nothing (#504, #839)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
     const putJson = (path: string, body: unknown) => page.evaluate(([p, b]: [string, unknown]) => fetch(`/api${p}`, { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.status), [path, body] as [string, unknown]);
     const before = await get("/settings");
     const agentsBefore: any[] = await get("/agents");
     if (!agentsBefore.length) throw new Error("no agent connected to set");
     const settingsNow = async () => ({ s: await get("/settings"), agents: (await get("/agents")).map((a: any) => a.approvalMode ?? "wait") });
-    const heading = () => getStarted().getByRole("heading", { name: "When an agent changes an app" });
-    const pressed = (name: string) => getStarted().getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-pressed", { timeout: 5_000 });
+    const heading = () => getStarted().getByRole("heading", { name: "Choose what waits for you" });
+    const pressed = async () => (await getStarted().locator(".seg button[aria-pressed=true]").allInnerTexts()).map((t: string) => t.trim());
+    const seg = (name: string) => getStarted().locator(".seg button", { hasText: new RegExp(`^${name}$`) });
     try {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: "wait" });
-      // Reading code already "when I ask": Hands-off's answer for it is no change.
-      await putJson("/settings", { codeReading: "asked", buildPasses: ["critique", "craft"], agentApprovalMode: "wait" });
+      await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"], agentApprovalMode: "wait" });
       const start = await settingsNow();
       await page.goto(`${web}/#/app/get-started`);
       const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
       await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
-      await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "approve" }));
+      await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
       // Next: on to the next step, and nothing is set. Back returns.
       await getStarted().getByRole("button", { name: "Next ›" }).click({ timeout: 15_000 });
-      await getStarted().getByRole("heading", { name: "Keep a copy of your data" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor({ timeout: 15_000 });
       if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Next set something");
       await getStarted().getByRole("button", { name: "‹ Back" }).click({ timeout: 15_000 });
       await heading().waitFor({ timeout: 15_000 });
-      // The first style is picked.
-      if ((await pressed("Look first")) !== "true") throw new Error("the first style isn't picked");
-      // The details sit folded under the styles; open, they say what the builder's stops are.
-      await getStarted().getByText("What the stops mean").click({ timeout: 15_000 });
-      await getStarted().getByText(/Your builder reads the change and says what it does with your data/).waitFor({ timeout: 15_000 });
-      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-        await page.setViewportSize(viewport);
-        await page.screenshot({ path: shot(`agents-style-${form}`), fullPage: true });
-      }
-      await page.setViewportSize({ width: 1280, height: 860 });
-      // Another style picked stays picked, when the owner comes back too, and sets nothing.
-      await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
-      await page.waitForTimeout(500);
-      await page.reload();
-      await heading().waitFor({ timeout: 15_000 });
-      if ((await pressed("Hands-off")) !== "true" || (await pressed("Look first")) !== "false") throw new Error("the style picked isn't kept");
-      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("a style picked set something before Allow");
-      // Change the answers: folded at first; open, the picked style's answers are selected.
-      const fold = getStarted().locator("details.answers");
-      const answer = (q: string, a: string) => getStarted().getByRole("group", { name: q }).getByRole("radio", { name: new RegExp(`^${a}`) });
-      if (await fold.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("Change the answers is open at first");
+      // Nothing pressed until Allow set it here: Get started can't read Hewn's settings.
+      if ((await pressed()).length) throw new Error(`picked at first: ${await pressed()}`);
       const shoot = async (name: string) => {
         for (const colorScheme of ["light", "dark"] as const)
           for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -1718,52 +1555,33 @@ try {
         await page.emulateMedia({ colorScheme: null });
         await page.setViewportSize({ width: 1280, height: 860 });
       };
-      await shoot("agents-answers-closed");
-      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      for (const [q, a] of [["Before a change goes live", "Auto Mode"], ["Reading code", "When I ask"], ["Second look for new apps", "Off"]])
-        if (!(await answer(q, a).isChecked({ timeout: 5_000 }))) throw new Error(`Hands-off's answer for ${q} isn't ${a}`);
-      // An answer changed stays changed, when the owner comes back too, and sets nothing.
-      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
-      await page.waitForTimeout(500);
+      await shoot("agents-waits");
+      // A pick: Hewn's Allow lists that one change; Not now sets nothing, and the pick stays where it was.
+      const sheet = page.locator("dialog.allow-sheet[open]");
+      await seg("Critique only").click({ timeout: 15_000 });
+      await sheet.getByText("Second look for new apps").waitFor({ timeout: 15_000 });
+      if ((await sheet.locator(".allow-list li").count()) !== 1) throw new Error("a pick listed more than its own change");
+      await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
+      await sheet.waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
+      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
+      if ((await pressed()).length) throw new Error("the pick moved on Not now");
+      // Allow: set, and the pick moves.
+      await seg("Critique only").click({ timeout: 15_000 });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      await getStarted().locator(".seg button[aria-pressed=true]", { hasText: "Critique only" }).waitFor({ timeout: 15_000 });
+      if (JSON.stringify((await settingsNow()).s.buildPasses ?? []) !== '["critique"]') throw new Error(`after Allow: ${JSON.stringify(await settingsNow())}`);
+      // Auto Mode for the agents, and for the ones that connect later (#506's step after this one).
+      await seg("Auto Mode").click({ timeout: 15_000 });
+      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
+      await getStarted().locator(".seg button[aria-pressed=true]", { hasText: "Auto Mode" }).waitFor({ timeout: 15_000 });
+      const after = await settingsNow();
+      if (after.agents.some((m: string) => m !== "live") || after.s.agentApprovalMode !== "live") throw new Error(`after Auto Mode: ${JSON.stringify(after)}`);
+      // Back on this step later: the picks as set.
       await page.reload();
       await heading().waitFor({ timeout: 15_000 });
-      await getStarted().getByText("Change the answers").click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Critique only").isChecked({ timeout: 5_000 })) || (await pressed("Hands-off")) !== "true") throw new Error("the answer changed isn't kept");
-      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("an answer changed set something before Allow");
-      await shoot("agents-answers-open");
-      // Another style picked: its answers, the change gone. Picked back, the style's own answers.
-      await getStarted().getByRole("button", { name: /^Balanced/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Critique and craft").isChecked({ timeout: 5_000 })) || !(await answer("Reading code", "Every time").isChecked())) throw new Error("Balanced's answers aren't selected");
-      await getStarted().getByRole("button", { name: /^Hands-off/ }).click({ timeout: 15_000 });
-      if (!(await answer("Second look for new apps", "Off").isChecked({ timeout: 5_000 }))) throw new Error("Hands-off picked again doesn't bring its answers");
-      // Changed again: what Set it up asks for is what's shown.
-      await answer("Second look for new apps", "Critique only").check({ timeout: 15_000 });
-      await page.waitForTimeout(500);
-      // Set it up: Hewn's Allow lists the changes; Not now sets nothing.
-      const sheet = page.locator("dialog.allow-sheet[open]");
-      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
-      await sheet.getByText("Second look for new apps").waitFor({ timeout: 15_000 });
-      if (await sheet.getByText("Reading code").count()) throw new Error("a change listed that isn't one (reading code is already when I ask)");
-      await sheet.getByRole("button", { name: "Not now" }).click({ timeout: 15_000 });
-      await getStarted().getByText("Nothing changed.").waitFor({ timeout: 15_000 });
-      if (JSON.stringify(await settingsNow()) !== JSON.stringify(start)) throw new Error("Not now set something");
-      // Allow sets the answers, and a sentence says where to change them, with links.
-      await getStarted().getByRole("button", { name: "Set it up" }).click({ timeout: 15_000 });
-      await sheet.getByRole("button", { name: "Allow", exact: true }).click({ timeout: 15_000 });
-      const said = getStarted().getByText(/^Change these later in Settings › AI, or for one agent in Agents\.$/);
-      await said.waitFor({ timeout: 15_000 });
-      if ((await getStarted().getByRole("link", { name: "Settings › AI" }).getAttribute("href", { timeout: 5_000 })) !== "/#/settings/ai") throw new Error("the Settings link");
-      if ((await getStarted().getByRole("link", { name: "Agents", exact: true }).getAttribute("href", { timeout: 5_000 })) !== "/#/agents") throw new Error("the Agents link");
-      const after = await settingsNow();
-      if (after.s.codeReading !== "asked" || JSON.stringify(after.s.buildPasses ?? []) !== '["critique"]' || after.agents.some((m: string) => m !== "live")) throw new Error(`after Allow: ${JSON.stringify(after)}`);
-      for (const [form, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
-        await page.setViewportSize(viewport);
-        await page.screenshot({ path: shot(`agents-set-${form}`), fullPage: true });
-      }
-      await page.setViewportSize({ width: 1280, height: 860 });
-      // Back on this screen later: the sentence again.
-      await page.reload();
-      await said.waitFor({ timeout: 15_000 });
+      if (JSON.stringify(await pressed()) !== JSON.stringify(["Auto Mode", "Critique only"])) throw new Error(`picked after a reload: ${await pressed()}`);
+      await shoot("agents-waits-set");
     } finally {
       for (const a of agentsBefore) await putJson(`/agents/${encodeURIComponent(a.id)}`, { approvalMode: a.approvalMode ?? "wait" });
       await putJson("/settings", { codeReading: before.codeReading ?? "always", buildPasses: before.buildPasses ?? ["critique", "craft"] });
@@ -1772,7 +1590,7 @@ try {
 
   await step("a later agent's approval sheet starts from the style's answer: Auto Mode selected, changed to Checking required, and the agent gets what was approved; nothing before Approve (#506)", async () => {
     const get = (path: string) => page.evaluate((p: string) => fetch(`/api${p}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), path);
-    // #504's step set Hands-off through Allow: agents that connect later start from Auto Mode.
+    // #504's step set Auto Mode through Allow: agents that connect later start from it.
     if ((await get("/settings")).agentApprovalMode !== "live") throw new Error(`agentApprovalMode ${(await get("/settings")).agentApprovalMode}`);
     const reg = await (await fetch(`${base}/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Test Helper (hewn)", redirect_uris: [redirect], token_endpoint_auth_method: "none" }) })).json();
     const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: redirect, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" });
@@ -1806,7 +1624,7 @@ try {
     }
   });
 
-  await step("Get started off a Mac says this computer and where the secrets key is, on a Mac this Mac; the background row has Skip and Undo, and is left out for another Hewn's home; Home says Get started is being installed, or why it couldn't be, with Try again", async () => {
+  await step("Get started off a Mac says this computer, on a Mac this Mac; the background row has Skip and Undo, and is left out for another Hewn's home; Home says Get started is being installed, or why it couldn't be, with Try again", async () => {
     // Before part(1), so on Get started's last screen, yet nothing after it builds on it: once, in part 1 (the parts
     // have a time limit each).
     if (onlyPart && onlyPart !== 1) return;
@@ -1841,43 +1659,35 @@ try {
       await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
     };
     try {
-      // Off a Mac: this computer, and the keyring the secrets key is in.
-      await open("reach");
-      await getStarted().getByRole("heading", { name: "Only this computer" }).waitFor({ timeout: 15_000 });
-      await getStarted().getByText("Hewn on this computer", { exact: true }).waitFor();
-      if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the reach screen says Mac off a Mac");
-      await shoot("gs-reach-computer");
-      await open("backups");
-      await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key kept in the keyring of this computer\./).waitFor({ timeout: 15_000 });
-      if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the backups screen says Mac off a Mac");
-      await shoot("gs-backups-computer", getStarted().getByText(/locked with the secrets key/));
-      // On a Mac: the words as they were.
+      // Off a Mac: this computer, on the agents step.
+      await open("agent");
+      await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByText("On this computer").first().waitFor({ timeout: 15_000 });
+      if (await getStarted().getByText(/\bMac\b/).count()) throw new Error("the agents step says Mac off a Mac");
+      await shoot("gs-agents-computer");
+      // On a Mac: this Mac.
       where = { ...where, mac: true, secretsKey: "keychain" };
-      await open("reach");
-      await getStarted().getByRole("heading", { name: "Only this Mac" }).waitFor({ timeout: 15_000 });
-      await open("backups");
-      await getStarted().getByText("Your secrets aren't in the copy").click({ timeout: 15_000 });
-      await getStarted().getByText(/locked with the secrets key kept in the Keychain on this Mac\./).waitFor({ timeout: 15_000 });
+      await open("agent");
+      await getStarted().getByText("On this Mac").first().waitFor({ timeout: 15_000 });
       // The background row: its command and Skip; skipped, a line with Undo, kept after a reload; Undo brings it back.
-      await open("done");
+      await open("finish");
       const row = getStarted().locator('li[data-step="background"]');
       await row.getByText("hewn service install", { exact: true }).waitFor({ timeout: 15_000 });
       await shoot("gs-background-skip", row);
-      await row.getByRole("button", { name: "Skip: Hewn runs in the background" }).click();
-      const skipped = getStarted().locator("li.skipped", { hasText: "You skipped “Hewn runs in the background”." });
+      await row.getByRole("button", { name: "Skip: Hewn stops when the terminal it runs in closes." }).click();
+      const skipped = getStarted().locator("li.skipped", { hasText: "You skipped “Hewn stops when the terminal it runs in closes.”" });
       await skipped.waitFor({ timeout: 15_000 });
       if (await getStarted().locator("li.terminal-step[data-step='background']").count()) throw new Error("the row stayed after Skip");
       await shoot("gs-background-skipped", skipped);
       await page.reload();
       await skipped.waitFor({ timeout: 15_000 });
-      await skipped.getByRole("button", { name: "Undo: skip Hewn runs in the background" }).click();
+      await skipped.getByRole("button", { name: "Undo the skip" }).click();
       await row.getByText("hewn service install", { exact: true }).waitFor({ timeout: 15_000 });
       // Another Hewn's home or port: the command would set up the usual one, so the row isn't there.
       where = { ...where, usualService: false };
       await page.reload();
-      await getStarted().getByRole("heading", { name: "Done for now" }).waitFor({ timeout: 15_000 });
-      await getStarted().getByRole("list", { name: "Set up" }).locator("li").first().waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor({ timeout: 15_000 });
+      await getStarted().getByRole("list", { name: "In Settings" }).locator("li").first().waitFor({ timeout: 15_000 });
       if (await row.count()) throw new Error("the background row shows for another Hewn's home");
     } finally {
       await page.context().unroute(statusUrl);
@@ -1920,8 +1730,8 @@ try {
 
   await step("Get started changed while its screen is open: after Reload in place, its setup can't be read, and its asks and its Allow are refused", async () => {
     const ui = { "x-hewn-ui": "1", "content-type": "application/json" };
-    // Open as shipped, on its last screen: the list there is Hewn's setup, read.
-    const done = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status), ui);
+    // Open as shipped, on its last step: the list there is Hewn's setup, read.
+    const done = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) }).then((r) => r.status), ui);
     if (done !== 200) throw new Error(`save_progress: ${done}`);
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
@@ -1943,7 +1753,7 @@ try {
     if (before === "refused" || typeof before !== "object") throw new Error(`the shipped copy's setup: ${JSON.stringify(before)}`);
     // Changed while it's open (its sample data), then Reload from the note, in place: no new page.
     const r = await page.evaluate((h: Record<string, string>) =>
-      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((x) => x.json()),
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "install" } }]) }) }).then((x) => x.json()),
     ui);
     for (let i = 0; i < 120; i++) {
       const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((x) => x.json()), r.buildId);
@@ -1951,7 +1761,7 @@ try {
       if (b.status === "failed") throw new Error(`the change failed: ${JSON.stringify(b.log?.slice(-3))}`);
       await page.waitForTimeout(500);
     }
-    await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }), ui);
+    await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: h, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) }), ui);
     // A look at the tab again reads the tool's version: the note says the change is live.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     const note = page.locator(".toast", { hasText: /v[\d.]+ is ready/ });
@@ -1962,7 +1772,7 @@ try {
     await getStarted().getByText("The setup can't be read here.").waitFor({ timeout: 30_000 });
     if (!(await page.locator(".with-drawer[data-e2e='same']").count())) throw new Error("the page itself reloaded");
     if ((await inFrame(() => (window as any).hewn.setup())) !== "refused") throw new Error("a changed copy's setup was read after Reload");
-    if ((await inFrame(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
+    if ((await inFrame(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
     if ((await inFrame(() => (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered after Reload");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
     // Away from the tool's screen, for the step after (not Home: while Get started is the only tool, Home can open it).
@@ -1973,7 +1783,7 @@ try {
   await step("Get started changed by the owner is an ordinary tool: Hewn's setup can't be read there, and its asks are refused, its Allow too (#490, #497)", async () => {
     // A quick change (its sample data): no longer as shipped.
     const r = await page.evaluate(() =>
-      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "start" } }]) }) }).then((r) => r.json()),
+      fetch("/api/capabilities/get-started/sample", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ text: JSON.stringify([{ operation: "save_progress", input: { screen: "install" } }]) }) }).then((r) => r.json()),
     );
     for (let i = 0; i < 120; i++) {
       const b = await page.evaluate((id: string) => fetch(`/api/builds/${id}`, { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()), r.buildId);
@@ -1983,14 +1793,14 @@ try {
     }
     // On its last screen, whichever one the steps before left it on: the list there is where the setup would show.
     const done = await page.evaluate(() =>
-      fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "done" } }) }).then((r) => r.status),
+      fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "finish" } }) }).then((r) => r.status),
     );
     if (done !== 200) throw new Error(`save_progress: ${done}`);
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("The setup can't be read here.").waitFor();
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
-    if ((await frame.evaluate(() => (window as any).hewn.ask("builder"))) !== "refused") throw new Error("a changed copy's ask was answered");
+    if ((await frame.evaluate(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered");
     if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
   });
@@ -2080,19 +1890,19 @@ try {
       await page.waitForURL(/#\/b\//);
       const until = Date.now() + 120_000;
       while (Date.now() < until && !(await sv.admin("status", {})).capabilities.some((c: any) => c.id === "get-started" && c.version)) await new Promise((r) => setTimeout(r, 500));
-      // Opened: it hears that who builds (chosen earlier) and an agent (connected earlier) are set up, and on its last
-      // screen neither is left for later.
+      // Opened: it hears that who builds (chosen earlier) and an agent (connected earlier) are set up: the agents step
+      // has one connected, and Finish setup has no builder sign-in row.
       await page.goto(`${web}/#/app/get-started`);
-      await getStarted().getByRole("heading", { name: "Apps for you and your agents" }).waitFor();
+      await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
       const heard = await gs.evaluate(() => (window as any).hewn.setup());
       if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
-      await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "done" }));
+      await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
       await page.reload();
-      await getStarted().getByRole("heading", { name: "Done for now" }).waitFor();
-      const left = getStarted().getByRole("list", { name: "Set up" });
+      await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+      const left = getStarted().getByRole("list", { name: "In Settings" });
       await left.locator("li").first().waitFor();
-      for (const done of ["Who builds your apps", "An agent connected"]) if (await left.locator("li", { hasText: done }).count()) throw new Error(`${done} is left for later`);
+      if (await left.locator('li[data-step="builder"]').count()) throw new Error("the builder's sign-in is left for later");
       await page.screenshot({ path: shot("update-get-started-done") });
     } finally {
       await page.unroute(INBOX);
@@ -3884,7 +3694,7 @@ export const operations = {
       const b = document.createElement("button");
       b.id = "ask-490";
       b.textContent = "Ask";
-      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("builder"));
+      b.onclick = async () => (b.dataset.answer = await (window as any).hewn.ask("modelKey"));
       document.body.append(b);
     });
     await page.frameLocator(".app-frame").locator("#ask-490").click();
@@ -12232,7 +12042,7 @@ export const operations = {
     const answers = await tryFrame.evaluate(() => {
       const w = window as any;
       const within = (p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(() => r("no answer"), 2000))]);
-      return Promise.all([within(w.hewn.setup()), within(w.hewn.ask("new"))]);
+      return Promise.all([within(w.hewn.setup()), within(w.hewn.ask("modelKey"))]);
     });
     if (JSON.stringify(answers) !== '["refused","refused"]') throw new Error(`a preview's setup and ask were answered ${JSON.stringify(answers)}`);
     const renewals: string[] = [];
