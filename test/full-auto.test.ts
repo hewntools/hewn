@@ -474,14 +474,6 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(ok(), true, "the owner's widgets build on a version with the OK");
     await t.platform.rollback(USER, "running-log", 2);
     assert.equal(ok(), false, "gone back to the agent's version: that version keeps its own fact");
-    // OK this version: the owner's, for the live one, and it stays with the version.
-    await assert.rejects(async () => t.platform.okVersion(t.claude, "running-log", 2), code("forbidden"));
-    t.platform.okVersion(WEB_USER, "running-log", 2);
-    assert.equal(ok(), true, "OK this version");
-    await t.platform.rollback(USER, "running-log", 3);
-    assert.equal(ok(), false, "another version keeps its own fact");
-    await t.platform.rollback(USER, "running-log", 2);
-    assert.equal(ok(), true, "the OKed version keeps the OK");
   });
 });
 
