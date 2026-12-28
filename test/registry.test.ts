@@ -56,16 +56,25 @@ test("versions stored before the owner's OK was kept get it once, from what the 
     const sql = nodeSql(join(dir, "hewn.db"));
     const before = new Registry(sql);
     before.insertCapability({ id: "log", name: "Log", purpose: "p", createdBy: "user" });
-    const made = [["owner", "web"], ["agent", "claude-code"], ["approved", "claude-code"]] as const;
-    made.forEach(([id, by], i) => {
-      before.insertBuild({ id, capabilityId: "log", kind: "modify", request: {}, requestedBy: by, baseVersion: null, builder: "test" });
+    // The owner's; an agent's; an agent's the owner approved; the owner's Retry of an agent's (that agent's); the
+    // owner's quick change on the agent's version 2 (keeps its code, so its fact).
+    const made = [
+      ["owner", "web", {}, null],
+      ["agent", "claude-code", {}, 1],
+      ["approved", "claude-code", {}, 2],
+      ["retried", "web", { retryOf: "agent" }, 3],
+      ["quick", "web", { manifestOnly: true }, 4],
+      ["own-change", "web", {}, 5],
+    ] as const;
+    made.forEach(([id, by, request, base], i) => {
+      before.insertBuild({ id, capabilityId: "log", kind: "modify", request, requestedBy: by, baseVersion: base, builder: "test" });
       before.insertVersion({ capabilityId: "log", version: i + 1, manifest: { id: "log", name: "Log", purpose: "p", operations: [] } as any, contentHash: id, buildId: id, ownerOk: true });
     });
     before.addAuthorityEvent({ actor: "web", action: "build_approved", subject: "claude-code", capabilityId: "log", detail: "approved" });
     // As a Hewn from before it left the table.
     sql.exec("ALTER TABLE capability_versions DROP COLUMN owner_ok");
     const after = new Registry(sql);
-    assert.deepEqual([1, 2, 3].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true]);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((v) => after.getVersion("log", v)!.ownerOk), [true, false, true, false, false, true]);
     sql.close?.();
   } finally {
     rmSync(dir, { recursive: true, force: true });

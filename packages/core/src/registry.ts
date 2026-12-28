@@ -663,16 +663,54 @@ export class Registry {
     // Columns added after their table first shipped: CREATE TABLE IF NOT EXISTS leaves an existing table as it was.
     for (const [table, column, type] of ADDED_COLUMNS) {
       if ((this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) continue;
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-      // The versions stored before it (#869), once, from what the store kept: a build the owner asked for, or one the
-      // owner approved on review. Any other (an agent's that went live in Auto Mode) wasn't the owner's OK.
-      if (column === "owner_ok")
-        this.db.exec(
-          "UPDATE capability_versions SET owner_ok = CASE WHEN EXISTS (SELECT 1 FROM builds b WHERE b.id = capability_versions.build_id AND b.requested_by IN ('user', 'web')) OR EXISTS (SELECT 1 FROM authority_events e WHERE e.action = 'build_approved' AND e.detail = capability_versions.build_id) THEN 1 ELSE 0 END",
-        );
+      // With what it holds for the rows from before it, in one go: a column added with nothing in it is never filled later.
+      this.transaction(() => {
+        this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+        if (column === "owner_ok") this.ownerOkFromBuilds();
+      });
     }
     // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
     if (!fresh && !hadThreads) this.threadsFromBuilds();
+  }
+
+  /**
+   * The owner's OK for the versions stored before it was kept (#869), once, from what the store kept, by the rule a
+   * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
+   * no agent's in its retries (an owner's Retry of an agent's build is that agent's); a quick change (manifest or files
+   * only) keeps the code of the version it was made on, and so its OK.
+   */
+  private ownerOkFromBuilds() {
+    const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
+    const builds = new Map((this.db.prepare("SELECT id, requested_by, request, base_version FROM builds").all() as Row[]).map((r) => [r.id as string, r]));
+    const request = (r: Row | undefined) => {
+      try {
+        return (r ? JSON.parse(r.request) : {}) as { retryOf?: string; autoRetryOf?: string; manifestOnly?: unknown; filesOnly?: unknown };
+      } catch {
+        return {};
+      }
+    };
+    const ownersOwn = (id: string) => {
+      const seen = new Set<string>();
+      for (let b = builds.get(id); b; ) {
+        if (seen.has(b.id) || b.requested_by !== "user" && b.requested_by !== "web") return false;
+        seen.add(b.id);
+        const { retryOf, autoRetryOf } = request(b);
+        if (!(retryOf ?? autoRetryOf)) return true;
+        b = builds.get((retryOf ?? autoRetryOf)!);
+      }
+      return false;
+    };
+    const ok = new Map<string, boolean>();
+    const set = this.db.prepare("UPDATE capability_versions SET owner_ok = ? WHERE capability_id = ? AND version = ?");
+    for (const v of this.db.prepare("SELECT capability_id, version, build_id FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
+      const b = builds.get(v.build_id);
+      const r = request(b);
+      const keeps = r.manifestOnly === true || !!r.filesOnly;
+      const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
+      const yes = approved.has(v.build_id) || (ownersOwn(v.build_id) && (!keeps || base !== false));
+      ok.set(`${v.capability_id}:${v.version}`, yes);
+      set.run(yes ? 1 : 0, v.capability_id, v.version);
+    }
   }
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------

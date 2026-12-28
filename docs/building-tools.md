@@ -98,7 +98,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
 - **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
-  - A page changed in Auto Mode doesn't act in your name: a hitl call from it waits for you on a sheet in Hewn, until you approve a version of the app yourself.
+  - After an agent's change in Auto Mode, a hitl call from the page of the app waits for you, on a sheet in Hewn. Calls from the page run at once again when a change you make or approve goes live.
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 

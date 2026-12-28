@@ -3108,7 +3108,7 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845)", async () => {
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
@@ -3144,8 +3144,57 @@ try {
       await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
       const r: any = await call;
-      await client.close();
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
+
+      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
+      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
+      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
+      const agent = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "live" }));
+      try {
+        const parse = (x: any) => JSON.parse(x.content[0].text);
+        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
+        const files = pack.files
+          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
+      } finally {
+        await client.close();
+        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "wait" }));
+      }
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = over.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened.
+      await over.waitFor({ timeout: 20_000 });
+      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
+      await over.getByRole("button", { name: "Cancel", exact: true }).click();
+      await over.waitFor({ state: "detached" });
+      if ((await count()) !== 1) throw new Error("Cancel ran the call");
+      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
+      // runner slow enough that the button is on before the press, that part is left out.)
+      await fr.getByRole("button", { name: "+1" }).click();
+      await over.waitFor({ timeout: 20_000 });
+      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
+      const box = await yes.boundingBox();
+      if (box && (await yes.isDisabled())) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await on.waitFor();
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if (!(await over.isVisible()) || (await count()) !== 1) throw new Error("a press that went down while the button was off ran the call");
+      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
+      // Once on, the button runs the one call, and the page has its answer.
+      await on.waitFor();
+      await yes.click();
+      await over.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      if ((await count()) !== 2) throw new Error("the button didn't run the call");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }

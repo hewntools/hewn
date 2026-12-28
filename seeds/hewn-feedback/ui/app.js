@@ -317,6 +317,9 @@
     if (!out) return void toast("Hewn couldn't be reached.");
     if (out.error) {
       console.warn("post_issue", out.message);
+      // After an agent's change in Auto Mode the call waits on a sheet in Hewn too (#869): a no there, or no answer in time.
+      if (out.error === "forbidden" && /rejected/.test(out.message ?? "")) return void toast("Not posted.");
+      if (out.error === "awaiting_confirmation") return void toast("Not posted yet, so press Post again to answer.");
       // This app's own line, after the platform's words.
       const said = /\bfailed: (.+)$/s.exec(out.message ?? "")?.[1];
       return void toast(out.error === "operation_failed" && said ? said.slice(0, 300) : SAID.post_issue);

@@ -1,7 +1,7 @@
 ### New
 
 - **A hitl call from the page of an app runs at once.** A press on that page is yours, so the call runs with no sheet from Hewn. On Hewn Feedback, you confirm **Post** on the page first, with the subject and the text. See [agents](docs/agents.md#what-agents-can-do).
-- **A page changed by an agent in Auto Mode doesn't act in your name.** A hitl call from that page waits for you on a sheet in Hewn, until you approve a version of the app. See [Auto Mode](docs/building-tools.md#your-approval).
+- **After an agent's change in Auto Mode, a hitl call from the page of the app waits for you.** It waits on a sheet in Hewn. Calls from the page run at once again when a change you make or approve goes live. See [Auto Mode](docs/building-tools.md#your-approval).
 - **Deletes from an agent wait for you each time.** Deleting a person, a kid, a plant, a habit or an idea, and `forget_chat` on Telegram, are hitl. A call to one from an agent waits for you every time, and you allow each by itself, as **Allow all** isn't offered for them. See [agents](docs/agents.md#what-agents-can-do).
 
 ### Changes
