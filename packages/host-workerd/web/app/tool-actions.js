@@ -313,7 +313,7 @@ async function instructionsSheet(c) {
         }
       });
       const hint = c
-        ? h("div", { class: "small faint" }, "One rule per line for this app, and rules for every app are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
+        ? h("div", { class: "small faint stack-xs" }, h("div", {}, "Write one rule per line for this app."), h("div", {}, "Rules for every app are in ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), "."))
         : h("div", { class: "small faint" }, "One rule per line, for every app you build.");
       setTimeout(() => text.focus());
       return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? "Instructions" : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
