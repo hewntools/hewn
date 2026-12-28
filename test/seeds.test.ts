@@ -1291,7 +1291,7 @@ describe("seeds", () => {
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
       assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ["html", "silent", "text"]);
       assert.equal(send.inputSchema.additionalProperties, false);
-      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["health:read", "send_message:write", "send_message:write", "pairing_code:read", "forget_chat:destructive"]);
+      assert.deepEqual(m.operations.map((o: { name: string; sideEffect: string; version: number; hitl?: boolean }) => `${o.name}@${o.version}:${o.sideEffect}${o.hitl ? "+hitl" : ""}`), ["health@1:read", "send_message@1:write", "send_message@2:write", "pairing_code@1:read", "forget_chat@1:destructive", "forget_chat@2:destructive+hitl"]);
     });
 
     test("only a private message with the pairing code sets the chat: a stranger first, a wrong code and a group are ignored; then it sends there and reads no more", async () => {
@@ -1554,7 +1554,7 @@ describe("seeds", () => {
           assert.deepEqual(
             preview.lines.map((l: { tool: string; id: string; text: string; on: boolean }) => [l.tool, l.id, l.text, l.on]),
             [
-              ["habits", "yesterday", "Habits yesterday: 1 of 2 done. Missed: Walk.", true],
+              ["habits", "yesterday", "Yesterday: 1 of 2 done. Missed: Walk.", true],
               ["habits", "streaks", "Streaks: Read, 3 days.", true],
               ["issue-tracker", "attention", "Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).", true],
             ],
@@ -1562,9 +1562,9 @@ describe("seeds", () => {
           await call("daily-brief", "set_line", { tool: "habits", line: "streaks", on: false });
           const sent = await call("daily-brief", "send_brief");
           assert.equal(sent.lines, 2);
-          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(briefs()[0].text, `${heading()}\n\n<b>Habits</b>\n• Yesterday: 1 of 2 done. Missed: Walk.\n\n<b>Issue Tracker</b>\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal(briefs()[0].parse_mode, "HTML");
-          assert.equal(sent.text, `${heading()}\n\nHabits\n• Habits yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
+          assert.equal(sent.text, `${heading()}\n\nHabits\n• Yesterday: 1 of 2 done. Missed: Walk.\n\nIssue Tracker\n• Issues: 1 needs you. First: r#7 Crash on start (ada mentioned you).`);
           assert.equal((await call("daily-brief", "preview")).lines[1].on, false, "still listed, marked off");
         } finally {
           fake.restore();
@@ -3390,7 +3390,7 @@ describe("seeds", () => {
     assert.ok((await copies()).includes(removed.backup!));
     assert.ok((await copies()).length <= 3);
     assert.equal((await t.platform.dataSummary(USER, "kid-quotes")).sampleRows, 0);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows, a backup kept"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "kid-quotes" && e.action === "sample" && e.detail === "Sample data removed: 7 rows"));
   });
 
   test("Remove sample data: an app that isn't ready yet (no model, hosts not allowed) still counts and removes its sample data (#776)", async () => {

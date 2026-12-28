@@ -274,10 +274,11 @@ For destructive or critical operations, platform policy should require stronger 
 
 ## Acting in the owner's name (hitl)
 
-An operation that acts in the owner's name outside Hewn (posting, messaging people) is declared `hitl` (ABI 2.9). The platform enforces it, whatever the tool's code or page does:
-- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI), or a hitl call inside one they started or allowed, through hitl calls alone.
-- Every other start waits for the owner, each call by itself: an agent's call, the tool's own page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
-- The owner answers on Hewn's own sheet, drawn from the platform's record of the call, never from the page's words. The page can't draw, reach or press it. Its button stays off for a moment after the sheet shows, and takes only a press that went down on it after that: the page chooses when the sheet opens, and could otherwise put something to click where the button appears.
+An operation that acts in the owner's name (posting, messaging people, deleting what the owner keeps) is declared `hitl` (ABI 2.9). The platform enforces the rest of this list, whatever the tool's code or page does:
+- It runs at once only when the owner starts the chain themselves: their own first call (Run in Hewn, the CLI, or the tool's own page), or a hitl call inside one they started or allowed, through hitl calls alone.
+- The tool's own page is trusted as the owner's start (the owner's ruling, 2026-12-28), as for its destructive calls, with authority over its own tool only. Asking first is the page's job, which the platform doesn't check: a page that calls a hitl operation on load, with no press, acts without a yes. Official Apps' pages ask first. A page changed by a build goes live as any change does (review or auto-approve), so that trust is the owner's approval of the page.
+- Every other start waits for the owner, each call by itself: an agent's call, another tool's page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
+- The owner answers in the Inbox, from the platform's record of the call, never from a page's words.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. GitHub's secret for posting goes only to `create_issue` (hitl) and `post_access`.
 

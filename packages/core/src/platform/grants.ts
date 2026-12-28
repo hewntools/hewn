@@ -591,7 +591,7 @@ export class Grants extends Domain {
 
   /**
    * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
-   * with its operation's kind, whether it is hitl, and Hewn's confirm sheet words for it (`confirmWords`), from the
+   * with its operation's kind, whether it is hitl, and the confirm words for it (`confirmWords`), from the
    * record, never a page.
    */
   confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null })[] {

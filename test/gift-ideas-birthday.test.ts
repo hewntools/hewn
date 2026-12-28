@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { birthdayValue, dayMonth, priceText } = (await import(new URL("../seeds/gift-ideas/ui/birthday.js", import.meta.url).href)) as {
+const { birthdayValue, dayFirst, dayMonth, priceText } = (await import(new URL("../seeds/gift-ideas/ui/birthday.js", import.meta.url).href)) as {
   birthdayValue: (m: string, d: string, y: string, locale?: string) => string;
+  dayFirst: (locale?: string) => boolean;
   dayMonth: (m: number, d: number, locale?: string) => string;
   priceText: (n: number, locale?: string) => string;
 };
@@ -31,4 +32,10 @@ test("a price is a plain number, not the browser region's currency", () => {
   assert.equal(priceText(450, "en-US"), "450", "450 kr doesn't read as $450");
   assert.equal(priceText(1299.5, "en-US"), "1,299.5");
   assert.equal(priceText(450, "sv-SE"), "450");
+});
+
+test("the date boxes go in the order the locale writes a date (#843)", () => {
+  assert.equal(dayFirst("en-GB"), true, "8 June");
+  assert.equal(dayFirst("sv-SE"), true, "8 juni");
+  assert.equal(dayFirst("en-US"), false, "June 8");
 });

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
-import { buildJobs, jobPicker } from "./agents.js";
+import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
 import { connectService, installReady, openReady } from "./connect-service.js";
+import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, setSettings, stillHere, view } from "./frame.js";
 import { connectDialog } from "./connect.js";
 import { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
@@ -321,23 +322,54 @@ function openFromTool(m, frame) {
 
 /**
  * How far this Hewn is set up, for Get started's list (session.js `hewn.setup`, since Hewn 0.5.0): each step done or
- * not, never a value (no key, address or name). Only Get started as shipped with Hewn may ask; anything else is refused.
+ * not, never a value (no key, address or name). `connected`: the kinds of agent connected (the catalog's ids, a
+ * desktop app as the agent it shares: "claude-code", "claude"…, "other" for one the catalog doesn't know), never a name.
+ * `apps`: each Official App installed ("installed") or on its way ("installing"), by its id on the shelf, read from
+ * Hewn each time, so a reload or a page kept by the browser shows how things are, not what the screen last saw. Only Get started as shipped with Hewn may ask; anything else is refused.
  * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
  */
 async function answerSetup(m, frame, shipped) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "setup", id: m.id, result }, "*");
   if (!(await shipped())) return answer("refused");
+  // `poll`: Get started looking again while an app installs: only `apps`, read as the page's own refresh (it doesn't
+  // count as the owner's doing, and waits in a hidden tab).
+  if (m.poll === true) return answer(await appsState({ refresh: true }).then((apps) => (apps ? { apps } : "refused"), () => "refused"));
   answer(await setupState().catch(() => "refused"));
 }
 
+/** The Official Apps installed ("installed") or on their way ("installing"), by shelf id; null when the shelf can't be read. */
+function appsOf(hub, builds) {
+  if (!Array.isArray(hub?.tools)) return null;
+  const going = Array.isArray(builds) ? builds : [];
+  return Object.fromEntries(hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installed ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])));
+}
+const appsState = async (o) => {
+  const [hub, builds] = await Promise.all([api("/hub", o).catch(() => null), api("/builds?n=50&brief=1", o).catch(() => null)]);
+  return appsOf(hub, builds);
+};
+
 /** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
 async function setupState() {
-  const [s, status, remote, jobs, models] = await Promise.all([api("/settings"), api("/status").catch(() => ({})), api("/remote").catch(() => ({})), buildJobs().catch(() => null), api("/models").catch(() => null)]);
+  const [s, status, remote, jobs, models, agents, hub, builds] = await Promise.all([
+    api("/settings"),
+    api("/status").catch(() => ({})),
+    api("/remote").catch(() => ({})),
+    buildJobs().catch(() => null),
+    api("/models").catch(() => null),
+    api("/agents").catch(() => null),
+    api("/hub").catch(() => null),
+    api("/builds?n=50&brief=1").catch(() => null),
+  ]);
   const hosted = !!s.hosted;
   const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
   const builder = jobs?.tools.find((t) => t.name === s.builder);
   // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
   const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
+  // The Official Apps installed or on their way: Start with something ready shows each as it is.
+  const apps = appsOf(hub, builds);
+  if (apps) state.apps = apps;
+  // Which kinds of agent are connected (F4): Get started marks their rows Connected.
+  if (Array.isArray(agents)) state.connected = [...new Set(agents.map((a) => (a && typeof a.id === "string" ? catalogOf(a) : null)).map((c) => (c ? c.shares ?? c.id : "other")))];
   // Hosted: models, the address and backups are the host's.
   if (!hosted) {
     const docker = status.docker === true;
@@ -469,8 +501,6 @@ async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
 
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
-/** How long the Post (or other) button of a page's hitl sheet stays off once the sheet shows (as browsers do for permission prompts). */
-const HITL_HOLD_MS = 500;
 /** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
 const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
@@ -589,26 +619,6 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
-  // A hitl call from the page (ABI 2.9) waits for the owner. The page nudges (session.js, "waiting"), and Hewn draws its
-  // own small sheet from its record of the call (/confirmations, the owner's session), never from the page's words: the
-  // page can't draw or press it. Its button allows that one call, Cancel says no. A nudge with nothing waiting does
-  // nothing. The record may be a moment behind the nudge: a few looks, half a second apart. The page picks when the
-  // sheet opens, so its button waits half a second, and takes only a press that went down on it after that (`hold`).
-  const confirmed = new Set();
-  let looking = null;
-  const confirmWaiting = () =>
-    (looking ??= (async () => {
-      for (let look = 0; look < 4; look++) {
-        const waiting = ((await api("/confirmations").catch(() => [])) ?? []).filter((x) => x.agentId === `ui:${id}` && x.capabilityId === id && x.hitl && x.confirm && !confirmed.has(x.id));
-        for (const x of waiting) {
-          confirmed.add(x.id);
-          const yes = await confirmDialog({ title: x.confirm.title, body: x.confirm.summary, confirm: x.confirm.action, hold: HITL_HOLD_MS });
-          await api(`/confirmations/${enc(x.id)}`, { method: "POST", body: { approve: yes } }).catch(fail);
-        }
-        if (waiting.length) return;
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    })().finally(() => (looking = null)));
   // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
   let allowStart = null;
   const onMessage = (e) => {
@@ -644,8 +654,6 @@ async function appPage(id, q) {
     }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
-    // A call that may wait for the owner (session.js): Hewn's own confirm sheet, from Hewn's record.
-    if (m.type === "waiting") confirmWaiting();
     if (m.type === "ready") {
       loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
@@ -787,7 +795,7 @@ const latestOps = (operations) => {
 /** Operations the owner can run from a form. A connection's sign-in step isn't one: it takes a password, so it has its own sheet (Sign in) and never goes into the form's saved inputs. */
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
-const sidePill = (sideEffect, hitl = false) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && h("span", { class: "pill warn" }, "HITL")];
+const sidePill = (sideEffect, hitl = false) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus: false })];
 
 async function runPage(id, q) {
   const here = stillHere();

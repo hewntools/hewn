@@ -432,6 +432,11 @@ function publicNext(u: Upcoming | null) {
 
 // ---------------------------------------------------------------- operations
 
+/** delete_person@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deletePersonHitl(input: { id: number }, ctx: Ctx): unknown {
+  return operations["delete_person@1"](input, ctx);
+}
+
 export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
   "add_person@1": (input: { name: string; relation?: string; birthday?: string; notes?: string }, ctx: Ctx) => {
     const name = clean(input.name);
@@ -458,6 +463,7 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
     return getPersonRow(ctx.db, p.id);
   },
 
+  "delete_person@2": deletePersonHitl,
   "delete_person@1": (input: { id: number }, ctx: Ctx) => {
     const p = getPersonRow(ctx.db, input.id);
     return ctx.db.transaction(() => {
@@ -584,6 +590,18 @@ export const operations: Record<string, (input: any, ctx: Ctx) => any> = {
       .prepare("INSERT INTO occasions (person_id, name, date, created_at, sample) VALUES (?, ?, ?, ?, ?)")
       .run(input.person_id ?? null, name, input.date, nowIso(), ctx.sample ? 1 : 0);
     return toOccasion(ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(Number(r.lastInsertRowid)));
+  },
+
+  // Renamed or moved, it's the owner's own: no longer one the sample data wrote.
+  "update_occasion@1": (input: { id: number; name?: string; date?: string }, ctx: Ctx) => {
+    const row: any = ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(input.id);
+    if (!row) throw new Error(`No occasion with id ${input.id}`);
+    const name = input.name === undefined ? row.name : clean(input.name);
+    if (!name) throw new Error("Name the occasion");
+    const date = input.date ?? row.date;
+    parseMonthDay(date);
+    ctx.db.prepare("UPDATE occasions SET name = ?, date = ?, sample = 0 WHERE id = ?").run(name, date, row.id);
+    return toOccasion(ctx.db.prepare("SELECT * FROM occasions WHERE id = ?").get(row.id));
   },
 
   "delete_occasion@1": (input: { id: number }, ctx: Ctx) => {

@@ -4,7 +4,7 @@
     "Health",
     "Daily"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -25,6 +25,11 @@
       "version": 4,
       "line": "Rename and delete a habit, and uncheck one on the widget",
       "date": "2026-12-26"
+    },
+    {
+      "version": 5,
+      "line": "A delete an agent asks for waits for you each time, one call at a time, and the brief line no longer names Habits twice",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

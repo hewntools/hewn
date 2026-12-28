@@ -51,8 +51,8 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
       "`requires.secrets[]` `operations`: the only operations of the connection (with its sign-in step) that are given the secret and may update it",
       "`requires.secrets[]` `signIn`: a secret the connection's sign-in step fills, through the sign-in dialog, never pasted; `label`: its name on the connection's page",
       "`suggest` `sign_in_code` on a secret's step: the code the sign-in step returned; and the sign-in step's `needs_input` `code` and `link`",
-      'an operation\'s `hitl` flag, on a write or destructive operation: one that acts in the owner\'s name outside Hewn (publishing, posting, messaging other people). Only the owner\'s own start runs it at once (Run in Hewn or the CLI as the first call of the chain, and the hitl calls it reaches through hitl operations alone). A call from a tool\'s page waits for the owner on the confirm sheet in Hewn, and any other call waits for the owner\'s yes, each time',
-      "an operation's `confirm`, for an operation with `hitl` only: the title, summary line and button word of the confirm sheet in Hewn for a call of it, with `{name}` for an input property",
+      'an operation\'s `hitl` flag, on a write or destructive operation: one that acts in the owner\'s name (publishing, posting, messaging other people, deleting what they keep). Only the owner\'s own start runs it at once (Run in Hewn, the CLI or the tool\'s own page as the first call of the chain, and the hitl calls it reaches through hitl operations alone). Any other call waits for the owner\'s yes, each time',
+      "an operation's `confirm`, for an operation with `hitl` only: the title, summary line and button word the owner is asked in Hewn when a call of it waits, with `{name}` for an input property",
     ],
   },
 ];

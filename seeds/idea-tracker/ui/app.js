@@ -6,7 +6,7 @@ import { leaveSaver, tagList } from "./sheet.js";
 
 // ---- talking to the capability ----
 // Latest contract versions, pinned so a later version can't change what the screen sees.
-const VERSIONS = { add_idea: 3, update_idea: 3, add_note: 3, delete_note: 1, get_idea: 3, list_ideas: 3, list_tags: 1, delete_idea: 1 };
+const VERSIONS = { add_idea: 3, update_idea: 3, add_note: 3, delete_note: 1, get_idea: 3, list_ideas: 3, list_tags: 1, delete_idea: 2 };
 
 // ?preview=demo shows sample ideas, ?preview=empty an empty tracker, ?preview=error a tracker
 // that can't be reached; none of them touches real data.
@@ -393,7 +393,8 @@ function lane(s, off = false) {
   return h("section", { class: `lane st-${s}${off ? " off-lane" : ""}`, "data-drop": s, "aria-label": LABEL[s] },
     h("h2", {}, h("i", { "aria-hidden": "true" }), LABEL[s], h("span", { class: "n" }, String(ideas.length))),
     h("div", { class: "cards" }, ...ideas.map(card)),
-    off && !ideas.length ? h("p", { class: "lane-empty" }, `Nothing is ${LABEL[s].toLowerCase()}, and a card dropped here moves to ${LABEL[s]}.`) : "",
+    // An empty column says it's empty: the line says what it's for (on a phone, ⋯ on an idea has Move to Parked too).
+    off && !ideas.length ? h("p", { class: "lane-empty" }, `Drop a card here to ${s === "killed" ? "kill" : "park"} it.`) : "",
   );
 }
 

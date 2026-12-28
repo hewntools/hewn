@@ -51,7 +51,7 @@ Keep `id` equal to the app's id: for a change, the `capabilityId` you packed; fo
 - `read`: changes nothing.
 - `write`: records or changes data.
 - `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
-- `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner outside Hewn (posting, messaging). It runs at once only when the owner starts it, else waits for the owner each time, its page too (Hewn asks: don't ask first), and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?, "action"?}`, `{name}` an input.
+- `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner (posting, messaging, deleting). It runs at once only when the owner starts it (Run, its own page: ask first there), else waits for the owner each time, and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?, "action"?}`, `{name}` an input.
 
 Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
@@ -421,7 +421,7 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - Existing migration files are immutable; add new ones (`002_add_x.sql`, ...).
 - No `DROP TABLE`, `DROP COLUMN`, `DELETE FROM`, `TRUNCATE` or `BEGIN`/`COMMIT` in migrations (each file already runs atomically).
 - A migration ends with its last statement's `;`: a comment or a second `;` after it fails ("SQL code did not contain a statement").
-- Before promotion, migrations dry-run on a copy of live state, and live state is backed up before they apply.
+- Before promotion, migrations dry-run on a copy of live state.
 - No row goes missing: around your migrations Hewn checks every table keeps each row's primary key (its `rowid` without one) and that no rows go in all, and that each `read` with no required input still returns every record (`id`) it did. Rebuild a table by copying every row with its key; a dedupe or a purge is a `destructive` operation, never a migration.
 - Any input your schema accepts may come: Hewn calls each operation on its sample data with the edges of its `inputSchema` (`null` where allowed, `""`, the shortest and longest strings, a 10 KB string, unicode, 0, −1, the minimum and maximum, empty lists) and fails a crash (an uncaught `TypeError`), an output that breaks `outputSchema`, a call past its deadline, and a `read` that adds or removes rows when called again. Refuse what you can't handle with `throw new Error("…")`, or narrow the schema (`minLength`, `minimum`, no `null`).
 

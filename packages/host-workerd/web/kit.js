@@ -681,12 +681,39 @@ export function setWallpaper(hues, { dim = true } = {}) {
 // ---------- toasts ----------
 
 /**
+ * Where toasts go, at the bottom of the screen and above any open sheet: a popover, so in the top layer, raised again
+ * each time it's asked for. While a sheet is open it sits inside the sheet, since a modal sheet makes the rest of the
+ * page inert and a toast there couldn't be pressed; when that sheet closes it moves out before the sheet goes.
+ */
+export function toastRegion() {
+  const region = document.querySelector(".toast-region") ?? h("div", { class: "toast-region", role: "status", "aria-live": "polite", popover: "manual" });
+  raise(region);
+  return region;
+}
+/** A sheet that opens over toasts already shown takes them in, so they stay above it and can still be pressed. */
+export function raiseToasts() {
+  const region = document.querySelector(".toast-region");
+  if (region) raise(region);
+}
+// A sheet closing with the toasts in it: they move out first.
+document.addEventListener("close", (e) => {
+  const region = document.querySelector(".toast-region");
+  if (region && e.target === region.parentElement) raise(region, e.target);
+}, true);
+/** Into the newest open sheet (not `leaving`, one closing), else the page, and shown on top. */
+function raise(region, leaving) {
+  const host = [...document.querySelectorAll("dialog")].filter((d) => d !== leaving && d.matches(":modal")).at(-1) ?? document.body;
+  if (region.parentElement !== host) host.append(region);
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
+/**
  * A toast at the bottom; with `undo`, an Undo button for `ms` (6 s by default); `action`: [label, fn]; `dismiss`: a ×
  * to close it (for one that stays: `ms: Infinity`). Without either, 4 s at most, unless it folds a Why (failFold).
  */
 export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = false } = {}) {
-  let region = document.querySelector(".toast-region");
-  if (!region) document.body.append((region = h("div", { class: "toast-region", role: "status", "aria-live": "polite" })));
+  const region = toastRegion();
   const el = h(
     "div",
     { class: "toast" },
@@ -744,6 +771,7 @@ export function modal(build, { width = 440, cls = "" } = {}) {
     dlg.append(...[build(close, dlg)].flat(Infinity).filter(Boolean));
     document.body.append(dlg);
     dlg.showModal();
+    raiseToasts();
     // No field starts focused (and ringed) unless the sheet asks for it: the dialog itself takes focus.
     if (!dlg.querySelector("[autofocus]")) {
       dlg.tabIndex = -1;
@@ -771,6 +799,15 @@ export const requestRows = (rows) =>
 
 /** Pill for a Request row: `kind` ("model" and writes are accent, destructive is danger). */
 export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
+let hitlTips = 0;
+/**
+ * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
+ * `focus: false` for one inside a button, where it can't take the focus itself.
+ */
+export const hitlTag = ({ focus = true } = {}) => {
+  const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
+  return h("span", { class: "tip-anchor" }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+};
 
 /** Bottom-right actions: secondary first, then the primary. */
 export const sheetActions = (...buttons) => h("div", { class: "actions flush" }, buttons);
@@ -869,22 +906,14 @@ export const commandBlock = (text, what = "Command") =>
     h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
   );
 
-/**
- * Confirmation dialog. Resolves true when confirmed.
- * `hold` (ms): for a sheet that opens when something else chooses, such as a page's hitl call (ABI 2.9). The page
- * picks the moment, so it could put something to click where the button shows up, or ask for quick clicks. The button
- * stays off for `hold` after the sheet shows, and takes only a press that went down on it once it was on. A key press
- * has no pointer, and counts.
- */
-export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel", hold = 0 }) {
+/** Confirmation dialog. Resolves true when confirmed. */
+export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {
   return modal(
-    (close) => {
-      let pressed = false;
-      const yes = h("button", { class: danger ? "danger solid" : "primary", disabled: hold > 0, onpointerdown: () => (pressed = !yes.disabled), onclick: (e) => (!hold || e.detail === 0 || pressed) && close(true) }, confirm);
-      // From when the sheet is drawn, not from when it was asked for.
-      if (hold > 0) requestAnimationFrame(() => setTimeout(() => (yes.disabled = false), hold));
-      return [h("h2", {}, title), body && h("div", { class: "muted dialog-body" }, body), h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), yes)];
-    },
+    (close) => [
+      h("h2", {}, title),
+      body && h("div", { class: "muted dialog-body" }, body),
+      h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, cancel), h("button", { class: danger ? "danger solid" : "primary", onclick: () => close(true) }, confirm)),
+    ],
     { width: 420 },
   ).then(Boolean);
 }

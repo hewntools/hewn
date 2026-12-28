@@ -4,7 +4,7 @@
     "Connection",
     "Messages"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "Bold, italics, quotes and links in messages, with setup steps for the Telegram secret",
       "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "Forget chat from an agent waits for you each time",
+      "date": "2026-12-28"
     }
   ],
   "summary": {

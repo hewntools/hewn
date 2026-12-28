@@ -17,6 +17,7 @@ import {
   formSheet,
   h,
   kindTag,
+  hitlTag,
   modal,
   opWords,
   pickerSheet,
@@ -106,7 +107,7 @@ const toolWords = (a, all) => {
  * Agents Hewn knows about. `where`: local (a CLI or app on this computer), cloud, or any (another MCP
  * client). `connect`: how to connect it (a harness id, "cloud", "other"), absent = coming soon.
  * `tool`: the CLI Hewn runs for its jobs (local agents only); `buildSoon`: could, later.
- * `apps`: it draws widgets in the chat (MCP Apps).
+ * `apps`: it draws widgets in the chat (MCP Apps). `soon`: named in the connect sheet's Coming soon line, in this order.
  */
 const AGENT_CATALOG = [
   { id: "claude-code", label: "Claude Code", where: "local", connect: "claude-code", tool: "claude" },
@@ -115,7 +116,9 @@ const AGENT_CATALOG = [
   { id: "opencode", label: "OpenCode", where: "local", connect: "opencode", tool: "opencode" },
   { id: "claude-desktop", label: "Claude Desktop", where: "local", connect: "cloud-desktop", shares: "claude", match: /^claude(-ai)?$/, apps: true },
   { id: "gemini-cli", label: "Gemini CLI", where: "local", buildSoon: true },
-  { id: "cursor", label: "Cursor", where: "local", apps: true },
+  { id: "antigravity", label: "Antigravity", where: "local", soon: true },
+  { id: "pi-harness", label: "Pi Harness", where: "local", soon: true },
+  { id: "cursor", label: "Cursor", where: "local", apps: true, soon: true },
   { id: "vscode", label: "VS Code (Copilot)", where: "local", apps: true },
   { id: "claude", label: "claude.ai", where: "cloud", connect: "cloud", match: /^claude(-ai)?$/, apps: true },
   { id: "chatgpt", label: "ChatGPT", where: "cloud", connect: "cloud", apps: true },
@@ -607,8 +610,9 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && kindTag("HITL", "warn")], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
-    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    // A hitl call shows the words of the operation (confirm, from the record): what the owner says yes to.
+    extra: hitl && c.confirm ? h("div", { class: "dialog-body" }, h("div", { class: "strong" }, c.confirm.title), c.confirm.summary && h("div", { class: "muted" }, c.confirm.summary)) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",

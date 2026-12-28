@@ -107,8 +107,6 @@
     return undefined;
   };
   const nativeFetch = window.fetch.bind(window);
-  /** How long a call runs before the web client is told it may be waiting for the owner. */
-  const WAITING_MS = 600;
   // Embedded: a failed operation is worth a word to the web client, which offers to have it fixed
   // (it reads what failed from Hewn itself; nothing about the call crosses here).
   const failed = (res, api) => {
@@ -161,21 +159,13 @@
     if (memory !== sent) return send(memory);
     return (await renew()) ? send(memory) : res;
   };
-  // Embedded: a call still running after a moment may be waiting for the owner (a hitl operation, ABI 2.9). The web
-  // client is nudged, and reads what waits from Hewn itself, drawing its own confirm sheet: nothing about the call
-  // crosses here, and the page can't draw or press that sheet.
-  const nudged = (pending, api) => {
-    if (window.top === window.self || !api.pathname.endsWith("/api/invoke")) return pending;
-    const timer = setTimeout(() => window.parent.postMessage({ hewn: 1, type: "waiting" }, "*"), WAITING_MS);
-    return pending.finally(() => clearTimeout(timer));
-  };
   window.fetch = (input, init = {}) => {
     const api = apiUrl(new URL(typeof input === "string" || input instanceof URL ? String(input) : input.url, location.href));
     if (api && memory) {
       const headers = init.headers ?? (input instanceof Request ? input.headers : undefined);
-      if (!(input instanceof Request)) return nudged(call(api, init, headers), api).then((res) => failed(res, api));
+      if (!(input instanceof Request)) return call(api, init, headers).then((res) => failed(res, api));
       const r = new Request(input, init);
-      return nudged((r.method === "GET" || r.method === "HEAD" ? Promise.resolve(undefined) : r.arrayBuffer()).then((body) => call(api, { method: r.method, body, signal: r.signal }, headers)), api).then((res) => failed(res, api));
+      return (r.method === "GET" || r.method === "HEAD" ? Promise.resolve(undefined) : r.arrayBuffer()).then((body) => call(api, { method: r.method, body, signal: r.signal }, headers)).then((res) => failed(res, api));
     }
     return nativeFetch(input, init);
   };
@@ -234,19 +224,22 @@
    * How far Hewn is set up (since Hewn 0.5.0; Get started as shipped with Hewn only): each step true (done) or false,
    * never a value. Besides the steps: `builderSignIn` (what's left of the builder is its sign-in in a terminal),
    * `docker` (that terminal's command goes through Docker) and `usageAsked` (the usage counts' question was asked, here
-   * or in the Inbox). "refused" for any other tool, and outside the web client.
+   * or in the Inbox), `connected`: the kinds of agent connected ("claude-code", "claude", "other"…), never a name, and
+   * `apps`: each Official App installed or on its way, by its id on the shelf ({ habits: "installed" }).
+   * "refused" for any other tool, and outside the web client.
    */
   const SETUP_STEPS = ["background", "builder", "builderSignIn", "modelKey", "agents", "publicAddress", "passkey", "backupFolder", "usageCounts", "docker", "mac", "usageAsked", "hosted"];
   // Where the secrets key is kept: a kind of place, one of these, never a value.
   const KEY_PLACES = ["keychain", "libsecret", "file", "given"];
   const setups = new Map();
   let setupAsked = 0;
-  const setup = () =>
+  // `{ poll: true }`: only `apps`, as the page's own look again while an app installs.
+  const setup = ({ poll = false } = {}) =>
     new Promise((resolve) => {
       if (window.top === window.self) return resolve("refused");
       const id = ++setupAsked;
       setups.set(id, resolve);
-      window.parent.postMessage({ hewn: 1, type: "setup", id }, "*");
+      window.parent.postMessage({ hewn: 1, type: "setup", id, ...(poll === true ? { poll: true } : {}) }, "*");
     });
   if (window.top !== window.self)
     addEventListener("message", (e) => {
@@ -257,7 +250,15 @@
       const r = e.data.result;
       resolve(
         r && typeof r === "object"
-          ? { ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])), ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}) }
+          ? {
+              ...Object.fromEntries(SETUP_STEPS.filter((k) => typeof r[k] === "boolean").map((k) => [k, r[k]])),
+              ...(KEY_PLACES.includes(r.secretsKey) ? { secretsKey: r.secretsKey } : {}),
+              // A kind is an id of Hewn's agent catalog: short, lowercase, never a name.
+              ...(Array.isArray(r.connected) ? { connected: r.connected.filter((k) => typeof k === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(k)).slice(0, 32) } : {}),
+              ...(r.apps && typeof r.apps === "object" && !Array.isArray(r.apps)
+                ? { apps: Object.fromEntries(Object.entries(r.apps).filter(([k, v]) => /^[a-z][a-z0-9-]{0,63}$/.test(k) && ["installed", "installing"].includes(v)).slice(0, 64)) }
+                : {}),
+            }
           : "refused",
       );
     });

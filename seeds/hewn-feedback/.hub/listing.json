@@ -4,7 +4,7 @@
     "Hewn",
     "Code"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,6 +15,11 @@
       "version": 2,
       "line": "A posted draft is matched to the issue it became, and closed issues fold away",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "Post from Hewn asks first with the title and the text, Delete draft clears the box, and matching by hand and New are gone",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
@@ -25,12 +30,12 @@
       {
         "kind": "ok",
         "title": "Nothing is posted without your yes",
-        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm it on a sheet in Hewn, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
+        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm the title and the text, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
       },
       {
         "kind": "warn",
         "title": "Issues on GitHub are public",
-        "detail": "What you post can be read by anyone, as a line beside the Post on GitHub button says."
+        "detail": "What you post on hewntools/hewn can be read by anyone."
       },
       {
         "kind": "warn",

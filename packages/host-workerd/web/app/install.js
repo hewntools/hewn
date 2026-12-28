@@ -278,11 +278,12 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
  * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
  * or a line inside another, as an update's band has it).
  */
-function firstNotice(ids, close, { subject = null, cls = "notice warn install-first" } = {}) {
+function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false } = {}) {
   const box = h("div", { class: cls });
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
-    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}` : null);
+    // From Get started (`guide`), the page it links to keeps the way back there.
+    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
     const link = (id, words) => (href(id) ? h("a", { href: href(id), onclick: () => close?.() }, words) : words);
     // The tool named inline as everywhere else (glyph + name), from its card: "the [GitHub] connection".
     const named = (id, linked) => {
@@ -365,7 +366,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
           if (!open && !stay) {
             waited(false);
             close(null);
-            return goOn(`#/b/${enc(b.buildId)}`);
+            return goOn(`#/b/${enc(b.buildId)}${guide ? `?guide=${GET_STARTED}` : ""}`);
           }
           // Get started's ways in: Install waits, and what comes next happens only if the sheet is still open and the owner
           // is still on the page where they pressed Install. A tool that went live by the ready way in takes Get started on
