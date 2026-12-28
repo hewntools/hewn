@@ -1491,7 +1491,7 @@ describe("seeds", () => {
         assert.equal((await health()).status, "connected");
         // The owner pastes the token of another bot of theirs.
         username = "other_bot";
-        assert.deepEqual(await health(), { status: "expired", detail: "The secret is for @other_bot, but your chat is with @hewn_test_bot. Paste the secret of @hewn_test_bot, or forget the chat in Info and pair it with @other_bot." });
+        assert.deepEqual(await health(), { status: "expired", detail: "The secret is for @other_bot, not for @hewn_test_bot of your chat." });
         // Pairing again with the new bot sets it right.
         await call("telegram", "forget_chat");
         code = (await call("telegram", "pairing_code")).code;

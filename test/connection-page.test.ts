@@ -142,8 +142,10 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/`, 500);
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const refused = await page.eval<any>(read);
-      assert.equal(refused.head, "Refused");
-      assert.equal(await page.eval<string>(`[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.startsWith("health"))?.querySelector(".pill").textContent`), "refused");
+      // No detail from the check: Refused, then when it ran (an old refusal told from a new one).
+      assert.match(refused.head, /^Refused\nChecked .+$/);
+      // Said once, under the name: Operations has no health row besides.
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-section .list > li")].some((li) => li.textContent.startsWith("health"))`), false);
       assert.equal(refused.key.sub, "Refused by Site Connection");
       assert.deepEqual([refused.key.button, refused.key.primary], ["Replace…", true]);
       assert.deepEqual(page.errors, []);
@@ -155,6 +157,65 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
     } finally {
       await b.close();
+    }
+  });
+
+  test("refused with one secret: what the check said (it can say what to do) and when it ran under Refused; the key's row says who refused it", async () => {
+    const one = mkdtempSync(join(tmpdir(), "hewn-one-key-"));
+    cpSync(join(FIXTURES, "site-connection"), one, { recursive: true });
+    const m = JSON.parse(readFileSync(join(one, "capability.json"), "utf8"));
+    writeFileSync(join(one, "capability.json"), JSON.stringify({ ...m, id: "one-key", name: "One Key" }));
+    const src = join(one, "src", "index.ts");
+    writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The secret is for @new_bot, not for @old_bot of your chat." }`));
+    await installFrom(t.platform, one);
+    rmSync(one, { recursive: true, force: true });
+    t.platform.setConfig(USER, "one-key", "SITE_URL", "https://example.com");
+    t.platform.setSecret(USER, "one-key", "API_KEY", "expired");
+    t.platform.approveGrants(USER, "one-key");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/one-key`, 1000);
+      const seen = await page.eval<any>(read);
+      assert.match(seen.head, /^Refused\nThe secret is for @new_bot, not for @old_bot of your chat\.\nChecked .+$/);
+      assert.equal(seen.key.sub, "Refused by One Key");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
+      t.platform.setSecret(USER, "one-key", "API_KEY", "good-key-1234");
+    }
+  });
+
+  test("refused with two secrets: no row says which, so the head says what the check found under Refused, then when it ran", async () => {
+    const two = mkdtempSync(join(tmpdir(), "hewn-two-keys-"));
+    cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
+    const m = JSON.parse(readFileSync(join(two, "capability.json"), "utf8"));
+    writeFileSync(join(two, "capability.json"), JSON.stringify({ ...m, id: "two-keys", name: "Two Keys", requires: { ...m.requires, secrets: [...m.requires.secrets, { name: "OTHER_KEY", description: "Another key" }] } }));
+    const src = join(two, "src", "index.ts");
+    writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the other key." }`));
+    await installFrom(t.platform, two);
+    rmSync(two, { recursive: true, force: true });
+    t.platform.setConfig(USER, "two-keys", "SITE_URL", "https://example.com");
+    t.platform.setSecret(USER, "two-keys", "API_KEY", "expired");
+    t.platform.setSecret(USER, "two-keys", "OTHER_KEY", "other-1234");
+    t.platform.approveGrants(USER, "two-keys");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/two-keys`, 1000);
+      const head = (await page.eval<any>(read)).head;
+      assert.match(head, /^Refused\nThe service refused the other key\.\nChecked .+$/);
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-section .list > li")].some((li) => li.textContent.startsWith("health"))`), false);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+      // "expired" is in the fixture's code: a stored key that a file holds would stop the next install.
+      t.platform.setSecret(USER, "two-keys", "API_KEY", "good-key-1234");
     }
   });
 
@@ -368,5 +429,116 @@ describe("Connections' word for a connection the service refused", () => {
     // No secret, or none signed in for.
     assert.equal(signsIn([]), false);
     assert.equal(signsIn([{}]), false);
+  });
+});
+
+describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-based browser on this machine" }, () => {
+  let t: ReturnType<typeof setup>;
+  let server: Awaited<ReturnType<typeof serve>>;
+  before(async () => {
+    t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
+    const dir = mkdtempSync(join(tmpdir(), "hewn-capped-"));
+    cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: "capped", name: "Capped", abi: "2.9", requires: { ...m.requires, model: { tier: "light" } } }));
+    await installFrom(t.platform, dir);
+    rmSync(dir, { recursive: true, force: true });
+    t.platform.approveGrants(USER, "capped");
+    // One pinned to another provider's model, with no secret for that provider (Anthropic has its secret).
+    const pin = mkdtempSync(join(tmpdir(), "hewn-pinned-"));
+    cpSync(join(FIXTURES, "ui-counter"), pin, { recursive: true });
+    writeFileSync(join(pin, "capability.json"), JSON.stringify({ ...m, id: "pinned", name: "Pinned", abi: "2.9", requires: { ...m.requires, model: { model: "openai/gpt-test" } } }));
+    await installFrom(t.platform, pin);
+    rmSync(pin, { recursive: true, force: true });
+    t.platform.approveGrants(USER, "pinned");
+    server = await serve(t.platform, t.home);
+  });
+  after(async () => {
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+  });
+  const own = () => (t.platform.models(USER) as any).capabilityCapsUsd?.capped;
+  const box = `document.querySelector("input.model-cap")`;
+  const settle = async (want: unknown) => {
+    for (let i = 0; i < 40 && own() !== want; i++) await new Promise((r) => setTimeout(r, 50));
+  };
+
+  test("an app pinned to another provider's model: Info says that provider's secret isn't set, in its own words", async () => {
+    assert.match(t.platform.readiness("pinned").missingModel ?? "", /OpenAI secret/);
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/pinned`, 1500);
+      const notice = await page.eval<string>(`new Promise((done) => { const look = () => { const n = document.querySelector(".info-notice"); n ? done(n.innerText) : setTimeout(look, 50); }; look(); })`);
+      assert.match(notice, /^No OpenAI secret is set yet\.\s*Go to Settings › AI$/);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("saved on leaving the box or Enter, with no Save button; a half-typed number or a change not left yet saves nothing", async () => {
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => (${box} ? done(true) : setTimeout(look, 50)); look(); })`);
+      assert.equal(await page.eval<boolean>(`!!${box}.closest("li").querySelector("button")`), false, "no Save button");
+      // Typed and left: saved.
+      await page.eval(`(() => { const i = ${box}; i.focus(); document.execCommand("insertText", false, "3"); i.dispatchEvent(new Event("change")); i.blur(); })()`);
+      await settle(3);
+      assert.equal(own(), 3);
+      await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => (${box}?.value === "3" ? done(true) : setTimeout(look, 50)); look(); })`);
+      // A change event alone (a spin arrow's click) saves nothing until the box is left.
+      await page.eval(`(() => { const i = ${box}; i.value = "7"; i.dispatchEvent(new Event("change")); })()`);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(own(), 3);
+      // Half typed ("3e"): the box reads empty, and leaving it doesn't take that as no cap.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "3e"); })()`);
+      assert.equal(await page.eval<boolean>(`${box}.validity.valid`), false, "the browser marks it bad input");
+      await page.eval(`${box}.blur()`);
+      await new Promise((r) => setTimeout(r, 400));
+      assert.equal(own(), 3);
+      // The box shows the cap there is again, not what can't be saved; so does one below 0 or with part of a cent.
+      assert.equal(await page.eval<string>(`${box}.value`), "3");
+      for (const bad of ["-1", "2.555"]) {
+        await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, ${JSON.stringify(bad)}); i.blur(); })()`);
+        await new Promise((r) => setTimeout(r, 300));
+        assert.deepEqual([own(), await page.eval<string>(`${box}.value`)], [3, "3"], bad);
+      }
+      // Cents are a cap.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2.5"); i.blur(); })()`);
+      await settle(2.5);
+      assert.equal(own(), 2.5);
+      // Enter saves.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "5"); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`);
+      await settle(5);
+      assert.equal(own(), 5);
+      // The page drawn again after that save, with the cap saved.
+      await page.goto(`http://hewn.localhost:${port}/#/c/capped`, 1500);
+      await page.eval(`new Promise((done) => { const look = () => (${box}?.value === "5" ? done(true) : setTimeout(look, 50)); look(); })`);
+      // One Hewn refuses (above the most a cap can be): a red border, and "Couldn't save" with Try again under it; the box
+      // keeps what was typed.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "2000000"); i.blur(); })()`);
+      await page.eval(`new Promise((done, fail) => { const end = Date.now() + 8000; const look = () => (${box}.closest("li").classList.contains("failed") ? done(true) : Date.now() > end ? fail(new Error("no failure shown")) : setTimeout(look, 50)); look(); })`);
+      const failed = await page.eval<any>(`(() => { const li = ${box}.closest("li"); return { error: li.querySelector(".field-error")?.textContent ?? "", retry: [...li.querySelectorAll(".field-error button")].map((b) => b.textContent), value: ${box}.value }; })()`);
+      assert.match(failed.error, /^Couldn't save/);
+      assert.deepEqual([failed.retry, failed.value, own()], [["Try again"], "2000000", 5]);
+      // Fixed and left: saved, and the failure is gone.
+      await page.eval(`(() => { const i = ${box}; i.focus(); i.select(); document.execCommand("insertText", false, "6"); i.blur(); })()`);
+      await settle(6);
+      assert.equal(own(), 6);
+      // Saved without a word, as a form that saves as you edit is.
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("At most"))`), false);
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
   });
 });

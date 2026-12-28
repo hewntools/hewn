@@ -4,7 +4,7 @@
     "Connection",
     "Messages"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "Health lines say only what happened, and Set up has the step for a chat Telegram won't deliver to",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A secret for another bot says which bot it is for, in one line",
       "date": "2026-12-28"
     }
   ],

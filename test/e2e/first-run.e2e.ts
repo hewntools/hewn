@@ -12014,7 +12014,10 @@ export const operations = {
     });
     try {
       await page.goto(`${web}/#/c/maybe-counter`);
-      await page.locator(".info-notice", { hasText: before.missingModel }).getByRole("button", { name: "Set a model" }).waitFor();
+      // Info says it in its own words with the place that fixes it, not the agents' text (status.missingModel).
+      const notice = page.locator(".info-notice", { hasText: /^No \w+ model is set for the light tier\./ });
+      await notice.getByRole("link", { name: "Go to Settings › AI" }).waitFor();
+      if ((await notice.innerText()).includes("(Settings")) throw new Error(`Info shows the agents' text: ${await notice.innerText()}`);
       const need = await inboxNeed("maybe-counter");
       if (!need || /optional/.test(need.detail)) throw new Error(`the Inbox headlines the optional ask: ${JSON.stringify(need)}`);
 
