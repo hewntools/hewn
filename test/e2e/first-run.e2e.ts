@@ -919,9 +919,32 @@ try {
     const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
     // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
-    // never a name); apps, the Official Apps installed or on their way, by shelf id.
+    // never a name); apps, the Official Apps installed or on their way, by shelf id; names, those apps as Official Apps
+    // shows them and nothing else: for each id in apps, the shelf's own name, a glyph, a hue and a saturation (follow-up
+    // to #839), never a name the owner gave.
+    const shelf: Record<string, string> = Object.fromEntries(
+      ((await page.evaluate(() => fetch("/api/hub", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()))).tools as { id: string; name: string }[]).map((t) => [t.id, t.name]),
+    );
+    const nameOk = (id: string, n: any) =>
+      !!n &&
+      typeof n === "object" &&
+      Object.keys(n).every((k) => ["name", "glyph", "hue", "s"].includes(k)) &&
+      n.name === shelf[id] &&
+      (n.glyph === undefined || /^[.#]{5}(\/[.#]{5}){4}$/.test(n.glyph)) &&
+      (n.hue === undefined || (Number.isInteger(n.hue) && n.hue >= 0 && n.hue < 360)) &&
+      (n.s === undefined || (typeof n.s === "number" && n.s >= 0 && n.s <= 2));
+    const namesOk = (v: any) =>
+      !!v && typeof v === "object" && JSON.stringify(Object.keys(v).sort()) === JSON.stringify(Object.keys(heard.apps ?? {}).sort()) && Object.entries(v).every(([id, n]) => nameOk(id, n));
     const kindOf = ([k, v]: [string, unknown]) =>
-      k === "secretsKey" ? typeof v === "string" : k === "connected" ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x)) : k === "apps" ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing") : typeof v === "boolean";
+      k === "secretsKey"
+        ? typeof v === "string"
+        : k === "connected"
+          ? Array.isArray(v) && v.every((x) => /^[a-z][a-z0-9-]*$/.test(x))
+          : k === "apps"
+            ? !!v && typeof v === "object" && Object.values(v).every((x) => x === "installed" || x === "installing")
+            : k === "names"
+              ? namesOk(v)
+              : typeof v === "boolean";
     if (!Object.entries(heard).every(kindOf) || heard.builder !== true || heard.agents !== true || !heard.connected?.length) throw new Error(`heard ${JSON.stringify(heard)}`);
     await page.screenshot({ path: shot("get-started-setup") });
   });
