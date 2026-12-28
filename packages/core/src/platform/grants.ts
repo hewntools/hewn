@@ -651,21 +651,27 @@ export class Grants extends Domain {
     return { ok: true };
   }
 
-  /** A late allow's run (see decideConfirmation): the owner's own call, on the code the call was asked for. Never throws. */
+  /**
+   * A late allow's run (see decideConfirmation): the agent's own call, as it would have run on an allow in time (the
+   * owner's yes for that one call, on the code it was asked for; anything it calls is asked for as the agent's would
+   * be), with the waiting call's id in the tool's log. Never throws.
+   */
   private async runAllowed(owner: Agent, c: Confirmation): Promise<{ result?: unknown; error?: { code: string; message: string } }> {
     try {
       const cap = this.registry.getCapability(c.capabilityId);
       if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${cap?.displayName ?? cap?.name ?? c.capabilityId} isn't installed now, so the call wasn't run`);
       const code = (await this.loadVersion(c.capabilityId, cap.activeVersion)).code.hash;
       if (code !== c.codeHash) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
+      const agent = this.agentStore.get(c.agentId);
+      if (!agent) throw new PlatformError("not_found", `the agent that asked isn't connected now, so the call wasn't run`);
       const [name, v] = c.operation.split("@");
       // expectCode: the code checked here is the code that runs, even if a version goes live in between.
-      const out = await this.d.invocation.invoke(owner, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [owner.id], undefined, { expectCode: c.codeHash! });
+      const out = await this.d.invocation.invoke(agent, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [agent.id], undefined, { expectCode: c.codeHash!, confirmed: { op: c.operation, code: c.codeHash! }, confirmationId: c.id });
       return { result: out.result };
     } catch (e) {
       const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
       // One refused before it ran leaves no call in Activity: Hewn's log has it.
-      if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "not_found" || error.code === "conflict" || error.code === "awaiting_confirmation") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
       return { error };
     }
   }
