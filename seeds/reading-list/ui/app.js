@@ -101,7 +101,7 @@
    * and the line under it says "Couldn't save." with a Try again link. A wrong value says why, with no Try again.
    */
   function failLine(node, msg, retry) {
-    node.replaceChildren(el("span", { text: msg }), retry ? el("button", { type: "button", onclick: retry }, "Try again") : null);
+    node.replaceChildren(el("span", { text: msg }), ...(retry ? [el("button", { type: "button", onclick: retry }, "Try again")] : []));
     node.hidden = false;
   }
 
