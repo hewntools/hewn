@@ -8,11 +8,16 @@ export const STORE_CREATED = "store:created";
 /** platform_kv: the version of Hewn that made this store, set with STORE_CREATED when the version is known (none on stores made before it was). */
 export const STORE_MADE_BY = "store:made-by";
 
+/** What a tool's page was opened at (#869): its live version, and the tool's `liveCount` then. */
+export type UiOpened = { version: number; liveCount: number };
+
 export interface CapabilityRow {
   id: string;
   name: string;
   purpose: string;
   activeVersion: number | null;
+  /** How many times a version went live or was gone back to: a page opened before the last one isn't the owner's (#869). */
+  liveCount: number;
   /** Owner overrides: presentation only, never identity. */
   displayName: string | null;
   /** "glyph" = an owner-set 5×5 glyph; otherwise an uploaded image's MIME type. */
@@ -278,7 +283,8 @@ CREATE TABLE IF NOT EXISTS ui_sessions (
   capability_id TEXT NOT NULL REFERENCES capabilities(id),
   kind          TEXT NOT NULL,
   expires_at    INTEGER NOT NULL,
-  version       INTEGER
+  version       INTEGER,
+  live_count    INTEGER
 );
 CREATE INDEX IF NOT EXISTS ui_sessions_by_expiry ON ui_sessions (expires_at);
 CREATE TABLE IF NOT EXISTS web_sessions (
@@ -550,6 +556,7 @@ const toCapability = (r: Row): CapabilityRow => ({
   name: r.name,
   purpose: r.purpose,
   activeVersion: r.active_version,
+  liveCount: typeof r.live_count === "number" ? r.live_count : 0,
   displayName: r.display_name ?? null,
   iconType: r.icon_type ?? null,
   hue: r.hue === null || r.hue === undefined ? null : Number(r.hue),
@@ -615,6 +622,8 @@ const passkeyRow = (r: Row) => ({
 /** Columns added to a table after it first shipped (also in SCHEMA, for new homes): [table, column, type]. */
 const ADDED_COLUMNS: [string, string, string][] = [
   ["ui_sessions", "version", "INTEGER"],
+  ["ui_sessions", "live_count", "INTEGER"],
+  ["capabilities", "live_count", "INTEGER"],
   ["capabilities", "saturation", "INTEGER"],
   ["capabilities", "source", "TEXT"],
   ["builds", "discarded_at", "TEXT"],
@@ -1012,7 +1021,7 @@ export class Registry {
 
   promote(c: { id: string; name: string; purpose: string; version: number }) {
     this.db
-      .prepare("UPDATE capabilities SET name = ?, purpose = ?, active_version = ? WHERE id = ?")
+      .prepare("UPDATE capabilities SET name = ?, purpose = ?, active_version = ?, live_count = COALESCE(live_count, 0) + 1 WHERE id = ?")
       .run(c.name, c.purpose, c.version, c.id);
   }
 
@@ -1502,21 +1511,24 @@ export class Registry {
   }
 
   /** UI auth: one-time tickets (the web client's frame) and renewals (its open page's), and the sessions they are exchanged for. */
-  /** `version`: the version of the tool the frame was opened at (#869), carried from ticket to session to renewal. */
-  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number, version: number | null = null) {
+  /**
+   * `opened`: the version of the tool the frame was opened at and the tool's `liveCount` then (#869), carried from ticket
+   * to session to renewal.
+   */
+  insertUiToken(hash: string, capabilityId: string, kind: "ticket" | "renew" | "session", expiresAt: number, opened: UiOpened | null = null) {
     this.db.prepare("DELETE FROM ui_sessions WHERE expires_at < ?").run(Date.now());
     this.db
-      .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at, version) VALUES (?, ?, ?, ?, ?)")
-      .run(hash, capabilityId, kind, expiresAt, version);
+      .prepare("INSERT INTO ui_sessions (token_hash, capability_id, kind, expires_at, version, live_count) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(hash, capabilityId, kind, expiresAt, opened?.version ?? null, opened?.liveCount ?? null);
   }
 
-  /** The capability id for a live token of that kind, and the version it was opened at; tickets and renewals are consumed. */
-  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): { capabilityId: string; version: number | null } | undefined {
+  /** The capability id for a live token of that kind, and what it was opened at; tickets and renewals are consumed. */
+  useUiToken(hash: string, kind: "ticket" | "renew" | "session"): { capabilityId: string; opened: UiOpened | null } | undefined {
     const r = this.db
-      .prepare("SELECT capability_id, version FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
+      .prepare("SELECT capability_id, version, live_count FROM ui_sessions WHERE token_hash = ? AND kind = ? AND expires_at >= ?")
       .get(hash, kind, Date.now()) as Row | undefined;
     if (r && kind !== "session") this.db.prepare("DELETE FROM ui_sessions WHERE token_hash = ?").run(hash);
-    return r ? { capabilityId: r.capability_id, version: typeof r.version === "number" ? r.version : null } : undefined;
+    return r ? { capabilityId: r.capability_id, opened: typeof r.version === "number" && typeof r.live_count === "number" ? { version: r.version, liveCount: r.live_count } : null } : undefined;
   }
 
   insertWebToken(hash: string, kind: "ticket" | "session", expiresAt: number, userAgent?: string) {

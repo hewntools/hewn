@@ -199,20 +199,49 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await assert.rejects(post(openOnAuto, "left open on auto"), code("awaiting_confirmation"));
     assert.equal(await count(), at + 1, "nothing ran");
     clear();
-    // A renewal for that open page keeps its version: still waits. One without a version never acts as the owner.
-    const renewed = (version?: number) => t.platform.uiAgent(t.platform.redeemUiRenewal(t.platform.createUiRenewal("poster", version), "poster"), "poster")!;
-    await assert.rejects(post(renewed(openOnAuto.uiVersion), "renewed on auto"), code("awaiting_confirmation"));
-    await assert.rejects(post(renewed(), "renewed with no version"), code("awaiting_confirmation"));
-    clear();
-    // OK this version: the owner's, on the live one, and then its page, even one left open on it, runs at once.
-    const live = t.platform.registry.getCapability("poster")!.activeVersion!;
-    await t.platform.rollback(USER, "poster", openOnAuto.uiVersion);
-    assert.throws(() => t.platform.okVersion(t.claude, "poster", openOnAuto.uiVersion!), /owner/);
-    assert.throws(() => t.platform.okVersion(WEB_USER, "poster", live), code("conflict"));
-    t.platform.okVersion(WEB_USER, "poster", openOnAuto.uiVersion!);
-    await post(openOnAuto, "after OK this version");
+    // A renewal for that open page keeps what it was opened at: still waits. One without it never acts as the owner.
+    const renewed = (opened?: { version: number; liveCount: number }) => t.platform.uiAgent(t.platform.redeemUiRenewal(t.platform.createUiRenewal("poster", opened), "poster"), "poster")!;
+    await assert.rejects(post(renewed(openOnAuto.uiOpened), "renewed on auto"), code("awaiting_confirmation"));
+    await assert.rejects(post(renewed(), "renewed with nothing"), code("awaiting_confirmation"));
+    const openOnApproved = frame(t, "poster");
+    await post(renewed(openOnApproved.uiOpened), "renewed on the approved one");
     assert.equal(await count(), at + 2);
+    clear();
+    // OK this version: the owner's, on the live one. A page opened since then runs at once; the one left open across the
+    // rollback waits until it's opened again.
+    const live = t.platform.registry.getCapability("poster")!.activeVersion!;
+    const auto = openOnAuto.uiOpened!.version;
+    await t.platform.rollback(USER, "poster", auto);
+    assert.throws(() => t.platform.okVersion(t.claude, "poster", auto), /owner/);
+    assert.throws(() => t.platform.okVersion(WEB_USER, "poster", live), code("conflict"));
+    t.platform.okVersion(WEB_USER, "poster", auto);
+    await assert.rejects(post(openOnAuto, "left open across the rollback"), code("awaiting_confirmation"));
+    clear();
+    await post(frame(t, "poster"), "after OK this version");
+    assert.equal(await count(), at + 3);
     await t.platform.rollback(USER, "poster", live);
+  });
+
+  test("a page left open across a version change waits until it's opened again: on an OKed version, the agent's goes live, then back (#869)", async () => {
+    const at = await count();
+    const post = (page: Agent, title: string) => t.platform.invoke(page, { capabilityId: "poster", operation: "post", input: { title } });
+    const ok = t.platform.registry.getCapability("poster")!.activeVersion!;
+    assert.equal(t.platform.registry.getVersion("poster", ok)!.ownerOk, true);
+    const open = frame(t, "poster");
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
+    t.queue((ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (agent)`)));
+    assert.equal((await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "poster", request: "change" })).buildId)).status, "promoted");
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
+    const agents = t.platform.registry.getCapability("poster")!.activeVersion!;
+    await t.platform.rollback(USER, "poster", ok);
+    // Back on the OKed version, the page left open may hold the agent's files, loaded while it was live: it waits.
+    await assert.rejects(post(open, "left open"), code("awaiting_confirmation"));
+    assert.equal(await count(), at, "nothing ran");
+    clear();
+    // Opened again, it runs at once.
+    await post(frame(t, "poster"), "opened again");
+    assert.equal(await count(), at + 1);
+    assert.notEqual(agents, ok);
   });
 
   test("input that can't run fails at once, before the owner is asked: no sheet for a call a yes can't run", async () => {

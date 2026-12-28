@@ -542,7 +542,7 @@ async function appPage(id, q) {
   const gate = screenGate(TOOL_PAGE_MS);
   const openUrl = async () => {
     const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
-    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
+    return { url: o.url, next: { version: o.version ?? null, liveCount: Number.isInteger(o.liveCount) ? o.liveCount : null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
   };
   // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
   // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
@@ -638,7 +638,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null }), signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null, version: gate.opened?.version ?? null, liveCount: gate.opened?.liveCount ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {

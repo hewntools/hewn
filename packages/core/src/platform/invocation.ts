@@ -79,11 +79,11 @@ export class Invocation extends Domain {
     // allowed, through hitl calls alone (hitlStart). Every other start waits for the owner, each call: an agent, a
     // schedule, another tool. A destructive hitl operation waits by this rule alone, once. Destructive without hitl
     // keeps its own rule: an agent's call waits.
-    // The page counts as the owner only when the version its frame was opened at has the owner's OK (#869): one an
-    // agent's change put live without it (Auto Mode) can't act in the owner's name from its page, so the call waits, as
-    // an agent's does. That holds for a page left open after another version goes live: its code is still the old one.
-    // The live version needs it too: the call runs its code, and a frame left open loads its files from then on.
-    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiVersion !== undefined && version.row.ownerOk && (origin.uiVersion === cap.activeVersion || this.registry.getVersion(cap.id, origin.uiVersion)?.ownerOk === true);
+    // The page counts as the owner only on a version with the owner's OK (#869): one an agent's change put live without it
+    // (Auto Mode) can't act in the owner's name from its page, so the call waits, as an agent's does. And only a page
+    // opened since the last version went live or was gone back to (`liveCount`): a frame left open can hold the code of
+    // another version, from before, or loaded since, so its calls wait on Hewn's sheet until it's opened again.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}` && origin.uiOpened?.liveCount === cap.liveCount && origin.uiOpened.version === cap.activeVersion && version.row.ownerOk;
     const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
     // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
     const hitl = actsInOwnersName(manifest, op);

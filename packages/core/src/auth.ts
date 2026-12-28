@@ -19,8 +19,8 @@ export interface Agent {
   capabilities: "*" | ReadonlySet<string>;
   /** With "*": the tools the owner switched it off for (on each tool's page). */
   except?: ReadonlySet<string>;
-  /** A tool's page (kind "ui"): the version of the tool its frame was opened at (#869). */
-  uiVersion?: number;
+  /** A tool's page (kind "ui"): the live version its frame was opened at, and the tool's `liveCount` then (#869). */
+  uiOpened?: { version: number; liveCount: number };
 }
 
 export interface AgentInfo {

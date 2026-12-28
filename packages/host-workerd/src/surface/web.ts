@@ -378,8 +378,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST renew": {
         platform.get(owner, id); // visibility
         const renewBody = await readJson(req).catch(() => ({}));
-        // The version the frame was opened at (the open's `version`): the new session keeps it (#869).
-        const ticket = platform.createUiRenewal(id, Number.isInteger(renewBody?.version) ? renewBody.version : undefined);
+        // What the frame was opened at (the open's `version` and `liveCount`): the new session keeps it (#869).
+        const ticket = platform.createUiRenewal(id, Number.isInteger(renewBody?.version) && Number.isInteger(renewBody?.liveCount) ? { version: renewBody.version, liveCount: renewBody.liveCount } : undefined);
         // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
         const load = renewBody?.load;
         if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
@@ -393,10 +393,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
         // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
         // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
-        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
+        const opened = platform.registry.getCapability(id);
+        const version = opened?.activeVersion ?? null;
         return {
           url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
           version,
+          // How many times a version went live then: a renewal keeps it with the version (#869).
+          liveCount: opened?.liveCount ?? null,
           getStarted: shippedGetStarted(platform, id),
           asShipped: platform.madeByOfficialTools(id) !== null,
           load: loadOfTicket(ticket),
