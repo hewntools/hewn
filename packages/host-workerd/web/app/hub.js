@@ -443,7 +443,7 @@ async function updatesSheet(only) {
           if (u.missing?.length && !waitsOnUpdates(u) && !after) continue;
           try {
             builds.set(u.id, (await startUpdate(u, after)).buildId);
-            started.push(capRef(all.get(u.capabilityId), u.capabilityId, { size: 16 }));
+            started.push(capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 16 }));
           } catch (e) {
             fail(e);
           }
