@@ -101,6 +101,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
   - After an agent's change in Auto Mode, a hitl call from the page of the app waits for you, on a sheet in Hewn.
   - A change you make on that version goes live without your approval too.
   - Calls from the page run at once again when you approve a change on review, or press **OK this version** in Info.
+  - On an app built on an earlier 0.5.0 candidate, a hitl call from the page waits on the sheet the same way, until you press **OK this version**.
 
 In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
@@ -272,13 +273,14 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 **Delete…** removes an app from Hewn and your agents but keeps its data. Its schedules stop until you restore it, with no notices about them meanwhile. In Settings › Data › Deleted apps:
 
 - **Restore** brings it back, and its schedules run again.
-- **Delete forever…** deletes its code, versions, data, logs and secrets, which only a [backup](data.md#backups) brings back. It also takes the app off Home, so one installed again under its id starts with nothing there.
+- **Delete forever…** deletes its code, versions, data, logs and secrets, which only a [backup](data.md#backups) brings back. You type its id to confirm, as for **Start over**. It also takes the app off Home, so one installed again under its id starts with nothing there.
 
 Its name is free meanwhile: install it again, and the new one takes its name.
 
 - One installed from Official Apps is found by the apps that need it, which ask you again before they call it.
 - A folder whose `capability.json` names the deleted app's id is refused by `hewn install <dir>` until you restore it or delete it forever.
 - Restore puts the deleted app back beside the new one under a free name ("Notion 2"), and the apps that call the new one stay with it.
+- While no copy is installed, an app that needs it names the copy you deleted last, with **Restore**. What you allowed for that copy counts again once it's back.
 
 ## From the terminal
 

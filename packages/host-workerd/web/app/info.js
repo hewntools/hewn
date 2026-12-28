@@ -206,7 +206,8 @@ async function infoPage(id, { at = null } = {}) {
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
   const depRef = (x) => {
-    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => n.id === x && n.name);
+    // Its ask names the deleted one that answers ("telegram-2", `answeredBy`), the line the id it names.
+    const t = !all.has(x) && (cap.status.notInstalled ?? []).find((n) => (n.id === x || n.answeredBy === x) && n.name);
     return t ? dependencyRef(t, 20) : capRef(all.get(x), x);
   };
   if (!here()) return;
@@ -257,7 +258,7 @@ async function infoPage(id, { at = null } = {}) {
   }
   if (update) notices.push(updateBand(update));
   // An ask to another app that isn't installed waits until it is: the Needs line says what to do first (#653).
-  const gone = new Set((cap.status.notInstalled ?? []).map((t) => t.id));
+  const gone = new Set((cap.status.notInstalled ?? []).flatMap((t) => [t.id, t.answeredBy].filter(Boolean)));
   const toGone = (i) => i.kind === "capability" && gone.has(i.target);
   const shownPending = pending.filter((i) => !denied(i) && !toGone(i));
   // An optional tool's operation (it runs without it) is asked for, but isn't among what it needs before it can run.
@@ -309,7 +310,7 @@ async function infoPage(id, { at = null } = {}) {
       if (!yes) return;
       await api(`/capabilities/${enc(cap.id)}/ok-version`, { method: "POST", body: { version: cap.waitsOnPage } }).then(refresh, fail);
     };
-    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version went live without your approval."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
+    notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, "This version has code from an agent that you haven't approved."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: okThis }, "OK this version…"))));
   }
   if (cap.status.retiredModel) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `${cap.status.retiredModel.model} is no longer available.`), h("button", { class: "sm primary", onclick: () => toolModelSheet(c, { replace: true }).then((ok) => ok || again()) }, "Replace…")));
   else if (cap.status.missingModel && !pending.some((i) => !i.optional)) {
@@ -331,7 +332,7 @@ async function infoPage(id, { at = null } = {}) {
     const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
     if (line.act === "fix") notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, "Depends on operations that no longer exist."), h("a", { class: "btn sm", href: changeHref(c) }, "Change it")));
     // It waits on the owner: the amber dot leads, as on the widget and Home (one dot per waiting reason), glyph or not.
-    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
+    else notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, line.gone ?? line.words), dependencyButton(line, "sm primary", () => routeAgain({ once: true }))));
   }
   if (cap.status.unsupportedAbi) notices.push(h("div", { class: "notice danger info-notice" }, h("span", { class: "grow" }, `This version ${cap.status.unsupportedAbi}, so upgrade Hewn or roll it back.`)));
   for (const x of mine.filter((s) => s.status === "paused" && s.pausedReason))
@@ -367,27 +368,39 @@ async function infoPage(id, { at = null } = {}) {
     const isPending = pending.includes(i);
     if (i.kind === "model") return modelRow(i, isPending);
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
-    if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
+    // What happened to it, and what brings it back: Restore (deleted) or Install it (#865).
+    // Allowed already, it keeps Revoke beside Restore: what was allowed counts once the app is back.
+    if (toGone(i)) {
+      const t = (cap.status.notInstalled ?? []).find((n) => n.id === i.target || n.answeredBy === i.target);
+      const what = t?.connection ? "connection" : "app";
+      const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : { act: "install", id: t?.id ?? i.target };
+      return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), dependencyButton(line, "sm", () => routeAgain({ once: true }))));
+    }
     let actions;
-    // Deny and Allow in one group (after a no: "not allowed" and Allow): on a phone they go on a line of their own under the
-    // text, which keeps the row's width.
-    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
-    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
-    else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
+    // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a
+    // line of their own under the text, which keeps the row's width.
+    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
+    // A secret revoked is still stored: Allow… gives it back, Set… only for one with no value yet.
+    else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" && !i.set ? "Set…" : "Allow…");
+    // An allowed secret: Revoke beside Replace, in one group that goes under the text on a phone.
+    else if (i.kind === "secret") {
+      const replaceBtn = h("button", { class: "sm ghost", onclick: () => replaceSecret(i, replaceBtn) }, "Replace");
+      actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), replaceBtn);
+    }
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
-    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771). A no shows as the row's
-    // state, a neutral "not allowed" by Allow with no dot (as the notice above says it), not in this line.
+    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771). After a no, the line
+    // says "Not allowed" in plain words, by Allow with no dot, as a site's row does (#889).
     const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" && i.description ? summaryOf(i.description) : "")?.replace(/\.$/, "") ?? "";
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
-    const sub = base || null;
+    const sub = isPending && oneTap(i) && denied(i) ? "Not allowed" : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
   const revoke = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
-      toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, { dot: "", undo: () => {
+      toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, { dot: "", undo: () => {
           // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
           const again = routeAgain({ once: true });
           return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
@@ -412,19 +425,20 @@ async function infoPage(id, { at = null } = {}) {
       }
     });
     btn.closest("li").querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
-    btn.remove();
+    // Revoke goes too while a new value is pasted: Save is the row's one action then.
+    (btn.closest(".row-buttons") ?? btn).remove();
     input.focus();
   };
   // The model, right here: a tier or one specific model from the menu (a quick change, waited for
   // until it's live), this month's spend, and its own monthly cap. A missing key goes through the sheet.
   const modelRow = (i, isPending) => {
     const spend = m && modelSpend(m, id);
-    const sub = [req.tier ? null : req.model, spend && `${spend.text} this month`].filter(Boolean).join(", ");
+    const sub = isPending && !needsKey && denied(i) ? "Not allowed" : [req.tier ? null : req.model, spend && `${spend.text} this month`].filter(Boolean).join(", ");
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
-    // A model said no to shows it as the other rows do: a neutral "not allowed" by Allow, with no dot.
-    else if (isPending) control = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
+    // A model said no to shows it as the other rows do: "Not allowed" as its line, Allow alone, with no dot.
+    else if (isPending) control = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else {
       const PIN = "pin";
       const prov = m?.providers?.find((p) => p.id === m.provider);
@@ -459,7 +473,8 @@ async function infoPage(id, { at = null } = {}) {
           fail(e);
         }
       });
-      control = select;
+      // Every grant can be revoked, model access too (the owner's ruling, 2026-12-28): its tier choice, then Revoke.
+      control = h("span", { class: "row-buttons" }, select, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"));
     }
     const row = h("li", {}, isPending && !denied(i) && h("span", { class: "dot warn" }), kindPill(i), h("div", { class: "grow" }, h("span", {}, "Use a model"), subEl), control);
     return [row, !isPending && m && capRow()];
@@ -527,7 +542,7 @@ async function infoPage(id, { at = null } = {}) {
     h(
       "ul",
       { class: "list" },
-      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, h("span", { class: "mono" }, x.name), h("span", { class: "sub" }, x.description)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
+      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
       blocked.map(blockedRow),
       !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
@@ -791,17 +806,27 @@ async function connectionPage(c, cap, all, agents, calls) {
     // Missing and needed (an optional one not added yet isn't), with something to press here: marked as a missing
     // setting is.
     const blocks = marks(s);
-    const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
-    const btn = own
+    // Stored but not allowed (revoked, or set without an allow): "Not allowed", with Allow, as a site said no to is, with
+    // no dot.
+    const revoked = !i.approved && i.set;
+    const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, revoked ? "Not allowed" : own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
+    const btn = revoked
+      ? h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")
+      : own
       ? h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => signInDialog(id, s).then((ok) => ok && refresh()) }, missing ? "Sign in…" : "Sign in again…")
       : signIn
         ? null
         : h("button", { class: missing ? "sm primary" : "sm ghost", onclick: () => replace(s) }, missing ? "Set…" : "Replace…");
     // The service refusing a secret (health) is about a pasted one: a secret signed in for has its own Sign in again.
     if (!own) keyRows.set(s, { sub, btn });
-    return h("li", {}, dotSlot(blocks), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), btn);
+    // One allowed and set has Revoke beside its button, in one group that goes under the text on a phone: the value is
+    // kept, and the row says "Not allowed" with Allow until it's allowed again.
+    const revocable = i.approved && i.set && btn;
+    const actions = revocable ? h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: () => revokeSecret(i) }, "Revoke"), btn) : btn;
+    return h("li", {}, dotSlot(blocks), tagCol(i), h("div", { class: "grow" }, h("span", {}, secretName(i)), sub), actions);
   };
   const allow = (i) => api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Allowed"), refresh()), fail);
+  const revokeSecret = (i) => api(`/capabilities/${enc(id)}/grants/revoke`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Revoked secret access", { dot: "" }), refresh()), fail);
   const deny = (i) => api(`/capabilities/${enc(id)}/grants/decline`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Said no, so it won't ask again for this version."), refresh()), fail);
   const grantRow = (i) => {
     if (i.kind === "secret") return secretRow(i);

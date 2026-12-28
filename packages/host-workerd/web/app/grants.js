@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The grants sheet (what a tool may do, to authorize or revoke), and signing in to a connection.
-import { hitlTag, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, dependencyButton, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
+import { hitlTag, keepWith, actorLabel, andList, api, appIcon, buttonWaits, capRef, caps, commandBlock, deletedApp, dependencyButton, dependencyRef, enc, fail, h, invalidateCaps, kindTag, modal, notReadyLine, opWords, requestRows, sheetActions, sheetHead, sheetSteps, summaryOf, toast } from "../kit.js";
 import { HEALTH } from "./accounts.js";
 import { keyName, secretLabel } from "./secret-words.js";
 import { put, settings } from "./frame.js";
@@ -22,6 +22,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
   // Inside a sentence ("Wants to read …") the verb starts lower case; on its own row it starts the line.
   const w = (s) => (inSentence ? s[0].toLowerCase() + s.slice(1) : s);
   if (i.kind === "capability") {
+    // A deleted app's operation (`missing`) keeps its own verb, as it asks once that app is back; "Use" is for one Hewn can't tell.
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     // `refOf`: how the app is named when it isn't installed ("Telegram connection", #653).
     return h("span", { class: "row tight wrap" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
@@ -77,7 +78,7 @@ const secretStepItems = (steps, { code, link } = {}) => {
  */
 function setUpText(name, { wants = [], secrets = [], allSecrets = [], settings = [], model = false }, all) {
   const hosts = wants.filter((i) => i.kind === "host").map((i) => i.host ?? (i.grant.startsWith("host:config:") ? siteWords(i.description, i.grant.slice(12), name) : reachText(i.grant.slice(5))));
-  const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${all.get(i.target)?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
+  const others = wants.filter((i) => i.kind !== "host").map((i) => (i.kind === "capability" ? `${i.sideEffect === "read" ? "reading" : "writing to"} ${(all.get(i.target) ?? deletedApp(i.target))?.name ?? i.target}` : i.kind === "model" ? "using a model" : null)).filter(Boolean);
   const parts = [
     (hosts.length || others.length) && `allow ${andList([...hosts, ...others])}`,
     // A missing one of two or more says which, among all of them (`allSecrets`), as its row on the page does.
@@ -162,7 +163,7 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
     i.kind === "host"
       ? `reach ${i.host ?? (i.grant.startsWith("host:config:") ? `the host in ${i.grant.slice(12)}` : reachText(i.grant.slice(5)))}`
       : i.kind === "capability"
-        ? `${i.sideEffect === "read" ? "read" : "write to"} ${all.get(i.target)?.name ?? i.target}`
+        ? `${i.sideEffect === "read" ? "read" : "write to"} ${(all.get(i.target) ?? deletedApp(i.target))?.name ?? i.target}`
         : i.kind === "model"
           ? "use a model"
           : null;
@@ -179,7 +180,9 @@ function wontRun(name, { wants = [], unset = [], model = false, change = false }
 const kindPill = (i) =>
   i.kind === "capability"
     ? [
-        kindTag(i.sideEffect === "read" ? "Read" : i.sideEffect === "missing" ? "Missing" : "Write", i.sideEffect === "read" ? "" : i.sideEffect === "missing" ? "danger" : "accent"),
+        // One on an operation the app there lacks says so. One on an app that's deleted keeps its kind: the row's line
+        // says the app was deleted, and Restore brings it back (#822).
+        i.sideEffect === "missing" ? kindTag("Missing", "danger") : kindTag(i.sideEffect === "read" ? "Read" : "Write", i.sideEffect === "read" ? "" : "accent"),
         i.hitl && hitlTag({ start: true }),
       ].filter(Boolean)
     : kindTag(i.kind === "host" ? "Site" : i.kind === "secret" ? "Secret" : i.kind[0].toUpperCase() + i.kind.slice(1), i.kind === "model" ? "accent" : "");
@@ -412,10 +415,17 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
           const wontRun = !needed.length ? [] : [", so ", capRef(c, c.id), ` won't run until you allow ${needed.length < left.length ? (needed.length === 1 ? "the one it needs" : "the ones it needs") : left.length === 1 ? "it" : "them"}`];
-          const said = saidNo ? [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
-          // The settings still to set, unless it was a no to everything it needs (they wouldn't make it run).
-          const rest = !stillUnset.length || (saidNo && needed.length) ? "" : saidNo || left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, saidNo || left.length || rest ? "." : ""].flat(), { dot: yes ? "ok" : "" });
+          // A no to one app or site says what the owner just made happen: "◎ Maybe Counter may not write to ◎ Reading List".
+          const one = left.length === 1 ? pending.find((i) => i.grant === left[0]) : null;
+          // Inline, the app with its glyph keeping the full stop beside it when the sentence ends there.
+          const verb = one?.sideEffect === "read" ? "read" : one?.sideEffect === "destructive" ? "change" : "write to";
+          const ends = saidNo && !wontRun.length;
+          const target = one?.kind === "capability" && capRef(all.get(one.target), one.target);
+          const noTo = target ? [capRef(c, c.id), ` may not ${verb} `, ends ? keepWith(target, ".") : target] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
+          const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
+          // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
+          const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
+          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);
@@ -468,37 +478,47 @@ async function grantsSheet(capId, { here = () => true } = {}) {
 
 function approvedSheet(capId, c, cap, items, all, close) {
   const id = enc(capId);
-  const list = h("ul", { class: "list request-rows" });
+  // Another app it needs that isn't installed (#653): the one that answers its asks, deleted ("telegram-2") or not.
+  const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
+  const list = h("ul", { class: "list request-rows allowed-sheet" });
   const render = (current) => {
     put(
       list,
       ...current.map((i) => {
         const isSecret = i.kind === "secret";
-        const action = i.kind === "model" ? null : h("button", { class: "link sm" }, isSecret ? "Replace" : "Revoke");
-        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), isSecret && i.description && h("span", { class: "sub" }, i.description), i.kind === "model" && h("span", { class: "sub" }, i.label)), action);
-        action?.addEventListener("click", async () => {
-          if (isSecret) {
-            const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
-            const save = h("button", { class: "sm primary" }, "Save");
-            save.addEventListener("click", async () => {
-              if (!input.value) return input.focus();
-              try {
-                await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
-                toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
-                render(current);
-              } catch (e) {
-                fail(e);
-              }
-            });
-            li.querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
-            action.remove();
-            return input.focus();
-          }
+        // Every grant has Revoke, model access and a secret too (the owner's ruling, 2026-12-28); a secret has Replace first.
+        // null, not false, for any other grant: `replace?.` below skips only null.
+        const replace = isSecret ? h("button", { class: "link sm" }, "Replace") : null;
+        const action = h("button", { class: "link sm" }, "Revoke");
+        // One on an app that isn't installed now: by its glyph and name (#822). The notice over the list says what happened
+        // to it, with Restore, once for the sheet.
+        const t = i.kind === "capability" && gone(i.target);
+        const text = grantText(i, all, { tool: c.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)), ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
+        const sub = isSecret ? i.description : i.kind === "model" ? i.label : null;
+        const li = h("li", {}, kindPill(i), h("div", { class: "grow" }, text, sub && h("span", { class: "sub" }, sub)), replace ? h("span", { class: "row-buttons" }, replace, action) : action);
+        replace?.addEventListener("click", () => {
+          const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste a new value" });
+          const save = h("button", { class: "sm primary" }, "Save");
+          save.addEventListener("click", async () => {
+            if (!input.value) return input.focus();
+            try {
+              await api(`/capabilities/${id}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
+              toast(`${secretLabel(i.grant.slice(7), c.name, current.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)))} replaced`);
+              render(current);
+            } catch (e) {
+              fail(e);
+            }
+          });
+          li.querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
+          replace.remove();
+          return input.focus();
+        });
+        action.addEventListener("click", async () => {
           try {
             await api(`/capabilities/${id}/grants/revoke`, { method: "POST", body: { grant: i.grant } });
             const rest = current.filter((x) => x !== i);
             render(rest);
-            toast(`Revoked ${i.kind === "host" ? "host access" : "access"}`, {
+            toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, {
               dot: "",
               undo: async () => {
                 await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
@@ -516,7 +536,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
     if (!current.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
-  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
 }
 
 /** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */
@@ -615,7 +635,7 @@ function dependencyNotice(cap, c, close) {
   const line = notReadyLine({ missingDependencies: cap.status.missingDependencies, notInstalled: cap.status.notInstalled }, cap);
   return line.act === "fix"
     ? h("div", { class: "notice danger" }, h("span", {}, "Depends on operations that no longer exist. ", h("a", { href: changeHref(c) }, "Change it")))
-    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.words), dependencyButton(line, "sm", () => () => close(false)));
+    : h("div", { class: "notice warn" }, h("span", { class: "grow" }, line.gone ?? line.words), dependencyButton(line, "sm", () => () => close(false)));
 }
 
 /**

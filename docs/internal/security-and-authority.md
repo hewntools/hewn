@@ -282,11 +282,17 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
   - Without it: an agent's change that went live in Auto Mode, an agent's change the owner carried on with a retry, and any change built on a version without it, the owner's own among them (Change…, a quick change, widgets). A change built on code the owner didn't OK doesn't OK that code.
   - **OK this version** in Info gives the live version the OK, owner only, with a confirm that says what it allows.
   - A rollback goes back to a version with its own fact.
+  - Versions from before the fact was kept get it once, by the same rule (`registry.ts` `ownerOkFromBuilds`). One with an operation that acts in the owner's name gets it only if the owner approved it on review: builders of an earlier 0.5.0 candidate were told not to ask before a page's hitl call.
   - The page counts as the owner only if nothing went live or was gone back to since its frame was opened. The tool counts each (`capabilities.live_count`), and the UI session holds the count from its ticket, through each renewal. A frame left open across a version change can hold code of another version, so its hitl calls wait on the sheet until the page is opened again.
-  - On a version without it, a call from the page to a hitl operation waits for the owner as an agent's does. A sheet in Hewn shows over the page, drawn from the platform's record of the call with the `confirm` words, and says the version went live without the owner's approval. Its button allows that one call. The button stays off for a moment as the sheet shows, and takes only a press that went down on it after that, since the page picks when the sheet opens.
+  - On a version without it, a call from the page to a hitl operation waits for the owner as an agent's does. A sheet in Hewn shows over the page, drawn from the platform's record of the call with the `confirm` words, and says the version has code from an agent that the owner hasn't approved. Its button allows that one call. The button stays off for a moment as the sheet shows, and takes only a press that went down on it after that, since the page picks when the sheet opens.
 - Every other start waits for the owner, each call by itself: an agent's call, another tool's page, a schedule's run, the owner's Run of another operation that calls it. Allow all never covers it.
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
 - The owner answers in the Inbox, or on the sheet over the page, from the platform's record of the call, never from a page's words.
+- An allow that comes after an agent's hitl call stopped waiting runs that call, once (`grants.ts` `runAllowed`). It grants no more than an allow in time:
+  - Only an agent's own call, made directly, is kept for it (`confirmations.code_hash`). A call reached through another tool, a page's call and a schedule's aren't.
+  - It runs as the agent's call: the agent as caller and origin, with the yes for that one operation on that code. What it calls is asked for as the agent's calls are, a destructive call included.
+  - It runs only on the code the call was asked for: checked before it runs, and again if a version goes live while it loads (`expectCode`, carried through the restart). Code that changed is refused, with nothing run.
+  - It isn't run when the agent or the tool is gone. The tool's log keeps the outcome with the waiting call's id, for the agent to read.
 - It can't be scheduled, and a widget's button can't run it.
 - A secret given only to some operations (ABI 2.9 `operations`) reaches those alone. the GitHub secret (Post) goes only to `create_issue` (hitl) and `post_access`.
 
@@ -361,6 +367,7 @@ A grant to call another tool names the id the caller's manifest names (`capabili
 
 - A grant counts only while the tool it was approved for answers (`Grants.granted`, `answerFor`). One approved for the Notion the owner deleted doesn't carry over to the Notion installed since, which may be signed in to another account: the owner is asked again, on rows that name the new one.
 - A caller's calls go to the tool its grants were last approved for while that tool is live, so bringing the deleted original back doesn't take them back unasked.
+- When nothing live answers, the deleted tool that would answer does (`Grants.deletedAnswer`): the one the grants were last approved for, else the one deleted last. Grants approved for it count, and one the owner allows meanwhile is tied to it, so restoring it asks nothing more. An agent that can't see that copy is told nothing of it by readiness: not its id, its name or that it's deleted.
 - Disconnecting a connection revokes the grants approved for it, under whichever id (`grantsTo` reads `answered_by`), so signing it in again, maybe to another account, asks the owner again. Deleting a tool for good revokes only those approved for it: the grants a dependent holds for the tool that answers that id now stay.
 
 ## Audit

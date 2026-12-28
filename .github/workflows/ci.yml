@@ -131,15 +131,35 @@ jobs:
     name: e2e (${{ matrix.part }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes }}
+    env:
+      # playwright-core's version: it says which browser and which system packages (fonts, libraries) it installs.
+      PLAYWRIGHT_VERSION: 1.62.1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      # The browser and the system packages the E2E installs, kept between runs, so a slow package mirror can't eat a
+      # part's time. Keyed on what decides them: the packages (playwright-core's for its version, and bubblewrap) and
+      # the runner's image; a new image starts from the last one's, as most packages are the same.
+      - id: image
+        run: echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ${{ runner.temp }}/apt-archives
+          key: e2e-deps-ubuntu-24.04-playwright-${{ env.PLAYWRIGHT_VERSION }}-bubblewrap-image-${{ steps.image.outputs.version }}
+          restore-keys: e2e-deps-ubuntu-24.04-playwright-${{ env.PLAYWRIGHT_VERSION }}-bubblewrap-image-
       - name: Sandbox
         timeout-minutes: 5
         run: |
+          # Packages are downloaded to the cached folder and kept there (apt-get finds them there next time).
+          mkdir -p "$RUNNER_TEMP/apt-archives/partial"
+          # (as root: _apt can't reach the runner's temp folder).
+          printf 'Dir::Cache::Archives "%s/apt-archives/";\nAPT::Keep-Downloaded-Packages "true";\nAPT::Sandbox::User "root";\n' "$RUNNER_TEMP" | sudo tee /etc/apt/apt.conf.d/90e2e-archives >/dev/null
           sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap
           # Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor; bubblewrap needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -147,8 +167,19 @@ jobs:
       - name: Browser for the E2E
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
-          npm i --no-audit --no-fund playwright-core@1.62.1
+          npm i --no-audit --no-fund "playwright-core@$PLAYWRIGHT_VERSION"
           npx playwright-core install --with-deps chromium-headless-shell
+          # Versions no longer in the index go, and what apt-get downloaded as root is readable by the save below.
+          sudo apt-get autoclean -qq
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/apt-archives"
+      # Saved once installed, whatever the E2E's result, unless it was there already.
+      - if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ${{ runner.temp }}/apt-archives
+          key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: E2E (first run, approvals, schedules, confirmations)
         env:
           # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.

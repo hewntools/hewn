@@ -49,6 +49,11 @@ body > .wallpaper { position: fixed; }
 .pill .cap-ref { font-weight: inherit; }
 /* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
 .cap-ref-with { white-space: nowrap; }
+/* What an app is allowed to, in its sheet ("Write to ◎ Telegram connection"): the name runs on after the verb and wraps
+   like words, as in a notice, not as a block of its own. */
+.allowed-sheet .grow > .row.tight.wrap { display: block; }
+.allowed-sheet .grow > .row.tight.wrap .cap-ref { display: inline; }
+.allowed-sheet .grow > .row.tight.wrap .cap-ref > span:last-child { white-space: normal; }
 /* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
 :is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */
@@ -340,6 +345,10 @@ body.app-mode #app { height: 100vh; }
 .info-notice { align-items: center; }
 /* A connection's Allowed to: its tags in a column of their own, so the names line up (as a held change's rows). */
 .allowed-rows > li > .tag-col { flex: none; width: 72px; display: flex; }
+/* The install sheet's Access rows: a tag beside its row's first line, however tall an open Operations fold makes it. */
+.asks-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
+/* The Operations fold: the tags in one column, so every line's words start at the same place. */
+.ops-fold > li > .tag-col { flex: none; width: 72px; display: flex; align-self: flex-start; margin-top: 3px; }
 .allowed-rows > li > .dot.slot { visibility: hidden; }
 /* A site in Allowed to wraps after a dot (info.js puts a <wbr> there), never cut. overflow-wrap is the fallback for one
    name too long for the line alone. */

@@ -190,6 +190,8 @@ export class Platform {
   heartbeatMs = 10_000;
   /** How long a build waits after losing its builder connection before counting the attempt. */
   interruptWaitMs = 10_000;
+  /** The longest a build waits before its next try after a passing fault that says when it clears (`retryAfterMs`). */
+  maxRetryWaitMs = 120_000;
   /** What the owner and their agents are doing, for a host's idle report (platform/activity.ts). */
   activity: Activity;
   /** What changed in tools' data and in the tool list, for an open Home's question (platform/changes.ts). */
@@ -283,8 +285,8 @@ export class Platform {
   hueOf(capabilityId: string): number | null { return this.d.presentation.hueOf(capabilityId); }
   setSaturation(owner: Agent, capabilityId: string, saturation: number | null) { return this.d.presentation.setSaturation(owner, capabilityId, saturation); }
   saturationOf(capabilityId: string): number | null { return this.d.presentation.saturationOf(capabilityId); }
-  iconKind(capabilityId: string): Promise<"glyph" | "image" | null> { return this.d.presentation.iconKind(capabilityId); }
-  icon(capabilityId: string, opts?: { owner?: boolean }): Promise<{ data: Uint8Array; type: string; glyph: boolean } | undefined> { return this.d.presentation.icon(capabilityId, opts); }
+  iconKind(capabilityId: string, opts?: { keep?: boolean }): Promise<"glyph" | "image" | null> { return this.d.presentation.iconKind(capabilityId, opts); }
+  icon(capabilityId: string, opts?: { owner?: boolean; keep?: boolean }): Promise<{ data: Uint8Array; type: string; glyph: boolean } | undefined> { return this.d.presentation.icon(capabilityId, opts); }
 
   // ---------- data: archive, restore, rollback, purge, export, import (platform/data.ts) ----------
 
@@ -478,7 +480,7 @@ export class Platform {
   invoke(agent: Agent, req: InvokeRequest, trace?: string[], within?: Deadline | number, opts?: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent }) { return this.d.invocation.invoke(agent, req, trace, within, opts); }
   recentFailures(owner: Agent, capabilityId: string) { return this.d.invocation.recentFailures(owner, capabilityId); }
   logLines(capabilityId: string, n: number): string[] { return this.d.invocation.logLines(capabilityId, n); }
-  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
+  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string; confirmationId?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
   callLogHeadsFor(owner: Agent, capabilityId: string, n: number) { return this.d.invocation.callLogHeadsFor(owner, capabilityId, n); }
   callLogEntryFor(owner: Agent, capabilityId: string, id: number) { return this.d.invocation.callLogEntryFor(owner, capabilityId, id); }
 

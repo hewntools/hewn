@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
-import type { CapabilityManifest, ModelRequirement, ToolSource } from "./manifest.ts";
+import { actsInOwnersName, type CapabilityManifest, type ModelRequirement, type ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
 
 /** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
@@ -361,7 +361,8 @@ CREATE TABLE IF NOT EXISTS confirmations (
   input         TEXT NOT NULL,
   status        TEXT NOT NULL,
   created_at    TEXT NOT NULL,
-  decided_at    TEXT
+  decided_at    TEXT,
+  code_hash     TEXT
 );
 CREATE TABLE IF NOT EXISTS capability_logs (
   capability_id TEXT NOT NULL,
@@ -537,6 +538,8 @@ export interface Confirmation {
   status: "pending" | "approved" | "rejected" | "used" | "reported";
   createdAt: string;
   decidedAt: string | null;
+  /** The code of the tool when the call was asked for (since 0.5.0; null before). */
+  codeHash: string | null;
 }
 
 const confirmationRow = (x: Row): Confirmation => ({
@@ -549,6 +552,7 @@ const confirmationRow = (x: Row): Confirmation => ({
   status: x.status as Confirmation["status"],
   createdAt: x.created_at as string,
   decidedAt: (x.decided_at as string | null) ?? null,
+  codeHash: (x.code_hash as string | null) ?? null,
 });
 
 const toCapability = (r: Row): CapabilityRow => ({
@@ -634,6 +638,8 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "thread", "TEXT"],
   ["grants", "answered_by", "TEXT"],
   ["lifecycle_events", "data", "TEXT"],
+  // The code a waiting call was asked for, so an allow given after the call stopped waiting runs it only on that code.
+  ["confirmations", "code_hash", "TEXT"],
   ["capability_versions", "owner_ok", "INTEGER"],
 ];
 
@@ -688,7 +694,10 @@ export class Registry {
    * The owner's OK for the versions stored before it was kept (#869), once, from what the store kept, by the rule a
    * version going live follows now (Validation.decide): the owner approved it on review, or the owner's own build with
    * no agent's in its retries (an owner's Retry of an agent's build is that agent's) whose code is all new (an install
-   * or an update, builder "bundle") or the first version, or else built on a version with the OK.
+   * or an update, builder "bundle") or the first version, or else built on a version with the OK. A version with an
+   * operation that acts in the owner's name (hitl, or deprecated for one) gets it only when approved on review: builders
+   * of an earlier 0.5.0 candidate were told not to ask before a page's hitl call, so its page keeps Hewn's sheet until
+   * the owner presses OK this version.
    */
   private ownerOkFromBuilds() {
     const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved'").all() as Row[]).map((r) => r.detail));
@@ -713,12 +722,20 @@ export class Registry {
     };
     const ok = new Map<string, boolean>();
     const set = this.db.prepare("UPDATE capability_versions SET owner_ok = ? WHERE capability_id = ? AND version = ?");
-    for (const v of this.db.prepare("SELECT capability_id, version, build_id FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
+    const actsForOwner = (manifest: string) => {
+      try {
+        const m = JSON.parse(manifest) as CapabilityManifest;
+        return (m.operations ?? []).some((op) => actsInOwnersName(m, op));
+      } catch {
+        return true;
+      }
+    };
+    for (const v of this.db.prepare("SELECT capability_id, version, build_id, manifest FROM capability_versions ORDER BY capability_id, version").all() as Row[]) {
       const b = builds.get(v.build_id);
       const r = request(b);
       const allNew = b?.builder === "bundle" && r.manifestOnly !== true && !r.filesOnly;
       const base = b?.base_version == null ? undefined : ok.get(`${v.capability_id}:${b.base_version}`);
-      const yes = approved.has(v.build_id) || (ownersOwn(v.build_id) && (allNew || base !== false));
+      const yes = approved.has(v.build_id) || (!actsForOwner(v.manifest) && ownersOwn(v.build_id) && (allNew || base !== false));
       ok.set(`${v.capability_id}:${v.version}`, yes);
       set.run(yes ? 1 : 0, v.capability_id, v.version);
     }
@@ -1663,10 +1680,10 @@ export class Registry {
 
   // ---------- confirmations (destructive calls by agents) ----------
 
-  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown }) {
+  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; codeHash?: string }) {
     this.db
-      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)")
-      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now());
+      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, code_hash) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)")
+      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.codeHash ?? null);
   }
 
   /** The newest confirmation for exactly this call (agent, capability, operation, input). */

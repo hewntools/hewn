@@ -16,6 +16,8 @@ export type Forecast = {
   night_date: string;
   /** Made up by the sample data (nothing read): only then. */
   sample?: true;
+  /** For the place the sample data chose (made up, or read for real there): not the owner's place. */
+  sample_place?: true;
   fetched_at: string;
   dark_start: string | null;
   dark_end: string | null;
@@ -42,6 +44,8 @@ export function toForecast(row: any): Forecast {
     ...rest,
     // Made up by the sample data, not read from NOAA and MET Norway: the page says so in place of when it was read.
     ...(sample === MADE_UP ? { sample: true } : {}),
+    // Read for real, but for the place the sample data chose: an agent tells it apart from the owner's own forecast.
+    ...(sample === MADE_UP || sample === READ_FOR_SAMPLE_PLACE ? { sample_place: true } : {}),
     kp_slots: JSON.parse(row.kp_slots),
     cloud_slots: JSON.parse(row.cloud_slots),
     best_hour: row.best_hour ? JSON.parse(row.best_hour) : null,

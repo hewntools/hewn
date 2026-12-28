@@ -16,8 +16,9 @@
 //
 // CI runs it in parts, side by side (E2E_PART=2/4 runs part 2 of 4; without it, as above, every step runs, in one
 // Hewn). Each part starts a fresh Hewn and browser, runs the steps before `part(1)` (Get started, an agent connected,
-// the first build: what the others build on), then its own steps in order. Steps that lean on an earlier one's state
-// stay in one part; a step a later part needs too says so (`alsoIn`). A part's time is checked by its job's timeout.
+// the first build: what the others build on; a few of them run in one part only, and say so), then its own steps in
+// order. Steps that lean on an earlier one's state stay in one part; a step a later part needs too says so (`alsoIn`).
+// A part's time is checked by its job's timeout.
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
@@ -976,6 +977,9 @@ try {
     });
 
   await step("Get started: Start with something ready installs an app in place with one tap, then Open opens it with its way back to Get started (#679); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
+    // Before part(1), so on Get started's screens, yet nothing after it builds on what it leaves: once, in part 4 (the
+    // parts have a time limit each).
+    if (onlyPart && onlyPart !== 4) return;
     try {
       // Back to Get started's first screen.
       await page.goto(`${web}/#/app/get-started`);
@@ -1137,6 +1141,8 @@ try {
   });
 
   await step("an Official App as shipped puts words in its own Change box from a click (hewn.change), and nothing is sent; a changed copy can't, and says so before a click (#840)", async () => {
+    // Before part(1), yet it installs and deletes its own Habits: once, in part 2 (the parts have a time limit each).
+    if (onlyPart && onlyPart !== 2) return;
     const headers = { "x-hewn-ui": "1", "content-type": "application/json" };
     // Anything that would send the box: a request for a build (intake) or a word to the builder (thread).
     const sends: string[] = [];
@@ -2509,6 +2515,12 @@ try {
       // In Hewn's time zone, by its city, and the time as the browser writes it.
       // The zone by its city ("(Stockholm time)"), or by its name where it has none: CI runs in UTC ("(UTC)").
       await row.getByText(new RegExp(`^Daily at (18:00|6:00\\sPM) \\([^()]+\\)$`)).waitFor();
+      // Its reason under it behind a Why fold, a sentence of its own, closed until it's opened.
+      const why = row.locator("details", { has: p.getByText("Why", { exact: true }) });
+      if (await why.evaluate((d: HTMLDetailsElement) => d.open)) throw new Error("the schedule's Why starts open");
+      await why.locator("summary").click();
+      await why.getByText("Tonight is ready when you look.", { exact: true }).waitFor();
+      await why.locator("summary").click();
       return { sheet, row };
     };
     // Pictures for the owner's look: a phone and a desktop, light and dark, the section in view.
@@ -2593,6 +2605,13 @@ try {
     await sv.admin("call", { method: "archive", args: ["aurora-watch"] });
     await sv.admin("call", { method: "purge", args: ["aurora-watch", "aurora-watch"] });
     if (((await sv.admin("call", { method: "listSchedules", args: [] })).result ?? []).some((x: any) => x.capabilityId === "aurora-watch")) throw new Error("Aurora Watch's schedule outlived it");
+    // Gone for good, it's still named as it was in the Inbox's Recent, never by its id (#822).
+    await page.goto(`${web}/#/`);
+    await page.locator(".inbox-btn").click();
+    const gone = page.locator(".inbox-recent li", { hasText: "Permanently deleted" }).first();
+    await gone.getByText("Aurora Watch", { exact: true }).waitFor();
+    if (await page.locator(".inbox-recent").getByText("aurora-watch", { exact: true }).count()) throw new Error("Recent names a deleted app by its id");
+    await page.keyboard.press("Escape");
     // Leave a page with no Schedules section: the next step's hash change to another tool's Info would find this one's first.
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -3152,6 +3171,18 @@ try {
     await sheetFold.locator("summary").focus();
     await page.keyboard.press("Space");
     await sheet.getByText(keeps, { exact: true }).waitFor();
+    // The count of GitHub's calls, and each one a line in the fold under it with its kind, from Official Apps' GitHub.
+    const gh = sheet.locator("li", { hasText: "Works with" });
+    await gh.getByText("Optional: 5 operations", { exact: true }).waitFor();
+    const ops = gh.locator("details", { has: page.getByText("Operations", { exact: true }) });
+    await ops.locator("summary").click();
+    // Each one by the first sentence of its description, as Info shows it, whole.
+    await ops.locator("li", { hasText: "List the issues in a repository, newest first." }).getByText("Read", { exact: true }).waitFor();
+    await ops.locator("li", { hasText: "Post an issue on hewntools/hewn as the GitHub account signed in for posting." }).getByText("Write", { exact: true }).waitFor();
+    // The words start at the same place on every line, whatever the tag.
+    const xs = await ops.locator("li .grow").evaluateAll((els: Element[]) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    if (new Set(xs).size !== 1) throw new Error(`the fold's lines start at ${xs.join(", ")}`);
+    if ((await ops.locator("li").count()) !== 5) throw new Error(`the fold lists ${await ops.locator("li").count()} operations`);
     await page.keyboard.press("Escape");
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").waitFor();
@@ -3232,8 +3263,10 @@ try {
     const saidNo = page.locator(".info-notice", { hasText: "Reaching api.example.com isn't allowed, so this app can't run." });
     await saidNo.waitFor();
     await page.locator(".pill.with-dot", { hasText: "not allowed" }).waitFor();
-    // Under Allowed to, the row says what it does, and "not allowed" is its state by Allow, with no dot.
-    await page.locator("li", { hasText: "Reach api.example.com" }).locator(".pill:not(.with-dot)", { hasText: "not allowed" }).waitFor();
+    // Under Allowed to, the row's line says "Not allowed" in plain words, by Allow, with no pill and no dot (#889).
+    const said = page.locator("li", { hasText: "Reach api.example.com" });
+    await said.locator(".sub", { hasText: /^Not allowed$/ }).waitFor();
+    if (await said.locator(".pill", { hasText: "not allowed" }).count()) throw new Error("a pill on the row after a no");
     await page.screenshot({ path: shot("said-no") });
     await saidNo.getByRole("button", { name: "Allow", exact: true }).click();
     await saidNo.waitFor({ state: "detached" });
@@ -3245,113 +3278,6 @@ try {
     await ready.waitFor({ state: "detached" });
     await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await ready.waitFor();
-  });
-
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
-    // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
-    // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
-    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
-    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
-      Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
-      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
-    });
-    // Its build's tests read the count only: a hitl call there would wait for nobody.
-    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
-    const installed = await sv.admin("install", { name: "Hitl Counter", purpose: "Counts, and asks first", dir, wait: true });
-    rmSync(dir, { recursive: true, force: true });
-    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
-    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-counter", operation: "get", input: {} })).result.count;
-    try {
-      await page.goto(`${web}/#/app/hitl-counter`);
-      const fr = page.frameLocator(".app-frame");
-      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
-      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
-      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
-      await page.waitForTimeout(500);
-      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page's own call");
-
-      // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
-      const client = new Client({ name: "e2e", version: "0" });
-      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
-      const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
-      await banner.waitFor({ timeout: 20_000 });
-      await banner.getByRole("button", { name: "Review" }).click();
-      const sheet = page.locator("dialog[open]", { hasText: "wants to increment" });
-      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
-      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
-      const r: any = await call;
-      if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
-
-      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
-      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
-      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
-      const agent = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
-      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "live" }));
-      try {
-        const parse = (x: any) => JSON.parse(x.content[0].text);
-        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
-        const files = pack.files
-          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
-        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
-        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
-      } finally {
-        await client.close();
-        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(agent.id)}`, "PUT", { approvalMode: "wait" }));
-      }
-      await page.goto(`${web}/#/app/hitl-counter`);
-      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
-      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
-      const yes = over.getByRole("button", { name: "Add one", exact: true });
-      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
-      // Hewn that asks.
-      await over.waitFor({ timeout: 20_000 });
-      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter went live without your approval\.$/).waitFor();
-      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
-      await over.getByRole("button", { name: "Cancel", exact: true }).click();
-      await over.waitFor({ state: "detached" });
-      if ((await count()) !== 1) throw new Error("Cancel ran the call");
-      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
-      // runner slow enough that the button is on before the press, that part is left out.)
-      await fr.getByRole("button", { name: "+1" }).click();
-      await over.waitFor({ timeout: 20_000 });
-      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
-      const box = await yes.boundingBox();
-      if (box && (await yes.isDisabled())) {
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await on.waitFor();
-        await page.mouse.up();
-        await page.waitForTimeout(400);
-        if (!(await over.isVisible()) || (await count()) !== 1) throw new Error("a press that went down while the button was off ran the call");
-      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
-      // Once on, the button runs the one call, and the page has its answer.
-      await on.waitFor();
-      await yes.click();
-      await over.waitFor({ state: "detached" });
-      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
-      if ((await count()) !== 2) throw new Error("the button didn't run the call");
-      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
-      await page.goto(`${web}/#/c/hitl-counter`);
-      const why = page.locator(".info-notice", { hasText: "went live without your approval." });
-      await why.waitFor();
-      await why.getByRole("button", { name: "OK this version…" }).click();
-      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
-      await why.waitFor({ state: "detached" });
-      await page.goto(`${web}/#/app/hitl-counter`);
-      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
-      await fr.getByRole("button", { name: "+1" }).click();
-      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
-      if ((await count()) !== 3) throw new Error("the page's press didn't run the call after OK this version");
-      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
-    } finally {
-      await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
-    }
   });
 
   await step("A widget whose app waits for your approval says so on Home, with Set it up to Info, and in Info's preview; once allowed, it draws (#653)", async () => {
@@ -3387,7 +3313,7 @@ try {
     }
   });
 
-  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore it brings it back (#653)", async () => {
+  await step("A widget whose app needs a connection you deleted names it, Info holds back the ask to it, and Restore brings it back (#653)", async () => {
     // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
     const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
@@ -3402,21 +3328,42 @@ try {
       await sv.admin("call", { method: "archive", args: ["e2e-telegram"] });
       await okJson("add widget", ownerApi("/home/widgets", "POST", { id: "telegram-streaks", widget: "today", size: "small" }));
       await page.goto(`${web}/#/c/telegram-streaks`);
-      // Info: the connection by its name (its icon's letters are in the text too), the line with Restore it, and no ask to
-      // allow for an app that isn't there.
-      const needs = page.locator(".info-notice", { hasText: /^Needs .*Spare Telegram connection\./ });
+      // Info: the connection by its name and its own glyph (#822: it was its letters), what happened to it with Restore,
+      // and no ask to allow for an app that isn't there.
+      const needs = page.locator(".info-notice", { hasText: /^The Spare Telegram connection was deleted\./ });
+      await needs.getByRole("button", { name: "Restore", exact: true }).waitFor();
       await needs.waitFor();
+      await needs.locator(".cap-ref .app-icon svg.glyph").waitFor();
       await page.locator(".info-head", { hasText: "Uses" }).getByText("Spare Telegram connection", { exact: true }).waitFor();
-      await page.getByText("Asked for once it's installed", { exact: true }).waitFor();
+      // The ask says what the operation does there, as it will once the connection is back (#822: it said Use).
+      const held = page.locator("li", { hasText: "The connection was deleted." });
+      await held.waitFor();
+      await held.getByRole("button", { name: "Restore", exact: true }).waitFor();
+      await held.getByText(/^Write to Spare Telegram connection$/).waitFor();
       if (await page.locator(".info-notice", { hasText: /Wants to|needs \d+ thing/ }).count()) throw new Error("Info asks to allow an app that isn't installed");
-      // Home: the same line, and Restore it brings the connection back, so the ask to it waits for your approval.
+      // Settings › Data: the deleted connection with its glyph (#828), and Delete forever asks for its id typed, as Start
+      // over does (#828: it asked for the name).
+      await page.goto(`${web}/#/settings/data`);
+      const deletedRow = page.locator(".setting", { hasText: "Spare Telegram" });
+      await deletedRow.locator(".app-icon svg.glyph").waitFor();
+      await deletedRow.getByRole("button", { name: "Delete forever…" }).click();
+      const forever = page.locator("dialog", { hasText: "forever?" });
+      await forever.getByText("Type e2e-telegram to confirm", { exact: true }).waitFor();
+      const typed = forever.getByRole("textbox", { name: "Type e2e-telegram to confirm" });
+      await typed.fill("Spare Telegram");
+      if (!(await forever.getByRole("button", { name: "Delete forever" }).isDisabled())) throw new Error("Delete forever is on with the name typed");
+      await typed.fill("e2e-telegram");
+      if (await forever.getByRole("button", { name: "Delete forever" }).isDisabled()) throw new Error("Delete forever is off with the id typed");
+      await forever.getByRole("button", { name: "Cancel" }).click();
+      await forever.waitFor({ state: "detached" });
+      // Home: what it needs, and Restore brings the connection back, so the ask to it waits for your approval.
       await page.goto(`${web}/#/`);
-      const tile = page.locator(".tile-widget", { hasText: /Needs .*Spare Telegram connection\./ });
+      const tile = page.locator(".tile-widget", { hasText: /Needs the .*Spare Telegram connection\./ });
       await tile.waitFor();
-      await tile.getByRole("button", { name: "Restore it", exact: true }).click();
+      await tile.getByRole("button", { name: "Restore", exact: true }).click();
       await page.locator(".toast", { hasText: "Restored" }).waitFor();
       await page.locator(".tile-widget", { hasText: "Waits for your approval." }).waitFor();
-      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore it left the connection deleted");
+      if (!(await okJson("apps", ownerApi("/capabilities"))).some((c: { id: string }) => c.id === "e2e-telegram")) throw new Error("Restore left the connection deleted");
     } finally {
       for (const id of ["telegram-streaks", "e2e-telegram"]) await ownerApi(`/capabilities/${id}`, "DELETE", { confirm: id }).catch(() => {});
       rmSync(root, { recursive: true, force: true });
@@ -10259,7 +10206,7 @@ export const operations = {
         const dark = url.searchParams.get("theme") === "dark";
         res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>A chat (stand-in)</title><body style="margin:0;padding:16px;background:${dark ? "#1f1f23" : "#f5f4f0"};color:${dark ? "#ddd" : "#222"};font:14px system-ui"><p style="margin:0 0 10px">Here is the widget:</p><div id="slot"></div><script>
           const q = new URLSearchParams(location.search);
-          window.log = { sizes: [], calls: [], first: null };
+          window.log = { sizes: [], calls: [], first: null, answered: 0 };
           const f = document.createElement("iframe");
           f.setAttribute("sandbox", "allow-scripts");
           f.style.cssText = "display:block;border:0;width:100%;height:40px";
@@ -10287,7 +10234,8 @@ export const operations = {
                 send({ method: "ui/notifications/tool-result", params: await call("widgets_show", { capabilityId: "chat-count", widget: "count" }) });
                 await new Promise((r) => setTimeout(r, 300));
               }
-              return void send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              send({ id: m.id, result: await call(m.params.name, m.params.arguments) });
+              log.answered++;
             }
           });
           document.getElementById("slot").append(f);
@@ -10406,7 +10354,20 @@ export const operations = {
             // A destructive one waits for the owner, in Hewn. Stopped there, the widget says so under its box and
             // nothing ran; allowed, it runs and the widget redraws.
             const decide = async (name: string) => {
+              // Once Hewn has the call waiting, loaded afresh: the Inbox asks as a page loads, then every 15 s, and a hash
+              // change alone waits for the next ask.
+              for (let i = 0; ; i++) {
+                const waiting = await page.evaluate(() =>
+                  fetch("/api/inbox", { headers: { "x-hewn-ui": "1" } })
+                    .then((r) => r.json())
+                    .then((x: { needs: { kind: string }[] }) => x.needs.some((n) => n.kind === "confirmation")),
+                );
+                if (waiting) break;
+                if (i >= 100) throw new Error(`${where}: the call never waited for the owner in Hewn's Inbox`);
+                await page.waitForTimeout(100);
+              }
               await page.goto(`${web}/#/accounts`);
+              await page.reload();
               const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
               await banner.waitFor({ timeout: 20_000 });
               await banner.getByRole("button", { name: "Review" }).click();
@@ -10450,7 +10411,9 @@ export const operations = {
             // And when a newer result comes in before the page's own call is answered, the answer is dropped: the newer stays.
             view = await open(`race&strip&${shown({ capabilityId: "chat-taps", widget: "list", size: "large" })}`);
             await view.locator("#w .jw .jw-value").waitFor({ timeout: 15_000 });
-            await p.waitForTimeout(1500);
+            // The page's own call answered (after the newer result), and a moment for the page to take that answer.
+            await p.waitForFunction(() => (window as any).log.answered > 0, null, { timeout: 10_000 });
+            await p.waitForTimeout(200);
             const raced = await view.evaluate(() => [document.querySelectorAll("#w .jw-own").length, !!document.querySelector("#w .jw .jw-value")]);
             if (JSON.stringify(raced) !== "[0,true]") throw new Error(`${where}: a page-made answer that came after a newer result left ${JSON.stringify(raced)}`);
 
@@ -10576,6 +10539,140 @@ export const operations = {
         if (passed) throw new Error(said);
         console.error(said);
       }
+    }
+  });
+
+
+  // Moved here from part 1, so the four parts take about the same time (each has its own timeout in ci.yml).
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823); after an agent's change in Auto Mode, Hewn's own sheet asks first over the page (#869)", async () => {
+    // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
+    // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "capability.json"), (m) => {
+      Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
+      Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
+    });
+    // Its build's tests read the count only: a hitl call there would wait for nobody.
+    writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "get", operation: "get", input: {}, expect: { count: 0 } }]));
+    const installed = await sv.admin("install", { name: "Hitl Counter", purpose: "Counts, and asks first", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const count = async () => (await sv.admin("invoke", { capabilityId: "hitl-counter", operation: "get", input: {} })).result.count;
+    try {
+      await page.goto(`${web}/#/app/hitl-counter`);
+      const fr = page.frameLocator(".app-frame");
+      await fr.locator("#n", { hasText: /^0$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^1$/ }).waitFor();
+      if ((await count()) !== 1) throw new Error("the page's press didn't run the call");
+      await page.waitForTimeout(500);
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page's own call");
+
+      // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
+      const client = new Client({ name: "e2e", version: "0" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      const sheet = page.locator("dialog[open]", { hasText: "wants to increment" });
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      const r: any = await call;
+      if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
+
+      // Allowed after the agent stopped waiting (about 25 seconds, #823): the allow runs it, once, as the owner saw it, and a
+      // toast says it ran. The agent's call again waits again.
+      const agent = new Client({ name: "e2e", version: "0" });
+      await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      if (!gaveUp.isError || !/don't call it again/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
+      if ((await count()) !== 1) throw new Error("the call ran before the allow");
+      await page.reload();
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
+      await page.locator(".toast", { hasText: /^Increment ran on\s*(HC)?\s*Hitl Counter$/ }).waitFor();
+      if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
+      await banner.waitFor({ state: "hidden", timeout: 20_000 });
+      const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      await again;
+      await agent.close();
+      if ((await count()) !== 2) throw new Error("the call again ran without a yes");
+
+      // An agent's change in Auto Mode goes live without the owner (#869): the page of that version doesn't act in the
+      // owner's name. Its +1 waits on Hewn's own sheet over the page, with the words of the operation; the button is
+      // off for a moment as it shows, Cancel runs nothing, and the button runs the one call.
+      const claudeCode = (await okJson("agents", ownerApi("/agents"))).find((a: { name: string }) => a.name.startsWith("Claude Code"));
+      await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
+      try {
+        const parse = (x: any) => JSON.parse(x.content[0].text);
+        const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-counter" } }));
+        const files = pack.files
+          .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+          .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+        const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+        const live = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
+        if (live.status !== "promoted") throw new Error(live.log?.join("\n") ?? JSON.stringify(live));
+      } finally {
+        await client.close();
+        await okJson("Checking required", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "wait" }));
+      }
+      // The page is there already, from the late allow: opened again, on the agent's version.
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await page.reload();
+      await fr.locator("#n", { hasText: /^2$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      const over = page.locator("dialog[open]", { hasText: "Add one to the count?" });
+      const yes = over.getByRole("button", { name: "Add one", exact: true });
+      // Cancel: nothing runs. The button is off as the sheet shows: the page chose when it opened. The sheet says why it's
+      // Hewn that asks.
+      await over.waitFor({ timeout: 20_000 });
+      await over.getByText(/^This version of\s*(HC)?\s*Hitl Counter has code from an agent that you haven't approved\.$/).waitFor();
+      if (!(await yes.isDisabled())) throw new Error("the sheet's button takes a press as it shows");
+      await over.getByRole("button", { name: "Cancel", exact: true }).click();
+      await over.waitFor({ state: "detached" });
+      if ((await count()) !== 2) throw new Error("Cancel ran the call");
+      // A press that went down while the button was off doesn't count when it's let go once the button is on. (On a
+      // runner slow enough that the button is on before the press, that part is left out.)
+      await fr.getByRole("button", { name: "+1" }).click();
+      await over.waitFor({ timeout: 20_000 });
+      const on = over.locator("button:not([disabled])", { hasText: "Add one" });
+      const box = await yes.boundingBox();
+      if (box && (await yes.isDisabled())) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await on.waitFor();
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if (!(await over.isVisible()) || (await count()) !== 2) throw new Error("a press that went down while the button was off ran the call");
+      } else console.log("  (the sheet's button was on before a press could go down: that check is left out)");
+      // Once on, the button runs the one call, and the page has its answer.
+      await on.waitFor();
+      await yes.click();
+      await over.waitFor({ state: "detached" });
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      if ((await count()) !== 3) throw new Error("the button didn't run the call");
+      // Info says why too, with OK this version: once the owner OKs it, the page's call runs at once again.
+      await page.goto(`${web}/#/c/hitl-counter`);
+      const why = page.locator(".info-notice", { hasText: "has code from an agent that you haven't approved." });
+      await why.waitFor();
+      await why.getByRole("button", { name: "OK this version…" }).click();
+      await page.locator("dialog[open]", { hasText: /Calls from the page of v\d+ that act in your name run without asking\./ }).getByRole("button", { name: "OK this version", exact: true }).click();
+      await why.waitFor({ state: "detached" });
+      await page.goto(`${web}/#/app/hitl-counter`);
+      await fr.locator("#n", { hasText: /^3$/ }).waitFor();
+      await fr.getByRole("button", { name: "+1" }).click();
+      await fr.locator("#n", { hasText: /^4$/ }).waitFor();
+      if ((await count()) !== 4) throw new Error("the page's press didn't run the call after OK this version");
+      if (await page.locator("dialog[open]").count()) throw new Error("Hewn drew a sheet over the page after OK this version");
+    } finally {
+      await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }
   });
 
@@ -10995,6 +11092,29 @@ export const operations = {
     for (let i = 0; i < 120; i++, await page.waitForTimeout(250)) if (!["waiting", "open", "building", "validating"].includes((await sv.admin("call", { method: "getBuild", args: [id] })).result.status)) return;
     throw new Error(`build ${id} still running`);
   };
+  await step("the Inbox's Claude Code sign-in row: the fact and where to run the command a line each, the command to copy under them, read whole by a screen reader", async () => {
+    const INBOX = /\/api\/inbox(\?.*)?$/;
+    await page.route(INBOX, async (route: any) => {
+      try {
+        const r = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...r, needs: [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", command: "hewn builder sign-in claude" }, ...r.needs.filter((n: any) => n.kind !== "builder-sign-in")] } });
+      } catch {}
+    });
+    try {
+      await page.goto(`${web}/#/`);
+      await page.locator(".inbox-btn").click();
+      const row = page.locator(".inbox-row", { hasText: "Run this once" });
+      const lines = await row.locator(".stack-sm > span").allTextContents();
+      if (lines.join("|") !== "Claude Code is not signed in.|Run this once in a terminal on the machine that runs Hewn:") throw new Error(`the row's lines read ${lines.join(" | ")}`);
+      if ((await row.locator(".command-block > span").textContent()) !== "hewn builder sign-in claude") throw new Error("the row's command block");
+      const label = await row.getAttribute("aria-label");
+      if (label !== "Claude Code: Claude Code is not signed in. Run this once in a terminal on the machine that runs Hewn. Open") throw new Error(`the row reads aloud as ${label}`);
+      await page.keyboard.press("Escape");
+    } finally {
+      await page.unroute(INBOX);
+    }
+  });
+
   await step("a change goes with the model on its box's chip, even if another tab changed the setting; looked at again, the chip shows the setting (#111)", async () => {
     const models = (m: Record<string, string>) => ({ builder: { claude: m }, intake: { claude: m } });
     await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
@@ -11010,6 +11130,8 @@ export const operations = {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await newChip.getByText(/Opus/).waitFor({ timeout: 5000 });
       if (await newChip.getByText(/high/).count()) throw new Error("the chip kept the old effort");
+      // No effort set: the model alone, in the same sentence.
+      if ((await newChip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Opus") throw new Error(`the chip reads ${await newChip.innerText()}`);
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
       await page.goto(`${web}/#/run/reading-list?change=1`);
       const chip = page.locator(".drawer .model-chip");
@@ -11890,10 +12012,20 @@ export const operations = {
       await deny.waitFor();
       await sheet.getByText("What it says first", { exact: true }).waitFor();
       await deny.click();
-      const said = page.locator(".toast", { hasText: /Said no to it, and .*runs once you set what it says first\./ });
+      // One fact, the no: the Set… row and its dot say what's left.
+      // The tool named is whichever other one this part installed first (Link Counter in part 4, not always Reading List).
+      const said = page.locator(".toast", { hasText: new RegExp(`Maybe Counter may not (write to|read|change) .*${other.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.$`) });
       await said.waitFor();
       const text = await said.innerText();
-      if (!text.includes("runs once you set what it says first.") || text.includes("won't run")) throw new Error(`the toast says: ${text}`);
+      if (/won't run|runs once/.test(text)) throw new Error(`the toast says: ${text}`);
+      // Every grant can be revoked, model access too (#827): Info's model row has Revoke beside its tier.
+      await page.goto(`${web}/#/c/maybe-counter`);
+      const modelRow = page.locator("li", { has: page.getByText("Use a model", { exact: true }) });
+      await modelRow.locator(".tier-select").waitFor();
+      await modelRow.getByRole("button", { name: "Revoke", exact: true }).click();
+      await page.locator(".toast", { hasText: "Revoked model access" }).waitFor();
+      const after = (await okJson("maybe-counter", ownerApi("/capabilities/maybe-counter"))).status;
+      if (!after.pendingGrants.includes(modelGrant)) throw new Error(`Revoke left model access allowed: ${JSON.stringify(after.pendingGrants)}`);
     } finally {
       await page.unroute(MODELS);
       // Gone again: later steps count Home's tiles and the Inbox's rows.
