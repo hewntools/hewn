@@ -3,7 +3,7 @@
   "tags": [
     "Reading"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -28,6 +28,11 @@
     {
       "version": 5,
       "line": "A book you're reading shows the page as the big number, which saves as you leave it, and a finished book can get a new ISBN",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "A page saved on one card leaves the other cards as they were",
       "date": "2026-12-28"
     }
   ],
