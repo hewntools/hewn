@@ -761,7 +761,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === "string")) throw new PlatformError("invalid_request", "ids: the calls to allow, a list of their ids");
       return platform.approveConfirmations(owner, ids);
     }
-    if (id && method === "POST") return platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
+    if (id && method === "POST") {
+      // A hitl call allowed after it stopped waiting runs now: its result, or why it failed, comes back (`ran`).
+      const r = platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
+      return r.ran ? { ok: true, ran: await r.ran } : r;
+    }
     return confirmationsOf(platform, owner);
   }
 
@@ -2101,13 +2105,23 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
-    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}) });
+    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}), ...(typeof e.data?.name === "string" ? { name: e.data.name } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
     items.push({ kind: "grant", at: g.at, capabilityId: g.capabilityId, actor: g.actor, outcome: g.action, grant: g.grant });
   }
   for (const e of platform.registry.authorityEvents(1000)) {
     items.push({ kind: "authority", at: e.at, capabilityId: e.capabilityId ?? "", actor: e.actor, outcome: e.action, subject: e.subject, detail: e.detail });
+  }
+  // An app deleted since is named as it was then (its delete or purge line keeps the name), never by its id, on every
+  // row about it (#822). A delete or purge line names the app it was about, even once another app has the same id.
+  const kept = new Map<string, string>();
+  for (const i of [...items].sort((a, b) => a.at.localeCompare(b.at))) if (i.kind === "lifecycle" && typeof i.name === "string" && i.capabilityId) kept.set(i.capabilityId, i.name);
+  for (const i of items) {
+    if (!i.capabilityId || typeof i.name === "string") continue;
+    const live = platform.registry.getCapability(i.capabilityId);
+    const name = kept.get(i.capabilityId);
+    if (name && (!live || live.archivedAt)) i.name = name;
   }
   const filtered = items
     .filter((i) => (!q.kinds?.length || q.kinds.includes(i.kind)) && (!q.capability || i.capabilityId === q.capability) && (!q.agent || actorIs(i.actor, q.agent) || (i.kind === "authority" && i.subject === q.agent)) && (!q.before || i.at < q.before))

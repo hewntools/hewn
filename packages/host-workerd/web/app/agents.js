@@ -585,8 +585,21 @@ async function confirmationSheet(c) {
   tick();
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
-    await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
-    toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
+    const r = await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
+    // A hitl call whose caller stopped waiting ran on this allow: how it went, as Activity has it.
+    if (r?.ran) {
+      // It stopped at a call of its own that waits for the owner: what waits now, named as its Inbox row is, with Review.
+      const w = r.ran.waiting;
+      if (w) {
+        const wCap = (await caps().catch(() => new Map())).get(w.capabilityId) ?? { id: w.capabilityId, name: w.capabilityId };
+        const review = async () => {
+          const next = (await api("/confirmations")).find((x) => x.id === w.id);
+          if (next) await confirmationSheet(next);
+        };
+        toast([opWords(w.operation.split("@")[0]), " in ", capRef(wCap, w.capabilityId), " waits for you"], { dot: "warn", ms: Infinity, dismiss: true, action: ["Review", review] });
+      } else if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: Infinity, dismiss: true });
+      else toast([opWords(op), " ran on ", capRef(cap, c.capabilityId)]);
+    } else toast(approve ? (asker ? `${who} may run it now` : "The call runs now") : "Stopped it");
     pollInbox();
     close(approve);
   };

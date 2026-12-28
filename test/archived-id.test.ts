@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
-import { answerProof, installSeed, SEED, setup } from "./helpers.ts";
+import { answerProof, installSeed, SEED, serve, setup } from "./helpers.ts";
 
 test("the core: a deleted tool's name is free, its id isn't: a new one of its name takes the next id, one on its id is refused", async () => {
   const t = setup();
@@ -109,10 +109,54 @@ test("a tool deleted for good leaves Home: installed again under its id, it star
     assert.equal(stored().length, 4);
     await t.platform.purge(USER, "running-log", "running-log");
     assert.deepEqual(stored(), [{ type: "folder", key: "f1", name: "Sport", ids: ["other"] }, { type: "icon", id: "other" }]);
+    // Each line keeps the name it had, for Recent and Activity to name it by once it's gone (#822).
+    const kept = t.platform.registry.lifecycleEvents().filter((e) => e.capabilityId === "running-log" && (e.action === "delete" || e.action === "purge"));
+    assert.deepEqual(kept.map((e) => [e.action, e.data?.name]).sort(), [["delete", "Running Log"], ["purge", "Running Log"]]);
     const again = await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" })).buildId);
     assert.equal(again.capabilityId, "running-log");
     assert.deepEqual(t.platform.homeLayout(USER).filter((e) => e.type === "widget"), []);
   } finally {
+    t.cleanup();
+  }
+});
+
+test("Activity names a deleted app as it was, on every row about it, and a delete line keeps its own name once the id is used again (#822)", async () => {
+  const t = setup();
+  let server: Server | undefined;
+  try {
+    await installSeed(t.platform);
+    const { bundle } = await t.platform.shareBundle(USER, "running-log");
+    t.platform.rename(USER, "running-log", "My runs");
+    t.platform.registry.insertBuild({ id: "b-old", capabilityId: "running-log", kind: "modify", request: { request: "x" }, requestedBy: "user", baseVersion: 1, builder: "script" });
+    t.platform.registry.updateBuild("b-old", { status: "failed", log: ["FAILED: x"] });
+    server = await serve(t.platform, t.home);
+    const port = (server.address() as AddressInfo).port;
+    const get = (path: string, cookie = "") =>
+      new Promise<{ headers: Record<string, any>; body: string }>((res, rej) => {
+        const r = request({ host: "127.0.0.1", port, path, headers: { host: `hewn.localhost:${port}`, "x-hewn-ui": "1", cookie } }, (m) => {
+          let body = "";
+          m.on("data", (d) => (body += d));
+          m.on("end", () => res({ headers: m.headers, body }));
+        });
+        r.on("error", rej);
+        r.end();
+      });
+    const cookie = String((await get(`/auth?ticket=${t.platform.createWebTicket(USER)}`)).headers["set-cookie"]).split(";")[0];
+    const items = async (q = "") => JSON.parse((await get(`/api/activity?limit=100${q}`, cookie)).body).items as { kind: string; outcome: string; capabilityId: string; name?: string }[];
+    const was = t.platform.registry.getCapability("running-log")!;
+    const name = was.displayName ?? was.name;
+    t.platform.archive(USER, "running-log");
+    // Deleted: its other rows are named from its delete line, in the Builds view too, where no delete line is listed.
+    assert.equal((await items("&kinds=build")).find((i) => i.kind === "build" && i.capabilityId === "running-log")?.name, name);
+    await t.platform.purge(USER, "running-log", "running-log");
+    // Installed again under its id: the new one is named by its own name (no name on its rows), the purge line by the old one.
+    await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Running Log" })).buildId);
+    const now = await items();
+    assert.equal(now.find((i) => i.kind === "lifecycle" && i.outcome === "purge")?.name, name);
+    assert.ok(now.some((i) => i.kind === "build" && i.capabilityId === "running-log"));
+    assert.ok(now.filter((i) => i.kind === "build" && i.capabilityId === "running-log").every((i) => i.name === undefined), "the live one is named by its own name");
+  } finally {
+    if (server) await new Promise((r) => server!.close(r));
     t.cleanup();
   }
 });
