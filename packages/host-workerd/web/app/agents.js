@@ -453,7 +453,7 @@ function agentSheet(a, all) {
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
-                put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+                put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
               };
               draw();
               return h("div", { class: "stack-xs" }, toggle, line);
@@ -536,7 +536,7 @@ async function agentRequestSheet(p, { inline } = {}) {
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
-            put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+            put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
           };
           draw();
           return [toggle, line];
