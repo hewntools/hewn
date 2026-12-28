@@ -294,6 +294,41 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await b.close();
     }
   });
+
+  test("a secret with its own sign-in keeps the mark on its row, beside Sign in…", async () => {
+    const dir4 = mkdtempSync(join(tmpdir(), "hewn-own-sign-in-"));
+    cpSync(join(FIXTURES, "site-connection"), dir4, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir4, "capability.json"), "utf8"));
+    const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
+    const secrets = m.requires.secrets.map((x: any) => ({ ...x, signIn: true, operations: [...(x.operations ?? []), "connect@1"] }));
+    writeFileSync(join(dir4, "capability.json"), JSON.stringify({ ...m, id: "own-sign-in", name: "Own Sign In", abi: "2.9", operations: [...m.operations, connect], requires: { ...m.requires, secrets } }));
+    const src = readFileSync(join(dir4, "src", "index.ts"), "utf8");
+    writeFileSync(join(dir4, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
+    // A secret signed in for gets no test value, so the health test (which needs one) goes.
+    const tests = join(dir4, "tests", "cases.json");
+    writeFileSync(tests, JSON.stringify(JSON.parse(readFileSync(tests, "utf8")).filter((x: { operation: string }) => x.operation !== "health")));
+    await installFrom(t.platform, dir4);
+    rmSync(dir4, { recursive: true, force: true });
+    t.platform.setConfig(USER, "own-sign-in", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "own-sign-in");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/own-sign-in`, 1000);
+      await page.eval<any>(read);
+      const row = rowWith("Own Sign In secret");
+      assert.equal(
+        await page.eval<string>(`(() => { const li = ${row}; const sub = li.querySelector(".sub"); return [!!li.querySelector(":scope > .dot.warn"), sub.textContent, sub.classList.contains("warn-text"), li.querySelector("button")?.textContent].join(" | "); })()`),
+        "true | Not signed in | true | Sign in…",
+      );
+      assert.equal(await page.eval<number>(`[...document.querySelectorAll(".list > li")].filter((li) => li.querySelector(".grow > span")?.textContent === "Sign-in").length`), 0, "no Settings › Sign-in row");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
 });
 
 describe("Connections' word for a connection the service refused", () => {

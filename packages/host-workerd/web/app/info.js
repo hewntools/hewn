@@ -785,8 +785,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
     // A setting with nothing stored is marked: a warn dot by its name and "Not set yet" under its box, a status (Needs
     // setup in the head names nothing). A suggested value in the box isn't stored, so it's marked too, as "Not saved
-    // yet" (the box isn't empty), until the box is left: then it's saved, the page is drawn again, and the mark goes. A marked box has no placeholder: the example in
-    // its description read as a value. (A site setting whose stored value isn't a host is missing as well, but it has a
+    // yet" (the box isn't empty), until the box is left: then it's saved, the page is drawn again, and the mark goes.
+    // A marked box has no placeholder: the example in its description read as a value. (A site setting whose stored value isn't a host is missing as well, but it has a
     // value, so it isn't marked "Not set yet".) Named as the Allow sheet names it (its description without its
     // example), never by the variable.
     const missing = cap.status.missingConfig.includes(x.name);
@@ -832,7 +832,7 @@ async function connectionPage(c, cap, all, agents, calls) {
       "Settings",
       [
         // Where the owner signs in, so where a missing sign-in is marked (the secrets it fills, under Allowed to, aren't).
-        signIn && h("ul", { class: "list" }, h("li", {}, missingSecrets.size > 0 && h("span", { class: "dot warn" }), h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: missingSecrets.size ? "sub warn-text" : "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
+        signIn && h("ul", { class: "list" }, h("li", {}, missingSecrets.size > 0 && h("span", { class: "dot warn", "aria-hidden": "true" }), h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: missingSecrets.size ? "sub warn-text" : "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
         config.length > 0 && h("div", { class: "form-grid" }, config.map(box)),
       ],
       { order: 4 },
