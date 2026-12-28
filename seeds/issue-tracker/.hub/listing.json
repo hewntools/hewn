@@ -4,7 +4,7 @@
     "Code",
     "Work"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "The update from v2 no longer fails",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Refresh sits in the foot and reads Reading… while GitHub is read, and a read that fails says why above the lists, with Go to GitHub connection",
       "date": "2026-12-28"
     }
   ],

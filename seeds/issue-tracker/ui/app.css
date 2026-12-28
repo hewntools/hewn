@@ -36,8 +36,15 @@
 .follow { display: flex; gap: 8px; }
 .follow input { flex: 1; min-width: 0; }
 #follow-error { margin-top: var(--s2); }
-.fetched { margin: var(--s2) 0 0; font-size: var(--fs-xs); color: var(--danger); }
-.follow #refresh { color: var(--teal); }
+/* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Refresh on the right; a long line wraps above it. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.foot > button { margin-left: auto; }
+/* A failed read: the reason, then Try again and Go to the connection, on one row; stacked full width on a phone. */
+#fetch-error { align-items: center; margin-top: var(--s4); }
+#fetch-error > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+#fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
+#fetch-error .go-connection { display: inline-flex; align-items: center; gap: 4px; }
 #load-error { margin-top: var(--s4); }
 
 /* ---------- The lists ---------- */
@@ -124,9 +131,9 @@ dialog.confirm .actions { display: flex; gap: 8px; justify-content: flex-end; ma
 
 @media (max-width: 600px) {
   .page { padding-top: var(--s5); }
-  /* On a phone Refresh goes on its own line, under Follow: the box keeps its width. */
-  .follow { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .follow #refresh { grid-column: 2; justify-self: end; }
+  #fetch-error { flex-wrap: wrap; }
+  #fetch-error > p { flex: 1 1 calc(100% - 20px); }
+  #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
   .big { font-size: 52px; }
   .seen, .gh { min-height: 40px; }
   .seen { width: 40px; }

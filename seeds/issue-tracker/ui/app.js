@@ -100,11 +100,39 @@
     $("count").textContent = unfetched() ? "–" : String(n);
     $("count-word").textContent = n === 1 ? "needs you" : "need you";
     $("hero").classList.toggle("calm", n === 0 && !unread);
-    const failed = state.follows.filter((x) => x.error && !x.unread).length;
-    $("refresh").hidden = state.follows.length === 0;
-    // Unchecked mentions are said once, in Needs you, below.
-    $("fetched").hidden = !failed;
-    $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : "";
+    // Unchecked mentions are said once, in Needs you, below: they aren't a read that failed.
+    const failed = state.follows.filter((x) => x.error && !x.unread);
+    const reasons = [...new Set(failed.map((x) => x.error))];
+    // One reason for all that failed is said as it is (it says what to do); several, by how many follows weren't read.
+    if (!readFailed) fetchFailed(!failed.length ? "" : reasons.length === 1 ? reasons[0] : `${plural(failed.length, "follow")} couldn't be read from GitHub.`);
+    $("foot").hidden = state.follows.length === 0;
+    // Only a line that needs you: a read older than a day (Issue Tracker has no schedule of its own).
+    const last = lastRead();
+    $("fetched").textContent = last && Date.now() - last > STALE_MS ? `GitHub read ${ago(last)}.` : "";
+  }
+
+  /** How long after a read GitHub is read again on open, and the line says when it was: a day, with no schedule to go by. */
+  const STALE_MS = 24 * 3600 * 1000;
+  /** When GitHub was last read, by the follow read most recently; null before any. */
+  const lastRead = () => Math.max(0, ...state.follows.map((x) => (x.refreshed_at ? new Date(x.refreshed_at).getTime() : 0))) || null;
+  function ago(at) {
+    const min = Math.round((Date.now() - new Date(at).getTime()) / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    return h < 24 ? `${h} h ago` : `on ${fmtWhen.format(new Date(at))}`;
+  }
+
+  /** A read that failed as a whole (the call itself), shown until the next read: it stands over what the follows say. */
+  let readFailed = false;
+  /** The notice above the lists for a failed read, by hand or on its own (none for ""): what was read last stays under it. */
+  function fetchFailed(line) {
+    $("fetch-error").hidden = !line;
+    $("fetch-error-text").textContent = line;
+    sayNamed($("fetch-error-text"), line);
+    $("fetch-error").classList.toggle("named", !!window.hewnCapRef && line.includes("GitHub"));
+    const go = $("go-connection");
+    if (window.hewnCapRef && !go.querySelector(".cap-ref")) go.replaceChildren("Go to ", window.hewnCapRef("GitHub", GITHUB), " connection");
   }
 
   const bars = (p) => `<span class="pri" title="${p ? `${WORD[p]} priority` : ""}" aria-label="${p ? `${WORD[p]} priority` : ""}">${LEVELS.map((_, k) => `<i class="${k <= LEVELS.indexOf(p) ? "on" : ""}"></i>`).join("")}</span>`;
@@ -163,7 +191,7 @@
     if (state.follows.length === 0) {
       html = '<div class="first-run"><strong>Nothing followed yet</strong>Follow a repository, an issue or a pull request to see what needs you.</div>';
     } else if (unfetched()) {
-      html = '<div class="first-run"><strong>Not fetched yet</strong>Refresh to fetch what you follow from GitHub.</div>';
+      html = '<div class="first-run"><strong>Not read from GitHub yet.</strong></div>';
     } else {
       html += '<h2 class="sec">Needs you</h2>';
       html += state.needs.length
@@ -347,22 +375,22 @@
   $("retry").addEventListener("click", load);
 
   let fetching = false;
+  /** A read of GitHub: Refresh reads Reading… meanwhile, and nothing else moves; a failure is the notice, never a toast. */
   async function refresh() {
     if (fetching) return;
     fetching = true;
     const b = $("refresh");
-    b.textContent = "Fetching…";
+    b.textContent = "Reading…";
     b.disabled = true;
     const r = await call("refresh", {});
     fetching = false;
     b.textContent = "Refresh";
     b.disabled = false;
-    if (r.error) return toast(r.error);
+    readFailed = !!r.error;
+    if (r.error) return fetchFailed(r.error);
     await load();
-    // As the page counts them: a follow whose mentions weren't checked isn't one that couldn't be fetched.
-    const failed = state.follows.filter((x) => x.error && !x.unread).length;
-    if (failed) toast(`${plural(failed, "follow")} couldn't be fetched: see Following.`);
   }
+  $("fetch-retry").addEventListener("click", refresh);
 
   async function unfollow(repo, number) {
     const what = number ? `${repo}#${number}` : repo;
@@ -424,5 +452,10 @@
   }
   window.addEventListener("hashchange", fromHash);
 
-  load().then(fromHash);
+  // On open: GitHub is read quietly when what's followed was read longer ago than a day, or not yet.
+  load().then(async () => {
+    fromHash();
+    const last = lastRead();
+    if (state.follows.length && (last === null || Date.now() - last > STALE_MS)) await refresh();
+  });
 })();
