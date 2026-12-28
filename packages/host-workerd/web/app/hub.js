@@ -49,9 +49,10 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themedImag
 function needsLine(c, modelReady, names) {
   const uses = [c.needs.model && "a model", ...(c.needs.tools ?? []).map((id) => toolRef(id, names))].filter(Boolean);
   const works = (c.worksWith ?? []).map((id) => toolRef(id, names));
-  // One sentence for what it uses and works with, and the model's setup on its own line, in amber.
-  const line = uses.length > 0 ? ["Uses ", refList(uses, works.length > 0 ? "," : "."), works.length > 0 ? [" and works with ", refList(works, ".")] : null] : works.length > 0 ? ["Works with ", refList(works, ".")] : null;
-  return [line && h("div", { class: "small hub-needs" }, line), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
+  // One line for what it uses and one for what it works with, the names side by side with their glyphs (no commas), and
+  // the model's setup on its own line, in amber.
+  const line = (lead, refs) => refs.length > 0 && h("div", { class: "small hub-needs" }, lead, refs.flatMap((r, i) => [i ? " " : null, r]).filter(Boolean), ".");
+  return [line("Uses ", uses), line("Works with ", works), c.needs.model && !modelReady && h("div", { class: "small hub-needs warn-text" }, "You set up the model after install.")];
 }
 
 /** A secret's tile: amber, with a key's 5×5 glyph (the page's card's, at 40 px). */

@@ -176,8 +176,10 @@ function activityRow(g, all, showCap) {
       agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
       agent_capabilities: () => {
         if (g.detail === "*") return on(`${subject} sees every app`);
-        const names = (g.detail ?? "").split(" ").filter(Boolean).map((id) => all.get(id)?.name ?? id);
-        return on(names.length ? `${subject} sees only ${names.join(", ")}` : `${subject} sees no apps`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
