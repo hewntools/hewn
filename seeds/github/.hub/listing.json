@@ -1,5 +1,5 @@
 {
-  "line": "Follow issues and pull requests in your repositories.",
+  "line": "Connect your GitHub repositories to Hewn.",
   "tags": [
     "Connection",
     "Code"
@@ -23,7 +23,7 @@
     }
   ],
   "summary": {
-    "message": "Follow issues and pull requests in your repositories.",
+    "message": "Connect your GitHub repositories to Hewn.",
     "keeps": "Your secret is kept in the secret store.",
     "reaches": "Requests go to GitHub's API (api.github.com) with your secret, to read issues and the account it belongs to, and with the secret for posting to github.com to sign in and renew it, and to api.github.com to post an issue on hewntools/hewn.",
     "findings": [

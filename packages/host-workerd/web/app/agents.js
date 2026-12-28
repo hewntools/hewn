@@ -460,7 +460,7 @@ function agentSheet(a, all) {
               const line = h("div", { class: "small muted" });
               const draw = () => {
                 put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
-                put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+                put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
               };
               draw();
               return h("div", { class: "stack-xs" }, toggle, line);
@@ -543,7 +543,7 @@ async function agentRequestSheet(p, { inline } = {}) {
           const line = h("div", { class: "small muted" });
           const draw = () => {
             put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
-            put(line, APPROVAL.find(([m]) => m === mode)[2].join(" "));
+            put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
           };
           draw();
           return [toggle, line];
@@ -611,7 +611,7 @@ async function confirmationSheet(c) {
     icon: agentTile(c.agentId, who, 48),
     title: asker ? `${who} wants to ${words}` : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag()], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
     extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",

@@ -1,19 +1,24 @@
 {
-  "line": "Use posts from your Ghost site in your apps and agents, and have them write drafts for you to finish.",
+  "line": "Connect your Ghost site to Hewn.",
   "tags": [
     "Connection",
     "Writing"
   ],
-  "version": 1,
+  "version": 2,
   "versions": [
     {
       "version": 1,
       "line": "Lists posts, reads one, writes drafts",
       "date": "2026-12-26"
+    },
+    {
+      "version": 2,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Use posts from your Ghost site in your apps and agents, and have them write drafts for you to finish.",
+    "message": "Connect your Ghost site to Hewn.",
     "keeps": "Nothing, since the secret is kept apart from app data and the site address is a setting.",
     "reaches": "Requests go only to your site address, with a five-minute token made from the secret, to read posts and create drafts.",
     "findings": [

@@ -328,16 +328,18 @@ async function infoPage(id) {
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653).
     if (isPending && toGone(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, "Asked for once it's installed")));
     let actions;
-    // Two buttons in one group: on a phone they go on a line of their own under the text, which keeps the row's width.
-    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
+    // Deny and Allow in one group (after a no: "not allowed" and Allow): on a phone they go on a line of their own under the
+    // text, which keeps the row's width.
+    if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else if (isPending) actions = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, i.kind === "secret" ? "Set…" : "Allow…");
     else if (i.kind === "secret") actions = h("button", { class: "sm ghost", onclick: (e) => replaceSecret(i, e.currentTarget) }, "Replace");
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
-    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771), then whether you said no.
+    // One sentence: an optional ask as "Optional: <what it does>" (as the Allow sheet says it, #771). A no shows as the row's
+    // state, a neutral "not allowed" by Allow with no dot (as the notice above says it), not in this line.
     const what = (i.kind === "capability" ? opSummary(i) : i.kind === "secret" && i.description ? summaryOf(i.description) : "")?.replace(/\.$/, "") ?? "";
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
-    const sub = isPending && denied(i) ? (base ? `${base}, and you said no` : "You said no") : base || null;
+    const sub = base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
     return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret" && !x.secretLabel).map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
   };
@@ -380,7 +382,8 @@ async function infoPage(id) {
     const subEl = h("span", { class: "sub" }, sub);
     let control;
     if (isPending && needsKey) control = h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set up…");
-    else if (isPending) control = [!denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow")];
+    // A model said no to shows it as the other rows do: a neutral "not allowed" by Allow, with no dot.
+    else if (isPending) control = h("span", { class: "row-buttons" }, denied(i) ? h("span", { class: "pill" }, "not allowed") : h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
     else {
       const PIN = "pin";
       const prov = m?.providers?.find((p) => p.id === m.provider);

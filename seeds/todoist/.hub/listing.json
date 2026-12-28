@@ -1,10 +1,10 @@
 {
-  "line": "Read your Todoist tasks, tick them off and add new ones.",
+  "line": "Connect your Todoist tasks to Hewn.",
   "tags": [
     "Connection",
     "Daily"
   ],
-  "version": 2,
+  "version": 3,
   "versions": [
     {
       "version": 1,
@@ -15,10 +15,15 @@
       "version": 2,
       "line": "Reopen a task ticked off, and setup steps for the Todoist secret",
       "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
-    "message": "Read your Todoist tasks, tick them off and add new ones.",
+    "message": "Connect your Todoist tasks to Hewn.",
     "keeps": "Your secret is kept in the secret store.",
     "reaches": "Requests go to Todoist's API (api.todoist.com) with your secret, to read tasks and projects, complete a task and add one.",
     "findings": [

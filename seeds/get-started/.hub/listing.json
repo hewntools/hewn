@@ -1,5 +1,5 @@
 {
-  "line": "Set up Hewn and start using your first app",
+  "line": "Set up Hewn one step at a time.",
   "tags": [
     "Setup"
   ],
@@ -27,7 +27,7 @@
     }
   ],
   "summary": {
-    "message": "Set up Hewn and start using your first app.",
+    "message": "Set up Hewn one step at a time.",
     "keeps": "",
     "reaches": "",
     "findings": [

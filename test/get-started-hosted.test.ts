@@ -154,9 +154,9 @@ describe("Get started on a hosted Hewn (#491)", () => {
     try {
       await settle();
       assert.deepEqual(await cards(p), [
-        "habits: Habits Installed Check off a few daily habits and keep your streaks going. Official Open",
-        "plant-log: Plant Log Water, feed, photos and what's due Official Installing",
-        "reading-list: Reading List Books you're reading, and how far in Official Install",
+        "habits: Habits Installed Keep a streak going on a few daily habits. Official Open",
+        "plant-log: Plant Log See which houseplants need water today. Official Installing",
+        "reading-list: Reading List Keep track of the books you're reading. Official Install",
       ]);
     } finally {
       await p.close();
