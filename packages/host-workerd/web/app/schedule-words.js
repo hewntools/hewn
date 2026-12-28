@@ -8,16 +8,16 @@ export const opWords = (op = "") => {
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
 
-/**
- * A schedule row in the Inbox, one sentence: "Codex wants to run Fetch tonight daily at 6:00 PM", and one that
- * stopped, "Fetch tonight stopped running daily at 6:00 PM after 3 failures in a row". The operation as its name reads,
- * the cadence as this browser writes a time (a cron one as written). Any other row as it came.
- */
 /** "every hour", "daily at 6:00 PM", "weekdays at 7:00 AM"; a cron one that reads as none of them, quoted. */
 export const whenWords = (cadence, locale) => {
   const w = cadenceWords(cadence, locale);
   return w === "hourly" ? "every hour" : w === String(cadence ?? "").trim() ? `on “${w}”` : w;
 };
+/**
+ * A schedule row in the Inbox, one sentence: "Codex wants to run Fetch tonight daily at 6:00 PM", and one that
+ * stopped, "Fetch tonight stopped running daily at 6:00 PM after 3 failures in a row". The operation as its name reads,
+ * the cadence as this browser writes a time (a cron one as written). Any other row as it came.
+ */
 export const scheduleDetail = (n, locale) => {
   if (n.kind !== "schedule" || !n.operation) return n.detail;
   const when = whenWords(n.cadence, locale);

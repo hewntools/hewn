@@ -44,7 +44,7 @@ test("a schedule's cadence in words, in a US and a European browser", () => {
   assert.equal(cadenceWords("hourly", "en-GB"), "hourly");
 });
 
-test("a cron cadence an agent asks for, in words when it reads as one of the usual kinds (smoke round 2, B10)", () => {
+test("a cron cadence an agent asks for, in words when it reads as one of the usual kinds (B10)", () => {
   const cases: [string, string][] = [
     ["0 7 * * 1-5", "weekdays at 7:00 AM"],
     ["30 18 * * *", "daily at 6:30 PM"],
@@ -60,9 +60,14 @@ test("a cron cadence an agent asks for, in words when it reads as one of the usu
     ["0 * * * *", "hourly"],
     ["5 * * * *", "every hour at 5 past"],
     ["0 */2 * * *", "every 2 hours"],
+    ["*/1 * * * *", "every minute"],
+    ["0 */1 * * *", "hourly"],
+    ["0 9 * * 7-7", "weekly on Sunday at 9:00 AM"],
+    ["0 9 * * 5-7", "on Friday, Saturday and Sunday at 9:00 AM"],
   ];
   for (const [cron, words] of cases) assert.equal(us(cadenceWords(cron, "en-US")), words, cron);
   assert.equal(cadenceWords("0 7 * * 1-5", "en-GB"), "weekdays at 07:00");
-  // Anything else as it is written: a month, a day of the month and of the week together, a range of hours.
-  for (const cron of ["0 9 1 1 *", "0 9 1 * 1", "0 9-17 * * *", "not a cadence"]) assert.equal(cadenceWords(cron, "en-US"), cron);
+  // Anything else as it is written: a month, a day of the month and of the week together, a range of hours, and a step
+  // that doesn't divide the hour or the day (*/45 runs at :00 and :45), or hours stepped at a minute past.
+  for (const cron of ["0 9 1 1 *", "0 9 1 * 1", "0 9-17 * * *", "not a cadence", "*/45 * * * *", "*/7 * * * *", "*/0 * * * *", "0 */5 * * *", "30 */2 * * *"]) assert.equal(cadenceWords(cron, "en-US"), cron);
 });

@@ -11,12 +11,13 @@ import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "
 import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, settled } from "./install-wait.js";
-/** How long an install from Get started is looked at for going live, to take Get started on past its door. */
-const READY_WAIT_MS = 15 * 60_000;
 import { titleCase } from "./models.js";
 import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
+
+/** How long an install from Get started is looked at for going live, to take Get started on past its door. */
+const READY_WAIT_MS = 15 * 60_000;
 
 export { bundleTile, firstNotice, guideStrip, installFromFileOrLink, installSheet, keptAndSent, sourceSheet, toolNames, toolRef };
 
@@ -364,7 +365,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
         try {
           const b = await api(`/bundles/${enc(p.token)}/install`, { method: "POST", body: { name: name.value.trim(), sample: sample.checked, schedules: suggested.filter((x) => x.on.checked).map((x) => x.operation) } });
           installed = true;
-          // Every install but Connect's opens its build's page at once (smoke round 2, B5), Get started's too: a tool that
+          // Every install but Connect's opens its build's page at once (B5), Get started's too: a tool that
           // goes live by its ready way in still takes Get started on past its door, looked for while the page shows.
           if (!stay) {
             if (open)
