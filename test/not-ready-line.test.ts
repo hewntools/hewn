@@ -17,7 +17,7 @@ test("notReadyLine: each reason its own line, the dot only when it waits on the 
   assert.deepEqual(said({ ...base, pendingGrants: ["capability:habits/list@1"] }), ["Waits for your approval.", true, "setup"]);
   // An ask it only works with holds nothing back, and one the owner said no to isn't waited for.
   assert.deepEqual(said({ ...base, pendingGrants: ["capability:habits/list@1"], optionalGrants: ["capability:habits/list@1"], missingModel: "no model" }), ["Needs a model.", true, "setup"]);
-  assert.deepEqual(said({ ...base, pendingGrants: ["host:x.example"], declinedGrants: ["host:x.example"], onlySaidNo: true }), ["You said no to what it asks for, so it can't run.", false, "setup"]);
+  assert.deepEqual(said({ ...base, pendingGrants: ["host:x.example"], declinedGrants: ["host:x.example"], onlySaidNo: true }), ["This app can't run until you allow what it asks for.", false, "setup"]);
   assert.deepEqual(said({ ...base, missingSecrets: ["TOKEN"] }), ["Needs a secret.", true, "setup"]);
   assert.deepEqual(said({ ...base, missingSecrets: ["TOKEN"] }, { kind: "connection", operations: ["connect@1"] }), ["Not signed in.", true, "setup"]);
   assert.deepEqual(said({ ...base, missingSecrets: ["TOKEN"] }, { kind: "connection", operations: [{ name: "connect" }] }), ["Not signed in.", true, "setup"]);
