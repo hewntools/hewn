@@ -105,6 +105,8 @@
     // Unchecked mentions are said once, in Needs you, below. The sample data's issues say so until GitHub is read.
     const sampleOnly = state.follows.some((x) => x.sample) && !state.follows.some((x) => x.sample !== "made_up" && x.refreshed_at);
     $("fetched").hidden = !failed && !sampleOnly;
+    // A sample is a fact, not a failure: it reads in the quiet color.
+    $("fetched").classList.toggle("note", !failed && sampleOnly);
     $("fetched").textContent = failed ? `${plural(failed, "follow")} couldn't be fetched: see Following.` : sampleOnly ? "These are sample issues until GitHub is read." : "";
   }
 
