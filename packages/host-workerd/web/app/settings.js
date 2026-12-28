@@ -534,10 +534,12 @@ async function dataSection() {
 /** Every field the usage counts send, and the release check's requests. */
 const SENDS_URL = `${DOCS_BASE}what-hewn-sends.md`;
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
+/** Why the usage counts are asked for: one sentence a line, then What Hewn sends, as Get started words it too. */
+const usageLines = () => [h("span", { style: { display: "block" } }, "The counts help decide what to build and fix."), h("span", { style: { display: "block" } }, "They're sent once a day as numbers alone."), h("span", { style: { display: "block" } }, sendsLink())];
 /** The usage counts' setting, as Settings › About words it (#522). */
-const usageWhy = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
-/** The usage counts' question, in its dialog and under the Inbox's notice: whole sentences. */
-const usageAsk = () => ["The counts help decide what to build and fix, and they're sent once a day as numbers alone. ", sendsLink()];
+const usageWhy = usageLines;
+/** The usage counts' question, in its dialog and under the Inbox's notice. */
+const usageAsk = usageLines;
 
 /**
  * The usage counts' question, in Hewn's own dialog (#492): asked once by Get started and once after an update. Send

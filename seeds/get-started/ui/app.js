@@ -649,8 +649,14 @@ function settingsList() {
           "li",
           { class: "terminal-step", "data-step": "background" },
           ck(false),
-          el("div", { class: "col grow" }, el("span", {}, "Hewn stops when the terminal it runs in closes."), el("span", { class: "small" }, "Press Ctrl-C in that terminal, then run:"), commandBlock(terminalCommand("background", setup))),
-          el("button", { class: "sm ghost", "aria-label": "Skip: Hewn stops when the terminal it runs in closes.", onclick: () => skip("background", true) }, "Skip"),
+          // Skip beside the fact alone, so the command spans the text column as every command does.
+          el(
+            "div",
+            { class: "col grow" },
+            el("div", { class: "fact" }, el("span", { class: "grow" }, "Hewn stops when the terminal it runs in closes."), el("button", { class: "sm ghost", "aria-label": "Skip: Hewn stops when the terminal it runs in closes.", onclick: () => skip("background", true) }, "Skip")),
+            el("span", { class: "small" }, "Press Ctrl-C in that terminal, then run:"),
+            commandBlock(terminalCommand("background", setup)),
+          ),
         ),
       );
     }
