@@ -195,12 +195,13 @@
     }
     drawMeasures();
     drawWeeks();
-    // Only a line that needs you: sample numbers, or a read older than twice the schedule.
-    $("fetched").textContent = data.saved ? "These are sample numbers until Garmin is read." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Garmin read ${readAgo(data.refreshed_at)}.` : "";
+    // Only a line that needs you: sample numbers (days the sample data wrote), days saved here (by an agent), or a read
+    // older than twice the schedule.
+    $("fetched").textContent = data.sample ? "These are sample numbers until Garmin is read." : data.saved ? "These days were saved here, not read from Garmin." : !unread && Date.now() - new Date(data.refreshed_at).getTime() > 2 * SCHEDULE_MS ? `Garmin read ${readAgo(data.refreshed_at)}.` : "";
     // The stored line is a plain one (#653): one that says what to do shows as it is, any other as the line below.
     // Sample data, read quietly before the connection is set up: the sample line stays, and no notice (by hand, the notice).
     const said = BEFORE[data.error] ?? data.error;
-    const quiet = data.saved && said === ACT[0] && !byHand;
+    const quiet = data.sample && said === ACT[0] && !byHand;
     failed(!data.error || quiet ? "" : ACT.includes(said) || PARTLY.test(said) ? said : "Garmin couldn't be read.");
   }
 

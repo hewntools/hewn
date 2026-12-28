@@ -381,6 +381,10 @@
           "saved": {
             "type": "boolean",
             "description": "true: the days were saved here (save_days), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "true: some of the days saved here are the sample data's (not an agent's or the owner's)."
           }
         }
       }
@@ -733,6 +737,10 @@
           "saved": {
             "type": "boolean",
             "description": "true: the days were saved here (save_days), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "true: some of the days saved here are the sample data's (not an agent's or the owner's)."
           }
         }
       }
@@ -1180,6 +1188,10 @@
           "saved": {
             "type": "boolean",
             "description": "true: the days were saved here (save_days), not read from Garmin. refreshed_at stays null; the first read from Garmin replaces them."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "true: some of the days saved here are the sample data's (not an agent's or the owner's)."
           }
         }
       }

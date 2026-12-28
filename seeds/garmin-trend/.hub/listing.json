@@ -4,7 +4,7 @@
     "Health",
     "Training"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -34,6 +34,11 @@
     {
       "version": 6,
       "line": "Info says what Remove sample data would take away in plain words",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "Only the sample days are called sample numbers",
       "date": "2026-12-28"
     }
   ],
