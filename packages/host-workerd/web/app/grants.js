@@ -480,7 +480,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
   const id = enc(capId);
   // Another app it needs that isn't installed (#653): the one that answers its asks, deleted ("telegram-2") or not.
   const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
-  const list = h("ul", { class: "list request-rows" });
+  const list = h("ul", { class: "list request-rows allowed-sheet" });
   const render = (current) => {
     put(
       list,

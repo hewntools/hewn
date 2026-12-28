@@ -14,7 +14,9 @@ test("the web client's tools list: an answer that never comes is given up on, an
     // The first request is lost on the way: it never answers, until it's given up on.
     if (!answer)
       return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(Object.assign(new Error("aborted"), { name: "AbortError" }))));
-    return Promise.resolve(new Response(JSON.stringify([{ id: "running-log", name: "Running Log" }]), { status: 200, headers: { "content-type": "application/json" } }));
+    // The deleted apps: none (one the live list held would be read again, as restored meanwhile).
+    const body = url.includes("archived=1") ? [] : [{ id: "running-log", name: "Running Log" }];
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
   }) as typeof fetch;
   try {
     const kit = (await import(join(import.meta.dirname, "../packages/host-workerd/web/kit.js"))) as {

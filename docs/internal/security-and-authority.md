@@ -362,7 +362,7 @@ A grant to call another tool names the id the caller's manifest names (`capabili
 
 - A grant counts only while the tool it was approved for answers (`Grants.granted`, `answerFor`). One approved for the Notion the owner deleted doesn't carry over to the Notion installed since, which may be signed in to another account: the owner is asked again, on rows that name the new one.
 - A caller's calls go to the tool its grants were last approved for while that tool is live, so bringing the deleted original back doesn't take them back unasked.
-- When nothing live answers, the deleted tool that would answers (`Grants.deletedAnswer`): the one the grants were last approved for, else the one deleted last. Grants approved for it count, and one the owner allows meanwhile is tied to it, so restoring it asks nothing more. An agent that can't see that copy is told nothing of it by readiness: not its id, its name or that it's deleted.
+- When nothing live answers, the deleted tool that would answer does (`Grants.deletedAnswer`): the one the grants were last approved for, else the one deleted last. Grants approved for it count, and one the owner allows meanwhile is tied to it, so restoring it asks nothing more. An agent that can't see that copy is told nothing of it by readiness: not its id, its name or that it's deleted.
 - Disconnecting a connection revokes the grants approved for it, under whichever id (`grantsTo` reads `answered_by`), so signing it in again, maybe to another account, asks the owner again. Deleting a tool for good revokes only those approved for it: the grants a dependent holds for the tool that answers that id now stay.
 
 ## Audit

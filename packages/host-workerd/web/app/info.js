@@ -779,7 +779,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     // Missing and needed (an optional one not added yet isn't), with something to press here: marked as a missing
     // setting is.
     const blocks = marks(s);
-    // Revoked and still stored: "Not allowed", with Allow, as a site said no to is (no dot: it's the owner's no).
+    // Stored but not allowed (revoked, or set without an allow): "Not allowed", with Allow, as a site said no to is, with
+    // no dot.
     const revoked = !i.approved && i.set;
     const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, revoked ? "Not allowed" : own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = revoked

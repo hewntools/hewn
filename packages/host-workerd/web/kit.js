@@ -474,9 +474,18 @@ export async function caps(refresh = false, { poll = false } = {}) {
     // The deleted apps come with it (a page can't tell one from another app it never had otherwise), never holding it
     // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come. They're
     // read once, and again only after a delete, a restore or a removal for good (invalidateDeleted), not on every refresh.
-    const gone = (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(rememberDeleted, () => (deletedCache = null)));
+    // An answer to a read made before an invalidateDeleted is dropped: it may predate the delete or restore.
+    const gen = deletedGen;
+    const gone = (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(
+      (list) => gen === deletedGen && rememberDeleted(list),
+      () => gen === deletedGen && (deletedCache = null),
+    ));
     const shortly = Promise.race([gone, new Promise((r) => setTimeout(r, 1000))]);
-    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly]).then(([list]) => new Map(list.map((c) => [c.id, c])));
+    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly]).then(([list]) => {
+      // One live again that the deleted list still holds (restored in another tab, or by an agent): read them again.
+      if (list.some((c) => deleted.get(c.id)?.id === c.id)) deletedCache = null;
+      return new Map(list.map((c) => [c.id, c]));
+    });
   }
   const mine = capCache;
   try {
@@ -490,8 +499,9 @@ export async function caps(refresh = false, { poll = false } = {}) {
 export const invalidateCaps = () => (capCache = null);
 /** The deleted apps as last read: a promise, kept until an app is deleted, restored or removed for good. */
 let deletedCache = null;
+let deletedGen = 0;
 /** After a delete, a restore or a removal for good: the deleted apps are read again with the next list. */
-export const invalidateDeleted = () => ((deletedCache = null), invalidateCaps());
+export const invalidateDeleted = () => ((deletedGen += 1), (deletedCache = null), invalidateCaps());
 /** The deleted apps by id, and by the Official tool one installed under another id answers for (`standsFor`), as caps() last read them. */
 let deleted = new Map();
 const rememberDeleted = (list) => {
@@ -660,7 +670,8 @@ export const notReadyLine = (status = {}, cap = {}) => {
     // "the" only before a connection ("the ◎ Telegram connection"): an app is named as itself ("Needs ◎ Habits."), as
     // hub.js needsWords says it.
     const the = t.connection ? "the " : "";
-    const gone = t.deleted && t.name ? [t.connection ? "The " : "", dependencyRef(t, 16, " was deleted.")] : null;
+    // The name runs on with the words after it, wrapping like them: only the full stop is kept with the word before it.
+    const gone = t.deleted && t.name ? [t.connection ? "The " : "", dependencyRef(t, 16), " was ", keepWith("deleted", ".")] : null;
     return { words: t.name ? [`Needs ${the}`, dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
   }
   if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
