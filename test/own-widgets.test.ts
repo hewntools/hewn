@@ -17,7 +17,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
 import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
-import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_IMAGES_MAX, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { escapeHtml, FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_IMAGES_MAX, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { platformAsset } from "@hewntools/host-workerd/surface/ui.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { editText, FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
@@ -185,16 +185,26 @@ const pngData = (w = 180, h = 270, seed = 7) => {
   return `data:image/png;base64,${Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]).toString("base64")}`;
 };
 describe("a tool's own widget: filling the layout", () => {
-  test("an <img>'s src takes an image in a data URL and nothing else, with room of its own beside the markup (a book cover)", () => {
+  test("an image in a data URL in an <img>'s src has room of its own beside the markup (a book cover, 2.9); what 2.8 filled there still fills the same", () => {
     const read = parseLayout(`<template data-size="small"><div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<b>{{title}}</b></div></template>`, ["small"]);
     assert.deepEqual(read.errors, []);
     const cover = pngData();
     assert.ok(cover.length > OWN_MAX && cover.length < OWN_IMAGES_MAX, `${cover.length}: more than the markup may hold`);
     const html = ownViews(read.layout!, { title: "Dungeon Crawler Carl", image: cover }, ["small"]).small!.html;
     assert.ok(html.includes(`<img src="${cover}" alt="">`));
-    // Anything else in it fills in nothing: an outside address, a script's, a quote that would end the value.
-    for (const bad of ["https://covers.example/x.jpg", "javascript:alert(1)", 'data:image/png;base64,AAAA" onerror="x()', "data:text/html;base64,PGI+"])
-      assert.ok(ownViews(read.layout!, { title: "t", image: bad }, ["small"]).small!.html.includes('<img src="" alt="">'), bad);
+    // Every image the frame shows counts apart: SVG, not base64, upper case. Each fills in escaped, as in 2.8.
+    const svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E${"%20".repeat(9000)}`;
+    for (const image of [svg, `data:image/PNG;base64,${cover.slice(22)}`, `data:image/svg+xml;utf8,<svg fill="red"/>${" ".repeat(OWN_MAX)}`])
+      assert.ok(ownViews(read.layout!, { title: "t", image }, ["small"]).small!.html.includes(`<img src="${escapeHtml(image)}" alt="">`), image.slice(0, 30));
+    // Anything else fills in as any value, escaped, as markup: the frame shows no outside address or script.
+    for (const other of ["https://covers.example/x.jpg", "javascript:alert(1)", "data:text/html;base64,PGI+"])
+      assert.ok(ownViews(read.layout!, { title: "t", image: other }, ["small"]).small!.html.includes(`<img src="${other}" alt="">`), other);
+    assert.ok(ownViews(read.layout!, { title: "t", image: 'data:image/png;base64,AAAA" onerror="x()' }, ["small"]).small!.html.includes('src="data:image/png;base64,AAAA&quot; onerror=&quot;x()"'));
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: `https://x.example/${"a".repeat(OWN_MAX)}` }, ["small"]), /markup is over 24 KB/);
+    // A value inside a URL the template writes still fills in, as markup.
+    const drawn = parseLayout(`<template data-size="small"><div><img src="data:image/svg+xml;utf8,&lt;svg fill='{{c}}'/&gt;" alt=""></div></template>`, ["small"]);
+    assert.deepEqual(drawn.errors, []);
+    assert.ok(ownViews(drawn.layout!, { c: "red" }, ["small"]).small!.html.includes("fill='red'"));
     // Text elsewhere still counts as markup, and the pictures have a cap of their own.
     assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"]), /markup is over 24 KB/);
     // However the src is written: single quotes, upper case, a section inside it.
@@ -202,7 +212,6 @@ describe("a tool's own widget: filling the layout", () => {
       const r = parseLayout(`<template data-size="small"><div>${tpl}<b>{{title}}</b></div></template>`, ["small"]);
       assert.deepEqual(r.errors, [], tpl);
       assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"]).small!.html.includes(cover), tpl);
-      assert.ok(!ownViews(r.layout!, { title: "t", image: "https://covers.example/x.jpg" }, ["small"]).small!.html.includes("covers.example"), tpl);
     }
     const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
     assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"]), /images are over 96 KB/);
@@ -590,6 +599,10 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     assert.deepEqual(withCover.errors, []);
     const without = await sheet([draw("")]);
     assert.ok(!withCover.screenshot!.equals(without.screenshot!), "the cover is drawn: the picture differs from one without it");
+    // An SVG in a data URL, not base64, draws as it did in 2.8.
+    const svg = await sheet([draw(`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="60" height="90" fill="#c03"/></svg>`)}`)]);
+    assert.deepEqual(svg.errors, []);
+    assert.ok(!svg.screenshot!.equals(without.screenshot!), "the SVG is drawn");
   });
 
   test("CSS that names the page around the layout (html, body, :root) fails, named, whether it styles it or starts from it; a rule that names nothing of it passes", { skip }, async () => {
