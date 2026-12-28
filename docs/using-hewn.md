@@ -125,9 +125,9 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 - **Update** makes the app's next version, through the same checks as any new version. Its data, secrets, settings, grants, schedules and place on Home stay. A connection keeps its secret.
 - A new version that asks for more (another host, or an app you have) waits for you to allow it, as any new version does. One that needs an app you don't have names it, with a link, in place of **Update**: install that app first, and **Update** comes back.
-- One that needs a newer version of an app you have says which, such as "Update ◎ GitHub first.", with a link to that app's page.
+- One that needs a newer version of an app you have says which, such as "Needs the update of ◎ GitHub first.", with a link to that app's page.
   - **Update all** updates that app first, then the one that needs it, which starts once that update is live.
-  - While that update is on its way, the one that needs it has **Update**, and starts after it.
+  - While that update is on its way, the one that needs it waits, and its **Update** comes back once that update is live.
   - If that update fails, both are offered again.
 - An app leaves the Updates row in the Inbox once its update starts.
 - An app you changed, through your builder, an agent or a quick change such as its model's tier, is a fork: it gets no update. Restored in **Versions** to the version it came with, it shows the Official number again, without **Forked**, and gets the update again. A change after that goes on from the fork's last number.

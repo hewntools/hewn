@@ -8,7 +8,7 @@ import { retryable } from "./build.js";
 import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
 import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
-import { offerUpdatesAgain, updatesSheet, updateTool, waitsOnUpdates } from "./hub.js";
+import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
 import { firstNotice, toolNames, toolRef } from "./install.js";
 import { buildingLabel } from "./home.js";
 import { plural } from "./intake.js";
@@ -660,8 +660,7 @@ function updateBand(u) {
     return line;
   }
   // It needs a tool the owner doesn't have: which, linked, in place of Update (its checks would fail until it's there).
-  // Its needed tool's update on its way: Update is there, and this one starts after it.
-  const needs = u.missing?.length > 0 && !waitsOnUpdates(u);
+  const needs = u.missing?.length > 0;
   const update = !needs && h("button", { class: "sm primary" }, "Update");
   if (update) update.addEventListener("click", () => updateTool(u, update));
   return h(

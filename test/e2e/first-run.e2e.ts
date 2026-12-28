@@ -2233,7 +2233,7 @@ try {
       await band.getByText("v3 depends on", { exact: false }).waitFor();
       await band.getByRole("link", { name: "install it first" }).waitFor();
       if (await band.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update offered while v3 needs a tool the owner doesn't have");
-      // One that needs the update of a tool the owner has (#821): "Update ◎ Kid Quotes first.", counted in Update all,
+      // One that needs the update of a tool the owner has (#821): "Needs the update of ◎ Kid Quotes first.", counted in Update all,
       // and started after that one, waiting for its build.
       const blocked = { ...offer, capabilityId: "plant-log", name: "Plant Log", id: "plant-log", line: "Waters by the season", changes: [{ line: "Waters by the season", date: "2026-12-22" }], missing: ["kid-quotes"], behind: ["kid-quotes"], behindAs: { "kid-quotes": "kid-quotes" } };
       offered = [offer, blocked];
@@ -2242,21 +2242,21 @@ try {
       await page.locator(".inbox-row", { hasText: "2 updates" }).click();
       const both = page.locator("dialog.upd-sheet");
       const blockedRow = both.locator("li", { hasText: "Plant Log" });
-      await blockedRow.locator(".upd-needs", { hasText: /^Update Kid Quotes first\.$/ }).locator('a[href="#/c/kid-quotes"] .cap-ref .app-icon').waitFor();
+      await blockedRow.locator(".upd-needs", { hasText: /^Needs the update of Kid Quotes first\.$/ }).locator('a[href="#/c/kid-quotes"] .cap-ref .app-icon').waitFor();
       if (await blockedRow.getByRole("button", { name: "Update", exact: true }).count()) throw new Error("Update on the row of one that waits for another's update");
       await both.getByRole("button", { name: "Update both" }).click();
       await both.waitFor({ state: "detached" });
       if (posts.join() !== "POST /api/hub-updates/kid-quotes,POST /api/hub-updates/plant-log") throw new Error(`sent: ${posts.join(", ")}`);
       if (bodies[0] || JSON.parse(bodies[1]).after !== install.buildId) throw new Error(`what each waits for: ${bodies.join(" | ")}`);
       posts.length = bodies.length = 0;
-      // Kid Quotes' update on its way: Plant Log's has Update, and starts after it.
+      // Kid Quotes' update on its way: Plant Log's waits, with no Update until Kid Quotes is live.
       offered = { ...blocked, updating: ["kid-quotes"] };
       await page.goto(`${web}/#/`);
       await page.locator(".inbox-btn").click();
       await page.locator(".inbox-row", { hasText: "1 update" }).click();
       const after = page.locator("dialog.upd-sheet");
-      await after.locator(".upd-needs", { hasText: /^Starts once the update of Kid Quotes is live\.$/ }).waitFor();
-      await after.getByRole("button", { name: "Update", exact: true }).waitFor();
+      await after.locator(".upd-needs", { hasText: /^Waits for the update of Kid Quotes\.$/ }).waitFor();
+      if (await after.getByRole("button", { name: /^Update/ }).count()) throw new Error("Update on the row of one that waits for another's update on its way");
       await page.keyboard.press("Escape");
       await after.waitFor({ state: "detached" });
       offered = offer;

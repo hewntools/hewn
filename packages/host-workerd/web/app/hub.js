@@ -340,8 +340,6 @@ async function hubToolPage(id, q) {
 
 // ---------- updates (#472): a later version of an Official tool you installed and haven't changed ----------
 
-/** An update whose needed tools are all being updated already: Update is there, and it starts after them (`hubUpdate`). */
-export const waitsOnUpdates = (u) => u.missing?.length > 0 && u.missing.every((id) => u.updating?.includes(id));
 
 /** "A and B", "A, B and C". */
 const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -387,7 +385,7 @@ async function updatesSheet(only) {
       const list = h("ul", { class: "list upd-list" });
       const every = h("button", { class: "primary" });
       // In Update all: one that needs nothing first, or one that needs a single tool whose update is in the list.
-      const inAll = (u) => !u.missing?.length || waitsOnUpdates(u) || (u.missing.length === 1 && u.behind?.includes(u.missing[0]) && updates.some((x) => x.id === u.missing[0] && !x.missing?.length));
+      const inAll = (u) => !u.missing?.length || (u.missing.length === 1 && u.behind?.includes(u.missing[0]) && updates.some((x) => x.id === u.missing[0] && !x.missing?.length));
       const draw = () => {
         if (!updates.length) return close(true);
         put(list, updates.map(row));
@@ -410,7 +408,7 @@ async function updatesSheet(only) {
         draw();
       };
       const row = (u) => {
-        const needs = u.missing?.length > 0 && !waitsOnUpdates(u);
+        const needs = u.missing?.length > 0;
         const update = !needs && h("button", { class: "sm" }, "Update");
         if (update) update.addEventListener("click", async () => (await updateTool(u, update)) && close(true));
         const off = h("button", { class: "link sm upd-off" }, "Turn off updates for this app");
@@ -437,10 +435,10 @@ async function updatesSheet(only) {
         const started = [];
         // Those that need nothing first, then those that wait for one of them: GitHub's, then the app that calls it.
         const builds = new Map();
-        for (const u of [...updates.filter((x) => !x.missing?.length || waitsOnUpdates(x)), ...updates.filter((x) => x.missing?.length && !waitsOnUpdates(x) && inAll(x))]) {
-          const after = u.missing?.length && !waitsOnUpdates(u) ? builds.get(u.missing[0]) : undefined;
+        for (const u of [...updates.filter((x) => !x.missing?.length), ...updates.filter((x) => x.missing?.length && inAll(x))]) {
+          const after = u.missing?.length ? builds.get(u.missing[0]) : undefined;
           // Its needed tool's update didn't start: it's left as it is, and that one's error says why.
-          if (u.missing?.length && !waitsOnUpdates(u) && !after) continue;
+          if (u.missing?.length && !after) continue;
           try {
             builds.set(u.id, (await startUpdate(u, after)).buildId);
             started.push(capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 16 }));

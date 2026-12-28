@@ -277,8 +277,8 @@ async function sourceSheet(p, { code = p && `/bundles/${enc(p.token)}/code`, at,
  * first. `subject`: what needs them when it isn't named above (an update's "v2"); without one the line starts at
  * "Depends on", as the sheet or page already names the tool (the owner, #642). `cls`: its box (a notice of its own by default,
  * or a line inside another, as an update's band has it). `behind`: those of them the owner has at an older version
- * (an update's): when that's all of them, they update first ("Update ◎ GitHub first.", each linked to its page by
- * `behindAs`), or, when their updates are on their way (`updating`), this one starts after them.
+ * (an update's): when that's all of them, they update first ("Needs the update of ◎ GitHub first.", each linked to its page by
+ * `behindAs`), or, when their updates are on their way (`updating`), it waits for them: no Update until they're live.
  */
 function firstNotice(ids, close, { subject = null, cls = "notice warn install-first", guide = false, behind = [], behindAs = {}, updating = [] } = {}) {
   const box = h("div", { class: cls });
@@ -297,8 +297,8 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     };
     const one = ids.length === 1;
     const ref = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
-    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Starts once the update of ", refList(ids.map(ref)), " is live."));
-    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Update ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
+    if (ids.every((id) => updating.includes(id))) return put(box, h("span", { class: "grow" }, "Waits for the update of ", refList(ids.map(ref)), "."));
+    if (ids.every((id) => behind.includes(id))) return put(box, h("span", { class: "grow" }, "Needs the update of ", refList(ids.map((id) => h("a", { href: `#/c/${enc(behindAs[id] ?? id)}`, onclick: () => close?.() }, ref(id)))), " first."));
     if (!subject) {
       // As the shelf card says it: "Depends on ◎ GitHub connection, install it first.", each tool the link.
       const linked = ids.map((id) => (on(id) ? link(id, [toolRef(id, { shelf: cards }), on(id).kind === "connection" ? " connection" : ""]) : h("span", { class: "mono" }, id)));
