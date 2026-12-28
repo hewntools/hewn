@@ -4,7 +4,7 @@
     "Connection",
     "Tasks"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -24,6 +24,11 @@
     {
       "version": 4,
       "line": "Health lines say only what happened, and the steps for sharing a database stay in Set up",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Info names the undo in plain words",
       "date": "2026-12-28"
     }
   ],

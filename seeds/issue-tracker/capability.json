@@ -777,7 +777,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many follows and issues remove_sample_data would delete: those from the sample data, and what a refresh fetched for them, but not an issue you gave a priority or note, nor a follow you made again.",
+      "description": "How many follows and issues Remove sample data would take away, with what a refresh fetched for them. An issue you gave a priority or note stays. A follow you made again stays too.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

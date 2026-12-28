@@ -419,7 +419,7 @@
       "name": "sample_rows",
       "version": 1,
       "sideEffect": "read",
-      "description": "How many briefs remove_sample_data would delete: those from the sample data.",
+      "description": "How many briefs Remove sample data would take away. Only briefs from the sample data go.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

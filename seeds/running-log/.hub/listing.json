@@ -4,7 +4,7 @@
     "Health",
     "Running"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -29,6 +29,11 @@
     {
       "version": 5,
       "line": "A Garmin secret that is refused says only that",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "Info says what Remove sample data would take away in plain words",
       "date": "2026-12-28"
     }
   ],
