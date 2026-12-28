@@ -2972,7 +2972,7 @@ try {
     await ready.waitFor();
   });
 
-  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845)", async () => {
+  await step("A page's own hitl call runs at once, with no sheet from Hewn: the page asks first in its own words (#845); an agent's call allowed after it stopped waiting runs then, once, and says so (#823)", async () => {
     // The counter, its +1 hitl (ABI 2.9): the owner's press on its own page runs it, as Run does (the owner's ruling,
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
@@ -3010,6 +3010,29 @@ try {
       const r: any = await call;
       await client.close();
       if (!r.isError || (await count()) !== 1) throw new Error(`the agent's stopped call: ${r.content?.[0]?.text}`);
+
+      // Allowed after the agent stopped waiting (a minute, #823): the allow runs it, once, as the owner saw it, and a
+      // toast says it ran. The agent's call again waits again.
+      const agent = new Client({ name: "e2e", version: "0" });
+      await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
+      const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      if (!gaveUp.isError || !/don't call it again/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
+      if ((await count()) !== 1) throw new Error("the call ran before the allow");
+      await page.reload();
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByText("Add one to the count?", { exact: true }).waitFor();
+      await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
+      await page.locator(".toast", { hasText: /^Increment ran on\s*Hitl Counter$/ }).waitFor();
+      if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
+      await banner.waitFor({ state: "hidden", timeout: 20_000 });
+      const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      await banner.waitFor({ timeout: 20_000 });
+      await banner.getByRole("button", { name: "Review" }).click();
+      await sheet.getByRole("button", { name: "Stop", exact: true }).click();
+      await again;
+      await agent.close();
+      if ((await count()) !== 2) throw new Error("the call again ran without a yes");
     } finally {
       await ownerApi("/capabilities/hitl-counter", "DELETE", { confirm: "hitl-counter" }).catch(() => {});
     }

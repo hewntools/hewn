@@ -1117,7 +1117,7 @@ describe("seeds", () => {
         }
       });
 
-      test("an agent's post waits for the owner each time; allowed after it stopped waiting, the allow posts it through create_issue without asking again", async () => {
+      test("an agent's post waits for the owner each time; allowed after it stopped waiting, the allow posts it through create_issue without asking again, and the draft is posted (#823)", async () => {
         const fake = await posting();
         t.platform.confirmWaitMs = 200;
         try {
@@ -1132,6 +1132,9 @@ describe("seeds", () => {
           assert.equal((ran!.result as { issue: { number: number } }).issue.number, 812);
           assert.equal(t.platform.confirmations(USER).length, 0, "one ask");
           assert.equal(fake.seen.filter((x) => x.method === "POST").length, 1, "posted once");
+          // The draft is posted: it's its issue now, and a call again with it is refused, not posted twice.
+          assert.equal((await call("hewn-feedback", "list_feedback")).drafts.some((x: { id: number }) => x.id === d.id), false, "the draft is its issue now");
+          await assert.rejects(agent({ id: d.id, title: "Pin a tool", body: "" }), (e: any) => e.code === "awaiting_confirmation", "a call again waits again");
           await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "github", operation: "create_issue", input: { repo: "hewntools/hewn", title: "Direct" } }), (e: any) => e.code === "awaiting_confirmation");
         } finally {
           fake.restore();
