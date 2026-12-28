@@ -520,6 +520,36 @@ try {
     await row.getByText(/ with Fable at high effort\.$/).waitFor();
     await page.locator(".setting", { hasText: "Agents may ask for" }).getByText(/Default, Fable, Opus/).waitFor();
     await page.screenshot({ path: shot("ai") });
+    // The row in each state a builder can be in, from tool lists stubbed: one sentence, the place as its subject, the
+    // command (if any) in a block under it (#900).
+    const docker = "docker compose exec hewn hewn builder sign-in claude";
+    const states: [string, Record<string, unknown>, string | null][] = [
+      ["Claude Code on this Mac is not signed in.", { loggedIn: false, fix: "Not signed in.", command: "hewn builder sign-in claude" }, "hewn builder sign-in claude"],
+      ["Claude Code on this Mac is not installed.", { found: false, loggedIn: undefined, command: "npm install -g @anthropic-ai/claude-code" }, "npm install -g @anthropic-ai/claude-code"],
+      ["Claude Code in Docker is not signed in.", { image: true, loggedIn: false, command: docker, signInWaits: true }, docker],
+      ["Claude Code in Docker is downloading…", { image: true, found: false, loggedIn: undefined, fetchable: true, fetching: true, command: undefined }, null],
+      ["Claude Code in Docker is not downloaded.", { image: true, found: false, loggedIn: undefined, fetchable: true, command: undefined }, null],
+      ["Claude Code in Docker didn't download.", { image: true, found: false, loggedIn: undefined, fetchable: true, fetchFailed: "the builders' volume is full", command: undefined }, null],
+      ["Claude Code in Docker with Fable at high effort.", { image: true }, null],
+    ];
+    for (const [words, change, command] of states) {
+      await page.context().route("**/api/tools", async (route: any) => {
+        const r = await route.fetch();
+        const tools = (await r.json()) as { name: string }[];
+        return route.fulfill({ response: r, body: JSON.stringify(tools.map((t) => (t.name === "claude" ? { ...t, ...change } : t))) });
+      });
+      await page.goto(`${web}/#/`);
+      await page.goto(`${web}/#/settings/ai`);
+      await row.locator(".sub", { hasText: words }).waitFor();
+      const block = page.locator(".setting-command .command-block > span");
+      if (command && (await block.textContent()) !== command) throw new Error(`under "${words}" the command reads ${await block.textContent()}`);
+      if (!command && (await block.count())) throw new Error(`"${words}" has a command under it`);
+      if (change.fetchFailed) await page.locator(".setting-command", { hasText: "The builders' volume is full." }).waitFor();
+      await page.context().unroute("**/api/tools");
+    }
+    await page.goto(`${web}/#/`);
+    await page.goto(`${web}/#/settings/ai`);
+    await row.getByText(/ with Fable at high effort\.$/).waitFor();
     // Change… closed and straight on to Home: Settings draws itself again only while it's shown, so Home is drawn once,
     // and the picker opened there right away isn't closed by a late route() (hewn #335).
     await row.getByRole("button", { name: "Change" }).click();
@@ -11277,9 +11307,9 @@ export const operations = {
       const shown = await error.locator(".command-block > span").textContent();
       if (shown !== command) throw new Error(`the error's command reads ${shown}`);
       await error.getByRole("button", { name: "Copy" }).waitFor();
-      // The fact stays above the block, and the line that says to run it goes, as the block says what to run.
-      if (!(await error.textContent())?.includes("Claude Code is not signed in.")) throw new Error("the error's fact before the command is gone");
-      if ((await error.textContent())?.includes("Run this once")) throw new Error("the line that says to run the command stayed beside the block");
+      // The fact and where to run it stay above the block: from a phone, the command isn't run here.
+      const lines = await error.locator(".stack-sm > span:not(.command-block)").allTextContents();
+      if (lines.join("|") !== "Claude Code is not signed in.|Run this once in a terminal on the machine that runs Hewn:") throw new Error(`the lines above the block read ${lines.join(" | ")}`);
       if (await fake.count()) throw new Error("the earlier error stayed when the next one landed");
       await send("test again");
       await page.locator(".bubble.them", { hasText: "Signed in now" }).waitFor();

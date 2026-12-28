@@ -71,7 +71,7 @@ export const signInFailed = (platformHome: string) =>
  * and Claude Code takes it over a minute or so later (traced on 2.1.339). Trying again then works.
  */
 export const renewalHeld = () =>
-  new Error("A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.");
+  Object.assign(new Error("A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two."), { unavailable: true, signIn: true });
 
 /**
  * Signed in, but `claude -p` didn't use the sign-in, and Claude Code's own help says `--bare` (which "never reads OAuth
@@ -197,7 +197,7 @@ export const keychainForeign = (platformHome: string) =>
   });
 
 /** The Keychain didn't answer (a timeout, an error that isn't "not there" or "wrong password"): nothing Hewn can tell is wrong. */
-export const keychainUnclear = () => new Error("The Keychain didn't answer when the Claude Code keychain was opened.\nTry again in a moment.");
+export const keychainUnclear = () => Object.assign(new Error("The Keychain didn't answer when the Claude Code keychain was opened.\nTry again in a moment."), { unavailable: true, signIn: true });
 
 /**
  * "open": there, intact and unlocked; "missing": none yet (never signed in); "broken": Hewn's own but not intact (the

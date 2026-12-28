@@ -226,8 +226,8 @@ async function aiSection() {
   // Hewn's Docker image: a builder picked but not there yet (none downloading, none failed) isn't downloaded.
   const notYet = (t) => t.fetchable && !t.fetching && !t.fetchFailed;
   const agentWords = (t) => (t.remote && ready(t) ? t.label : `${t.label}${t.remote ? "" : ` on ${machine.word}`}, ${ready(t) ? "signed in" : notYet(t) ? "Not downloaded" : t.fix ?? "not ready"}`);
-  // Hewn's Docker image, as far as the web can tell: one not there, downloading, failed, or waiting for its sign-in.
-  const inDocker = (t) => !!(t.fetchable || t.fetching || t.fetchFailed || t.signInWaits);
+  // Hewn's Docker image: the server says so in every state (`image`). The rest are for a Hewn from before #900.
+  const inDocker = (t) => !!(t.image || t.fetchable || t.fetching || t.fetchFailed || t.signInWaits);
   const who = (t) => `${t.label}${t.remote ? "" : inDocker(t) ? " in Docker" : ` on ${machine.word}`}`;
   /**
    * Builds apps, in one sentence: who builds on which model, or the state that keeps it from building, as the command
@@ -238,11 +238,15 @@ async function aiSection() {
       ? `${who(t)} is not signed in.`
       : t.fetching
         ? `${who(t)} is downloading…`
-        : !t.found && !t.fetchFailed
-          ? `${who(t)} is not installed.`
-          : ready(t)
-            ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
-            : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
+        : t.fetchFailed
+          ? `${who(t)} didn't download.`
+          : notYet(t)
+            ? `${who(t)} is not downloaded.`
+            : !t.found
+              ? `${who(t)} is not installed.`
+              : ready(t)
+                ? `${who(t)} with ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name), { inSentence: true })}.`
+                : `${agentWords(t)}, ${modelWords(jobModelOf(s, "builder"), catalogs.get(t.name))}`;
   /** Who builds tools, on which model; Change picks the agent, Model… the model and effort. */
   const buildsRow = () => {
     const chosen = buildsChosen(s);
@@ -339,6 +343,8 @@ async function aiSection() {
         // Only a terminal can sign Claude Code in: the command, to copy, the row's width.
         // What readies it (its install or its sign-in), under the row's one sentence.
         buildsChosen(s) && builder && !ready(builder) && builder.command && h("div", { class: "setting-command" }, commandBlock(builder.command)),
+        // Why a download failed, under the row as its own sentence: Try again on the row does it again.
+        buildsChosen(s) && builder?.fetchFailed && h("p", { class: "small muted setting-command" }, `${builder.fetchFailed[0].toUpperCase()}${builder.fetchFailed.slice(1)}${/[.!?…]$/.test(builder.fetchFailed) ? "" : "."}`),
         h("div", { class: "row tight attempts" }, h("span", { class: "small faint" }, "Build attempts"), attempts),
       ),
       runsOn,

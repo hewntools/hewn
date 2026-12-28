@@ -213,8 +213,8 @@ export const withCommand = (text) => {
   madeCommand().then((command) => {
     if (!command) return;
     if (lines.length > 1 && lines.at(-1) === command && lines.at(-2)?.endsWith(":")) {
-      // The command block says what to run: the fact stays, the line that says to run it goes.
-      el.replaceChildren(...lines.slice(0, -2).map((l) => h("span", {}, l)), commandBlock(command));
+      // The block holds the command: the line above it keeps where to run it (from a phone, it isn't here).
+      el.replaceChildren(...lines.slice(0, -1).map((l) => h("span", {}, l)), commandBlock(command));
       return;
     }
     if (!text.endsWith(`: ${command}`)) return;

@@ -97,14 +97,14 @@ describe("its keychain, checked before every run and the sign-in", { skip: !mac 
     }
   });
 
-  test("the Keychain not answering (a timeout, an error): can't tell, and nothing is made again", async () => {
+  test("the Keychain not answering (a timeout, an error): can't tell, nothing is made again, and the build ends in its words, not tried again", async () => {
     fresh();
     await makeClaudeKeychain(root);
     forgetKeychainPasswords();
     const silent = useSecurity(async (args, o) => (args[0] === "find-generic-password" ? { status: null, stdout: "", stderr: "" } : fake.run(args, o)));
     try {
       assert.equal(await claudeKeychain(root), "unclear");
-      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && !e.unavailable && /^The Keychain didn't answer when the Claude Code keychain was opened\.\nTry again in a moment\.$/.test(e.message));
+      await assert.rejects(claudeRunIn(root, join(root, "builds", "b-1"), "b-1", {}), (e: any) => !e.notSignedIn && e.unavailable && e.signIn && /^The Keychain didn't answer when the Claude Code keychain was opened\.\nTry again in a moment\.$/.test(e.message));
     } finally {
       useSecurity(silent);
     }

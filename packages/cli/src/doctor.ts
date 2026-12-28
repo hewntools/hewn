@@ -271,7 +271,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       if (agent === "claude" && onKey) return { name, state: "ok", detail: `${label} found, runs on your Anthropic secret (Settings › AI › Runs on)${model}` };
       const li = await loggedIn(agent);
       // Claude Code: its own sign-in on this Hewn, made once in the terminal.
-      if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} isn't signed in, so builds stop until it is`, fix: claudeSignInCommand(d.home.root) };
+      if (agent === "claude" && li === false) return { name, state: "fail", detail: `${label} is not signed in.`, fix: claudeSignInCommand(d.home.root) };
       if (agent === "claude" && li === undefined) return { name, state: "warn", detail: `${label} found, but it didn't answer whether it's signed in${unclearWhy()}`, fix: unclearFix(d.home.root) };
       if (agent === "claude") return { name, state: "ok", detail: `${label} found${li ? ", signed in" : ""}${model}` };
       if (li === false) return { name, state: "fail", detail: `${label} isn't logged in`, fix: cli && inImage((d.env ?? process.env)) ? DOCKER_SIGN_IN[cli.name] : cli ? cli.login : `run ${agent} once and log in` };
@@ -289,7 +289,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       if (keychain === "unclear") add({ name: "Claude Code keychain", state: "warn", detail: "the Keychain didn't answer when the Claude Code keychain was opened", fix: "run hewn doctor again in a moment" });
       // Talks it through on Claude Code, building on another: its sign-in has a line of its own.
       const talks = agent !== "claude" ? await loggedIn("claude") : true;
-      if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code isn't signed in, so talks with your builder stop until it is", fix: claudeSignInCommand(d.home.root) });
+      if (talks === false) add({ name: "Claude Code sign-in", state: "fail", detail: "Claude Code is not signed in for talks with your builder.", fix: claudeSignInCommand(d.home.root) });
       if (talks === undefined) add({ name: "Claude Code sign-in", state: "warn", detail: `Claude Code didn't answer whether it's signed in${unclearWhy()}`, fix: unclearFix(d.home.root) });
       // The tripwire: Claude Code's announced change that would stop `claude -p` using the sign-in.
       const help = await (d.claudeHelp ?? claudeHelp)();

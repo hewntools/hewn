@@ -123,7 +123,7 @@ Then `hewn service restart` and `hewn doctor`. The blunt alternative allows user
 
 ## Building
 
-**"Claude Code isn't signed in"**: run the command it shows (`hewn builder sign-in claude`, with `HEWN_HOME=…` in front when Hewn runs with a home of its own) in a terminal on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build, or send your message again: the error goes once a later message gets a reply.
+**"Claude Code is not signed in"**: run the command it shows (`hewn builder sign-in claude`, with `HEWN_HOME=…` in front when Hewn runs with a home of its own) in a terminal on the machine that runs Hewn, once ([how each builder is signed in](models.md#how-each-builder-is-signed-in)). Then retry the build, or send your message again: the error goes once a later message gets a reply.
 
 **"The Claude Code sign-in stopped working"**: the sign-in ended (it expired, or it was signed out elsewhere). Sign it in again the same way.
 
