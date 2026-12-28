@@ -519,7 +519,7 @@ function renderPeople() {
     if (p.idea_count) counts.push(plural(p.idea_count, "idea", "ideas"));
     if (p.bought_count) counts.push(`${p.bought_count} bought`);
     const shelf = boxes.length
-      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(", ")}</span>`
+      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(" and ")}</span>`
       : `${box("g-none")}<span class="count">No ideas yet</span>`;
     const initial = esc([...p.name.trim()][0]?.toUpperCase() ?? "?");
     return `<li class="person" tabindex="0" role="button" data-person="${p.id}">
