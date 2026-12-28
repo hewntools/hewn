@@ -350,6 +350,9 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.ok(t.platform.registry.buildContext(own.buildId)?.reading, "read as a submission is: the code under it is mostly the agent's");
     assert.equal(own.review!.newOperations.length, ops + 1);
     assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
+    // Live, its reading stays with it, and the owner can have it read again.
+    assert.equal(t.platform.getBuild(USER, own.buildId).read, true);
+    assert.ok(await t.platform.readBuildCode(USER, own.buildId));
     // Its first: once live, a change waits by rule 2 alone, on a normal review.
     const after = await modify(t.claude, reword, "ui-counter");
     assert.deepEqual([after.status, after.review!.hitl, after.review!.whole], ["review", "has", undefined]);

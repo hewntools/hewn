@@ -498,8 +498,9 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           logBlock(false),
         );
       }
-      // An agent's own tool that went live: what your builder read in it, or why it wasn't read and Check it yourself.
-      const reading = b.builder === "submitted" && readingBlock(id);
+      // An agent's own tool that went live, or a review of all of one (#845): what your builder read in it, or why it
+      // wasn't read and Check it yourself.
+      const reading = b.read && readingBlock(id);
       // An install's widgets at the foot of the page (#676), in place of the picture of them.
       const installed = b.kind === "create" && b.builder === "bundle" && !connection;
       const widgets = installed ? h("div", {}) : null;
@@ -748,7 +749,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
       // A client's own code: what your builder read in it, or why it wasn't read and Read the code, which reads it now.
       const tried = (b.review.warnings ?? []).filter((w) => w.check === "hosts" && w.host).map((w) => w.host);
       // A review of all of it (#845, `whole`) is read too: the code under it is mostly an agent's, never seen.
-      const reading = (b.builder === "submitted" || b.review?.whole) && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
+      const reading = (b.read || b.review?.whole) && readingBlock(id, { ...(shownFiles ? { openAt } : {}), tried, fix: askFix, onRead: underChecks });
       if (!reading) underChecks();
       put(
         card,
