@@ -496,7 +496,7 @@ const SCREENS = {
     draw: () => {
       const a = chosen();
       // While the app installs from this step, the line says so, as the first step's card does.
-      const busy = installing.has(a.id) && el("span", { class: "busy" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), "Installing ", appRef(a, 16));
+      const busy = installing.has(a.id) && el("span", { class: "busy line" }, el("span", { class: "pbar", "aria-hidden": "true" }, el("i")), el("span", {}, "Installing ", appRef(a, 16)));
       const status = el("p", { class: "said", role: "status" }, busy || said);
       const ask = async (e, text) => {
         const b = e.currentTarget;

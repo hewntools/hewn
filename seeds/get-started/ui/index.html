@@ -88,6 +88,8 @@
     .ocard .ft { display: flex; justify-content: space-between; align-items: center; min-height: 37px; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
     .official { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--leaf); }
     .busy { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); width: 120px; }
+    /* The change step's line while its app installs: the bar over the words, as wide as they are. */
+    .busy.line { width: max-content; min-width: 120px; font-size: inherit; }
     .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
     .pbar i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: var(--leaf); animation: pbar 1.4s ease-in-out infinite; }
     @keyframes pbar { from { left: -40%; } to { left: 100%; } }
