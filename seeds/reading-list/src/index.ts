@@ -73,6 +73,8 @@ export function cleanIsbn(raw: unknown): string | null {
 // Its answer redirects to archive.org's storage, so those hosts are declared too.
 const COVER_URL = (isbn: string) => `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`;
 const MAX_COVER_BYTES = 1024 * 1024;
+/** The biggest cover a widget shows, in base64 characters (Hewn takes 96 000 of pictures a size): the rest keep the drawn cover. */
+const WIDGET_COVER_CHARS = 90_000;
 /** How long a cover may take: well inside the 30 seconds a call gets. */
 const COVER_TIMEOUT_MS = 8000;
 /** A response's body, read until it passes `max` bytes: one past it comes back as nothing (it isn't kept). */
@@ -296,7 +298,14 @@ export const operations = {
       };
     };
     const words = (b: BookRow) => `${b.title}${b.author ? ` by ${b.author}` : ""}, ${percent(b) !== null ? `${percent(b)}% read` : `page ${b.page}`}`;
+    // The book read now shows its own cover, as on the page: the stored picture, in a data URL (a widget frame loads
+    // nothing from outside). One too big for a widget (Hewn takes 96 KB of pictures a size) keeps the drawn cover.
+    const imageOf = (b: BookRow) => {
+      const c = b.isbn ? coverOf(db, b.isbn) : undefined;
+      return c?.data && c.media_type && c.data.length <= WIDGET_COVER_CHARS ? `data:${c.media_type};base64,${c.data}` : "";
+    };
     const [first, ...rest] = reading.map(row);
+    if (first) Object.assign(first, { image: imageOf(reading[0]) });
     const others = rest.slice(0, 4);
     // The widget's plain words: at most 2000 characters, what Hewn takes (ten long titles would pass it).
     const said = reading.length

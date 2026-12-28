@@ -200,6 +200,15 @@ export const LAYOUT_DIR = "ui/widgets/";
 export const LAYOUT_MAX = 64_000;
 export const OWN_MAX = 24_000;
 export const OWN_TEXT_MAX = 2000;
+/**
+ * What the images in one size's markup may come to (an `<img src="{{cover}}">` filled with a `data:image/…;base64,`),
+ * besides OWN_MAX: a book cover of 180 × 270 px is about 32 000 characters so, more than the markup may hold.
+ */
+export const OWN_IMAGES_MAX = 96_000;
+/** An image a widget can show, in its data: a picture in a data URL, base64. The frame loads `data:` images and nothing else. */
+const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+/** The images filled into a size's markup (each `src="data:image/…"`), in characters: counted apart from the markup. */
+const imageChars = (html: string) => (html.match(/\bsrc="data:image\/[a-z]+;base64,[A-Za-z0-9+/]+={0,2}"/g) ?? []).reduce((n, a) => n + a.length - 6, 0);
 
 /** A layout file, read: its CSS and a template for each size it has. */
 export interface Layout {
@@ -223,9 +232,11 @@ const WS = /[\t\n\f\r ]/;
  * In a template made ready to fill, a value that isn't filled in as text. No layout can write these marks (KEPT).
  * - AS_JSON: in a tap's `data-input`, filled in as JSON, so a text is a JSON string and can't end it.
  * - AS_NUMBER: in a `style` attribute, filled in only when it is a number.
+ * - AS_IMAGE: in an `<img>`'s `src`, filled in only when it is an image in a data URL (DATA_IMAGE), counted apart.
  */
 const AS_JSON = "\uE000";
 const AS_NUMBER = "\uE001";
+const AS_IMAGE = "\uE002";
 /** How deep sections may nest, how many steps one size's fill may take, and what Hewn keeps for itself in a layout. */
 export const SECTIONS_DEEP = 8;
 export const FILL_STEPS = 20_000;
@@ -336,6 +347,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
         else if (m[1]) section(m, value);
         else if (attr === "data-input") marks.push({ at: i, as: AS_JSON });
         else if (attr === "style") marks.push({ at: i, as: AS_NUMBER });
+        else if (attr === "src" && tag === "img") marks.push({ at: i, as: AS_IMAGE });
         i += m[0].length;
       }
       if (i >= html.length) err(`${attr}=${quote}… is never closed: a browser would read the rest of the template as its value`);
@@ -700,9 +712,10 @@ const asNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? 
  * has taken FILL_STEPS steps, and sections nest SECTIONS_DEEP deep at most. This runs in Hewn's own process.
  */
 export function fillLayout(template: string, data: unknown, max = OWN_MAX): string {
-  const tokens = template.split(/(\{\{[#^/\uE000\uE001]?\s*[\w.]+\s*\}\})/);
+  const tokens = template.split(/(\{\{[#^/\uE000\uE001\uE002]?\s*[\w.]+\s*\}\})/);
   let i = 0;
   let size = 0;
+  let images = 0;
   let steps = 0;
   const lookup = (stack: unknown[], name: string): unknown => {
     if (name === ".") return stack[stack.length - 1];
@@ -729,7 +742,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
     while (i < tokens.length) {
       if (++steps > FILL_STEPS) throw new Error(`its sections repeat too much: over ${FILL_STEPS} steps to fill it`);
       const t = tokens[i++];
-      const m = /^\{\{([#^/\uE000\uE001]?)\s*([\w.]+)\s*\}\}$/.exec(t);
+      const m = /^\{\{([#^/\uE000\uE001\uE002]?)\s*([\w.]+)\s*\}\}$/.exec(t);
       if (!m) {
         if (emit) out += add(t);
         continue;
@@ -740,8 +753,16 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
         return out;
       }
       const v = emit ? lookup(stack, name) : undefined;
-      if (!kind || kind === AS_NUMBER || kind === AS_JSON) {
+      if (!kind || kind === AS_NUMBER || kind === AS_JSON || kind === AS_IMAGE) {
         if (!emit) continue;
+        // An image: its own allowance, not the markup's. Anything else in an <img>'s src fills in nothing.
+        if (kind === AS_IMAGE) {
+          if (typeof v === "string" && DATA_IMAGE.test(v)) {
+            if ((images += v.length) > OWN_IMAGES_MAX) throw new Error(`its images are over ${OWN_IMAGES_MAX / 1000} KB`);
+            out += v;
+          }
+          continue;
+        }
         // In a tap's input: the value as JSON (a text is a quoted string, a missing one is null), then escaped as any value.
         if (kind === AS_JSON) out += add(escapeHtml(JSON.stringify(v ?? null) ?? "null"));
         else if (kind) out += add(asNumber(v));
@@ -797,7 +818,8 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     } catch (e) {
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
-    if (html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    // The images in it count apart (OWN_IMAGES_MAX, checked as it's filled).
+    if (html.length - imageChars(html) > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
     const dated = /<time\b/i.test(html);
     out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }
