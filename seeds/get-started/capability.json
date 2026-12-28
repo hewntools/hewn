@@ -58,7 +58,7 @@
               "object",
               "null"
             ],
-            "description": "How agents work, as set in Get started: each answer Allow in Hewn set there (one not set yet is left out), and whether Allow set any. Null before one is set.",
+            "description": "How agents work, as set in Get started: every answer (one not set there yet is Hewn's default), the answers Allow in Hewn set (answered), and whether Allow set any. Null before one is set.",
             "properties": {
               "style": {
                 "type": "string",
@@ -92,10 +92,25 @@
               },
               "set": {
                 "type": "boolean"
+              },
+              "answered": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "approvalMode",
+                    "codeReading",
+                    "secondLook"
+                  ]
+                },
+                "description": "The answers Allow in Hewn set here; the others are Hewn's defaults. Left out on a row from before #839, where set: true means all three."
               }
             },
             "required": [
               "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
               "set"
             ]
           },
@@ -187,7 +202,7 @@
               "object",
               "null"
             ],
-            "description": "How agents work, as set in Get started: each answer Allow in Hewn set there (one not set yet is left out), and whether Allow set any. Null before one is set.",
+            "description": "How agents work, as set in Get started: every answer (one not set there yet is Hewn's default), the answers Allow in Hewn set (answered), and whether Allow set any. Null before one is set.",
             "properties": {
               "style": {
                 "type": "string",
@@ -221,10 +236,25 @@
               },
               "set": {
                 "type": "boolean"
+              },
+              "answered": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "approvalMode",
+                    "codeReading",
+                    "secondLook"
+                  ]
+                },
+                "description": "The answers Allow in Hewn set here; the others are Hewn's defaults. Left out on a row from before #839, where set: true means all three."
               }
             },
             "required": [
               "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
               "set"
             ]
           },
@@ -304,7 +334,7 @@
               "object",
               "null"
             ],
-            "description": "How agents work, as set in Get started: each answer Allow in Hewn set there (one not set yet is left out), and whether Allow set any. Null before one is set.",
+            "description": "How agents work, as set in Get started: every answer (one not set there yet is Hewn's default), the answers Allow in Hewn set (answered), and whether Allow set any. Null before one is set.",
             "properties": {
               "style": {
                 "type": "string",
@@ -338,10 +368,25 @@
               },
               "set": {
                 "type": "boolean"
+              },
+              "answered": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "approvalMode",
+                    "codeReading",
+                    "secondLook"
+                  ]
+                },
+                "description": "The answers Allow in Hewn set here; the others are Hewn's defaults. Left out on a row from before #839, where set: true means all three."
               }
             },
             "required": [
               "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
               "set"
             ]
           },
@@ -445,7 +490,7 @@
               "object",
               "null"
             ],
-            "description": "How agents work, as set in Get started: each answer Allow in Hewn set there (one not set yet is left out), and whether Allow set any. Null before one is set.",
+            "description": "How agents work, as set in Get started: every answer (one not set there yet is Hewn's default), the answers Allow in Hewn set (answered), and whether Allow set any. Null before one is set.",
             "properties": {
               "style": {
                 "type": "string",
@@ -479,10 +524,25 @@
               },
               "set": {
                 "type": "boolean"
+              },
+              "answered": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "approvalMode",
+                    "codeReading",
+                    "secondLook"
+                  ]
+                },
+                "description": "The answers Allow in Hewn set here; the others are Hewn's defaults. Left out on a row from before #839, where set: true means all three."
               }
             },
             "required": [
               "style",
+              "approvalMode",
+              "codeReading",
+              "secondLook",
               "set"
             ]
           },

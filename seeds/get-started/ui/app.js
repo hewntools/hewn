@@ -501,9 +501,11 @@ const SCREENS = {
     draw: () => {
       const kept = progress.style;
       // Pressed: only an answer Allow set here (Get started can't read Hewn's settings, which may differ from a new
-      // Hewn's). An answer kept before #839 without Allow (set false) counts for nothing.
+      // Hewn's): those `answered` names, the rest being defaults. A row from before #839 has no `answered`: Allow set all
+      // three there if it set any. An answer kept without Allow (set false) counts for nothing.
       const answers = {};
-      if (kept?.set) for (const k of ["approvalMode", "codeReading", "secondLook"]) if (kept[k]) answers[k] = kept[k];
+      const KEYS = ["approvalMode", "codeReading", "secondLook"];
+      if (kept?.set) for (const k of kept.answered ?? KEYS) if (KEYS.includes(k) && kept[k]) answers[k] = kept[k];
       const status = el("p", { class: "said", role: "status" });
       const pick = async (key, value, b) => {
         if (answers[key] === value) return;
