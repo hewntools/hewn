@@ -16,7 +16,7 @@ import { cadenceText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
-export { bundleTile, firstNeeded, firstNotice, guideStrip, installFirstButton, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
+export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFromFileOrLink, installSheet, keptAndSent, needsWords, sourceSheet, toolNames, toolRef };
 
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -287,52 +287,26 @@ const firstNeeded = (ids, cards) => {
   return on.find((id) => !conn(id)) ?? on[0] ?? null;
 };
 
-/** "Install ◎ GitHub": what a button that installs a needed one says, its glyph and name on Install's line. */
-function installFirstWords(id, cards) {
-  const card = cards.find((t) => t.id === id);
-  return { label: `Install ${card?.name ?? id}${card?.kind === "connection" ? " connection" : ""}`, words: ["Install ", toolRef(id, { shelf: cards }, { size: 16 })] };
-}
-
 /**
- * Its install sheet, for one an app needs: from Get started (`guide`) a connection keeps the way back. `back`: where the
- * owner was, shown again once that sheet is done (installed and live, or closed) if they're still on the same page;
- * without it, an install goes on to its build's page.
+ * "Go to ◎ GitHub connection": the page in Official Apps of the first one an app needs, where the owner reads it and
+ * installs it (the owner: it takes you there and installs nothing). From Get started (`guide`), that page keeps the way
+ * back. `close`: the sheet it's in, closed as it goes.
  */
-async function installNeeded(id, cards, { guide = false, back = null } = {}) {
+function goToNeeded(id, cards, { guide = false, cls = "sm", describedBy = null, close = null } = {}) {
   const card = cards.find((t) => t.id === id);
-  const before = location.hash;
-  const preview = await api(`/hub/${enc(id)}/stage`, { method: "POST" });
-  const opts = back ? { stay: true, guide: !!guide } : !guide ? {} : card?.kind === "connection" ? { guide: true } : { open: true };
-  await installSheet(preview, { from: "Official App", ...opts });
-  if (back && location.hash === before) await back();
-}
-
-/**
- * "Install ◎ GitHub": installs the first of what an app needs, on its card (`back` null: on to its build's page) and
- * its page (`back`: the page again, its Install on once the connection is live). One sheet for a double tap.
- */
-function installFirstButton(id, cards, { guide = false, cls = "sm", describedBy = null, back = null } = {}) {
-  const { label, words } = installFirstWords(id, cards);
-  let going = false;
+  const conn = card?.kind === "connection";
   return h(
-    "button",
+    "a",
     {
-      class: `${cls} install-first-btn`,
-      "aria-label": label,
+      class: `btn ${cls} install-first-btn`,
+      href: `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}`,
+      "aria-label": `Go to ${card?.name ?? id}${conn ? " connection" : ""}`,
       ...(describedBy ? { "aria-describedby": describedBy } : {}),
-      onclick: async () => {
-        if (going) return;
-        going = true;
-        try {
-          await installNeeded(id, cards, { guide, back });
-        } catch (e) {
-          fail(e);
-        } finally {
-          going = false;
-        }
-      },
+      ...(close ? { onclick: () => close() } : {}),
     },
-    ...words,
+    "Go to ",
+    toolRef(id, { shelf: cards }, { size: 16 }),
+    conn ? " connection" : "",
   );
 }
 
@@ -361,7 +335,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
     const one = ids.length === 1;
     if (!subject) {
       // "Needs the ◎ GitHub connection.", each with its glyph, as the card says it: the page's or the sheet's primary
-      // installs it (installFirstButton), so the name isn't a link besides.
+      // installs it (goToNeeded), so the name isn't a link besides.
       const named = (id) => (on(id) ? toolRef(id, { shelf: cards }) : h("span", { class: "mono" }, id));
       return put(box, h("span", { class: "grow" }, "Needs ", ...refList(needsWords(ids, cards, named), ".")));
     }
@@ -403,8 +377,6 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
   const names = await toolNames(p.asks.tools.map((x) => x.id));
   let installed = false;
   let checking = false;
-  // One it needs, chosen on the sheet's primary: its sheet comes first, then this one again.
-  let needed = null;
   return modal(
     (close, dlg) => {
       const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Name", maxLength: 60 });
@@ -422,11 +394,10 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
       // A tool it calls that you don't have: installed first, so Install waits.
       // Only a tool it needs holds Install; one it works with (optional) doesn't.
       const missing = p.asks.tools.filter((x) => !x.installed && !x.optional).map((x) => x.id);
-      // While one it needs is missing, the primary installs that one (the first named), and this sheet comes back after.
+      // While one it needs is missing, the primary goes to that one's page (the first named): nothing greyed, one action.
       const first = missing.length > 0 ? firstNeeded(missing, names.shelf ?? []) : null;
-      const firstWords = first && installFirstWords(first, names.shelf);
       const install = first
-        ? h("button", { class: "primary install-first-btn", "aria-label": firstWords.label, onclick: () => ((needed = first), close()) }, ...firstWords.words)
+        ? goToNeeded(first, names.shelf, { guide, cls: "primary", close: () => close() })
         : h("button", { class: "primary", disabled: missing.length > 0 }, btnGlyph("install"), h("span", {}, "Install"));
       if (!first) install.addEventListener("click", async () => {
         if (!name.value.trim()) return name.focus();
@@ -493,17 +464,7 @@ async function installSheet(p, { from, open = false, stay = false, steps = null,
     },
     { width: 520, cls: "install-sheet" },
   ).then(async (live) => {
-    if (needed) {
-      // The one it needs, then this sheet again where the owner still is, with what's installed now (the staged file is
-      // kept for it). Elsewhere (its build page took them on), the staged file goes as on Cancel.
-      const before = location.hash;
-      await installNeeded(needed, names.shelf ?? [], { guide, back: async () => {} }).catch(fail);
-      if (location.hash === before) {
-        const now = await caps(true).catch(() => new Map());
-        const again = { ...p, asks: { ...p.asks, tools: p.asks.tools.map((x) => ({ ...x, installed: x.installed || now.has(x.id) })) } };
-        return installSheet(again, { from, open, stay, steps, guide });
-      }
-    } else if (checking) {
+    if (checking) {
       const read = await readingSheet(p, { from });
       if (read && read !== "anyway") return installSheet(read, { from, open, stay, steps });
       if (read === "anyway") return installSheet(p, { from, open, stay, steps });
