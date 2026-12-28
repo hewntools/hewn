@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ghost Deck</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -22,19 +23,19 @@
     <div class="notice danger" id="fetch-error" role="alert" hidden>
       <p id="fetch-error-text"></p>
       <button type="button" class="sm" id="retry">Try again</button>
-      <a class="btn sm open-ghost" id="open-ghost" href="/#/c/ghost" hidden>Go to Ghost connection</a>
+      <a class="btn sm go-connection" id="go-connection" href="/#/c/ghost">Go to Ghost connection</a>
     </div>
 
     <section class="group" aria-labelledby="drafts-title">
       <h2 id="drafts-title">Drafts</h2>
       <ul class="drafts" id="drafts"></ul>
       <p class="calm" id="calm" hidden>No drafts waiting.</p>
-      <p class="unread" id="unread" hidden>Set up Ghost in Connections, then press Refresh.</p>
       <p class="more" id="more" hidden></p>
     </section>
 
     <footer class="foot">
       <p class="fetched" id="fetched"></p>
+      <p class="visually-hidden" id="wait-status" role="status"></p>
       <a class="admin" id="admin" target="_blank" rel="noopener" hidden>Ghost Admin<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2H2.5v7.5H10V7M7 2h3v3M10 2 5.5 6.5"/></svg></a>
       <button type="button" class="sm" id="refresh">Refresh</button>
     </footer>

@@ -34,10 +34,13 @@ async function request(ctx: Ctx, method: "GET" | "POST", path: string, what: str
   const message = parsed ? String(parsed.error ?? "") : said.slice(0, 200);
   // Hewn's own refusal (a host not approved, the network off) isn't Todoist's answer.
   if (r.status === 403 && said.startsWith("egress denied")) throw new TodoistError(403, `The request wasn't sent: ${said.slice("egress denied: ".length)}.`);
-  if (r.status === 401) throw new TodoistError(401, "Todoist refused the secret, so replace it in Connections.");
+  if (r.status === 401) throw new TodoistError(401, "Todoist refused the secret.");
   if (r.status === 429) {
     const wait = Number(r.headers.get("retry-after") ?? parsed?.error_extra?.retry_after);
-    throw new TodoistError(429, `Todoist's rate limit for this secret is used up${Number.isFinite(wait) && wait > 0 ? `. Try again in ${Math.ceil(wait)} seconds` : ""}.`);
+    // The wait as Todoist gives it, in seconds, or in minutes from a minute up.
+    const s = Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : 0;
+    const left = !s ? "" : s >= 60 ? ` for ${Math.ceil(s / 60)} more minute${Math.ceil(s / 60) === 1 ? "" : "s"}` : ` for ${s} more second${s === 1 ? "" : "s"}`;
+    throw new TodoistError(429, `The Todoist rate limit is used up${left}.`);
   }
   if (r.status === 404) throw new TodoistError(404, `${what[0]!.toUpperCase()}${what.slice(1)} isn't there, or this secret can't reach it.`);
   throw new TodoistError(r.status, `Todoist answered ${r.status} for ${what}${message ? `: ${message}` : ""}.`);

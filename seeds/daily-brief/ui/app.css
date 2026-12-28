@@ -50,6 +50,10 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 
 #load-error, #last-failed { margin-top: var(--s4); }
 #last-failed p { margin: 0; overflow-wrap: anywhere; }
+/* A brief not sent: what happened and why, a line each, then Go to the connection; under them, full width, on a phone. */
+#last-failed { align-items: flex-start; }
+#last-failed > .said { flex: 1 1 auto; min-width: 0; }
+#last-failed > .btn { flex: none; white-space: nowrap; }
 
 /* ---------- Sections ---------- */
 .block { margin-top: var(--s6); }
@@ -83,6 +87,9 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
 .sent-text { margin: 0 0 var(--s3); padding: 10px 12px; border-radius: var(--radius); background: var(--surface-2); font: var(--fs-sm)/1.45 system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 480px) {
+  #last-failed { flex-wrap: wrap; }
+  #last-failed > .said { flex: 1 1 calc(100% - 20px); }
+  #last-failed > .btn { flex: 1 1 100%; justify-content: center; }
   .dawn { padding: var(--s4) var(--s4) var(--s3); }
   .dawn h1 { font-size: 26px; }
 }

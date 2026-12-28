@@ -83,12 +83,12 @@ const now = () => new Date().toISOString();
  * own words go to the log.
  */
 const message = (e: unknown) => {
-  if ((e as { code?: unknown })?.code === "not_ready") return "Set up Garmin in Connections.";
+  if ((e as { code?: unknown })?.code === "not_ready") return "The Garmin connection isn't set up yet.";
   const m = String((e as { message?: unknown })?.message ?? e).slice(0, 300);
   console.log(`Garmin couldn't be read: ${m}`);
   // The Garmin connection's words for a secret it won't take: "Garmin refused the secret…", "Garmin refused the token
   // it gave for the secret…", "No Garmin secret yet…".
-  if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret, so replace it in Connections.";
+  if (/refused the (secret|token)|no garmin secret/i.test(m)) return "Garmin refused the secret.";
   return "Garmin couldn't be read.";
 };
 /** What each of the four reads brings, as a partial read names it: sleep, steps, recovery, activities. */

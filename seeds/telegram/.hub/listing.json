@@ -4,7 +4,7 @@
     "Connection",
     "Messages"
   ],
-  "version": 3,
+  "version": 4,
   "versions": [
     {
       "version": 1,
@@ -20,11 +20,16 @@
       "version": 3,
       "line": "Forget chat from an agent waits for you each time",
       "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health lines say only what happened, and Set up has the step for a chat Telegram won't deliver to",
+      "date": "2026-12-28"
     }
   ],
   "summary": {
     "message": "Get messages from your apps on Telegram.",
-    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app.",
+    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app, with the Telegram secret in the secret store.",
     "reaches": "Requests go to the Telegram Bot API (api.telegram.org) with your secret to find the pairing message once and send to your chat.",
     "findings": [
       {

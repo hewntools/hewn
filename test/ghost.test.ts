@@ -2,6 +2,7 @@
 // Ghost, an Official connection (#685): a site's Admin API key and its address; it lists posts, reads one and writes drafts,
 // never publishing. A tool that uses it installs against it.
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { createHmac } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -151,7 +152,7 @@ describe("Ghost connection (#685)", () => {
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     const h = await invoke("ghost", "health");
     assert.equal(h.status, "expired");
-    assert.equal(h.detail, "Ghost refused the secret, so replace it in Connections.");
+    assert.equal(h.detail, "Ghost refused the secret.");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
   });
 
@@ -180,23 +181,23 @@ export const operations = {
     assert.deepEqual(await invoke("post-counter", "drafts"), { total: 31 });
   });
 
-  test("Ghost Deck keeps the connection's reason when Ghost can't be read: a refused key says where to replace it, a broken Ghost what it said, in one sentence", async () => {
+  test("Ghost Deck keeps the connection's reason when Ghost can't be read: a refused key says it was refused, a broken Ghost what it said, in one sentence", async () => {
     await installFrom(t.platform, join(import.meta.dirname, "..", "seeds", "ghost-deck"));
     t.platform.approveGrants(USER, "ghost-deck");
     t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", `${KEY_ID}:${"ff".repeat(32)}`);
     try {
       const r = await invoke("ghost-deck", "refresh");
-      assert.equal(r.error, "Ghost refused the secret, so replace it in Connections.");
+      assert.equal(r.error, "Ghost refused the secret.");
       assert.equal((await invoke("ghost-deck", "widget_deck")).failed, true);
     } finally {
       t.platform.setSecret(USER, "ghost", "GHOST_ADMIN_API_KEY", KEY);
     }
-    // Ghost breaks (a 500): the connection's reason, its first sentence.
+    // Ghost breaks (a 500): nothing the owner can act on, so the fallback.
     const before = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
       new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? Response.json({ errors: [{ message: "Internal error: upstream boom" }] }, { status: 500 }) : before(input, init)) as typeof fetch;
     try {
-      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't take the request: Internal error: upstream boom.");
+      assert.equal((await invoke("ghost-deck", "refresh")).error, "Ghost couldn't be read.", "the fallback: Ghost's own message goes to the log");
       // No Ghost site at the address (a 404): the connection says to check it.
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
         new URL(String(input instanceof Request ? input.url : input)).origin === SITE ? new Response("", { status: 404 }) : before(input, init)) as typeof fetch;
@@ -235,6 +236,26 @@ export const operations = {
     assert.equal(read.sample, false);
     assert.equal((await invoke("ghost-deck", "sample_rows")).rows, 0);
     assert.equal((await invoke("ghost-deck", "remove_sample_data")).removed, 0);
+  });
+
+  test("Ghost Deck's sample posts over a read that finds Ghost not set up: the widget shows no failure, as the page shows no notice", async () => {
+    // Installed by the tests before.
+    await (t.platform as any).d.sharing.replaySample("ghost-deck", "user");
+    // As a quiet read before Ghost was set up keeps it (and as it was kept before 0.5.0).
+    const kept = (error: string) => {
+      const db = new DatabaseSync(join(t.home.capabilities, "ghost-deck", "state.db"));
+      db.prepare("UPDATE deck SET error = ? WHERE one = 1").run(error);
+      db.close();
+    };
+    for (const line of ["The Ghost connection isn't set up yet.", "Set up Ghost in Connections."]) {
+      kept(line);
+      assert.equal((await invoke("ghost-deck", "get_deck")).sample, true);
+      assert.equal((await invoke("ghost-deck", "widget_deck")).failed, false, `the sample stays quiet in the widget too: ${line}`);
+    }
+    // Any other failure over the sample shows.
+    kept("Ghost refused the secret.");
+    assert.equal((await invoke("ghost-deck", "widget_deck")).failed, true);
+    await invoke("ghost-deck", "remove_sample_data");
   });
 
   test("a site's address and a key are checked before anything is sent", async () => {
