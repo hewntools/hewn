@@ -239,6 +239,16 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     } finally {
       await p.close();
     }
+    // Installed but refused: the fact alone, the app named with its glyph.
+    const cant = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { change: "refused" });
+    try {
+      await cant.eval(`document.querySelector(".prev button").click()`);
+      await settle();
+      assert.equal(await cant.eval<string>("document.querySelector('.main .said').textContent"), "Habits can't take a change from here.");
+      assert.ok(await cant.eval<boolean>("!!document.querySelector('.main .said > .cap-ref > .app-icon')"));
+    } finally {
+      await cant.close();
+    }
     const refused = await open({ ...SELF, apps: {} }, at("change", []), { change: "refused" });
     try {
       await refused.eval(`document.querySelector(".prev button").click()`);

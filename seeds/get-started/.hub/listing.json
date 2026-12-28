@@ -37,7 +37,7 @@
     },
     {
       "version": 7,
-      "line": "An app that isn't installed shows the glyph beside the name, as everywhere else",
+      "line": "An app named in Get started has the app glyph beside the name, as everywhere else",
       "date": "2026-12-28"
     }
   ],

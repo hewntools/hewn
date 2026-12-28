@@ -230,8 +230,10 @@ const poll = () => {
     else poll();
   }, 3000);
 };
-/** What the first and second steps say under their buttons, kept across draws. */
-/** @type {string | (string | Node)[]} */
+/**
+ * What the first and second steps say under their buttons, kept across draws.
+ * @type {string | (string | Node)[]}
+ */
 let said = "";
 /** Install one of the apps in place, with its install sheet's defaults (hewn.ask "install"); done, the next step. */
 const install = async (a) => {
