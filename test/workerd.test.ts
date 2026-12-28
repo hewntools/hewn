@@ -123,11 +123,18 @@ describe("workerd host (integration)", () => {
   });
 
   test("a passing fault that says when it clears comes through the supervisor with it: the next try waits", async () => {
-    const r = await modify("running-log", () => {
+    const fault = () => {
       throw Object.assign(new Error("The Keychain didn't answer."), { retryAfterMs: 1000 });
-    });
-    assert.equal(r.status, "failed");
-    assert.ok(r.log.some((l: string) => /attempt 1: trying again in 1s/.test(l)), r.log.join("\n"));
+    };
+    await sv.admin("settings", { maxBuildAttempts: 2 });
+    try {
+      const r = await modify("running-log", fault, fault);
+      assert.equal(r.status, "failed");
+      assert.ok(r.log.some((l: string) => /attempt 1: trying again in 1s/.test(l)), r.log.join("\n"));
+      assert.ok(!r.log.some((l: string) => /attempt 2: trying again/.test(l)), "none after the last");
+    } finally {
+      await sv.admin("settings", { maxBuildAttempts: 1 });
+    }
   });
 
   test("a build its builder's host pauses comes through the supervisor as paused, even without a note", async () => {
