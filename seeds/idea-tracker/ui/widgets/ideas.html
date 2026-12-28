@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Ideas", drawn by Idea Tracker itself. Small: the best bet, the highest-rated idea still on its way, with its stars
-     and stage. Medium: how many ideas stand at each stage, as bars in the stages' colours. Hewn fills a size's template
-     with what widget_ideas@1 returns. The top right corner (36 × 36) stays free for Hewn's icon. -->
+<!-- "Ideas", drawn by Idea Tracker itself: how many ideas stand at each stage, as bars in the stages' colours (small:
+     the bars and their counts, medium: their names too). The best bet is a widget of its own (best.html). Hewn fills a
+     size's template with what widget_ideas@1 returns. The top right corner (36 × 36) stays free for Hewn's icon. -->
 <style>
 .itw { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
   font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -15,14 +15,12 @@
 .itw .st-active { --st: var(--st-active); } .itw .st-shipped { --st: var(--st-shipped); }
 .itw .k { font-size: 12px; color: var(--text-3); padding-right: 30px; }
 .itw .hint { font-size: 12px; color: var(--text-2); }
-/* small: the best bet */
-.itw.s { padding: 14px 14px 12px; }
-.itw.s .best { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
-.itw.s .t { font: 700 16px/1.2 var(--round); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.itw.s .stars { color: var(--ember); letter-spacing: 1px; font-size: 12px; }
-.itw.s .stars i { font-style: normal; color: var(--surface-3); }
-.itw.s .stage { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
-.itw.s .stage i { width: 10px; height: 10px; border-radius: 2px; background: var(--st); }
+/* small: ideas per stage, the bars and their counts */
+.itw.s { padding: 14px 14px 10px; }
+.itw.s .bars { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.itw.s .b { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 3px; height: 100%; }
+.itw.s .b i { display: block; width: 100%; align-self: end; border-radius: 3px; background: var(--st); }
+.itw.s .b span { font: 650 12px/1 var(--round); font-variant-numeric: tabular-nums; }
 .itw.s .hint { margin-top: auto; }
 /* medium: ideas per stage */
 .itw.m { padding: 14px 14px 10px; }
@@ -36,9 +34,9 @@
 
 <template data-size="small">
   <div class="itw s">
-    <p class="k">Best bet</p>
-    {{#best}}<div class="best st-{{st}}" data-open="ui#{{id}}"><p class="t">{{title}}</p>{{#rating}}<p class="stars" aria-label="{{rating}} of 5 stars">{{on}}<i>{{off}}</i></p>{{/rating}}<p class="stage"><i></i>{{stage}}</p></div>{{/best}}
-    {{^best}}<p class="hint">Ideas on their way show here, the best first.</p>{{/best}}
+    <p class="k">Ideas</p>
+    {{#any}}<div class="bars">{{#stages}}<div class="b st-{{st}}" aria-label="{{n}} {{label}}"><i style="height:{{ht}}%"></i><span>{{n}}</span></div>{{/stages}}</div>{{/any}}
+    {{^any}}<p class="hint">No ideas yet, so open the app to add one.</p>{{/any}}
   </div>
 </template>
 
