@@ -9241,7 +9241,9 @@ export const operations = {
       // A mark's tooltip is in its tile, but its words aren't a way into the tool: a click on them opens nothing, and
       // goes on, so a menu open elsewhere closes on it (#376).
       {
-        const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+        // Tall enough that the tile's menu opens where the tile is right-clicked: in a 900 px window, with Home as long as
+        // the whole E2E run leaves it (CI's parts leave it shorter), the menu is pushed up to fit and lies over the mark.
+        const wide = await browser.newContext({ viewport: { width: 1280, height: 2000 } });
         await wide.addCookies(await page.context().cookies());
         const w = await wide.newPage();
         try {
@@ -9252,6 +9254,8 @@ export const operations = {
           const menu = w.locator('.menu.context[role="menu"]');
           await menu.waitFor();
           const m = (await mark.boundingBox())!;
+          const over = await w.evaluate(([x, y]: number[]) => { const e = document.elementFromPoint(x, y); return e?.closest(".tile-mark") ? "" : (e?.className ?? "nothing"); }, [m.x + m.width / 2, m.y + m.height / 2]);
+          if (over) throw new Error(`the mark is under ${over}, so the pointer can't rest on it`);
           await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
           await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
           const t = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 }; });
