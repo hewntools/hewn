@@ -129,8 +129,9 @@ const sendOn = async (r: any, extra: Record<string, unknown> = {}) => {
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
 /**
- * A request to Hewn from Node, as the page would ask: by the loopback address, for sendOn's reason, under the name the
- * page uses and with its cookies (they belong to that name, so the browser's jar wouldn't send them to the address).
+ * A request to Hewn from Node, as the page would ask: by the loopback address (Node can't look hewn.localhost up on
+ * every machine), under the name the page uses and with its cookies (they belong to that name, so the browser's jar
+ * wouldn't send them to the address).
  */
 const askHewn = async (method: "get" | "delete", path: string, headers: Record<string, string> = {}) => {
   const cookie = (await page.context().cookies(web)).map((c: any) => `${c.name}=${c.value}`).join("; ");

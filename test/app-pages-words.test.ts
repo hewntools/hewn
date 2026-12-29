@@ -64,8 +64,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   };
 
   /**
-   * A browser in `lang`: `--lang` sets it on macOS and Windows, and on Linux Chromium takes it from the environment
-   * (LANGUAGE, LANG), so both are given while it starts, then put back.
+   * A browser in `lang`: the headless shell and Windows take `--lang`, and on Linux Chromium takes it from the
+   * environment (LANGUAGE, LANG), so both are given while it starts, then put back. A full browser on macOS takes neither.
    */
   const launchIn = async (lang: string) => {
     const was = { LANGUAGE: process.env.LANGUAGE, LANG: process.env.LANG, LC_ALL: process.env.LC_ALL };
@@ -78,9 +78,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   };
   /**
    * Whether a browser started in `lang` writes dates in it. A full browser on macOS (Chrome, Edge) doesn't: it takes the
-   * system's languages and ignores `--lang`, as GitHub's macOS runner does with its Chrome. A test can't set them for
-   * it, so the checks that need `lang` are skipped there, saying so; the headless shell and Linux take the flag.
+   * system's languages and ignores `--lang`, as GitHub's macOS runner does with its Chrome. A test can't set the system's
+   * languages, so there the checks that need `lang` are skipped, saying so. Any other browser that doesn't take `lang`
+   * fails the test: there `launchIn` is what's wrong.
    */
+  const fullMacBrowser = process.platform === "darwin" && !/headless/i.test(browser ?? "");
   const takes = new Map<string, Promise<boolean>>();
   const takesLang = (lang: string) => {
     if (!takes.has(lang))
@@ -90,7 +92,9 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
           const b = await launchIn(lang);
           try {
             const page = await b.page(DESK);
-            return (await page.eval<string>(`[navigator.language, Intl.DateTimeFormat().resolvedOptions().locale].join(" ")`)) === `${lang} ${lang}`;
+            const got = await page.eval<string>(`[navigator.language, Intl.DateTimeFormat().resolvedOptions().locale].join(" ")`);
+            if (got !== `${lang} ${lang}` && !fullMacBrowser) assert.fail(`a browser started in ${lang} writes dates in ${got}`);
+            return got === `${lang} ${lang}`;
           } finally {
             await b.close();
           }
@@ -134,7 +138,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   };
 
-  test("Aurora Watch in the US, on a phone: 9:10 PM, and the hours along the night as 9 PM, all inside their boxes", { skip, timeout: TEST_MS }, async (ctx) => {
+  test("Aurora Watch in the US, on a phone: 9:10 PM, and the hours along the night as 9 PM, all inside their boxes", { skip, timeout: TEST_MS + START_MS }, async (ctx) => {
     if (!(await takesLang("en-US"))) return ctx.skip(notTaken("en-US"));
     const r = await aurora("en-US", PHONE);
     assert.match(r.dark, /^\d{1,2}:\d\d\s[AP]M–\d{1,2}:\d\d\s[AP]M$/);
@@ -144,7 +148,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     assert.deepEqual(r.errors, []);
   });
 
-  test("Aurora Watch in Britain: 21:10, and the hours along the night as 21", { skip, timeout: TEST_MS }, async (ctx) => {
+  test("Aurora Watch in Britain: 21:10, and the hours along the night as 21", { skip, timeout: TEST_MS + START_MS }, async (ctx) => {
     if (!(await takesLang("en-GB"))) return ctx.skip(notTaken("en-GB"));
     const r = await aurora("en-GB", DESK);
     assert.match(r.dark, /^\d\d:\d\d–\d\d:\d\d$/);
@@ -292,8 +296,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async (ctx) => {
-    // The day and time of a send are written in en-GB; where the browser can't be started in it, the rest is still checked.
+  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS + START_MS }, async (ctx) => {
+    // The day and time of a send are written in en-GB; where the browser can't be started in en-GB, the rest is still checked.
     const gb = await takesLang("en-GB");
     if (!gb) ctx.diagnostic(`the times aren't checked: ${notTaken("en-GB")}`);
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
