@@ -73,6 +73,8 @@ on:
       - "test/visual.test.ts"
       - "test/update-fail-title.test.ts"
       - "test/phone-rows.test.ts"
+      # A full browser on macOS ignores --lang, so the checks that need a language are skipped there:
+      - "test/app-pages-words.test.ts"
   workflow_dispatch:
 
 concurrency:
