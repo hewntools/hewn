@@ -545,7 +545,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("what a hitl call ran is kept while another call of the agent's call waits: allowed 40 minutes on, the other doesn't ask for it again nor run it again (#845)", async () => {
     const at = await count();
     const input = { title: "aged" };
-    const fortyAgo = () => t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done'").run(new Date(Date.now() - 40 * 60_000).toISOString());
+    const fortyAgo = () => t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done' AND json_extract(input, '$.title') LIKE 'aged%'").run(new Date(Date.now() - 40 * 60_000).toISOString());
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
     await t.platform.decideConfirmation(WEB_USER, titled("aged A").id, true).ran;
     assert.equal(await count(), at + 1);
@@ -563,10 +563,13 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await t.platform.decideConfirmation(WEB_USER, titled("lapsed A").id, true).ran;
     t.platform.decideConfirmation(WEB_USER, titled("lapsed B").id, false);
     assert.equal(await count(), at + 1);
-    t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done'").run(new Date(Date.now() - 40 * 60_000).toISOString());
+    t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done' AND json_extract(input, '$.title') LIKE 'lapsed%'").run(new Date(Date.now() - 40 * 60_000).toISOString());
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
     assert.deepEqual(waiting().map((c) => (c.input as { title: string }).title), ["lapsed A"], "asked again, not run");
     assert.equal(await count(), at + 1);
+    // Allowed late, the new ask runs: the old result doesn't stand for it.
+    await t.platform.decideConfirmation(WEB_USER, titled("lapsed A").id, true).ran;
+    assert.equal(await count(), at + 2, "the yes ran A");
     clear();
   });
 
@@ -581,6 +584,10 @@ describe("hitl: only the owner's own start runs it at once", () => {
     db.prepare("UPDATE confirmations SET created_at = '2000-01-01T00:00:00.000Z' WHERE status = 'done' AND json_extract(input, '$.title') = 'swept A'").run();
     t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
     assert.deepEqual(status(), ["swept A done", "swept B pending"]);
+    // A call of another agent's call waiting doesn't keep it.
+    db.prepare("UPDATE confirmations SET root = json_set(root, '$.inputHash', 'other') WHERE id = ?").run(b);
+    t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
+    assert.deepEqual(status(), ["swept B pending"]);
     db.prepare("UPDATE confirmations SET created_at = '2000-01-01T00:00:01.000Z' WHERE id = ?").run(b);
     t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
     assert.deepEqual(status(), []);
