@@ -297,9 +297,9 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
   });
 
   test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS + START_MS }, async (ctx) => {
-    // The day and time of a send are written in en-GB; where the browser can't be started in en-GB, the rest is still checked.
+    // The day and time of a send are written in en-GB; where the browser can't be started in en-GB, only that they're there.
     const gb = await takesLang("en-GB");
-    if (!gb) ctx.diagnostic(`the times aren't checked: ${notTaken("en-GB")}`);
+    if (!gb) ctx.diagnostic(`the day and time aren't checked as en-GB: ${notTaken("en-GB")}`);
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
     let sent: unknown[] = [];
     const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
@@ -318,11 +318,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       ];
       await page.goto(site.url, 800);
       // Noon UTC: the same day wherever the test runs.
-      assert.match(await where(), gb ? /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/ : /^Last sent to Ada on Telegram on .+\.$/);
+      assert.match(await where(), gb ? /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/ : /^Last sent to Ada on Telegram on .*\b27\b.* at \D*\d{1,2}[:.]\d\d\b.*\.$/);
       // One sent without a name for the chat: your own chat.
       sent = [{ id: 3, at: "2026-12-28T12:00:00.000Z", text: "Your brief\n\n• c", lines: 1, by: "schedule", to: null, error: null }, ...sent];
       await page.goto(site.url, 800);
-      assert.match(await where(), gb ? /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/ : /^Last sent to your own chat on Telegram on .+\.$/);
+      assert.match(await where(), gb ? /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/ : /^Last sent to your own chat on Telegram on .*\b28\b.* at \D*\d{1,2}[:.]\d\d\b.*\.$/);
       // Only the sample data's briefs: never the last send, never a schedule that ran, and each one tagged Sample (#844).
       sent = [{ id: 9, at: "2026-12-28T07:00:00.000Z", text: "Your brief\n\n• s", lines: 1, by: "schedule", to: "your chat", error: null, sample: true }];
       await page.goto(site.url, 800);

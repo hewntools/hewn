@@ -9254,7 +9254,7 @@ export const operations = {
           const menu = w.locator('.menu.context[role="menu"]');
           await menu.waitFor();
           const m = (await mark.boundingBox())!;
-          const over = await w.evaluate(([x, y]: number[]) => { const e = document.elementFromPoint(x, y); return e?.closest(".tile-mark") ? "" : (e?.className ?? "nothing"); }, [m.x + m.width / 2, m.y + m.height / 2]);
+          const over = await w.evaluate(([x, y]: number[]) => { const e = document.elementFromPoint(x, y); return e?.closest(".tile-mark") ? "" : e ? `<${e.tagName.toLowerCase()}${e.getAttribute("class") ? ` class="${e.getAttribute("class")}"` : ""}>` : "nothing"; }, [m.x + m.width / 2, m.y + m.height / 2]);
           if (over) throw new Error(`the mark is under ${over}, so the pointer can't rest on it`);
           await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
           await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
