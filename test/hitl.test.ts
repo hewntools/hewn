@@ -542,18 +542,55 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.deepEqual(waiting(), []);
   });
 
-  test("what a hitl call ran is kept 30 minutes from the yes: after that, a run of the call again asks for it again (#845)", async () => {
+  test("what a hitl call ran is kept while another call of the agent's call waits: allowed 40 minutes on, the other doesn't ask for it again nor run it again (#845)", async () => {
     const at = await count();
     const input = { title: "aged" };
+    const fortyAgo = () => t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done' AND json_extract(input, '$.title') LIKE 'aged%'").run(new Date(Date.now() - 40 * 60_000).toISOString());
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
     await t.platform.decideConfirmation(WEB_USER, titled("aged A").id, true).ran;
     assert.equal(await count(), at + 1);
-    t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = '2000-01-01T00:00:00.000Z' WHERE status = 'done'").run();
+    fortyAgo();
     const out = await t.platform.decideConfirmation(WEB_USER, titled("aged B").id, true).ran;
-    assert.equal(out?.error?.code, "awaiting_confirmation", JSON.stringify(out));
-    assert.deepEqual(waiting().map((c) => (c.input as { title: string }).title), ["aged A"], "asked again, not run");
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.deepEqual(waiting(), [], "A isn't asked for again");
+    assert.equal(await count(), at + 2, "A and B, once each");
+  });
+
+  test("what a hitl call ran is kept 30 minutes from the yes once nothing of the agent's call waits: after that, the agent's call again asks for it again (#845)", async () => {
+    const at = await count();
+    const input = { title: "lapsed" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
+    await t.platform.decideConfirmation(WEB_USER, titled("lapsed A").id, true).ran;
+    t.platform.decideConfirmation(WEB_USER, titled("lapsed B").id, false);
     assert.equal(await count(), at + 1);
+    t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = ? WHERE status = 'done' AND json_extract(input, '$.title') LIKE 'lapsed%'").run(new Date(Date.now() - 40 * 60_000).toISOString());
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
+    assert.deepEqual(waiting().map((c) => (c.input as { title: string }).title), ["lapsed A"], "asked again, not run");
+    assert.equal(await count(), at + 1);
+    // Allowed late, the new ask runs: the old result doesn't stand for it.
+    await t.platform.decideConfirmation(WEB_USER, titled("lapsed A").id, true).ran;
+    assert.equal(await count(), at + 2, "the yes ran A");
     clear();
+  });
+
+  test("a day on, what a hitl call ran goes with the last call of the agent's call that waits, not before (#845)", async () => {
+    const input = { title: "swept" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
+    await t.platform.decideConfirmation(WEB_USER, titled("swept A").id, true).ran;
+    const db = t.platform.registry.db;
+    const status = () => db.prepare("SELECT json_extract(input, '$.title') AS t, status FROM confirmations WHERE json_extract(input, '$.title') LIKE 'swept%' AND status IN ('done', 'pending') ORDER BY t").all().map((r: any) => `${r.t} ${r.status}`);
+    // A was asked first: a sweep between the two keeps it while B waits.
+    const b = titled("swept B").id;
+    db.prepare("UPDATE confirmations SET created_at = '2000-01-01T00:00:00.000Z' WHERE status = 'done' AND json_extract(input, '$.title') = 'swept A'").run();
+    t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
+    assert.deepEqual(status(), ["swept A done", "swept B pending"]);
+    // A call of another agent's call waiting doesn't keep it.
+    db.prepare("UPDATE confirmations SET root = json_set(root, '$.inputHash', 'other') WHERE id = ?").run(b);
+    t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
+    assert.deepEqual(status(), ["swept B pending"]);
+    db.prepare("UPDATE confirmations SET created_at = '2000-01-01T00:00:01.000Z' WHERE id = ?").run(b);
+    t.platform.registry.expireConfirmations("2000-01-02T00:00:00.000Z");
+    assert.deepEqual(status(), []);
   });
 
   test("a destructive call still waiting when the agent's call is answered stops waiting: allowed after, it doesn't run then, and waits for the agent's call again (#845)", async () => {

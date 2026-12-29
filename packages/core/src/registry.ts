@@ -1692,20 +1692,28 @@ export class Registry {
 
   /**
    * A hitl call reached in an agent's call ran on the owner's yes: its result, kept (status "done") until that agent's
-   * call goes through (at most KEPT_RESULT_MS from the yes), so a run of it again (a late allow of another of its calls,
-   * the agent's call again) doesn't run it twice nor ask for it again (#845).
+   * call goes through, so a run of it again (a late allow of another of its calls, the agent's call again) doesn't run
+   * it twice nor ask for it again (#845). Kept while another of its calls waits or is allowed (a day at most), else
+   * KEPT_RESULT_MS from the yes (findDone).
    */
   keepDone(id: string, result: unknown) {
     this.db.prepare("UPDATE confirmations SET status = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
   }
 
   /**
-   * What a hitl call already ran in this agent's call (keepDone), on the same code, since `since`: one not given in this
-   * run yet (`skip`), so two calls with the same input in one run are two.
+   * What a hitl call already ran in this agent's call (keepDone), on the same code: since `since`, or for as long as
+   * another call of that agent's call waits for the owner or was allowed (a late allow of it hours on reruns the call,
+   * which mustn't repeat this one). One not given in this run yet (`skip`), so two calls with the same input in one run
+   * are two.
    */
   findDone(agentId: string, capabilityId: string, operation: string, inputHash: string, route: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">, code: string, since: string, skip: Set<string>): { id: string; result: unknown } | undefined {
+    // Past `since` with nothing of that agent's call waiting, what ran is spent for good: a call asked for again after
+    // that is a new one, which a later wait doesn't make the old result stand for.
+    this.db
+      .prepare(`UPDATE confirmations SET status = 'used', result = NULL WHERE agent_id = ? AND status = 'done' AND decided_at < ? AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? AND NOT EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash'))`)
+      .run(agentId, since, root.capabilityId, root.operation, root.inputHash);
     const rows = this.db
-      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status = 'done' AND code_hash = ? AND decided_at >= ? AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at")
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status = 'done' AND code_hash = ? AND (decided_at >= ? OR EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash'))) AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at")
       .all(agentId, capabilityId, operation, inputHash, route, code, since, root.capabilityId, root.operation, root.inputHash) as Row[];
     const r = rows.find((x) => !skip.has(x.id as string));
     return r && { id: r.id as string, result: JSON.parse((r.result as string | null) ?? "null") };
@@ -1765,9 +1773,14 @@ export class Registry {
     return this.db.prepare("SELECT * FROM confirmations WHERE status = 'pending' ORDER BY created_at").all().map((r) => confirmationRow(r as Row));
   }
 
-  /** Drop confirmations older than `before` (pending ones expire, decided ones are spent). */
+  /**
+   * Drop confirmations older than `before` (pending ones expire, decided ones are spent). What a hitl call ran (status
+   * "done") stays while another call of the same agent's call still waits or is allowed (findDone), and goes with it.
+   */
   expireConfirmations(before: string) {
-    this.db.prepare("DELETE FROM confirmations WHERE created_at < ?").run(before);
+    this.db
+      .prepare(`DELETE FROM confirmations WHERE created_at < ? AND NOT (status = 'done' AND EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND w.created_at >= ? AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash')))`)
+      .run(before, before);
   }
 
   /** Capability call logs are kept for a limited time (14 days by default). */
