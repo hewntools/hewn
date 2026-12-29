@@ -450,7 +450,7 @@ try {
   // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
-  await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit, with its widget on Home (#478, r6)", async () => {
+  await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit, with the Get started widget on Home (#478, r6)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
     await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
@@ -462,7 +462,7 @@ try {
     await page.goto(`${web}/#/`);
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
     if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
-    // Beside it, its widget of the six steps (r6), and a tap on it opens Get started at the first step not done.
+    // Beside the tile, the widget of the six steps (r6), and a tap on the widget opens Get started at the first step not done (#next).
     const widget = async () => {
       for (let i = 0; i < 80; i++) {
         for (const f of page.frames()) if (f.url().includes("widget-frame") && (await f.getByText("of 6 done", { exact: true }).count().catch(() => 0))) return f;
@@ -474,7 +474,7 @@ try {
     if (steps.join("|") !== "Install an app|Open it|Let an agent use it|Change it|Choose what waits for you|Finish setup") throw new Error(`the widget's steps: ${steps.join(" | ")}`);
     const box = await page.locator(".home-grid iframe[src='/widget-frame']").first().boundingBox();
     await page.mouse.click(box!.x + 60, box!.y + 200);
-    await page.waitForURL(/#\/app\/get-started/);
+    await page.waitForURL(/#\/app\/get-started\?at=next$/);
     await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();

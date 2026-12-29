@@ -20,7 +20,7 @@ const SKIPPABLE = ["background"];
 const STYLES = ["look-first", "balanced", "hands-off"];
 
 const FIRST = "start";
-/** The six steps, in order, with their names in the checklist (the same as the screen's STEPS). */
+/** The six steps, in order, with their names in the checklist (the same as STEPS in ui/app.js). */
 const STEPS: [string, string][] = [
   ["install", "Install an app"],
   ["open", "Open it"],
@@ -67,7 +67,7 @@ export const operations = {
     const count = ok.filter(Boolean).length;
     const left = STEPS.filter((_, i) => !ok[i]).map(([, name]) => name);
     return {
-      text: `Get started: ${count} of ${STEPS.length} steps done.${left.length ? ` Next: ${left[0]}.` : ""}`,
+      text: `Get started: ${count} of ${STEPS.length} steps done${left.length ? `, next ${left[0]}` : ""}.`,
       count,
       all: next < 0,
       bar: ok.map((on) => ({ on })),

@@ -26,8 +26,8 @@ export function getStartedInstall(platform: Platform): { state: "installing" | "
 }
 
 /**
- * On a new Hewn, Get started from Official Tools, so it's there from the first start and Home opens it, with its widget
- * (the six steps) on Home after its tile. Only a new
+ * On a new Hewn, Get started from Official Tools, so it's there from the first start and Home opens it, with the
+ * widget of the six steps on Home after the tile of Get started. Only a new
  * Hewn: one updated from an earlier version doesn't get it by itself (its update notice names it). Once only: deleted,
  * it isn't put back (Official Tools have it). A start that ends before it's installed tries again at the next.
  */

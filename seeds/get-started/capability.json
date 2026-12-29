@@ -589,7 +589,7 @@
         "large"
       ],
       "refresh": {
-        "every": "1h"
+        "every": "24h"
       },
       "open": "ui#next"
     }

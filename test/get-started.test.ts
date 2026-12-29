@@ -106,7 +106,7 @@ describe("Get started (#478)", () => {
     assert.equal(v.count, 0);
     assert.deepEqual(rows(v), ["next", "todo", "todo", "todo", "todo", "todo"]);
     assert.equal(v.all, false);
-    assert.equal(v.text, "Get started: 0 of 6 steps done. Next: Install an app.");
+    assert.equal(v.text, "Get started: 0 of 6 steps done, next Install an app.");
     // An app installed from the first step, and the second step left for the third.
     await call("save_progress", { screen: "agent", done: ["ready-habits", "seen-open"] });
     v = await view();
