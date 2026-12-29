@@ -38,14 +38,14 @@ test("with a terminal: Hewn in the background, the agents, the builder's sign-in
   assert.equal(f.asked.length, 3);
   assert.match(f.asked[0], /^Run Hewn in the background\?.*\[Y\/n\] $/);
   assert.match(f.asked[1], /^Sign Claude Code in for builds\?/);
-  assert.match(f.asked[2], /^Open Home in your browser, where Get started is\?/);
+  assert.match(f.asked[2], /^Open Home in your browser\?/);
 });
 
 test("what's done already isn't asked: Hewn running as a service, Claude Code signed in or not here", async () => {
   const f = fake({ background: true, builder: true, answers: [""] });
   await runFirstSetup(f.setup);
   assert.deepEqual(f.did, ["agents", "open"]);
-  assert.deepEqual(f.asked.map((q) => q.split("?")[0]), ["Open Home in your browser, where Get started is"]);
+  assert.deepEqual(f.asked.map((q) => q.split("?")[0]), ["Open Home in your browser"]);
   assert.ok(f.printed.includes("✔ Hewn runs in the background"));
 });
 

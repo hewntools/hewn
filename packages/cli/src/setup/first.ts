@@ -51,7 +51,7 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
     io.print("Not a terminal: nothing asked. To set Hewn up, run these in a terminal:");
     io.print(`  ${FIRST_COMMANDS.background}    run Hewn in the background (starts at login, restarts if it stops)`);
     io.print(`  hewn setup              register Hewn with the agents on this machine`);
-    io.print(`  ${FIRST_COMMANDS.open}               open Hewn in your browser, where Get started is on Home`);
+    io.print(`  ${FIRST_COMMANDS.open}               open Hewn in your browser`);
     return { skipped: ["background", "agents", "builder"] };
   }
   const skipped: string[] = [];
@@ -89,7 +89,7 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
   io.print("");
   if (skipped.length) io.print(`Skipped: ${skipped.map((s) => FIRST_COMMANDS[s as keyof typeof FIRST_COMMANDS]).join(", ")}. Run hewn setup again when you're ready: it skips what's done. Get started on Home lists what's open too.`);
   if (await o.running()) {
-    if (await confirm(io, "Open Home in your browser, where Get started is?")) await o.open();
+    if (await confirm(io, "Open Home in your browser?")) await o.open();
     else io.print(`Later: ${FIRST_COMMANDS.open}`);
   }
   return { skipped };

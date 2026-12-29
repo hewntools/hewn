@@ -63,7 +63,7 @@ DATA
 Next:
   $hewn service install    run Hewn in the background (starts at login, restarts if it stops)
   $hewn setup              register Hewn with the agents on this machine
-  $hewn open               open Hewn in your browser, where Get started is on Home
+  $hewn open               open Hewn in your browser
 NEXT
   fi
 
