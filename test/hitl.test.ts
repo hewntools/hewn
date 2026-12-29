@@ -496,6 +496,11 @@ describe("hitl: only the owner's own start runs it at once", () => {
     assert.equal(second?.error, undefined, JSON.stringify(second));
     assert.equal(await count(), at + 2, "A and B, once each");
     assert.deepEqual(waiting(), [], "A isn't asked for again");
+    // The agent's call again gets the last run's result, once: not the first's, and after it a call is a new ask.
+    assert.deepEqual((await t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_catch_b", input })).result, second?.result);
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_catch_b", input }), code("awaiting_confirmation"));
+    assert.equal(await count(), at + 2);
+    clear();
   });
 
   test("two hitl calls with the same input in one call are two to answer: what the first ran isn't the second's (#845)", async () => {

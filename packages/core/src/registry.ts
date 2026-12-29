@@ -1692,8 +1692,8 @@ export class Registry {
 
   /**
    * A hitl call reached in an agent's call ran on the owner's yes: its result, kept (status "done") until that agent's
-   * call goes through (at most KEPT_RESULT_MS from the yes), so a run of it again (a late allow of another of its calls, the agent's call again) doesn't run it
-   * twice nor ask for it again (#845).
+   * call goes through (at most KEPT_RESULT_MS from the yes), so a run of it again (a late allow of another of its calls,
+   * the agent's call again) doesn't run it twice nor ask for it again (#845).
    */
   keepDone(id: string, result: unknown) {
     this.db.prepare("UPDATE confirmations SET status = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
@@ -1724,6 +1724,10 @@ export class Registry {
 
   /** A late allow's run went through: its result, kept for the agent's next call with the same input (takeRanResult). */
   keepRanResult(id: string, result: unknown) {
+    // The latest run's result is the one kept: one an earlier late run of the same agent's call kept goes.
+    this.db
+      .prepare("UPDATE confirmations SET status = 'used', result = NULL WHERE status = 'ran' AND id != ? AND agent_id = (SELECT agent_id FROM confirmations WHERE id = ?) AND root IS NOT NULL AND json_extract(root, '$.capabilityId') = (SELECT json_extract(root, '$.capabilityId') FROM confirmations WHERE id = ?) AND json_extract(root, '$.operation') = (SELECT json_extract(root, '$.operation') FROM confirmations WHERE id = ?) AND json_extract(root, '$.inputHash') = (SELECT json_extract(root, '$.inputHash') FROM confirmations WHERE id = ?)")
+      .run(id, id, id, id, id);
     // A call that ran in that run keeps its own result (keepDone) on its record: the run's goes on a copy of it.
     const row = this.db.prepare("SELECT status FROM confirmations WHERE id = ?").get(id) as Row | undefined;
     if (row?.status === "done") {
