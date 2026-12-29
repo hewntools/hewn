@@ -38,7 +38,7 @@ In a terminal, the install script goes on to `hewn setup`, which asks three thin
 - **The agents on this machine** (Claude Code, Codex, OpenCode): Hewn is registered with each, and each signs in, for you to approve.
 - **Claude Code's sign-in for builds,** when Claude Code is on this machine and not signed in for Hewn yet.
 
-Then it offers to open Get started in your browser. Installed with npm, or said no to a step? Run `hewn setup` again: it skips what's done. A script's install, with no terminal, asks nothing and prints the commands. When Hewn already runs in a terminal (`hewn serve`), the background step says so and is skipped: stop that Hewn first with Ctrl-C, then run `hewn setup` again.
+Then it offers to open Home in your browser, where Get started is. Installed with npm, or said no to a step? Run `hewn setup` again: it skips what's done. A script's install, with no terminal, asks nothing and prints the commands. When Hewn already runs in a terminal (`hewn serve`), the background step says so and is skipped: stop that Hewn first with Ctrl-C, then run `hewn setup` again.
 
 The same, one at a time:
 
@@ -72,7 +72,7 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-On a new Hewn, **Get started** opens first, an app from [Official Apps](using-hewn.md#official-tools). It walks through Hewn with one app, in six steps. A checklist on its left (on top on a phone) shows them, ticked once you go on from one, and the docs for the step you're on. Pick a step there to go to it, or use **Back** and **Next** at its foot:
+On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.md#official-tools). Open it there. It walks through Hewn with one app, in six steps. A checklist on its left (on top on a phone) shows them, ticked once you go on from one, and the docs for the step you're on. Pick a step there to go to it, or use **Back** and **Next** at its foot:
 - **Install an app**: pick your first app.
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
@@ -91,7 +91,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - Each pick opens Hewn's confirm, which shows what would change, and **Allow** applies it. **Not now** leaves it as it was. A pick shows once Allow has set it here.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
   - An agent that connects later starts from your answer on the sheet where you approve it.
-- **Finish setup**: where things are in Hewn (Home, Agents, Connections, Settings), and what's left in Settings.
+- **Finish setup**: where things are in Hewn (Home, Agents, Connections, Settings), what's left in Settings, and how to delete Get started when you're done.
 
 ![Get started: Pick your first app. Three Official Apps to install with one tap, and the six steps in a checklist on the left](images/get-started.png)
 
@@ -108,7 +108,7 @@ Each button opens the same sheet as in Settings, over Get started, or Settings i
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 
-Get started opens by itself while it's your only app. **Go to Home**, at its end, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
+**Go to Home**, at the end of Get started, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
 
 A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **In Settings** list.
 

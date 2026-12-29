@@ -257,4 +257,16 @@ describe("Get started (#478)", () => {
     const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };
     assert.deepEqual([own.glyph, own.hue], [rows("get-started"), hue("get-started")], "Get started's own glyph and hue");
   });
+
+  test("the drawing of the ••• menu in Finish setup has the glyphs of the menu in Hewn (r6, follow-up to #839)", () => {
+    const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
+    const kit = readFileSync(resolve(import.meta.dirname, "../packages/host-workerd/web/kit.js"), "utf8");
+    const drawn = /^const MENU = \{\n([\s\S]*?)\n\};$/m.exec(app)?.[1];
+    assert.ok(drawn, "app.js has MENU");
+    for (const [, name, rows] of drawn.matchAll(/^ {2}(\w+): "([.#/]+)",$/gm)) {
+      const real = new RegExp(`^ {2}${name}: (\\[[^\\]]*\\]),`, "m").exec(kit)?.[1];
+      assert.ok(real, `kit.js MENU_GLYPHS has ${name}`);
+      assert.equal(rows, (JSON.parse(real) as string[]).join("/"), `the ${name} glyph`);
+    }
+  });
 });

@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 10,
+  "version": 11,
   "versions": [
     {
       "version": 1,
@@ -53,6 +53,11 @@
     {
       "version": 10,
       "line": "The prompts to try make what they use, and a change goes live once the checks pass",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 11,
+      "line": "Finish setup shows how to delete this app when you're done",
       "date": "2026-12-29"
     }
   ],

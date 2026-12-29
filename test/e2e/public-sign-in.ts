@@ -99,15 +99,6 @@ export async function publicSignInSteps({ browser, step, sv, publicPort, visitor
         return route.fulfill({ contentType: "text/html", body: `<!doctype html><a id="out" href="${to}">To Hewn</a><button id="pop" onclick='window.w = window.open(${JSON.stringify(to)})'>Open Hewn</button>` });
       });
     }
-    // Home here is Home, whatever is installed: a Hewn with only Get started opens it from Home once a visit, and each
-    // window here is a visit of its own. Not where the steps look.
-    await ctx.addInitScript(() => {
-      try {
-        if (location.hostname === "hewn.example.com") sessionStorage.setItem("hewn.getStarted.opened", "1");
-      } catch {
-        // No site storage (noStorage below): Home goes on without it.
-      }
-    });
     if (noStorage) await ctx.addInitScript(() => Object.defineProperty(window, "sessionStorage", { get: () => { throw new DOMException("The operation is insecure.", "SecurityError"); } }));
     // The device's passkey answers the sign-in.
     await ctx.exposeFunction("e2ePasskey", (challenge: string) => passkey.get(challenge, new URL(PUBLIC).hostname, PUBLIC));
