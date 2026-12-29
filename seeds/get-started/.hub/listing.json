@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 11,
+  "version": 12,
   "versions": [
     {
       "version": 1,
@@ -58,6 +58,11 @@
     {
       "version": 11,
       "line": "Finish setup shows how to delete this app when you're done",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 12,
+      "line": "A widget on Home shows the six steps, and a tap on it opens the next one",
       "date": "2026-12-29"
     }
   ],

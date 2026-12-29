@@ -5,6 +5,8 @@ import type { SurfaceHost } from "./host.ts";
 
 /** A new Hewn's Get started is still to be installed (kv): set when the store is made, gone once it's installed. */
 const PENDING = "getStarted.pending";
+/** Get started's widget, placed on a new Hewn's Home. */
+const WIDGET = "progress";
 
 type Card = { id: string; name: string; icon?: unknown };
 /** Each Hewn's install under way (one at a time), why its last one failed, and Get started's card as Official Tools show it. */
@@ -24,7 +26,8 @@ export function getStartedInstall(platform: Platform): { state: "installing" | "
 }
 
 /**
- * On a new Hewn, Get started from Official Tools, so it's there from the first start and Home opens it. Only a new
+ * On a new Hewn, Get started from Official Tools, so it's there from the first start and Home opens it, with its widget
+ * (the six steps) on Home after its tile. Only a new
  * Hewn: one updated from an earlier version doesn't get it by itself (its update notice names it). Once only: deleted,
  * it isn't put back (Official Tools have it). A start that ends before it's installed tries again at the next.
  */
@@ -51,9 +54,23 @@ async function install(platform: Platform, host: Pick<SurfaceHost, "shelf">, at:
     if (c) at.card = { id: c.id, name: c.name, icon: c.icon };
     const preview = await platform.hubStage(USER, shelf, GET_STARTED);
     const b = await platform.settle((await platform.installBundle(USER, preview.token, { name: preview.name, sample: false })).buildId);
-    if (b.status === "promoted") reg.setKv(PENDING, false);
+    if (b.status === "promoted") {
+      reg.setKv(PENDING, false);
+      placeWidget(platform);
+    }
     else fail(b.log.at(-1) ?? b.status);
   } catch (e) {
     fail((e as Error).message);
+  }
+}
+
+/** Get started's widget, on a new Hewn's Home after its tile (r6). A version without it, or one that fails, leaves Home as it is. */
+function placeWidget(platform: Platform): void {
+  try {
+    const w = platform.activeManifest(GET_STARTED).widgets?.find((x) => x.name === WIDGET);
+    if (!w?.sizes.includes("large")) return;
+    platform.placeWidget(USER, { id: GET_STARTED, widget: WIDGET, size: "large" });
+  } catch {
+    // Home without the widget: the owner can add it from Get started's page.
   }
 }

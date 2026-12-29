@@ -688,7 +688,8 @@ const SCREENS = {
           { class: "band fin" },
           el("p", { class: "how" }, "When you're done with ", el("span", { class: "nowrap" }, appRef({ ...OWN, name: "Get started" }, 16), ","), " choose ", el("span", { class: "nowrap" }, "••• › Delete…"), " at the top of this page."),
           menuPicture(),
-          el("a", { class: "btn primary sm go", href: "/#/" }, "Go to Home"),
+          // Go to Home leaves Finish setup done: the widget on Home ticks it.
+        el("a", { class: "btn primary sm go", href: "/#/", onclick: leave }, "Go to Home"),
         ),
         foot("waits", null),
       ];
@@ -821,6 +822,35 @@ function settingsList() {
   return list;
 }
 
+/** Finish setup done, then on to Home (the link's own address, once the step is kept). */
+async function leave(e) {
+  e.preventDefault();
+  const href = e.currentTarget.href;
+  await save({ done: ["seen-finish"] });
+  location.href = href;
+}
+
+/**
+ * Where the widget on Home opens the screen (#next): the first step not done, as the widget counts them (a step left
+ * for a later one, Finish setup left with Go to Home, an app installed), or Finish setup when all six are.
+ */
+const nextStep = () => {
+  const done = (key) => progress.done.includes(`seen-${key}`) || (key === "install" && (anyInstalled() || progress.done.some((d) => d.startsWith("ready-"))));
+  return STEPS.find(([key]) => !done(key))?.[0] ?? "finish";
+};
+/** Opened from the widget: on the next step, and the address back to the screen's own. */
+const fromWidget = async () => {
+  if (location.hash !== "#next") return false;
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch {
+    // A frame that can't change its address keeps #next: the step is the same.
+  }
+  await save({ screen: nextStep() });
+  return true;
+};
+addEventListener("hashchange", async () => (await fromWidget()) && (draw(), scrollTo(0, 0)));
+
 function draw() {
   const at = stepOf(progress.screen);
   const s = SCREENS[at];
@@ -848,6 +878,9 @@ addEventListener("focus", again);
 (async () => {
   const [r] = await Promise.all([call("get_progress"), readSetup()]);
   if (r.result) progress = r.result;
+  // An app installed some other way (from Official Apps) ticks the first step for the widget on Home too.
+  if (anyInstalled() && !progress.done.some((d) => d === "seen-install" || d.startsWith("ready-"))) await save({ done: ["seen-install"] });
+  await fromWidget();
   hosted = setup.hosted === true;
   draw();
 })();

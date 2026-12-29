@@ -108,7 +108,7 @@ Each button opens the same sheet as in Settings, over Get started, or Settings i
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 
-Get started opens by itself while it's your only app. **Go to Home**, at its end, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
+Get started opens by itself while it's your only app. Its widget on Home shows the six steps, and a tap on it opens the next one. **Go to Home**, at its end, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
 
 A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **In Settings** list.
 

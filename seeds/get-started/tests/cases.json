@@ -18,5 +18,6 @@
   {"name": "skipped twice, listed once", "operation": "skip_step", "version": 1, "input": {"step": "background", "skipped": true}, "expect": {"skipped": ["background"]}},
   {"name": "the skip kept by get_progress", "operation": "get_progress", "version": 1, "input": {}, "expect": {"skipped": ["background"]}},
   {"name": "the background step back in", "operation": "skip_step", "version": 1, "input": {"step": "background", "skipped": false}, "expect": {"skipped": []}},
-  {"name": "a step that can't be skipped", "operation": "skip_step", "version": 1, "input": {"step": "agents", "skipped": true}, "expectError": true}
+  {"name": "a step that can't be skipped", "operation": "skip_step", "version": 1, "input": {"step": "agents", "skipped": true}, "expectError": true},
+  {"name": "the widget: the steps done so far, the next one marked", "operation": "widget_progress", "version": 1, "input": {}, "expect": {"all": false}}
 ]
