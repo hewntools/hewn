@@ -101,7 +101,21 @@
     .dmenu .menu hr { margin: 6px 8px; }
     .dmenu .menu hr.apart { margin: 10px 8px 6px; }
     .dmenu .pointer { position: absolute; left: 104px; top: 14px; width: 16px; height: 22px; }
-    @media (max-width: 640px) { .dmenu { align-items: center; } .dmenu .dbar { justify-content: center; padding-left: 196px; box-sizing: border-box; } .dmenu .pointer { display: none; } }
+    .dmenu .menu-title { display: none; }
+    /* A phone: the sheet a phone shows instead (parts.css .menu.sheet, .menu-title, a tile's menu on a touch screen). */
+    @media (max-width: 640px) {
+      .dmenu { align-items: stretch; }
+      .dmenu .menu { width: auto; padding: 8px; border-radius: var(--radius-lg); }
+      .dmenu .menu::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
+      .dmenu .menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); color: var(--text); }
+      .dmenu .menu { gap: 1px; }
+      .dmenu .menu-item { min-height: 44px; padding: 0 10px; gap: 10px; font-size: var(--fs); }
+      .dmenu .menu-icons { gap: 2px; padding: 1px 0 3px; }
+      .dmenu .menu-icons > span { min-height: 64px; padding: 8px 2px 6px; gap: 5px; font-size: var(--fs-xs); }
+      .dmenu .menu hr { margin: 4px 6px; }
+      .dmenu .menu hr.apart { margin: 8px 6px 4px; }
+      .dmenu .pointer { display: none; }
+    }
     .pill.ok { background: var(--leaf-soft); color: var(--leaf); }
 
     /* 1. The apps, a card each as in Official Apps, with its picture on top. */

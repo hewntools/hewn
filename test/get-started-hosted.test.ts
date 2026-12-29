@@ -305,6 +305,8 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
         assert.deepEqual(await rowsIn(p, ".dmenu .menu-icons > span, .dmenu .menu-item"), ["Open", "Change", "Info", "Activity", "Show on Home", "Manage", "Delete…"]);
         assert.ok(await p.eval<boolean>("document.querySelector('.dmenu .menu-item.danger.hov')?.textContent === 'Delete…'"));
         assert.ok(await p.eval<boolean>("(() => { const d = document.querySelector('.dmenu'); return d.inert && d.getAttribute('aria-hidden') === 'true' && !d.querySelector('button, a') && [...d.querySelectorAll('*')].every((e) => e.tabIndex < 0); })()"));
+        // A phone: the sheet, with the app on top.
+        assert.equal(await p.eval<string>("getComputedStyle(document.querySelector('.dmenu .menu-title')).display"), device === DESKTOP ? "none" : "flex");
         // The pointer on a desktop only.
         assert.equal(await p.eval<boolean>("getComputedStyle(document.querySelector('.dmenu .pointer')).display !== 'none'"), device === DESKTOP);
         // Go to Home, and nothing that deletes; the Home card has its one line again.

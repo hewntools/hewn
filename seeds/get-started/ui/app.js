@@ -319,7 +319,8 @@ const MENU = {
 /**
  * A drawing of the ••• menu of the page of an app, open, with the pointer on Delete…: the lines and classes of the menu
  * in Hewn (ui.css .menu, web/kit.js openMenu, the menu of a capability), so light and dark follow. Only a picture: inert,
- * hidden from a screen reader, and nothing in it can be pressed.
+ * hidden from a screen reader, and nothing in it can be pressed. On a phone it's the sheet a phone shows instead, with its
+ * handle and the app on top (.menu.sheet, .menu-title).
  */
 const menuPicture = () => {
   const g = (name) => {
@@ -340,6 +341,7 @@ const menuPicture = () => {
   const menu = el(
     "div",
     { class: "menu" },
+    el("div", { class: "menu-title" }, tile(OWN.glyph, OWN.hue, 36), el("span", {}, "Get started")),
     el("div", { class: "menu-icons" }, [["open", "Open"], ["change", "Change"], ["info", "Info"], ["activity", "Activity"]].map(([n, w]) => el("span", {}, g(n), w))),
     el("hr"),
     el("span", { class: "menu-item" }, g("home"), el("span", {}, "Show on Home"), el("input", { type: "checkbox", class: "switch", checked: true, tabindex: "-1" })),
