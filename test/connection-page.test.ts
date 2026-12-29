@@ -265,8 +265,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       // Allow, from the row. It ends by drawing the whole page again, and what's typed in a box before that draw lands
       // is lost with the page it was typed in. The draw Replace… started can still land first, already showing the site
       // allowed, so the box is typed in only once Allow's own draw is in: the first page drawn after its "Allowed"
-      // toast. (The page shown as that toast appears is noted; a draw of an older route stops once Allow's starts:
-      // stillHere() in info.js.)
+      // toast. The page shown as that toast appears is noted.
+      // This fixture has no origin, so stillHere() in info.js stops an older route's draw once Allow's starts. With an
+      // origin, connectionPage waits for its update, then draws without checking here() again.
       await page.eval(`(() => { window.__beforeAllowed = undefined; new MutationObserver((_, o) => { if ([...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Allowed"))) (window.__beforeAllowed = document.querySelector(".form-grid")), o.disconnect(); }).observe(document.body, { subtree: true, childList: true }); })()`);
       await page.eval(press(site, "Allow"));
       for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
@@ -275,8 +276,21 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
 
       // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
       await page.eval(until(`document.querySelector(".form-grid input")`));
-      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
-      await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`));
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); window.__typedIn = i; i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+      // No red box in time: what the page and Hewn show then, to tell the cases apart.
+      // The text in a connected box with no error: not saved, or no answer.
+      // The stored value back, the typed box gone: drawn again. The text in another box: typed in the wrong one.
+      await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`)).catch(async (e) => {
+        const seen = await page.eval<unknown>(`({
+          boxes: [...document.querySelectorAll(".form-grid input")].map((i) => ({ value: i.value, field: i.closest(".field")?.className, typedIn: i === window.__typedIn })),
+          typedInConnected: !!window.__typedIn?.isConnected,
+          typedInField: window.__typedIn?.closest(".field")?.className,
+          forms: document.querySelectorAll(".form-grid").length,
+          open: [...document.querySelectorAll("dialog[open]")].map((d) => d.textContent.trim().slice(0, 60)),
+          toasts: [...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()),
+        })`).catch((x) => ({ snapshotFailed: String(x) }));
+        throw new Error(`${String(e.message).split("\n")[0]}: ${JSON.stringify({ seen, stored: t.platform.registry.config("two-sites"), errors: page.errors })}`, { cause: e });
+      });
       const said = await page.eval<string[]>(`[document.querySelector(".field-error > span").textContent, ...[...document.querySelectorAll(".field-error button")].map((b) => b.textContent)]`);
       assert.match(said[0], /^Couldn't save/);
       assert.deepEqual(said.slice(1), ["Try again"]);
