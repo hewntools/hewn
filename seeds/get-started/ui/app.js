@@ -492,7 +492,7 @@ const SCREENS = {
             { class: "tm-term", "aria-hidden": "true" },
             // An agent on this computer runs in a terminal; one in the cloud is only named.
             el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName}, in your terminal` : leadName),
-            el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, el("span", { class: "call" }, a.try.call), "\n", el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
+            el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, a.try.call.split("\n").map((c) => [el("span", { class: "call" }, c), "\n"]), el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
           ),
           el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
         ],

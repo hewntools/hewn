@@ -205,6 +205,7 @@ describe("Get started (#478)", () => {
       // what it then uses (Get started installs without sample data).
       const calls = a.try.call.split("\n");
       assert.equal(calls.length, 2, `${a.id}: two calls`);
+      assert.match(calls[0], / · add_\w+@\d+$/, `${a.id}: what it uses is made first`);
       for (const call of calls) {
         const [, id, op, version] = /^(\S+) · (\w+)@(\d+)$/.exec(call) ?? [];
         assert.equal(id, a.id, `${a.id}: the call names the app`);
