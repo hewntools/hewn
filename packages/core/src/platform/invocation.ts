@@ -38,14 +38,15 @@ export const maskInput = (v: unknown, depth = 0): unknown => {
 export class Invocation extends Domain {
   /**
    * A call (see invokeIn), as its own agent's call: the calls it makes share `ended`, which settles once it's answered,
-   * so a hitl call it left waiting stops waiting then and is run by a late allow, never inside a call that's over (#845).
+   * so a call it left waiting stops waiting then: a hitl call is run by a late allow, never inside a call that's over (#845).
    */
   async invoke(agent: Agent, req: InvokeRequest, trace: string[] = [agent.id], within: Deadline | number = Date.now() + CALL_DEADLINE_MS, opts: Parameters<Invocation["invokeIn"]>[4] = {}) {
     if (opts?.ended) return this.invokeIn(agent, req, trace, within, opts);
     let end = () => {};
     const ended = new Promise<void>((r) => (end = r));
     try {
-      return await this.invokeIn(agent, req, trace, within, { ...opts, ended });
+      // spent: what of this agent's call kept from before (findDone) this run has had, once each.
+      return await this.invokeIn(agent, req, trace, within, { ...opts, ended, spent: new Set<string>() });
     } finally {
       end();
     }
@@ -66,7 +67,7 @@ export class Invocation extends Domain {
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn, ended }: { ended?: Promise<void>; expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn, ended, spent = new Set<string>(), waitedOn: waitedIn }: { ended?: Promise<void>; spent?: Set<string>; waitedOn?: string; expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
     let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
@@ -128,16 +129,19 @@ export class Invocation extends Domain {
     // asking for it again (#845).
     const keepsDone = hitl && origin.kind === "agent" && !!root;
     if (waits && !saidYes && keepsDone) {
-      const done = this.registry.findDone(origin.id, cap.id, key, sha256(JSON.stringify(req.input ?? {})), trace.slice(1).join(" → "), root!, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString());
-      if (done) return { capabilityId: cap.id, operation: key, result: done.result };
+      const done = this.registry.findDone(origin.id, cap.id, key, sha256(JSON.stringify(req.input ?? {})), trace.slice(1).join(" → "), root!, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString(), spent);
+      if (done) {
+        spent.add(done.id);
+        return { capabilityId: cap.id, operation: key, result: done.result };
+      }
     }
-    let waitedOn: string | undefined;
+    let waitedOn = waitedIn;
     if (waits && !saidYes) {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
       // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow.
-      waitedOn = await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, hitl ? ended : undefined);
+      waitedOn = await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, ended);
       yes = { op: key, code: version.code.hash };
       // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
       // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
@@ -154,7 +158,7 @@ export class Invocation extends Domain {
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended });
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended, spent, waitedOn });
     }
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
@@ -198,7 +202,7 @@ export class Invocation extends Domain {
       const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
       const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root, ended });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root, ended, spent });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -341,8 +345,11 @@ export class Invocation extends Domain {
     const out = used.deprecated ? { ...rest, deprecated: `${rest.operation} is deprecated${used.deprecated.replacement ? `; use ${used.deprecated.replacement}` : ""}${used.deprecated.note ? ` (${used.deprecated.note})` : ""}` } : rest;
     if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, "ok", isSignIn ? [] : logs, confirmationId);
     // A hitl call that ran on the owner's yes keeps its result for a run of this agent's call again (findDone); the
-    // agent's call answered, nothing of it is kept that way any more.
-    if (keepsDone && waitedOn) this.registry.keepDone(waitedOn, out.result);
+    // agent's call gone through, nothing of it is kept that way any more (unless another of its calls still waits).
+    if (keepsDone && waitedOn) {
+      this.registry.keepDone(waitedOn, out.result);
+      spent.add(waitedOn);
+    }
     if (origin.kind === "agent" && agent === origin && trace.length === 1 && root) this.registry.clearDone(agent.id, root);
     return out;
   }

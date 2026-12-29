@@ -592,8 +592,8 @@ export class Grants extends Domain {
    * An agent's call to a destructive operation, and a hitl call (ABI 2.9) whose chain the owner didn't start, runs
    * only once the owner confirms exactly that call (same caller, operation and input, reached the same way: `via`). It
    * waits a while for the decision; if none comes, it fails with awaiting_confirmation and stays on the owner's list.
-   * A destructive call goes through when called again with the same input after the owner confirms. `ended`: a hitl
-   * call stops waiting once the agent's call it's in is answered. A hitl call keeps
+   * A destructive call goes through when called again with the same input after the owner confirms. `ended`: a call
+   * stops waiting once the agent's call it's in is answered. A hitl call keeps
    * the agent's own call it was reached in (`root`): an allow after the agent stopped waiting runs that call, and its
    * result waits for the agent's next call with the same input. A rejection is reported once.
    * The wait ends CONFIRM_RESERVE_MS before the call chain's deadline, so the agent gets
@@ -724,15 +724,19 @@ export class Grants extends Domain {
       // A run of that agent's call is going already (another of its calls allowed late): that run takes this yes when
       // it reaches this call, so no second run starts (it would repeat what the first already ran). A yes it doesn't
       // reach isn't left for another call to take.
+      // If that run ends without reaching this call, this yes gets a run of its own (what the first ran gives its result,
+      // findDone).
       const going = this.lateRuns.get(key);
-      if (going) {
-        void going.finally(() => {
-          if (this.registry.getConfirmation(id)?.status === "approved") this.registry.setConfirmation(id, "used");
-        });
-        return { ok: true, ran: going };
-      }
-      const ran = this.runAllowed(owner, c).finally(() => this.lateRuns.delete(key));
+      const ran: Promise<LateRun> = going
+        ? going.then((first) => {
+            if (this.registry.getConfirmation(id)?.status === "approved") return this.runAllowed(owner, c);
+            return first.error ? first : { ...first, call: { capabilityId: c.capabilityId, operation: c.operation } };
+          })
+        : this.runAllowed(owner, c);
       this.lateRuns.set(key, ran);
+      void ran.finally(() => {
+        if (this.lateRuns.get(key) === ran) this.lateRuns.delete(key);
+      });
       return { ok: true, ran };
     }
     this.events.emit(`confirm:${id}`);

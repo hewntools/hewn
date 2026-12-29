@@ -1692,30 +1692,46 @@ export class Registry {
 
   /**
    * A hitl call reached in an agent's call ran on the owner's yes: its result, kept (status "done") until that agent's
-   * call is answered, so a run of it again (a late allow of another of its calls, the agent's call again) doesn't run it
+   * call goes through (at most KEPT_RESULT_MS from the yes), so a run of it again (a late allow of another of its calls, the agent's call again) doesn't run it
    * twice nor ask for it again (#845).
    */
   keepDone(id: string, result: unknown) {
     this.db.prepare("UPDATE confirmations SET status = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
   }
 
-  /** What a hitl call already ran in this agent's call (keepDone), on the same code, since `since`. */
-  findDone(agentId: string, capabilityId: string, operation: string, inputHash: string, route: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">, code: string, since: string): { result: unknown } | undefined {
-    const r = this.db
-      .prepare("SELECT result FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status = 'done' AND code_hash = ? AND decided_at >= ? AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at DESC LIMIT 1")
-      .get(agentId, capabilityId, operation, inputHash, route, code, since, root.capabilityId, root.operation, root.inputHash) as Row | undefined;
-    return r && { result: JSON.parse((r.result as string | null) ?? "null") };
+  /**
+   * What a hitl call already ran in this agent's call (keepDone), on the same code, since `since`: one not given in this
+   * run yet (`skip`), so two calls with the same input in one run are two.
+   */
+  findDone(agentId: string, capabilityId: string, operation: string, inputHash: string, route: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">, code: string, since: string, skip: Set<string>): { id: string; result: unknown } | undefined {
+    const rows = this.db
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status = 'done' AND code_hash = ? AND decided_at >= ? AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at")
+      .all(agentId, capabilityId, operation, inputHash, route, code, since, root.capabilityId, root.operation, root.inputHash) as Row[];
+    const r = rows.find((x) => !skip.has(x.id as string));
+    return r && { id: r.id as string, result: JSON.parse((r.result as string | null) ?? "null") };
   }
 
-  /** The agent's call was answered: what its hitl calls ran isn't kept for it any more (keepDone). */
+  /**
+   * The agent's call went through: what its hitl calls ran isn't kept for it any more (keepDone). Not while another of
+   * its calls still waits for the owner, or was allowed and not run yet: a run of it again would repeat what ran.
+   */
   clearDone(agentId: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">) {
+    const same = "json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?";
     this.db
-      .prepare("UPDATE confirmations SET status = 'used', result = NULL WHERE agent_id = ? AND status = 'done' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?")
-      .run(agentId, root.capabilityId, root.operation, root.inputHash);
+      .prepare(`UPDATE confirmations SET status = 'used', result = NULL WHERE agent_id = ? AND status = 'done' AND ${same} AND NOT EXISTS (SELECT 1 FROM confirmations WHERE agent_id = ? AND status IN ('pending', 'approved') AND ${same})`)
+      .run(agentId, root.capabilityId, root.operation, root.inputHash, agentId, root.capabilityId, root.operation, root.inputHash);
   }
 
   /** A late allow's run went through: its result, kept for the agent's next call with the same input (takeRanResult). */
   keepRanResult(id: string, result: unknown) {
+    // A call that ran in that run keeps its own result (keepDone) on its record: the run's goes on a copy of it.
+    const row = this.db.prepare("SELECT status FROM confirmations WHERE id = ?").get(id) as Row | undefined;
+    if (row?.status === "done") {
+      this.db
+        .prepare("INSERT OR REPLACE INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, decided_at, code_hash, route, root, result) SELECT ?, agent_id, capability_id, operation, input_hash, input, 'ran', created_at, decided_at, code_hash, route, root, ? FROM confirmations WHERE id = ?")
+        .run(`${id}-ran`, JSON.stringify(result ?? null), id);
+      return;
+    }
     this.db.prepare("UPDATE confirmations SET status = 'ran', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
   }
 

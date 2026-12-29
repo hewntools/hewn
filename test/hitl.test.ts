@@ -75,6 +75,9 @@ function relay(): string {
         { name: "maybe_post", description: "Post while poster's count is even", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_two", description: "Post twice, one after the other, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_two_at_once", description: "Post twice at once, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_catch_b", description: "Post twice, going on without the second if it waits", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_same_twice", description: "Post the same twice, through a write", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
+        { name: "write_slow_fail", description: "Post twice, taking a while to fail when the second waits", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "write_stagger_slow", description: "Post twice at once, the second a moment later", version: 1, sideEffect: "write", inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_post", description: "Post, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
         { name: "hitl_reset", description: "Start poster's count again, through a hitl", version: 1, sideEffect: "write", hitl: true, inputSchema: input, outputSchema: { type: "object" } },
@@ -90,6 +93,24 @@ export const operations = {
   "write_two_at_once@1": async (i: { title: string }, ctx: Ctx) => {
     const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), ctx.call("poster", "post@1", { title: i.title + " B" })]);
     return { a, b };
+  },
+  "write_catch_b@1": async (i: { title: string }, ctx: Ctx) => {
+    const a = await ctx.call("poster", "post@1", { title: i.title + " A" });
+    let b: unknown = "skipped";
+    try {
+      b = await ctx.call("poster", "post@1", { title: i.title + " B" });
+    } catch {}
+    return { a, b };
+  },
+  "write_same_twice@1": async (i: { title: string }, ctx: Ctx) => ({ a: await ctx.call("poster", "post@1", i), b: await ctx.call("poster", "post@1", i) }),
+  "write_slow_fail@1": async (i: { title: string }, ctx: Ctx) => {
+    const a = await ctx.call("poster", "post@1", { title: i.title + " A" });
+    try {
+      return { a, b: await ctx.call("poster", "post@1", { title: i.title + " B" }) };
+    } catch (e) {
+      await new Promise((r) => setTimeout(r, 1000));
+      throw e;
+    }
   },
   "write_stagger_slow@1": async (i: { title: string }, ctx: Ctx) => {
     const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), (async () => (await new Promise((r) => setTimeout(r, 50)), ctx.call("poster", "post@1", { title: i.title + " B" })))()]);
@@ -452,12 +473,77 @@ describe("hitl: only the owner's own start runs it at once", () => {
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two_at_once", input }), code("awaiting_confirmation"));
     const ranA = t.platform.decideConfirmation(WEB_USER, titled("both late A").id, true).ran;
     const ranB = t.platform.decideConfirmation(WEB_USER, titled("both late B").id, true).ran;
-    assert.equal(ranA, ranB, "the second allow joins the run going");
-    const out = await ranA;
+    const [out, joined] = await Promise.all([ranA, ranB]);
     assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.deepEqual([joined?.error, joined?.call], [undefined, { capabilityId: "poster", operation: "post@1" }], "the second allow joined the run going, which reached it");
     assert.equal(await count(), at + 2, "A and B, once each");
     assert.deepEqual(waiting(), [], "nothing asked again");
     assert.equal(allowed(), events + 2, "each yes is on the authority trail");
+  });
+
+  test("a call that went on without a hitl call still waiting keeps what ran: the late allow of the one waiting doesn't run it again (#845)", async () => {
+    const at = await count();
+    const input = { title: "caught" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_catch_b", input }), code("awaiting_confirmation"));
+    const first = await t.platform.decideConfirmation(WEB_USER, titled("caught A").id, true).ran;
+    assert.deepEqual(first?.result, { a: { count: at + 1 }, b: "skipped" }, JSON.stringify(first));
+    assert.deepEqual(waiting().map((c) => (c.input as { title: string }).title), ["caught B"]);
+    // What ran is kept for that call alone: the same agent's call with other input is asked for from the start.
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_catch_b", input: { title: "other" } }), code("awaiting_confirmation"));
+    t.platform.decideConfirmation(WEB_USER, titled("other A").id, false);
+    assert.equal(await count(), at + 1);
+    const second = await t.platform.decideConfirmation(WEB_USER, titled("caught B").id, true).ran;
+    assert.equal(second?.error, undefined, JSON.stringify(second));
+    assert.equal(await count(), at + 2, "A and B, once each");
+    assert.deepEqual(waiting(), [], "A isn't asked for again");
+  });
+
+  test("two hitl calls with the same input in one call are two to answer: what the first ran isn't the second's (#845)", async () => {
+    const at = await count();
+    t.platform.confirmWaitMs = 5000;
+    try {
+      const call = t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_same_twice", input: { title: "same" } });
+      for (const _ of [1, 2]) {
+        let c = waiting()[0];
+        for (let i = 0; !c && i < 200; i++) await new Promise((r) => setTimeout(r, 10)), (c = waiting()[0]);
+        assert.ok(c, "asked");
+        t.platform.decideConfirmation(WEB_USER, c.id, true);
+      }
+      await call;
+    } finally {
+      t.platform.confirmWaitMs = 200;
+    }
+    assert.equal(await count(), at + 2);
+  });
+
+  test("an allow joining a run that ends without reaching its call gets a run of its own, and what the first ran isn't run again (#845)", async () => {
+    const at = await count();
+    const input = { title: "slow" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_slow_fail", input }), code("awaiting_confirmation"));
+    const first = t.platform.decideConfirmation(WEB_USER, titled("slow A").id, true).ran;
+    // B is asked in that run, stops waiting after 200 ms, and the run takes a second more to end.
+    for (let i = 0; !waiting().length && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 450));
+    const second = t.platform.decideConfirmation(WEB_USER, titled("slow B").id, true).ran;
+    assert.equal((await first)?.error?.code, "awaiting_confirmation");
+    const out = await second;
+    assert.equal(out?.error, undefined, JSON.stringify(out));
+    assert.equal(await count(), at + 2, "A and B, once each");
+    assert.deepEqual(waiting(), []);
+  });
+
+  test("what a hitl call ran is kept 30 minutes from the yes: after that, a run of the call again asks for it again (#845)", async () => {
+    const at = await count();
+    const input = { title: "aged" };
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_two", input }), code("awaiting_confirmation"));
+    await t.platform.decideConfirmation(WEB_USER, titled("aged A").id, true).ran;
+    assert.equal(await count(), at + 1);
+    t.platform.registry.db.prepare("UPDATE confirmations SET decided_at = '2000-01-01T00:00:00.000Z' WHERE status = 'done'").run();
+    const out = await t.platform.decideConfirmation(WEB_USER, titled("aged B").id, true).ran;
+    assert.equal(out?.error?.code, "awaiting_confirmation", JSON.stringify(out));
+    assert.deepEqual(waiting().map((c) => (c.input as { title: string }).title), ["aged A"], "asked again, not run");
+    assert.equal(await count(), at + 1);
+    clear();
   });
 
   test("a hitl call allowed while the agent's call that reached it is over runs once: a late allow of another of its calls doesn't run it again (#845)", async () => {
