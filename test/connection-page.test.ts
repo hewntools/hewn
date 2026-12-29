@@ -266,6 +266,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(press(site, "Allow"));
       for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(t.platform.granted("two-sites").has("host:api.example.net"));
+      // Allow draws the page again: the box is typed in once the site's row stops saying "Not allowed", not in the page before.
+      await page.eval(until(`${site} && !${site}.textContent.includes("Not allowed")`));
 
       // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
       await page.eval(until(`document.querySelector(".form-grid input")`));
