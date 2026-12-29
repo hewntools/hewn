@@ -134,8 +134,9 @@ const READY = [
     line: "Keep a streak going on a few daily habits.",
     page: "Open it to check off today.",
     ops: [["add_habit", "write"], ["check_in", "write"], ["undo_check_in", "write"], ["get_day", "read"], ["get_history", "read"]],
-    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
-    try: { prompt: "Check off Work out in Habits for today", call: "habits · check_in@1", said: "Work out is checked off for today", shows: (r) => ["The check-in shows on the page of ", r, " at once."] },
+    // Get started installs without sample data, so each prompt makes what it then uses.
+    // copy-ok: an agent's calls of operations, in mono as a terminal shows them, one a line
+    try: { prompt: "Add a habit called Work out in Habits and check it off for today", call: "habits · add_habit@1\nhabits · check_in@1", said: "Work out is checked off for today", shows: (r) => ["The check-in shows on the page of ", r, " at once."] },
   },
   {
     id: "plant-log",
@@ -145,8 +146,8 @@ const READY = [
     line: "See which houseplants need water today.",
     page: "Open it to see which plants need water.",
     ops: [["add_plant", "write"], ["water", "write"], ["log_event", "write"], ["list_plants", "read"], ["get_plant", "read"]],
-    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
-    try: { prompt: "Mark the fern as watered in Plant Log", call: "plant-log · water@1", said: "Fern is watered for today", shows: (r) => ["The watering shows on the page of ", r, " at once."] },
+    // copy-ok: an agent's calls of operations, in mono as a terminal shows them, one a line
+    try: { prompt: "Add a fern to Plant Log and mark it as watered", call: "plant-log · add_plant@1\nplant-log · water@1", said: "Fern is watered for today", shows: (r) => ["The watering shows on the page of ", r, " at once."] },
   },
   {
     id: "reading-list",
@@ -156,8 +157,8 @@ const READY = [
     line: "Keep track of the books you're reading.",
     page: "Open it to note the page you're on.",
     ops: [["add_book", "write"], ["set_progress", "write"], ["finish_book", "write"], ["list_books", "read"], ["get_covers", "read"]],
-    // copy-ok: an agent's call of an operation, in mono as a terminal shows it
-    try: { prompt: "Set Pachinko to page 120 in Reading List", call: "reading-list · set_progress@1", said: "Pachinko is at page 120 of 496", shows: (r) => ["Page 120 shows in ", r, " at once."] },
+    // copy-ok: an agent's calls of operations, in mono as a terminal shows them, one a line
+    try: { prompt: "Add Pachinko to Reading List and set it to page 120", call: "reading-list · add_book@1\nreading-list · set_progress@1", said: "Pachinko is at page 120", shows: (r) => ["Page 120 shows in ", r, " at once."] },
   },
 ];
 /** The agents in the cloud, each on a row of its own on the agents step. */
@@ -541,7 +542,7 @@ const SCREENS = {
           arrow(),
           node(logo("claude", 32), "Scan", "Your builder reads the code"),
           arrow(),
-          node(tile(a.glyph, a.hue, 32, a.s ?? 1), "Live", "You promote it"),
+          node(tile(a.glyph, a.hue, 32, a.s ?? 1), "Live", "Once the checks pass"),
         ),
         // Another Official App: no changes written for it, so its Change box opens empty, for the owner's own words.
         a.other

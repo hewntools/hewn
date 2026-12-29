@@ -201,10 +201,15 @@ describe("Get started (#478)", () => {
       assert.equal(a.ops.length, 5, `${a.id}: five operations`);
       // Read for a read, write for any other (a destructive one writes too).
       for (const [name, kind] of a.ops) assert.equal(kind, ops.find((o) => o.name === name)?.sideEffect === "read" ? "read" : "write", `${a.id}: ${name} is a ${kind}`);
-      // The agent's call, as an MCP client shows it: "<app> · <operation>@<version>".
-      const [, id, op, version] = /^(\S+) · (\w+)@(\d+)$/.exec(a.try.call) ?? [];
-      assert.equal(id, a.id, `${a.id}: the call names the app`);
-      assert.ok(ops.some((o) => o.name === op && o.version === Number(version)), `${a.id}: ${op}@${version} is one of its operations`);
+      // The agent's calls, as an MCP client shows them, one a line: "<app> · <operation>@<version>". Two: the prompt makes
+      // what it then uses (Get started installs without sample data).
+      const calls = a.try.call.split("\n");
+      assert.equal(calls.length, 2, `${a.id}: two calls`);
+      for (const call of calls) {
+        const [, id, op, version] = /^(\S+) · (\w+)@(\d+)$/.exec(call) ?? [];
+        assert.equal(id, a.id, `${a.id}: the call names the app`);
+        assert.ok(ops.some((o) => o.name === op && o.version === Number(version)), `${a.id}: ${op}@${version} is one of its operations`);
+      }
       for (const f of ["screen", "screen-dark", "widget", "widget-dark"]) assert.ok(statSync(resolve(import.meta.dirname, `../seeds/get-started/ui/pics/${a.id}-${f}.png`)).size > 0, `${a.id}: its ${f} picture`);
       assert.equal(changes[a.id]?.length, 4, `${a.id}: four changes to try`);
       for (const [text] of changes[a.id]) assert.ok(text.length > 0 && text.length <= 500, `${a.id}: "${text}" fits a Change box`);
