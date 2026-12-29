@@ -1034,7 +1034,7 @@ try {
       await getStarted().locator(".ops").getByText("check_in", { exact: true }).waitFor();
       await getStarted().getByRole("button", { name: "Next ›" }).click();
       await getStarted().getByRole("heading", { name: "Let an agent use your apps" }).waitFor();
-      await getStarted().getByText("habits · check_in@1").waitFor();
+      await getStarted().getByText(/habits · add_habit@1\s+habits · check_in@1/).waitFor();
       await getStarted().getByRole("button", { name: "Next ›" }).click();
       await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
       // Ask for this change…: Habits opens with the words in its own Change box, its way back to Get started, nothing sent.

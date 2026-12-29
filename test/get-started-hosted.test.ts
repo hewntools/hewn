@@ -199,8 +199,9 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual(await rowsIn(own, ".gslist li"), ["Claude Code On this Mac Connect…", "Codex On this Mac Connect…", "claude.ai In the cloud, with an address of your own. Connect…", "ChatGPT In the cloud, with an address of your own. Connect…"]);
       assert.equal(await own.eval<string>("document.querySelector('h2').textContent"), "Try it in Claude Code");
       // The try is the app installed.
-      assert.equal(await own.eval<string>("document.querySelector('.prompt q').textContent"), "Mark the fern as watered in Plant Log");
-      assert.match(await own.eval<string>("document.querySelector('.tm-term').innerText"), /Claude Code, in your terminal[\s\S]*plant-log · water@1[\s\S]*⎿ Fern is watered for today/);
+      assert.equal(await own.eval<string>("document.querySelector('.prompt q').textContent"), "Add a fern to Plant Log and mark it as watered");
+      // It makes what it uses (Get started installs without sample data): both calls, one a line, then the end state.
+      assert.match(await own.eval<string>("document.querySelector('.tm-term').innerText"), /Claude Code, in your terminal[\s\S]*plant-log · add_plant@1\nplant-log · water@1[\s\S]*⎿ Fern is watered for today/);
     } finally {
       await own.close();
     }
@@ -439,6 +440,29 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.equal(await h1(gone), "Habits is ready");
     } finally {
       await gone.close();
+    }
+  });
+
+  test("the change step: its last stage is Live, once the checks pass, and every prompt on the agent step makes what it uses (follow-up to #839)", { skip }, async () => {
+    const p = await open({ ...SELF, apps: { habits: "installed" } }, at("change"));
+    try {
+      const live = await p.eval<string>(`[...document.querySelectorAll(".node")].find((n) => n.querySelector(".lbl")?.textContent === "Live").querySelector(".sub").textContent`);
+      assert.equal(live, "Once the checks pass");
+      assert.doesNotMatch(await text(p), /promote/i);
+    } finally {
+      await p.close();
+    }
+    for (const [app, prompt, calls, said] of [
+      ["habits", "Add a habit called Work out in Habits and check it off for today", "habits · add_habit@1\nhabits · check_in@1", "Work out is checked off for today"],
+      ["reading-list", "Add Pachinko to Reading List and set it to page 120", "reading-list · add_book@1\nreading-list · set_progress@1", "Pachinko is at page 120"],
+    ]) {
+      const a = await open({ ...SELF, mac: true, apps: { [app]: "installed" } }, at("agent", [`ready-${app}`]));
+      try {
+        assert.equal(await a.eval<string>("document.querySelector('.prompt q').textContent"), prompt);
+        assert.ok((await a.eval<string>("document.querySelector('.tm-term').innerText")).includes(`${calls}\n  ⎿ ${said}`));
+      } finally {
+        await a.close();
+      }
     }
   });
 
