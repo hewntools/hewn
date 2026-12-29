@@ -689,7 +689,7 @@ const SCREENS = {
           el("p", { class: "how" }, "When you're done with ", el("span", { class: "nowrap" }, appRef({ ...OWN, name: "Get started" }, 16), ","), " choose ", el("span", { class: "nowrap" }, "••• › Delete…"), " at the top of this page."),
           menuPicture(),
           // Go to Home leaves Finish setup done: the widget on Home ticks it.
-        el("a", { class: "btn primary sm go", href: "/#/", onclick: leave }, "Go to Home"),
+          el("a", { class: "btn primary sm go", href: "/#/", onclick: leave }, "Go to Home"),
         ),
         foot("waits", null),
       ];
