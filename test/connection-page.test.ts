@@ -262,12 +262,16 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"), "replacing the key allowed a site the owner said no to");
 
-      // Allow, from the row.
+      // Allow, from the row. It ends by drawing the whole page again, and what's typed in a box before that draw lands
+      // is lost with the page it was typed in. The draw Replace… started can still land first, already showing the site
+      // allowed, so the box is typed in only once Allow's own draw is in: the first page drawn after its "Allowed"
+      // toast. (The page shown as that toast appears is noted; a draw of an older route stops once Allow's starts:
+      // stillHere() in info.js.)
+      await page.eval(`(() => { window.__beforeAllowed = undefined; new MutationObserver((_, o) => { if ([...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Allowed"))) (window.__beforeAllowed = document.querySelector(".form-grid")), o.disconnect(); }).observe(document.body, { subtree: true, childList: true }); })()`);
       await page.eval(press(site, "Allow"));
       for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(t.platform.granted("two-sites").has("host:api.example.net"));
-      // Allow draws the page again: the box is typed in once the site's row stops saying "Not allowed", not in the page before.
-      await page.eval(until(`${site} && !${site}.textContent.includes("Not allowed")`));
+      await page.eval(until(`window.__beforeAllowed !== undefined && document.querySelector(".form-grid") !== window.__beforeAllowed && ${site} && !${site}.textContent.includes("Not allowed")`));
 
       // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
       await page.eval(until(`document.querySelector(".form-grid input")`));
