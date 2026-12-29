@@ -73,6 +73,49 @@
     .said { margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
     .said:empty { display: none; }
     .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 14px; font-size: 13.5px; }
+    /* Finish setup, last (r6): how to delete Get started once done, in words, and a drawing of the ••• menu with the
+       pointer on Delete… beside them; Go to Home under the words. A phone: words, the drawing, then Go to Home. */
+    .band.fin { display: grid; grid-template-columns: 1fr 260px; grid-template-areas: "how pic" "go pic"; grid-template-rows: auto 1fr; gap: 12px 20px; align-items: start; }
+    .band.fin .how { grid-area: how; margin: 6px 0 0; color: var(--text-2); line-height: 1.5; }
+    .band.fin .dmenu { grid-area: pic; }
+    .band.fin .go { grid-area: go; justify-self: start; }
+    /* Words and drawing side by side only where the words have room beside it. */
+    @media (max-width: 900px) { .band.fin { grid-template-columns: 1fr; grid-template-areas: "how" "pic" "go"; grid-template-rows: auto; } .band.fin .dmenu { justify-self: start; width: 260px; box-sizing: border-box; } }
+    @media (max-width: 640px) { .band.fin .dmenu { justify-self: stretch; width: auto; } .band.fin .go { justify-self: stretch; justify-content: center; } }
+    .nowrap { white-space: nowrap; }
+    /* The drawing: the menu of a desktop in Hewn (ui.css .menu, the lines of a menu in parts.css), static. */
+    .dmenu { border-radius: 12px; padding: 10px 12px 14px; background: var(--bg); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .dmenu .dbar { display: flex; justify-content: flex-end; width: 100%; }
+    .dmenu .dmore { display: grid; place-items: center; width: 40px; height: 32px; border-radius: var(--radius-pill); background: var(--surface-3); border: 1px solid var(--border-strong); font-size: 12px; letter-spacing: 1px; color: var(--text); }
+    .dmenu .menu { width: 234px; box-sizing: border-box; padding: 8px; gap: 2px; pointer-events: none; }
+    .dmenu .menu-item { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; line-height: 1.4; color: var(--text); }
+    .dmenu .menu-item.danger { color: var(--danger); }
+    .dmenu .menu-item.hov { background: var(--surface-2); position: relative; }
+    .dmenu .menu-item.sub::after { content: "›"; margin-left: auto; color: var(--text-3); font-size: var(--fs); }
+    .dmenu .menu-item .switch { margin-left: auto; transform: scale(.8); transform-origin: right center; }
+    .dmenu .menu-glyph { width: 15px; height: 15px; flex: none; fill: currentColor; color: var(--text-2); }
+    .dmenu .danger > .menu-glyph { color: var(--danger); }
+    .dmenu .menu-icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 0 6px; }
+    .dmenu .menu-icons > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 62px; padding: 10px 4px 8px; font-size: var(--fs-2xs); font-weight: 500; color: var(--text); line-height: 1.3; }
+    .dmenu .menu-icons .menu-glyph { width: 18px; height: 18px; }
+    .dmenu .menu hr { margin: 6px 8px; }
+    .dmenu .menu hr.apart { margin: 10px 8px 6px; }
+    .dmenu .pointer { position: absolute; left: 104px; top: 14px; width: 16px; height: 22px; }
+    .dmenu .menu-title { display: none; }
+    /* A phone: the sheet a phone shows instead (parts.css .menu.sheet, .menu-title, a tile's menu on a touch screen). */
+    @media (max-width: 640px) {
+      .dmenu { align-items: stretch; }
+      .dmenu .menu { width: auto; padding: 8px; border-radius: var(--radius-lg); }
+      .dmenu .menu::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
+      .dmenu .menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); color: var(--text); }
+      .dmenu .menu { gap: 1px; }
+      .dmenu .menu-item { min-height: 44px; padding: 0 10px; gap: 10px; font-size: var(--fs); }
+      .dmenu .menu-icons { gap: 2px; padding: 1px 0 3px; }
+      .dmenu .menu-icons > span { min-height: 64px; padding: 8px 2px 6px; gap: 5px; font-size: var(--fs-xs); }
+      .dmenu .menu hr { margin: 4px 6px; }
+      .dmenu .menu hr.apart { margin: 8px 6px 4px; }
+      .dmenu .pointer { display: none; }
+    }
     .pill.ok { background: var(--leaf-soft); color: var(--leaf); }
 
     /* 1. The apps, a card each as in Official Apps, with its picture on top. */
@@ -188,8 +231,6 @@
     .place .pname { font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none; }
     .place .pname:hover { text-decoration: underline; }
     .place span { font-size: 12px; color: var(--text-2); min-height: 2.8em; }
-    /* A second line sits right under the first. */
-    .place span:has(+ .also), .place span.also { min-height: 0; }
     .place .pdocs { margin-top: auto; color: var(--leaf); font-weight: 600; font-size: 13px; text-decoration: none; }
     .in-settings { margin: 18px 0 8px; }
     .checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
