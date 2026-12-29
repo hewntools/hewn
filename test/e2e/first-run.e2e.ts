@@ -636,7 +636,7 @@ try {
     ];
     for (const [words, change, command] of states) {
       await page.context().route("**/api/tools", async (route: any) => {
-        const r = await route.fetch();
+        const r = await sendOn(route);
         const tools = (await r.json()) as { name: string }[];
         return route.fulfill({ response: r, body: JSON.stringify(tools.map((t) => (t.name === "claude" ? { ...t, ...change } : t))) });
       });
@@ -1669,7 +1669,7 @@ try {
     await page.context().route(
       statusUrl,
       async (r: any) => {
-        const res = await r.fetch();
+        const res = await sendOn(r);
         return r.fulfill({ response: res, json: { ...(await res.json()), ...where } });
       },
     );
@@ -1738,7 +1738,7 @@ try {
       homeUrl,
       async (r: any) => {
         if (r.request().method() === "POST") return (tried++, r.fulfill({ json: { getStarted: { ...install, state: "installing" } } }));
-        const res = await r.fetch();
+        const res = await sendOn(r);
         return r.fulfill({ response: res, json: { ...(await res.json()), getStarted: install } });
       },
     );
@@ -2575,7 +2575,7 @@ try {
         const operation = route.request().postDataJSON()?.operation;
         if (operation === "post_issue") return route.fulfill({ json: { result: { issue: { number: 4242, url: "https://github.com/hewntools/hewn/issues/4242" } } } });
         if (operation !== "list_feedback") return route.fallback();
-        const res = await route.fetch();
+        const res = await sendOn(route);
         const body = await res.json();
         if (body.result) body.result.post = { direct: true, login: "ada" };
         return route.fulfill({ response: res, json: body });
@@ -11065,7 +11065,7 @@ export const operations = {
     const INBOX = /\/api\/inbox(\?.*)?$/;
     await page.route(INBOX, async (route: any) => {
       try {
-        const r = await (await route.fetch()).json();
+        const r = await (await sendOn(route)).json();
         await route.fulfill({ json: { ...r, needs: [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", command: "hewn builder sign-in claude" }, ...r.needs.filter((n: any) => n.kind !== "builder-sign-in")] } });
       } catch {}
     });

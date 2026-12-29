@@ -76,6 +76,29 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v);
     }
   };
+  /**
+   * Whether a browser started in `lang` writes dates in it. A full browser on macOS (Chrome, Edge) doesn't: it takes the
+   * system's languages and ignores `--lang`, as GitHub's macOS runner does with its Chrome. A test can't set them for
+   * it, so the checks that need `lang` are skipped there, saying so; the headless shell and Linux take the flag.
+   */
+  const takes = new Map<string, Promise<boolean>>();
+  const takesLang = (lang: string) => {
+    if (!takes.has(lang))
+      takes.set(
+        lang,
+        (async () => {
+          const b = await launchIn(lang);
+          try {
+            const page = await b.page(DESK);
+            return (await page.eval<string>(`[navigator.language, Intl.DateTimeFormat().resolvedOptions().locale].join(" ")`)) === `${lang} ${lang}`;
+          } finally {
+            await b.close();
+          }
+        })(),
+      );
+    return takes.get(lang)!;
+  };
+  const notTaken = (lang: string) => `this browser doesn't take --lang=${lang} (a full browser on macOS writes dates in the system's languages)`;
   /** Aurora Watch's tonight, fetched a few minutes ago so nothing is fetched on open, in a browser in `lang`. */
   const aurora = async (lang: string, screen: Screen, samplePlace = false) => {
     await installFrom(t.platform, resolve(SEEDS, "aurora-watch"));
@@ -111,7 +134,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   };
 
-  test("Aurora Watch in the US, on a phone: 9:10 PM, and the hours along the night as 9 PM, all inside their boxes", { skip, timeout: TEST_MS }, async () => {
+  test("Aurora Watch in the US, on a phone: 9:10 PM, and the hours along the night as 9 PM, all inside their boxes", { skip, timeout: TEST_MS }, async (ctx) => {
+    if (!(await takesLang("en-US"))) return ctx.skip(notTaken("en-US"));
     const r = await aurora("en-US", PHONE);
     assert.match(r.dark, /^\d{1,2}:\d\d\s[AP]M–\d{1,2}:\d\d\s[AP]M$/);
     assert.match(r.best, /^\d{1,2}:\d\d\s[AP]M–\d{1,2}:\d\d\s[AP]M$/);
@@ -120,7 +144,8 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     assert.deepEqual(r.errors, []);
   });
 
-  test("Aurora Watch in Britain: 21:10, and the hours along the night as 21", { skip, timeout: TEST_MS }, async () => {
+  test("Aurora Watch in Britain: 21:10, and the hours along the night as 21", { skip, timeout: TEST_MS }, async (ctx) => {
+    if (!(await takesLang("en-GB"))) return ctx.skip(notTaken("en-GB"));
     const r = await aurora("en-GB", DESK);
     assert.match(r.dark, /^\d\d:\d\d–\d\d:\d\d$/);
     assert.match(r.best, /^\d\d:\d\d–\d\d:\d\d$/);
@@ -267,7 +292,10 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
     }
   });
 
-  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async () => {
+  test("Daily Brief: beside Send now, when the last brief went and to whom, or where it goes before any; Suggest lines… only where Change can open with it (#840)", { skip, timeout: TEST_MS }, async (ctx) => {
+    // The day and time of a send are written in en-GB; where the browser can't be started in it, the rest is still checked.
+    const gb = await takesLang("en-GB");
+    if (!gb) ctx.diagnostic(`the times aren't checked: ${notTaken("en-GB")}`);
     const preview = { date: "2026-12-27", html: "Your brief\n\n<b>Notion Backlog</b>\n• 3 open", tools: [], lines: [] };
     let sent: unknown[] = [];
     const site = await serve("daily-brief", (op) => (op === "preview" ? Promise.resolve({ result: preview }) : op === "list_sent" ? Promise.resolve({ result: { sent } }) : undefined));
@@ -286,11 +314,11 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       ];
       await page.goto(site.url, 800);
       // Noon UTC: the same day wherever the test runs.
-      assert.match(await where(), /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/);
+      assert.match(await where(), gb ? /^Last sent to Ada on Telegram on Sun 27 Dec at \d\d:\d\d\.$/ : /^Last sent to Ada on Telegram on .+\.$/);
       // One sent without a name for the chat: your own chat.
       sent = [{ id: 3, at: "2026-12-28T12:00:00.000Z", text: "Your brief\n\n• c", lines: 1, by: "schedule", to: null, error: null }, ...sent];
       await page.goto(site.url, 800);
-      assert.match(await where(), /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/);
+      assert.match(await where(), gb ? /^Last sent to your own chat on Telegram on Mon 28 Dec at \d\d:\d\d\.$/ : /^Last sent to your own chat on Telegram on .+\.$/);
       // Only the sample data's briefs: never the last send, never a schedule that ran, and each one tagged Sample (#844).
       sent = [{ id: 9, at: "2026-12-28T07:00:00.000Z", text: "Your brief\n\n• s", lines: 1, by: "schedule", to: "your chat", error: null, sample: true }];
       await page.goto(site.url, 800);
@@ -603,6 +631,9 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       // By hand: focus stays on Refresh, a second press while it reads does nothing, and the failure is the notice.
       await page.eval(`(() => { const r = document.querySelector("#refresh"); r.focus(); r.click(); r.click(); })()`);
       assert.equal(await page.eval<boolean>(`document.activeElement === document.querySelector("#refresh")`), true, "Refresh keeps focus");
+      // The press's read reaches here a moment after the click; a second one would come as soon.
+      await until(async () => reads >= 2 || null);
+      await sleep(300);
       assert.equal(reads, 2, "one read on open, one by hand");
       answer!();
       assert.equal(await until(() => page.eval<string>(`(() => { const e = document.querySelector("#fetch-error"); return e.hidden ? "" : document.querySelector("#fetch-error-text").textContent; })()`)), "The Garmin connection isn't set up yet.");
