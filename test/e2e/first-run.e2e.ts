@@ -450,20 +450,18 @@ try {
   // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
-  await step("fresh Hewn: hewn open lands on Get started, an Official tool Hewn installed by itself, once a visit (#478)", async () => {
+  await step("fresh Hewn: hewn open lands on Home, with Get started, an Official tool Hewn installed by itself (#478, follow-up to #839)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
-    await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
+    await page.locator(".tile-label", { hasText: "Get started" }).waitFor({ timeout: 60_000 });
+    // Home stays Home: Get started opens only when the owner opens it.
+    await page.waitForTimeout(800);
+    if (/#\/(app|c)\//.test(page.url()) || !(await page.locator(".tile-label", { hasText: "Get started" }).isVisible())) throw new Error(`Home went on to ${page.url()}`);
+    await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     for (const step of ["Install an app", "Open it", "Let an agent use it", "Change it", "Choose what waits for you", "Finish setup"]) await getStarted().getByRole("button", { name: step }).waitFor();
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.jobsChosen?.length || s.firstRunDone) throw new Error(`chosen before the owner chose: ${JSON.stringify(s.jobsChosen)}`);
-    // Once a visit: Home is Home after that, with Get started's tile.
-    await page.goto(`${web}/#/`);
-    await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
-    if (!/#\/$/.test(page.url())) throw new Error(`Home went on to ${page.url()}`);
-    await page.goto(`${web}/#/app/get-started`);
-    await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     await page.screenshot({ path: shot("welcome") });
   });
 
@@ -589,8 +587,8 @@ try {
         await fetch("/api/capabilities/habits/purge", { method: "POST", headers, body: JSON.stringify({ confirm: "habits" }) });
         await fetch("/api/capabilities/get-started/invoke", { method: "POST", headers, body: JSON.stringify({ operation: "save_progress", input: { path: null, screen: "install" } }) });
       });
-      // The way back to Get started goes, and Home's own open of it stays used for this visit.
-      await page.evaluate(() => (sessionStorage.clear(), sessionStorage.setItem("hewn.getStarted.opened", "1")));
+      // The way back to Get started goes.
+      await page.evaluate(() => sessionStorage.clear());
     }
   });
 
@@ -876,12 +874,8 @@ try {
         j.needs.unshift({ kind: "release", id: "0.5.0", title: "Hewn is updated to 0.5.0", detail: "What's new ›", severity: "info", action: "What's new ›", askUsage: true });
         await route.fulfill({ response: r, json: j });
       });
-    // Get started is the only tool: a visit opens it once by itself (a new page, or this one after the step
-    // before cleared its session), and Home, with the Inbox, comes after.
     const toHome = async (p: any) => {
       await p.goto(`${web}/#/`);
-      const opened = await p.waitForURL(/#\/app\/get-started/, { timeout: 5000 }).then(() => true, () => false);
-      if (opened) await p.goto(`${web}/#/`);
       await p.locator(".inbox-btn").waitFor();
     };
     await shots("usage-inbox", async (p) => {
@@ -1154,7 +1148,7 @@ try {
       await page.waitForURL(/#\/app\/get-started$/);
       await getStarted().getByRole("heading", { name: "Idea Tracker is ready" }).waitFor();
       await page.unroute(/\/api\/capabilities\/get-started\/invoke$/, slowSave);
-      // Home has it beside Get started, and stays Home: Get started opens by itself only while it's the only tool.
+      // Home has it beside Get started, and stays Home.
       await page.goto(`${web}/#/`);
       await page.locator(".tile-label", { hasText: "Idea Tracker" }).waitFor();
       await page.locator(".tile-label", { hasText: "Get started" }).waitFor();
@@ -1625,9 +1619,6 @@ try {
     const q = new URLSearchParams({ client_id: reg.client_id, response_type: "code", redirect_uri: redirect, code_challenge: pkceChallenge(verifier), code_challenge_method: "S256", scope: "discover invoke create modify", state: "s" });
     await (await fetch(`${base}/authorize?${q}`)).text();
     try {
-      // Home, not Get started: while it's the only tool, Home opens it by itself once a visit, and a step before
-      // this one may have started a new visit.
-      await page.evaluate(() => sessionStorage.setItem("hewn.getStarted.opened", "1"));
       await page.goto(`${web}/#/`);
       await page.reload();
       await page.locator(".inbox-count:not([hidden])").waitFor({ timeout: 20_000 });
@@ -1737,7 +1728,6 @@ try {
       },
     );
     try {
-      await page.evaluate(() => sessionStorage.setItem("hewn.getStarted.opened", "1"));
       await page.goto(`${web}/#/`);
       await page.locator(".get-started-notice", { hasText: "Get started is being installed." }).waitFor({ timeout: 15_000 });
       await shoot("home-get-started-installing");
@@ -1804,7 +1794,7 @@ try {
     if ((await inFrame(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered after Reload");
     if ((await inFrame(() => (window as any).hewn.allow({ area: "agents", set: { approvalMode: "live" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered after Reload");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
-    // Away from the tool's screen, for the step after (not Home: while Get started is the only tool, Home can open it).
+    // Away from the tool's screen, for the step after.
     await page.goto(`${web}/#/settings/about`);
     await page.locator(".app-frame").waitFor({ state: "detached" });
   });

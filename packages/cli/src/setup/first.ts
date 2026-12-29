@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// `hewn setup` with nothing named: the three things only a terminal does, then Get started in the browser.
+// `hewn setup` with nothing named: the three things only a terminal does, then Home in the browser, where Get started is.
 import type { WizardIO } from "./wizard.ts";
 
 /** One of the three steps: whether it's done, and doing it (false: it didn't work, and said why). */
@@ -23,7 +23,7 @@ export interface FirstSetup {
   builder: FirstStep;
   /** Hewn answers: the agents' sign-in is approved through it. */
   running(): Promise<boolean>;
-  /** Hewn opened in the browser, signed in: a new Hewn opens Get started there. */
+  /** Hewn opened in the browser, signed in: Home, where a new Hewn has Get started. */
   open(): Promise<void>;
 }
 
@@ -42,7 +42,7 @@ async function confirm(io: WizardIO, question: string): Promise<boolean> {
 
 /**
  * Run Hewn in the background, register it with the agents here, sign the builder in when it needs it, then offer to
- * open Get started, which lists what's left, with the command for a step only a terminal does. It asks nothing else,
+ * open Home, where Get started lists what's left, with the command for a step only a terminal does. It asks nothing else,
  * and nothing at all without a terminal.
  */
 export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] }> {
@@ -51,7 +51,7 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
     io.print("Not a terminal: nothing asked. To set Hewn up, run these in a terminal:");
     io.print(`  ${FIRST_COMMANDS.background}    run Hewn in the background (starts at login, restarts if it stops)`);
     io.print(`  hewn setup              register Hewn with the agents on this machine`);
-    io.print(`  ${FIRST_COMMANDS.open}               open Get started in your browser`);
+    io.print(`  ${FIRST_COMMANDS.open}               open Hewn in your browser, where Get started is on Home`);
     return { skipped: ["background", "agents", "builder"] };
   }
   const skipped: string[] = [];
@@ -85,11 +85,11 @@ export async function runFirstSetup(o: FirstSetup): Promise<{ skipped: string[] 
     } else skipped.push("builder");
   }
 
-  // Then Get started, whose list of what's left has the command for any skipped.
+  // Then Home, where Get started's list of what's left has the command for any skipped.
   io.print("");
-  if (skipped.length) io.print(`Skipped: ${skipped.map((s) => FIRST_COMMANDS[s as keyof typeof FIRST_COMMANDS]).join(", ")}. Run hewn setup again when you're ready: it skips what's done. Get started lists what's open too.`);
+  if (skipped.length) io.print(`Skipped: ${skipped.map((s) => FIRST_COMMANDS[s as keyof typeof FIRST_COMMANDS]).join(", ")}. Run hewn setup again when you're ready: it skips what's done. Get started on Home lists what's open too.`);
   if (await o.running()) {
-    if (await confirm(io, "Open Get started in your browser?")) await o.open();
+    if (await confirm(io, "Open Home in your browser, where Get started is?")) await o.open();
     else io.print(`Later: ${FIRST_COMMANDS.open}`);
   }
   return { skipped };

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// `hewn setup` with nothing named: the three steps only a terminal does, then Get started (setup/first.ts).
+// `hewn setup` with nothing named: the three steps only a terminal does, then Home, where Get started is (setup/first.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type FirstSetup, runFirstSetup } from "@hewntools/cli/setup/first.ts";
@@ -31,21 +31,21 @@ function fake(o: { answers?: string[]; terminal?: boolean; background?: boolean;
   return { setup, asked, printed, did };
 }
 
-test("with a terminal: Hewn in the background, the agents, the builder's sign-in, in that order, then Get started", async () => {
+test("with a terminal: Hewn in the background, the agents, the builder's sign-in, in that order, then Home", async () => {
   const f = fake({ answers: ["", "y", ""] });
   assert.deepEqual(await runFirstSetup(f.setup), { skipped: [] });
   assert.deepEqual(f.did, ["background", "agents", "builder", "open"]);
   assert.equal(f.asked.length, 3);
   assert.match(f.asked[0], /^Run Hewn in the background\?.*\[Y\/n\] $/);
   assert.match(f.asked[1], /^Sign Claude Code in for builds\?/);
-  assert.match(f.asked[2], /^Open Get started in your browser\?/);
+  assert.match(f.asked[2], /^Open Home in your browser, where Get started is\?/);
 });
 
 test("what's done already isn't asked: Hewn running as a service, Claude Code signed in or not here", async () => {
   const f = fake({ background: true, builder: true, answers: [""] });
   await runFirstSetup(f.setup);
   assert.deepEqual(f.did, ["agents", "open"]);
-  assert.deepEqual(f.asked.map((q) => q.split("?")[0]), ["Open Get started in your browser"]);
+  assert.deepEqual(f.asked.map((q) => q.split("?")[0]), ["Open Home in your browser, where Get started is"]);
   assert.ok(f.printed.includes("✔ Hewn runs in the background"));
 });
 
@@ -68,7 +68,7 @@ test("Hewn not answering (no to the background, nothing else running): no agent 
   assert.deepEqual((await runFirstSetup(f.setup)).skipped, ["background", "agents", "builder"]);
   assert.deepEqual(f.did, []);
   assert.ok(f.printed.some((l) => l.startsWith("Hewn isn't running")));
-  assert.ok(!f.asked.some((q) => q.startsWith("Open Get started")));
+  assert.ok(!f.asked.some((q) => q.startsWith("Open Home")));
 });
 
 test("without a terminal nothing is asked: the commands are printed", async () => {

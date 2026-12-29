@@ -52,7 +52,7 @@ Your data will live in ~/.hewn, with nightly backups in ~/.hewn-backups.
   Data elsewhere: answer no below, then set HEWN_HOME for the setup, e.g. HEWN_HOME=~/Documents/hewn $hewn setup
 DATA
 
-  # With a terminal: the three steps only a terminal does, then Get started (hewn setup asks each). Without one
+  # With a terminal: the three steps only a terminal does, then Home, where Get started is (hewn setup asks each). Without one
   # (a script, CI), nothing is asked: the commands are printed.
   if [ -t 1 ] && [ -r /dev/tty ]; then
     echo
@@ -63,7 +63,7 @@ DATA
 Next:
   $hewn service install    run Hewn in the background (starts at login, restarts if it stops)
   $hewn setup              register Hewn with the agents on this machine
-  $hewn open               open Get started in your browser
+  $hewn open               open Hewn in your browser, where Get started is on Home
 NEXT
   fi
 
