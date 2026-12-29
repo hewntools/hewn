@@ -592,18 +592,19 @@ export class Grants extends Domain {
    * An agent's call to a destructive operation, and a hitl call (ABI 2.9) whose chain the owner didn't start, runs
    * only once the owner confirms exactly that call (same caller, operation and input, reached the same way: `via`). It
    * waits a while for the decision; if none comes, it fails with awaiting_confirmation and stays on the owner's list.
-   * A destructive call goes through when called again with the same input after the owner confirms. A hitl call keeps
+   * A destructive call goes through when called again with the same input after the owner confirms. `ended`: a hitl
+   * call stops waiting once the agent's call it's in is answered. A hitl call keeps
    * the agent's own call it was reached in (`root`): an allow after the agent stopped waiting runs that call, and its
    * result waits for the agent's next call with the same input. A rejection is reported once.
    * The wait ends CONFIRM_RESERVE_MS before the call chain's deadline, so the agent gets
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string, ended?: Promise<void>): Promise<string> {
     const hash = sha256(JSON.stringify(input));
     const route = via.join(" → ");
     const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route, root);
-    const take = (c: Confirmation) => {
+    const take = (c: Confirmation): string => {
       if (c.status === "approved") {
         this.registry.setConfirmation(c.id, "used");
         // A yes kept for a late allow's run is for the code the owner was asked about: an app the run reaches that
@@ -612,7 +613,7 @@ export class Grants extends Domain {
           const cap = this.registry.getCapability(capabilityId);
           throw new PlatformError("conflict", `${cap?.displayName ?? cap?.name ?? capabilityId} changed after the call was asked for, so it wasn't run`);
         }
-        return;
+        return c.id;
       }
       this.registry.setConfirmation(c.id, "reported");
       throw new PlatformError("forbidden", `the owner rejected ${capabilityId}/${operation} with this input`);
@@ -633,13 +634,16 @@ export class Grants extends Domain {
       const timer = setTimeout(() => (this.events.off(`confirm:${id}`, done), resolve(false)), wait);
       const done = () => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(true));
       this.events.on(`confirm:${id}`, done);
+      // The agent's call it's part of was answered (another of its calls stopped waiting first): this one stops waiting
+      // too, so an allow now is a late one, run once (decideConfirmation), never inside a call that's over.
+      ended?.then(() => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(false)));
     });
     const c = this.registry.getConfirmation(id)!;
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input to get its result, or see how it went with capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
@@ -717,6 +721,16 @@ export class Grants extends Domain {
     if (late) {
       // While it runs, the agent's call again with the same input waits for it (lateRun), rather than asking again.
       const key = lateKey(c.agentId, c.root!.capabilityId, c.root!.operation, c.root!.inputHash);
+      // A run of that agent's call is going already (another of its calls allowed late): that run takes this yes when
+      // it reaches this call, so no second run starts (it would repeat what the first already ran). A yes it doesn't
+      // reach isn't left for another call to take.
+      const going = this.lateRuns.get(key);
+      if (going) {
+        void going.finally(() => {
+          if (this.registry.getConfirmation(id)?.status === "approved") this.registry.setConfirmation(id, "used");
+        });
+        return { ok: true, ran: going };
+      }
       const ran = this.runAllowed(owner, c).finally(() => this.lateRuns.delete(key));
       this.lateRuns.set(key, ran);
       return { ok: true, ran };
@@ -774,6 +788,9 @@ export class Grants extends Domain {
 export type LateRun = { result?: unknown; call?: { capabilityId: string; operation: string }; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
 
 const lateKey = (agentId: string, capabilityId: string, operation: string, inputHash: string) => JSON.stringify([agentId, capabilityId, operation, inputHash]);
+
+/** How long a late allow's result waits for the agent's call again, from the owner's yes (#845). */
+export const KEPT_RESULT_MS = 30 * 60_000;
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;

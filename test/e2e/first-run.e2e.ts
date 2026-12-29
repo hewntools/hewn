@@ -10472,7 +10472,7 @@ export const operations = {
       const agent = new Client({ name: "e2e", version: "0" });
       await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
       const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
-      if (!gaveUp.isError || !/Call it again with the same input to get its result/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
+      if (!gaveUp.isError || !/Call it again with the same input within 30 minutes of their yes to get its result/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
       if ((await count()) !== 1) throw new Error("the call ran before the allow");
       await page.reload();
       await banner.waitFor({ timeout: 20_000 });
