@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: macOS
 
-# The whole run on GitHub's macOS machine, in one job: typecheck, the tests, the browser E2E.
+# The whole run on GitHub's macOS machines, in two jobs side by side: typecheck and the tests, and the browser E2E.
 # - On a release branch after each merge (every push to it).
 # - On a pull request only when it touches a file on the list below: the macOS-sensitive files. Their code takes a
 #   path on macOS that Linux CI never takes (Seatbelt, the Keychain, launchd), so Linux being green says nothing
@@ -13,11 +13,11 @@ on:
   push:
     branches: ["release/**"]
   pull_request:
-    # The macOS-sensitive files. A pull request that touches any of them runs the job, on every push to it.
+    # The macOS-sensitive files. A pull request that touches any of them runs the jobs, on every push to it.
     # Add a file here when it gets a branch for macOS (`process.platform === "darwin"`, `sandbox-exec`, the
     # Keychain, launchd), and say why.
     paths:
-      # This workflow: a change to the job itself runs it.
+      # This workflow: a change to the jobs themselves runs them.
       - ".github/workflows/macos.yml"
       # The dependencies: workerd and the other native packages ship a separate macOS binary, and a change of version
       # shows here. (Not package-lock.json: it changes with every dependency; the release branch's run catches the rest.)
@@ -73,6 +73,8 @@ on:
       - "test/visual.test.ts"
       - "test/update-fail-title.test.ts"
       - "test/phone-rows.test.ts"
+      # A full browser on macOS ignores --lang, so the checks that need a language are skipped there:
+      - "test/app-pages-words.test.ts"
   workflow_dispatch:
 
 concurrency:
@@ -83,9 +85,11 @@ permissions:
   contents: read
 
 jobs:
-  # Its steps are CI's (ci.yml) in one job: keep the two in step (Node's version, the browser and playwright-core's
-  # version, the E2E and its screenshots). The E2E runs whole here (no E2E_PART), where CI runs it in parts.
-  macos:
+  # Its steps are CI's (ci.yml) in two jobs that run side by side, as Linux's jobs run: keep them in step (Node's version, the
+  # browser and playwright-core's version, the E2E and its screenshots). The E2E runs whole here (no E2E_PART), where CI
+  # runs it in parts. Each job has its own time limit, and one that fails doesn't stop the other.
+  tests:
+    name: macOS tests
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -98,23 +102,29 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - id: install
-        run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - name: Doctor (install builds)
         run: node --disable-warning=ExperimentalWarning packages/cli/src/cli.ts doctor || true
       - name: Tests (unit, sandbox and escape, workerd)
         run: npm test
-      # The E2E runs even when a test failed: one run on this machine tells about both, as Linux's parallel jobs do.
+  e2e:
+    name: macOS E2E
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Browser for the E2E
-        id: browser
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null
           npm i --no-audit --no-fund playwright-core@1.62.1
           npx playwright-core install --with-deps chromium-headless-shell
       - name: E2E (first run, approvals, schedules, confirmations)
-        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         env:
           # Where the E2E writes its screenshots; without it they go to the temp folder, which differs per runner.
           SHOTS_DIR: ${{ runner.temp }}/e2e-shots
