@@ -129,6 +129,14 @@ const sendOn = async (r: any, extra: Record<string, unknown> = {}) => {
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const page = await browser.newPage({ viewport: { width: 1000, height: 900 } });
 /**
+ * A request to Hewn from Node, as the page would ask: by the loopback address, for sendOn's reason, under the name the
+ * page uses and with its cookies (they belong to that name, so the browser's jar wouldn't send them to the address).
+ */
+const askHewn = async (method: "get" | "delete", path: string, headers: Record<string, string> = {}) => {
+  const cookie = (await page.context().cookies(web)).map((c: any) => `${c.name}=${c.value}`).join("; ");
+  return page.request[method](`${base}${path}`, { headers: { host: `hewn.localhost:${port}`, cookie, ...headers } });
+};
+/**
  * Every route's handler, on every page and context, lets go of one error: a request still on its way when its step
  * unroutes it (in its finally) has gone on to Hewn by itself, and answering it then throws "Route is already handled!"
  * outside the step, which ends the whole run (first seen after #550, three runs). Playwright's own way,
@@ -2749,7 +2757,7 @@ try {
       if ((await medium.getAttribute("aria-disabled")) !== "true") throw new Error("the sizes aren't locked after Add to Home");
       await medium.click({ force: true });
       if ((await sizes.getByRole("button", { name: /^Small,/ }).getAttribute("aria-pressed")) !== "true") throw new Error("a press after Add to Home moved the ring");
-      const layout = (await (await page.request.get(`${web}/api/home`)).json()).layout as any[];
+      const layout = (await (await askHewn("get", "/api/home")).json()).layout as any[];
       if (!layout.some((e) => e.type === "widget" && e.id === "habits" && e.widget === "today" && e.size === "small")) throw new Error(`Home: ${JSON.stringify(layout)}`);
       // With data of its own, opened again: still On Home, the ring on the size placed.
       await sv.admin("invoke", { capabilityId: "habits", operation: "add_habit", input: { name: "Walk" } });
@@ -2824,7 +2832,7 @@ try {
   });
 
   await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's makes a fork with its own number (v1) and a Forked tag (#731); no dot stands between a word and the chip (#672)", async () => {
-    const official = `v${(await (await page.request.get(`${web}/api/hub/habits`)).json()).version}`;
+    const official = `v${(await (await askHewn("get", "/api/hub/habits")).json()).version}`;
     await page.goto(`${web}/#/new/tools/habits`);
     const head = page.locator(".info-head");
     await head.locator(".pill.ver", { hasText: official }).waitFor();
@@ -2862,7 +2870,7 @@ try {
       await page.locator(".topbar .pill.ver", { hasText: new RegExp(`^${official}$`) }).waitFor();
       // Changed by the owner (its widget taken off, a quick change): a fork, with its own number, v1, and "Forked" after
       // it (the owner's ruling on #784, #731), in the top bar; Info says where it was forked from.
-      const quick = await (await page.request.delete(`${web}/api/capabilities/habits/widgets/today`, { headers: { "x-hewn-ui": "1" } })).json();
+      const quick = await (await askHewn("delete", "/api/capabilities/habits/widgets/today", { "x-hewn-ui": "1" })).json();
       for (let i = 0; i < 120 && (await sv.admin("call", { method: "getBuild", args: [quick.buildId] })).result?.status !== "promoted"; i++) await page.waitForTimeout(500);
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
