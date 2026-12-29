@@ -281,7 +281,7 @@ An operation that acts in the owner's name (posting, messaging people, deleting 
   - An agent's change to an app with a hitl operation, or allowed to use one, waits for the owner's review, Auto Mode included (`validation.ts` `decide`, #942). The known gaps, where a tool comes to reach one without a change to it, are under **Approval mode** above.
   - Through its own tool's operations, the page reaches the hitl operations of other tools that tool may call, as the owner's start.
   - `capability_versions.owner_ok` is still written as a version goes live, and nothing reads it for a call.
-- Every other start waits for the owner, each call by itself: an agent's call, at the first hitl call in its chain, a schedule's run of an operation that reaches one (a schedule can't run one itself), and another tool's page. Allow all never covers it.
+- Every other start waits for the owner, each by itself: an agent's call, at the first hitl call in its chain, a schedule's run of an operation that reaches one (a schedule can't run one itself), and another tool's page. Allow all never covers it.
 - A deprecated operation whose replacement is hitl counts as hitl (`actsInOwnersName`): an agent's call to the old version of a delete made hitl waits each time too.
 - The owner answers in the Inbox, from the platform's record of the call, never from a page's words.
 - An allow that comes after an agent's hitl call stopped waiting runs that call, once (`grants.ts` `runAllowed`). It grants no more than an allow in time:

@@ -709,7 +709,8 @@ export class Grants extends Domain {
     if (!calls.length || calls.some((c) => !c || c.status !== "pending")) throw new PlatformError("not_found", "no such call waiting for confirmation");
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
-    // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
+    // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw, and for
+    // the hitl calls after it in the same agent's call (invocation.ts Chain, #845).
     if (calls.length > 1 && this.waitingHitl(first.capabilityId, first.operation)) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
     // A late allow (decideConfirmation's `ran`) is the one call's own: one by itself here runs, and its result is given.
     if (calls.length === 1) {

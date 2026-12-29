@@ -98,7 +98,7 @@ export const operations = {
     return { a, b };
   },
   "write_stagger_slow@1": async (i: { title: string }, ctx: Ctx) => {
-    const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), (async () => (await new Promise((r) => setTimeout(r, 100)), ctx.call("poster", "post@1", { title: i.title + " B" })))()]);
+    const [a, b] = await Promise.all([ctx.call("poster", "post@1", { title: i.title + " A" }), (async () => (await new Promise((r) => setTimeout(r, 50)), ctx.call("poster", "post@1", { title: i.title + " B" })))()]);
     return { a, b };
   },
   "write_post_now@1": (i: { title: string }, ctx: Ctx) => ctx.call("poster", "post@1", { title: i.title + " " + Date.now() + Math.random() }),
@@ -459,7 +459,13 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("a hitl call still waiting after the agent's call was answered stops waiting: an allow then runs the call once, late (#845)", async () => {
     const at = await count();
     const input = { title: "outlived" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_stagger_slow", input }), code("awaiting_confirmation"));
+    // A waits 1 s, B is asked 50 ms in: B still waits when the agent's call ends, with room to spare on a busy machine.
+    t.platform.confirmWaitMs = 1000;
+    try {
+      await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "write_stagger_slow", input }), code("awaiting_confirmation"));
+    } finally {
+      t.platform.confirmWaitMs = 200;
+    }
     // B was asked a moment after A: the agent's call ended when A stopped waiting, so B's allow now is late.
     const b = waiting().find((c) => (c.input as { title: string }).title === "outlived B")!;
     assert.ok(b, JSON.stringify(waiting()));

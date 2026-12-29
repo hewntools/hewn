@@ -570,7 +570,8 @@ async function confirmationSheet(c) {
   const hitl = !!c.hitl;
   // A destructive hitl call waits once, as hitl, and reads as danger with both tags.
   const destructive = c.sideEffect === "destructive";
-  // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
+  // A hitl call (ABI 2.9) is allowed one at a time: one yes covers that call, its input seen, and the hitl calls after it
+  // in the same agent's call (#845). No Allow all for it.
   const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
   // A hitl call is named for where it came from (an agent or a schedule), never "You": the owner hasn't said yes to it
