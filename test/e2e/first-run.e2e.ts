@@ -138,6 +138,15 @@ const askHewn = async (method: "get" | "delete", path: string, headers: Record<s
   return page.request[method](`${base}${path}`, { headers: { host: `hewn.localhost:${port}`, cookie, ...headers } });
 };
 /**
+ * Waits until `frame`, a tool's from before its page was opened again, is out of the page: each visit makes a new one.
+ */
+const frameGone = async (frame: any, what: string) => {
+  for (let i = 0; !frame.isDetached(); i++) {
+    if (i >= 75) throw new Error(`${what} is still in the page`);
+    await page.waitForTimeout(200);
+  }
+};
+/**
  * Every route's handler, on every page and context, lets go of one error: a request still on its way when its step
  * unroutes it (in its finally) has gone on to Hewn by itself, and answering it then throws "Route is already handled!"
  * outside the step, which ends the whole run (first seen after #550, three runs). Playwright's own way,
@@ -261,6 +270,7 @@ await guardNames(page.context());
  * Playwright answers the guard's bindings as a user gesture (CDP userGesture), which Chrome counts as a click for 5 s,
  * in the frame and in Hewn's page over it. A step that waits for something done without a click holds the guard's
  * answers for `ms`, in every frame and every page (0: lets them go). A scan held meanwhile ends once they're let go.
+ * A step also holds them while a page still shows a tool that's just gone, whose name the tools' names no longer have.
  */
 const holdBareGuard = (ms: number) => void (heldUntil = ms ? Date.now() + ms : 0);
 for (const make of ["newContext", "newPage"] as const) {
@@ -1290,8 +1300,12 @@ try {
       // A changed copy (its sample data, a version Official Apps didn't make): canChange says no, and a click is refused.
       const r = await page.evaluate((h: Record<string, string>) => fetch("/api/capabilities/habits/sample", { method: "POST", headers: h, body: JSON.stringify({ text: JSON.stringify([{ operation: "add_habit", input: { name: "Read" } }]) }) }).then((x) => x.json()), headers);
       await promoted(r.buildId, "Habits' sample data");
+      // Until the new frame is in, the frame from before (Habits as shipped) shows again, and its asks get no answer
+      // once its page is left. Once the frame from before is gone, a Habits frame found is the new one.
+      const shipped = await habits();
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/habits`);
+      await frameGone(shipped, "the frame of Habits as shipped");
       await page.frameLocator(".app-frame").locator("body").waitFor();
       if ((await inHabits(() => (window as any).hewn.canChange())) !== false) throw new Error("a changed copy of Habits can open its Change box");
       await page.frameLocator(".app-frame").locator("body").click({ position: { x: 5, y: 5 } });
@@ -2589,10 +2603,14 @@ try {
         if (body.result) body.result.post = { direct: true, login: "ada" };
         return route.fulfill({ response: res, json: body });
       });
+      // Until the new frame is in, the frame from before shows again with the same drafts, and a click there is lost
+      // when the new frame replaces it. Once the frame from before is gone, the new one says who posts.
+      const before = page.frames().find((f: any) => /\/tools\/hewn-feedback\//.test(f.url()));
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
-      await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
+      if (before) await frameGone(before, "Hewn Feedback's frame from before");
       await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
+      await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
       // The page asks first, on its own dialog, with the title and the whole text that goes public: Cancel posts nothing.
       let posts = 0;
       const onPost = (r: any) => void (r.url().endsWith("/api/invoke") && r.postDataJSON()?.operation === "post_issue" && posts++);
@@ -3300,8 +3318,20 @@ try {
     } finally {
       await ctx.close();
     }
-    await sv.admin("call", { method: "archive", args: ["long-host-counter"] });
-    await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
+    // Home on the main page (where the step before leaves it) draws the tool's tile when it next asks what changed
+    // (every 3 s), and drops it the same way after the delete. Until then the tile still says "Long Host Counter",
+    // which the tools' names no longer have, so the bare-name guard would see "Host Counter" in it bare: its answers
+    // wait until the tile is gone.
+    const tile = page.locator('.tile[data-id="long-host-counter"]');
+    await tile.waitFor();
+    holdBareGuard(30_000);
+    try {
+      await sv.admin("call", { method: "archive", args: ["long-host-counter"] });
+      await sv.admin("call", { method: "purge", args: ["long-host-counter", "long-host-counter"] });
+      await tile.waitFor({ state: "detached" });
+    } finally {
+      holdBareGuard(0);
+    }
   });
 
   await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked, and Back returns to where the list was; a new query keeps the scroll; Source code scrolls down to the code, never the page behind, and a file picked brings its code up (#662)", async () => {
