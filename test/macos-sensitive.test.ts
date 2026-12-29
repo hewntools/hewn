@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The macOS-sensitive files: the list in .github/workflows/macos.yml of the files whose change runs the macOS job on
+// The macOS-sensitive files: the list in .github/workflows/macos.yml of the files whose change runs the macOS jobs on
 // a pull request. GitHub ignores a path that matches nothing, so a file moved or renamed would drop out of the list
 // without a word; this test says so instead.
 import assert from "node:assert/strict";
