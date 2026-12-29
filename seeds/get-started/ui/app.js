@@ -369,7 +369,7 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
 function side(at, links) {
   const now = STEPS.findIndex(([k]) => k === at);
   // Ticked: a step the owner went on from, and the first one once an app is installed, wherever it was installed.
-  const ticked = (key, i) => i !== now && (progress.done.includes(`seen-${key}`) || (key === "install" && anyInstalled()));
+  const ticked = (key, i) => i !== now && stepDone(key);
   return el(
     "aside",
     { class: "side" },
@@ -688,7 +688,8 @@ const SCREENS = {
           { class: "band fin" },
           el("p", { class: "how" }, "When you're done with ", el("span", { class: "nowrap" }, appRef({ ...OWN, name: "Get started" }, 16), ","), " choose ", el("span", { class: "nowrap" }, "••• › Delete…"), " at the top of this page."),
           menuPicture(),
-          el("a", { class: "btn primary sm go", href: "/#/" }, "Go to Home"),
+          // Go to Home leaves Finish setup done: the widget on Home ticks it.
+          el("a", { class: "btn primary sm go", href: "/#/", onclick: leave }, "Go to Home"),
         ),
         foot("waits", null),
       ];
@@ -821,6 +822,42 @@ function settingsList() {
   return list;
 }
 
+/**
+ * Go to Home leaves Finish setup done. The link itself goes to Home (Hewn opens it as the click comes, and this frame
+ * goes away): the step is sent so that it arrives after the frame is gone (keepalive).
+ */
+function leave() {
+  progress = { ...progress, done: [...new Set([...progress.done, "seen-finish"])] };
+  fetch("/api/invoke", {
+    method: "POST",
+    keepalive: true,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ operation: "save_progress", input: { path: progress.path, screen: progress.screen, done: ["seen-finish"] } }),
+  }).catch(() => {});
+}
+
+/**
+ * A step done, as the checklist ticks it and the widget on Home counts it: left for a later one, Finish setup left
+ * with Go to Home, and the first step with an app installed (or installed from it once).
+ */
+const stepDone = (key) => progress.done.includes(`seen-${key}`) || (key === "install" && (anyInstalled() || progress.done.some((d) => d.startsWith("ready-"))));
+/** Where the widget on Home opens the screen (#next): the first step not done, or Finish setup when all six are. */
+const nextStep = () => STEPS.find(([key]) => !stepDone(key))?.[0] ?? "finish";
+/** An app installed some other way (from Official Apps): the first step is kept as done, for the widget on Home too. */
+const keepInstalled = () => (known && anyInstalled() && !progress.done.some((d) => d === "seen-install" || d.startsWith("ready-")) ? save({ done: ["seen-install"] }) : null);
+/** Opened from the widget: on the next step, and #next taken out of the address. */
+const fromWidget = async () => {
+  if (location.hash !== "#next") return false;
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch {
+    // A frame that can't change its address keeps #next: the step is the same.
+  }
+  await save({ screen: nextStep() });
+  return true;
+};
+addEventListener("hashchange", async () => (await loaded) && (await fromWidget()) && (draw(), scrollTo(0, 0)));
+
 function draw() {
   const at = stepOf(progress.screen);
   const s = SCREENS[at];
@@ -837,6 +874,7 @@ const again = async () => {
   if (at === "finish") return;
   const was = JSON.stringify([setup.apps, setup.connected]);
   await readSetup();
+  await keepInstalled();
   if (stepOf(progress.screen) !== at) return;
   if (JSON.stringify([setup.apps, setup.connected]) !== was) draw();
   else if (at === "install" && installingElsewhere()) ((lookUntil = Date.now() + LOOK_MS), poll());
@@ -845,9 +883,17 @@ addEventListener("pageshow", (e) => e.persisted && again());
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());
 addEventListener("focus", again);
 
-(async () => {
+/** Whether where the owner is has been read: until it is, nothing is saved over it. */
+let known = false;
+const loaded = (async () => {
   const [r] = await Promise.all([call("get_progress"), readSetup()]);
   if (r.result) progress = r.result;
+  known = !!r.result;
+  if (known) {
+    await keepInstalled();
+    await fromWidget();
+  }
   hosted = setup.hosted === true;
   draw();
+  return known;
 })();

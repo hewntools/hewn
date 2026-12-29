@@ -43,9 +43,17 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   let base = "";
   let page: { setup: object; progress: object; answers: Record<string, string> } = { setup: HOSTED, progress: {}, answers: {} };
   let browser: Browser | undefined;
+  /** What the screen sent to /api/invoke itself (Go to Home's keepalive save), each body as read. */
+  const posted: unknown[] = [];
   before(async () => {
     server = createServer((req, res) => {
       const u = (req.url ?? "/").split("?")[0];
+      if (u === "/api/invoke" && req.method === "POST") {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => (posted.push(JSON.parse(body)), res.writeHead(200, { "content-type": "application/json" }).end("{}")));
+        return;
+      }
       if (u === "/app.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(readFileSync(join(UI, "app.js")));
       if (u !== "/") return res.writeHead(404).end();
       const html = readFileSync(join(UI, "index.html"), "utf8").replace('<script src="app.js"></script>', `${stub(page.setup, page.progress, page.answers)}<script src="app.js"></script>`);
@@ -60,10 +68,10 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     await new Promise((r) => server.close(r));
   });
 
-  const open = async (setup: object, progress: object = { path: null, screen: "start", done: [] }, answers: Record<string, string> = {}, device = PHONE): Promise<Page> => {
+  const open = async (setup: object, progress: object = { path: null, screen: "start", done: [] }, answers: Record<string, string> = {}, device = PHONE, hash = ""): Promise<Page> => {
     page = { setup, progress, answers };
     const p = await browser!.page(device);
-    await p.goto(base, 800);
+    await p.goto(base + hash, 800);
     return p;
   };
   const at = (screen: string, done: string[] = ["ready-habits"]) => ({ path: null, screen, done });
@@ -290,6 +298,38 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.equal(await no.eval<string>("document.querySelector('.main .said').textContent"), "");
     } finally {
       await no.close();
+    }
+  });
+
+  test("the widget on Home opens it at the first step not done (#next), or at Finish setup once all six are (r6)", { skip }, async () => {
+    for (const [done, want] of [
+      [[], "Pick your first app"],
+      [["ready-habits", "seen-open"], "Let an agent use your apps"],
+      [["ready-habits", "seen-open", "seen-agent", "seen-change", "seen-waits", "seen-finish"], "Finish setup"],
+    ] as const) {
+      const p = await open(SELF, { path: null, screen: "install", done }, {}, DESKTOP, "#next");
+      try {
+        await settle();
+        assert.equal(await h1(p), want);
+        // The step is kept, and #next is out of the address.
+        assert.equal(await p.eval<string>("location.hash"), "");
+        assert.ok(await p.eval<boolean>(`window.__calls.includes("save_progress")`));
+      } finally {
+        await p.close();
+      }
+    }
+  });
+
+  test("Go to Home leaves Finish setup done: the save is sent with keepalive, so it outlives the page (r6)", { skip }, async () => {
+    posted.length = 0;
+    const p = await open(SELF, at("finish"), {}, DESKTOP);
+    try {
+      await settle();
+      await click(p, ".band.fin a", "Go to Home");
+      for (let i = 0; i < 20 && !posted.length; i++) await settle();
+      assert.deepEqual(posted, [{ operation: "save_progress", input: { path: null, screen: "finish", done: ["seen-finish"] } }]);
+    } finally {
+      await p.close();
     }
   });
 

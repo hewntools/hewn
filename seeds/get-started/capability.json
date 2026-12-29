@@ -562,6 +562,36 @@
           "style"
         ]
       }
+    },
+    {
+      "name": "widget_progress",
+      "version": 1,
+      "description": "The six steps of Get started: how many are done, each with a tick, and the next one.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "progress",
+      "version": 1,
+      "title": "Get started",
+      "operation": "widget_progress@1",
+      "layout": "ui/widgets/progress.html",
+      "sizes": [
+        "large"
+      ],
+      "refresh": {
+        "every": "24h"
+      },
+      "open": "ui#next"
     }
   ]
 }

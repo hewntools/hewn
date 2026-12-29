@@ -20,6 +20,20 @@ const SKIPPABLE = ["background"];
 const STYLES = ["look-first", "balanced", "hands-off"];
 
 const FIRST = "start";
+/** The six steps, in order, with their names in the checklist (the same as STEPS in ui/app.js). */
+const STEPS: [string, string][] = [
+  ["install", "Install an app"],
+  ["open", "Open it"],
+  ["agent", "Let an agent use it"],
+  ["change", "Change it"],
+  ["waits", "Choose what waits for you"],
+  ["finish", "Finish setup"],
+];
+/**
+ * A step done: left for a later one (`seen-<step>`), Finish setup left with Go to Home, and the first step with an app
+ * installed from it (`ready-<app>`).
+ */
+const stepDone = (done: string[], key: string) => done.includes(`seen-${key}`) || (key === "install" && done.some((d) => d.startsWith("ready-")));
 
 function read(db: Db): Progress {
   const row = db.prepare("SELECT path, screen, done, left_out, style, updated_at FROM progress WHERE id = 1").get();
@@ -40,6 +54,25 @@ export const operations = {
       .prepare("INSERT INTO progress (id, path, screen, done, updated_at) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET path = excluded.path, screen = excluded.screen, done = excluded.done, updated_at = excluded.updated_at")
       .run(path, input.screen, JSON.stringify(done), at);
     return { ...now, path, screen: input.screen, done, updated_at: at };
+  },
+
+  /**
+   * The widget on Home: how many of the six steps are done, each step with a tick, the next one marked. A tap opens the
+   * screen on the first step not done (#next), or on Finish setup when all are.
+   */
+  "widget_progress@1": (_input: {}, ctx: Ctx) => {
+    const { done } = read(ctx.db);
+    const ok = STEPS.map(([key]) => stepDone(done, key));
+    const next = ok.indexOf(false);
+    const count = ok.filter(Boolean).length;
+    const left = STEPS.filter((_, i) => !ok[i]).map(([, name]) => name);
+    return {
+      text: `Get started: ${count} of ${STEPS.length} steps done${left.length ? `, next ${left[0]}` : ""}.`,
+      count,
+      all: next < 0,
+      bar: ok.map((on) => ({ on })),
+      steps: STEPS.map(([key, name], i) => ({ key, name, ok: ok[i], next: i === next, todo: !ok[i] && i !== next })),
+    };
   },
 
   /** A step of Set up skipped (left out of what's left), or back in with skipped: false. */

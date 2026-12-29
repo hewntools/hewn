@@ -108,9 +108,9 @@ Each button opens the same sheet as in Settings, over Get started, or Settings i
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 
-**Go to Home**, at the end of Get started, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
+The Get started widget on Home shows the six steps. A tap on the widget opens the next step. **Go to Home**, at the end of Get started, goes to Home, where its tile stays. Delete it when you're done, and Official Apps have it again. Agents don't see it.
 
-A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **In Settings** list.
+A Hewn updated from a version before 0.5.0 already has its apps and settings, so Get started isn't added by itself. Under the notice after the update, the Inbox has a row for it: **Get started is in Official Apps**. The row stays when the notice goes, until you open it or Get started is installed. Opening it shows Get started's page with its install sheet, and it's added once you press **Install**. What you'd set up already isn't in its **In Settings** list. The Get started widget isn't put on Home there: [**+ Add widget**](using-hewn.md#home) in Edit Home adds it.
 
 To connect the agents on this machine that will use your apps (Claude Code, Codex, OpenCode), see [Connecting agents](agents.md).
 

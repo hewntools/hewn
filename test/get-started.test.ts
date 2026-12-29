@@ -30,6 +30,11 @@ describe("Get started (#478)", () => {
     const cap = t.platform.registry.getCapability(GET_STARTED);
     assert.equal(cap?.activeVersion, 1);
     assert.equal(t.platform.madeByOfficialTools(GET_STARTED), GET_STARTED);
+    // Home: its tile, then its widget of the six steps, 4 × 4 (r6).
+    assert.deepEqual(
+      t.platform.homeLayout(USER).map((e) => (e.type === "widget" ? [e.type, e.id, e.widget, e.size] : e.type === "icon" ? [e.type, e.id] : [e.type])),
+      [["icon", GET_STARTED], ["widget", GET_STARTED, "progress", "large"]],
+    );
     // Its own data, empty: nothing chosen yet.
     assert.deepEqual((await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result, { path: null, screen: "start", done: [], skipped: [], style: null, updated_at: null });
 
@@ -91,12 +96,40 @@ describe("Get started (#478)", () => {
     assert.deepEqual([after.tools, after.installs, after.personCalls24h], [1, 1, 1]);
   });
 
+  test("its widget counts the six steps, marks the next, and says when all are done (r6)", async () => {
+    const t = fresh();
+    await installGetStarted(t.platform, host);
+    const call = async (operation: string, input: Record<string, unknown> = {}) => (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation, operationVersion: 1, input })).result as any;
+    const view = () => call("widget_progress");
+    const rows = (v: any) => v.steps.map((s: any) => (s.ok ? "ok" : s.next ? "next" : "todo"));
+    let v = await view();
+    assert.equal(v.count, 0);
+    assert.deepEqual(rows(v), ["next", "todo", "todo", "todo", "todo", "todo"]);
+    assert.equal(v.all, false);
+    assert.equal(v.text, "Get started: 0 of 6 steps done, next Install an app.");
+    // An app installed from the first step, and the second step left for the third.
+    await call("save_progress", { screen: "agent", done: ["ready-habits", "seen-open"] });
+    v = await view();
+    assert.equal(v.count, 2);
+    assert.deepEqual(rows(v), ["ok", "ok", "next", "todo", "todo", "todo"]);
+    assert.deepEqual(v.bar.map((b: any) => b.on), [true, true, false, false, false, false]);
+    // All six: Finish setup is done once it's left with Go to Home.
+    await call("save_progress", { screen: "finish", done: ["seen-agent", "seen-change", "seen-waits"] });
+    assert.equal((await view()).count, 5);
+    await call("save_progress", { screen: "finish", done: ["seen-finish"] });
+    v = await view();
+    assert.equal(v.count, 6);
+    assert.equal(v.all, true);
+    assert.equal(v.text, "Get started: 6 of 6 steps done.");
+  });
+
   test("a Hewn updated from an earlier version doesn't get it by itself", async () => {
     const t = fresh();
     // As a store made before this version: not made at this start.
     (t.platform.registry as { fresh: boolean }).fresh = false;
     await installGetStarted(t.platform, host);
     assert.equal(t.platform.registry.getCapability(GET_STARTED), undefined);
+    assert.ok(!t.platform.homeLayout(USER).some((e) => e.type === "widget"), "no widget on Home");
   });
 
   test("no agent and no other tool sees it or can call it; the owner and its own screen can", async () => {
@@ -152,9 +185,12 @@ describe("Get started (#478)", () => {
     assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
     assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
-    // A widget: Get started has none, and widgets' frames carry no answer for it: only the tool screen's page (tool.js)
-    // answers a "setup" message, and it answers Get started as shipped alone.
-    assert.equal(t.platform.get(USER, GET_STARTED).widgets, undefined);
+    // A widget: the one of Get started (r6) is its own steps alone, from a read, in a frame that runs no script; and
+    // widgets' frames carry no answer: only the tool screen's page (tool.js) answers a "setup" message, and it answers
+    // Get started as shipped alone.
+    assert.deepEqual(t.platform.get(USER, GET_STARTED).widgets?.map((w) => [w.name, w.operation]), [["progress", "widget_progress@1"]]);
+    const shown = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "widget_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
+    assert.deepEqual(Object.keys(shown).sort(), ["all", "bar", "count", "steps", "text"]);
     const app = resolve(import.meta.dirname, "../packages/host-workerd/web/app");
     for (const type of ["setup", "ask", "allow"]) {
       const answering = readdirSync(app).filter((f) => f.endsWith(".js") && new RegExp(`m\\.type === "${type}"`).test(readFileSync(resolve(app, f), "utf8")));

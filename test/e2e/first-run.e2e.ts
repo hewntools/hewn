@@ -450,7 +450,7 @@ try {
   // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
-  await step("fresh Hewn: hewn open lands on Home, with Get started, an Official tool Hewn installed by itself (#478, follow-up to #839)", async () => {
+  await step("fresh Hewn: hewn open lands on Home, with the Get started tile and the widget of the six steps, an Official tool Hewn installed by itself (#478, follow-up to #839, r6)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor({ timeout: 60_000 });
@@ -462,6 +462,21 @@ try {
     for (const step of ["Install an app", "Open it", "Let an agent use it", "Change it", "Choose what waits for you", "Finish setup"]) await getStarted().getByRole("button", { name: step }).waitFor();
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.jobsChosen?.length || s.firstRunDone) throw new Error(`chosen before the owner chose: ${JSON.stringify(s.jobsChosen)}`);
+    // On Home, beside the tile, the widget of the six steps (r6), and a tap on the widget opens Get started at the first step not done (#next).
+    await page.goto(`${web}/#/`);
+    const widget = async () => {
+      for (let i = 0; i < 80; i++) {
+        for (const f of page.frames()) if (f.url().includes("widget-frame") && (await f.getByText("of 6 done", { exact: true }).count().catch(() => 0))) return f;
+        await page.waitForTimeout(250);
+      }
+      throw new Error("Home has no Get started widget");
+    };
+    const steps = await (await widget()).locator(".gsw li").allTextContents();
+    if (steps.join("|") !== "Install an app|Open it|Let an agent use it|Change it|Choose what waits for you|Finish setup") throw new Error(`the widget's steps: ${steps.join(" | ")}`);
+    const box = await page.locator(".home-grid iframe[src='/widget-frame']").first().boundingBox();
+    await page.mouse.click(box!.x + 60, box!.y + 200);
+    await page.waitForURL(/#\/app\/get-started\?at=next$/);
+    await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
     await page.screenshot({ path: shot("welcome") });
   });
 
