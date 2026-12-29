@@ -239,7 +239,7 @@ It asks for two things:
 - **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
 - **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
 
-Paste both in **Set up** on the connection page in Connections. A secret Ghost refuses (wrong, or the integration deleted) shows as **expired**, and **Replace…** on the connection page has the steps for a new one.
+Paste both in **Set up** on the connection page in Connections. A secret Ghost refuses (wrong, or the integration deleted) shows as **refused**, and **Replace…** on the connection page has the steps for a new one.
 
 An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 
