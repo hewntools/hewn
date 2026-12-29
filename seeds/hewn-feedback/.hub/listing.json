@@ -38,7 +38,7 @@
     },
     {
       "version": 7,
-      "line": "A post an agent asks for goes out when you allow it, even after the agent stopped waiting",
+      "line": "Post issue says when a post an agent asked for goes out",
       "date": "2026-12-29"
     }
   ],
