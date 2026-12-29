@@ -450,7 +450,7 @@ try {
   // Requests to the intake from any of the page's tabs: a box filled for the owner is never sent (#839, #840).
   let toIntake = 0;
   page.context().on("request", (r: any) => void (new URL(r.url()).pathname === "/api/intake" && r.method() === "POST" && toIntake++));
-  await step("fresh Hewn: hewn open lands on Home, with Get started and its widget of the six steps, an Official tool Hewn installed by itself (#478, follow-up to #839, r6)", async () => {
+  await step("fresh Hewn: hewn open lands on Home, with the Get started tile and the widget of the six steps, an Official tool Hewn installed by itself (#478, follow-up to #839, r6)", async () => {
     const { ticket } = await sv.admin("web-ticket", {});
     await page.goto(`${web}/auth?ticket=${ticket}`);
     await page.locator(".tile-label", { hasText: "Get started" }).waitFor({ timeout: 60_000 });
