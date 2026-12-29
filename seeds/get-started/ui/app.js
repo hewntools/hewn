@@ -306,6 +306,51 @@ const openOther = (a) => [
   foot("install", "agent"),
 ];
 
+/** The glyphs of the lines of the ••• menu, as Hewn draws them (web/kit.js MENU_GLYPHS). */
+const MENU = {
+  open: "..###/...##/..#.#/.#.../#....",
+  change: "...##/..###/.###./##.../#.###",
+  info: "..#../...../.##../..#../.###.",
+  activity: "#.###/...../#.###/...../#.##.",
+  home: "#.#.#/...../#.#.#/...../#.#.#",
+  manage: "..#../##.##/.#.#./##.##/..#..",
+  delete: "#####/.#.#./.#.#./.#.#./.###.",
+};
+/**
+ * A drawing of the ••• menu of the page of an app, open, with the pointer on Delete…: the lines and classes of the menu
+ * in Hewn (ui.css .menu, web/kit.js openMenu, the menu of a capability), so light and dark follow. Only a picture: inert,
+ * hidden from a screen reader, and nothing in it can be pressed.
+ */
+const menuPicture = () => {
+  const g = (name) => {
+    const s = glyph(MENU[name]);
+    s.setAttribute("class", "menu-glyph");
+    return s;
+  };
+  const line = (name, words, cls = "") => el("span", { class: `menu-item ${cls}`.trim() }, g(name), el("span", {}, words));
+  // The pointer: black with a white edge in light and dark, as a system's pointer is.
+  const pointer = document.createElementNS(SVG, "svg");
+  pointer.setAttribute("viewBox", "0 0 16 22");
+  pointer.setAttribute("class", "pointer");
+  const path = document.createElementNS(SVG, "path");
+  for (const [k, v] of Object.entries({ d: "M1 1 L1 17 L5 13 L8 20 L11 19 L8 12 L14 12 Z", fill: "#111", stroke: "#fff", "stroke-width": "1.4", "stroke-linejoin": "round" })) path.setAttribute(k, v);
+  pointer.append(path);
+  const del = line("delete", "Delete…", "danger hov");
+  del.append(pointer);
+  const menu = el(
+    "div",
+    { class: "menu" },
+    el("div", { class: "menu-icons" }, [["open", "Open"], ["change", "Change"], ["info", "Info"], ["activity", "Activity"]].map(([n, w]) => el("span", {}, g(n), w))),
+    el("hr"),
+    el("span", { class: "menu-item" }, g("home"), el("span", {}, "Show on Home"), el("input", { type: "checkbox", class: "switch", checked: true, tabindex: "-1" })),
+    el("hr"),
+    el("span", { class: "menu-item sub" }, g("manage"), el("span", {}, "Manage")),
+    el("hr", { class: "apart" }),
+    del,
+  );
+  return el("div", { class: "dmenu", inert: "", "aria-hidden": "true" }, el("div", { class: "dbar" }, el("span", { class: "dmore" }, "•••")), menu);
+};
+
 /** Official Apps, with Get started's card on top and its way back (Hewn draws both). */
 const SHELF = "/#/new/tools?guide=get-started";
 
@@ -621,22 +666,28 @@ const SCREENS = {
   finish: {
     docs: [["All the docs", "README.md"]],
     draw: () => {
-      // `also`: a second line under the first, in the same words size (Home: how to delete an app).
-      const place = (rows, name, href, line, docs, also) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), also && el("span", { class: "also" }, also), el("a", { class: "pdocs", href: DOCS_BASE + docs, target: "_blank", rel: "noopener" }, "In the docs ›"));
+      const place = (rows, name, href, line, docs) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), el("a", { class: "pdocs", href: DOCS_BASE + docs, target: "_blank", rel: "noopener" }, "In the docs ›"));
       return [
         el("h1", {}, "Finish setup"),
         el(
           "div",
           { class: "map" },
-          place("##.##/##.##/...../##.##/##.##", "Home", "/#/", "Your apps live here.", "using-hewn.md#home", "To delete an app, open it and choose ••• › Delete…"),
+          place("##.##/##.##/...../##.##/##.##", "Home", "/#/", "Your apps live here.", "using-hewn.md#home"),
           place(".#.#./#####/.#.#./#####/.#.#.", "Agents", "/#/agents", "Choose what each agent may do.", "agents.md"),
           place("..#../.#.#./.#.#./#####/#####", "Connections", "/#/connections", "Add the secrets your apps need for other services.", "connections.md"),
           place("#.#.#/.###./##.##/.###./#.#.#", "Settings", "/#/settings", "Change how Hewn runs.", "using-hewn.md#settings"),
         ),
         el("div", { class: "eyebrow in-settings" }, "In Settings"),
         settingsList(),
-        // The owner's ruling (2026-12-28): the band holds Go to Home alone.
-        el("div", { class: "band" }, el("span", { class: "grow" }), el("a", { class: "btn primary sm", href: "/#/" }, "Go to Home")),
+        // The owner's ruling (2026-12-28): the band holds Go to Home, and (r6, 2026-12-29) how to delete Get started once
+        // done, said and drawn: no Delete button here.
+        el(
+          "div",
+          { class: "band fin" },
+          el("p", { class: "how" }, "When you're done with ", el("span", { class: "nowrap" }, appRef({ ...OWN, name: "Get started" }, 16), ","), " choose ", el("span", { class: "nowrap" }, "••• › Delete…"), " at the top of this page."),
+          menuPicture(),
+          el("a", { class: "btn primary sm go", href: "/#/" }, "Go to Home"),
+        ),
         foot("waits", null),
       ];
     },

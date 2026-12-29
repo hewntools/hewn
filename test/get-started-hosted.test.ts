@@ -293,18 +293,23 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     }
   });
 
-  test("Finish setup: the Home card says how to delete an app, under its first line, on a phone and a desktop (follow-up to #839)", { skip }, async () => {
+  test("Finish setup ends on how to delete Get started, in words and a drawing of the ••• menu, with no Delete button; Go to Home stays (r6, follow-up to #839)", { skip }, async () => {
     for (const device of [PHONE, DESKTOP]) {
       const p = await open(SELF, at("finish"), {}, device);
       try {
         await settle();
-        const home = await p.eval<string[]>(`Array.from([...document.querySelectorAll(".map .place")].find((d) => d.querySelector(".pname")?.textContent === "Home").querySelectorAll("span:not(.app-icon)")).map((s) => s.textContent)`);
-        assert.deepEqual(home.filter((t) => t.trim()), ["Your apps live here.", "To delete an app, open it and choose ••• › Delete…"]);
-        // Right under the first line, with no blank line between.
-        const gap = await p.eval<number>(`(() => { const s = [...document.querySelectorAll(".map .place span:not(.app-icon)")].filter((x) => x.textContent.trim()); const a = s.find((x) => x.textContent === "Your apps live here."), b = s.find((x) => x.classList.contains("also")); return b.getBoundingClientRect().top - a.getBoundingClientRect().bottom; })()`);
-        assert.ok(gap < 10, `gap ${gap}`);
-        // Not in the band at the end.
-        assert.doesNotMatch(await p.eval<string>("document.querySelector('.band')?.innerText ?? ''"), /delete/i);
+        const band = (q: string) => p.eval<string>(`(() => { const e = document.querySelector(".band.fin ${q}"); return e ? e.textContent : null; })()`);
+        assert.equal(await band(".how"), "When you're done with Get started, choose ••• › Delete… at the top of this page.");
+        assert.ok(await p.eval<boolean>("!!document.querySelector('.band.fin .how .cap-ref .app-icon')"), "Get started named with its glyph");
+        // The drawing: the lines of the menu, Delete… last and lit, only a picture.
+        assert.deepEqual(await rowsIn(p, ".dmenu .menu-icons > span, .dmenu .menu-item"), ["Open", "Change", "Info", "Activity", "Show on Home", "Manage", "Delete…"]);
+        assert.ok(await p.eval<boolean>("document.querySelector('.dmenu .menu-item.danger.hov')?.textContent === 'Delete…'"));
+        assert.ok(await p.eval<boolean>("(() => { const d = document.querySelector('.dmenu'); return d.inert && d.getAttribute('aria-hidden') === 'true' && !d.querySelector('button, a') && [...d.querySelectorAll('*')].every((e) => e.tabIndex < 0); })()"));
+        // The pointer on a desktop only.
+        assert.equal(await p.eval<boolean>("getComputedStyle(document.querySelector('.dmenu .pointer')).display !== 'none'"), device === DESKTOP);
+        // Go to Home, and nothing that deletes; the Home card has its one line again.
+        assert.deepEqual(await rowsIn(p, ".band.fin a, .band.fin button"), ["Go to Home"]);
+        assert.doesNotMatch(await p.eval<string>("document.querySelector('.map').innerText"), /delete/i);
       } finally {
         await p.close();
       }

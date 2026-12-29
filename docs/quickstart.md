@@ -91,7 +91,7 @@ On a new Hewn, **Get started** opens first, an app from [Official Apps](using-he
   - Each pick opens Hewn's confirm, which shows what would change, and **Allow** applies it. **Not now** leaves it as it was. A pick shows once Allow has set it here.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
   - An agent that connects later starts from your answer on the sheet where you approve it.
-- **Finish setup**: where things are in Hewn (Home, Agents, Connections, Settings), and what's left in Settings.
+- **Finish setup**: where things are in Hewn (Home, Agents, Connections, Settings), what's left in Settings, and how to delete Get started when you're done.
 
 ![Get started: Pick your first app. Three Official Apps to install with one tap, and the six steps in a checklist on the left](images/get-started.png)
 
