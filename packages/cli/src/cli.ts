@@ -114,7 +114,7 @@ Use it (as the owner; talks to the running Hewn)
                       zipped snapshots (never secrets in plain text, never agent tokens)
 
 Agents (MCP clients sign in with OAuth; you approve them)
-  setup               first setup: Hewn in the background, the agents here, the builder's sign-in, then Get started
+  setup               first setup: Hewn in the background, the agents here, the builder's sign-in, then Home
   setup --agents claude-code,codex,opencode [--yes] [--dry-run]
                       connect local agents: registers Hewn with them, then they sign in
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
@@ -219,7 +219,7 @@ async function runningBeside(again: string): Promise<string | undefined> {
   return service.runningBeside({ serviceRunning: st.running, busLost: st.busLost === true, homeRoot: home.root, port, pid: alive ? info!.pid : undefined, leftover, answers, again });
 }
 
-/** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Get started. */
+/** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Home, where Get started is. */
 async function firstSetup() {
   const docker = process.env.HEWN_CONTAINER === "docker";
   let installed = false;
@@ -1038,7 +1038,7 @@ async function main() {
     }
 
     case "setup": {
-      // Nothing named: the three steps only a terminal does, then Get started (setup/first.ts).
+      // Nothing named: the three steps only a terminal does, then Home, where Get started is (setup/first.ts).
       if (![option("agents"), flag("pointer"), flag("no-pointer"), flag("yes"), flag("dry-run")].some(Boolean)) return void (await firstSetup());
       const rl = createInterface({ input: process.stdin, output: process.stdout });
       try {

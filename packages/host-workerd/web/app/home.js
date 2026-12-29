@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu, sessionStore } from "../kit.js";
+import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
 import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
@@ -16,9 +16,6 @@ export { buildingLabel, buildsChosen, handOf, home, jobModelOf, modelWords, save
  * "Builds tools": the intake talks a request through and proposes it, the builder builds it. One
  * agent does both; the settings keep both keys (`intake`, `builder`) and the web client sets them together.
  */
-/** Get started (an Official tool a new Hewn installs): Home opens it by itself once a visit while it's the only tool. */
-const GET_STARTED = "get-started";
-const GET_STARTED_OPENED = "hewn.getStarted.opened";
 const jobChosen = (s, key) => !!s && (s.hosted || s.jobsChosen?.includes(key) || s.firstRunDone === true);
 /** Both jobs have an agent (the first run asks until they do). */
 const buildsChosen = (s) => jobChosen(s, "builder") && jobChosen(s, "intake");
@@ -70,12 +67,6 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
-  // A new Hewn: Get started opens by itself, once a visit, while it's the only tool (Later comes back to this Home).
-  const onlyGetStarted = list.some((c) => c.id === GET_STARTED && c.version) && !list.some((c) => c.id !== GET_STARTED && (c.version || c.building));
-  if (onlyGetStarted && !sessionStore.get(GET_STARTED_OPENED)) {
-    sessionStore.set(GET_STARTED_OPENED, "1");
-    return drawn?.stop(), (drawn = null), location.replace(`#/app/${GET_STARTED}`);
-  }
   // Home arrives in one step: the icons' glyphs and the widget renderer first (a moment at most),
   // instead of empty tiles, then glyphs, then widgets.
   await Promise.race([Promise.all([...list.filter((c) => c.iconKind === "glyph").map(glyphCells), widgetRenderer()]), new Promise((r) => setTimeout(r, 400))]).catch(() => {});

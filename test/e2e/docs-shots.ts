@@ -138,10 +138,11 @@ const shot = async (name: string, opts: { width: number; height: number; clip?: 
 };
 
 try {
-  // 1. Get started, which a new Hewn opens (#478). Deleted after, so Home's pictures show the tools they're about.
+  // 1. Get started, on a new Hewn's Home (#478). Deleted after, so Home's pictures show the tools they're about.
   const { ticket } = await sv.admin("web-ticket", {});
   await page.goto(`${web}/auth?ticket=${ticket}`);
-  await page.waitForURL(/#\/app\/get-started$/, { timeout: 60_000 });
+  await page.locator(".tile-label", { hasText: "Get started" }).waitFor({ timeout: 60_000 });
+  await page.goto(`${web}/#/app/get-started`);
   await page.frameLocator(".app-frame").getByRole("heading", { name: "Pick your first app" }).waitFor();
   await page.waitForTimeout(300);
   await shot("get-started", { width: 1280, height: 800 });
