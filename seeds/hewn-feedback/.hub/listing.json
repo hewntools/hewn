@@ -4,7 +4,7 @@
     "Hewn",
     "Code"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "Post issue says when a post an agent asked for goes out",
       "date": "2026-12-29"
+    },
+    {
+      "version": 8,
+      "line": "The update no longer fails on a Hewn that ran an early 0.5.0 build",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
