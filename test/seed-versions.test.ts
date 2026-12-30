@@ -6,7 +6,8 @@
 // (vX.Y.Z) in this commit's history, and the candidates of the release in the making that a Hewn may run
 // (CANDIDATES). A seed new since a base is skipped for it. And the update must install where the base is installed:
 // each operation contract the base offered is still there, compatibly (manifest.ts contractBreaks), as the check
-// on an update asks, or a Hewn that runs the base refuses the update with "It would break existing callers".
+// on an update asks, or a Hewn that runs the base refuses the update with "It would break existing callers". And
+// each migration the base had is still there as it was, comments included, or the update is refused as well.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -14,6 +15,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { isArtefact, isBuilderConfig, isWorkspaceOnly } from "@hewntools/core/files.ts";
 import { contractBreaks } from "@hewntools/core/manifest.ts";
+import { type Migration, migrationProblems } from "@hewntools/core/migrations.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const git = (...args: string[]) => {
@@ -59,6 +61,30 @@ describe("an Official App that changed lists a higher version", () => {
         return changed.length && listing(s).version <= was ? [`${s}: ${was} at ${base}, ${listing(s).version} now (${changed.length} files changed)`] : [];
       });
       assert.deepEqual(stale, [], "bump each one's .hub/listing.json version, with a versions[] line saying what's new");
+    });
+});
+
+// A migration an Official App had at a base ran on every Hewn that installed it there. The check on an update compares
+// each one as text, comments included (migrations.ts migrationProblems), so an edit to one refuses the update with
+// "modified (migrations are append-only)": #863 edited a comment in Hewn Feedback's 002_poster.sql, and a Hewn that
+// installed Feedback on rc2 couldn't update it (#982).
+describe("an Official App's update keeps the migrations it had", () => {
+  const MIGRATION = /^migrations\/[^/]+\.sql$/;
+  const now = (s: string): Migration[] => {
+    const dir = join(ROOT, "seeds", s, "migrations");
+    return existsSync(dir) ? readdirSync(dir).filter((f) => MIGRATION.test(`migrations/${f}`)).sort().map((name) => ({ name, sql: readFileSync(join(dir, name), "utf8") })) : [];
+  };
+  // As the file is, its last newline kept (git() trims).
+  const shown = (ref: string) => spawnSync("git", ["show", ref], { cwd: ROOT, encoding: "utf8" }).stdout ?? "";
+  const at = (base: string, s: string): Migration[] =>
+    git("ls-tree", "--name-only", `${base}:seeds/${s}`, "migrations/").out.split("\n").filter((p) => MIGRATION.test(p)).sort().map((p) => ({ name: p.slice("migrations/".length), sql: shown(`${base}:seeds/${s}/${p}`) }));
+  for (const base of bases)
+    test(`since ${base}`, () => {
+      const problems = seeds.flatMap((s) => {
+        if (!git("cat-file", "-e", `${base}:seeds/${s}/.hub/listing.json`).ok) return [];
+        return migrationProblems(now(s), at(base, s)).filter((p) => p.endsWith("(migrations are append-only)")).map((p) => `${s}: ${p}`);
+      });
+      assert.deepEqual(problems, [], "put each migration back as it was at the base (comments included), and add a new one for the change");
     });
 });
 
