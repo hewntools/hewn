@@ -307,7 +307,7 @@ It keeps working and callers see the notice. A later version may remove it only 
 
 ### UI
 
-Ship a UI when the owner looks at or enters data: a tracker, list, log, dashboard, review. Skip it for plumbing only agents or apps call (connections never have one). Set `"ui": { "available": true }` and put static files in `ui/`, with `ui/index.html` as the entry point. It is served at `/tools/<id>/~<key>/` in a sandbox with its own opaque origin, and calls only its app's public operations.
+Ship a UI when the owner looks at or enters data: a tracker, list, log, dashboard, review. Skip it for plumbing only agents or apps call (connections never have one). Set `"ui": { "available": true }` and put static files in `ui/`, with `ui/index.html` as the entry point. It is served at `/apps/<id>/~<key>/` in a sandbox with its own opaque origin, and calls only its app's public operations.
 
 The platform injects `session.js` before your scripts. It authenticates and routes API requests and provides:
 

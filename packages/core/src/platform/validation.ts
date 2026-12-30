@@ -10,6 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
+import { MANIFEST_FILE, manifestPath, normaliseManifest, OLD_MANIFEST_FILE, oldNamesNote } from "../manifest-names.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
@@ -154,14 +155,26 @@ export class Validation extends Domain {
     };
     const workspace = await this.workbench.read(copyId);
 
-    // 1. manifest
-    if (!workspace["capability.json"]) fail("capability.json missing");
+    // 1. manifest: app.json, or capability.json (its name before 0.5.0; see manifest-names.ts)
+    let file: string | undefined;
+    try {
+      file = manifestPath(workspace, "The workspace");
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+    if (!file) return fail(`${MANIFEST_FILE} missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let manifest: CapabilityManifest;
     try {
-      manifest = JSON.parse(text(workspace["capability.json"]));
+      manifest = JSON.parse(text(workspace[file]));
     } catch (e) {
-      return fail(`capability.json is not valid JSON: ${(e as Error).message}`);
+      return fail(`${file} is not valid JSON: ${(e as Error).message}`);
     }
+    // REMOVED IN 0.6.0 with the old names (manifest-names.ts), as are OLD_NAMES_STEP and the check's part for it.
+    // Switching over: a manifest a person wrote (a client's check or submit, an install from a folder) that still uses
+    // a name from before 0.5.0 is told so once, with the new name: a line of the build's log, and a check's own part.
+    // Not a warning: nothing for the owner to fix. Hewn's own builds and shared files aren't told.
+    const oldNames = build.builder === "submitted" || !!build.builder?.startsWith("copy:") ? oldNamesNote(manifest, file) : null;
+    if (oldNames) step(`${OLD_NAMES_STEP}${oldNames}`);
     // The platform's own fields come from the version it changes (or, installing from a file, the install's), never the
     // builder. An update from Official Tools brings its own (the new version's); anything else keeps its base's, so a
     // change made after a rollback names where that version came from, not the version rolled back from.
@@ -170,7 +183,7 @@ export class Validation extends Domain {
     const stamped = stampSource(manifest, source);
     if (JSON.stringify(stamped) !== JSON.stringify(manifest)) {
       manifest = stamped;
-      workspace["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
+      workspace[file] = bytes(JSON.stringify(manifest, null, 2) + "\n");
       step(source ? `source kept: ${source.id} v${source.version}, ${sourceWords(source)}` : "removed fields the platform writes (source, hub, minVersion)");
     }
     const manifestErrors = validateManifest(manifest, id);
@@ -180,6 +193,8 @@ export class Validation extends Domain {
     manifestErrors.push(...layoutErrors);
     if (manifestErrors.length) fail("manifest invalid", manifestErrors);
     step("manifest valid");
+    // From here on, one shape: requires.apps, whichever name it was written with.
+    manifest = normaliseManifest(manifest);
 
     // 2. bundle (src/index.ts + npm dependencies), then: it exports exactly what the manifest declares.
     // npm runs on the machine, outside the builder's sandbox: registry versions only, and no npm settings
@@ -256,8 +271,8 @@ export class Validation extends Domain {
     // One marked optional (ABI 2.9) may be missing: the tool is ready without it, and its calls to it fail until it's there.
     // To a client, a tool it can't see is as one that isn't there, installed or not; one the version it changes already
     // calls is taken as it stands, unchecked.
-    const deps = (manifest.requires?.capabilities ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
-    const calledBefore = new Set((base?.row.manifest.requires?.capabilities ?? []).flatMap((c) => c.operations.map((op) => `${c.id}/${op}`)));
+    const deps = (manifest.requires?.apps ?? []).flatMap((d) => d.operations.map((op) => ({ id: d.id, op, optional: !!d.optional })));
+    const calledBefore = new Set((base?.row.manifest.requires?.apps ?? []).flatMap((c) => c.operations.map((op) => `${c.id}/${op}`)));
     // The tool that answers for one it names (standIn): an Official tool installed under another id answers as it.
     const hiddenCallee = (callee: string) => hidden(this.d.grants.answerFor(id, callee));
     const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offersTo(id, callee, op);
@@ -846,6 +861,7 @@ export class Validation extends Domain {
     const passed: string[] = [];
     let candidate: Candidate | undefined;
     let failures: string[];
+    let oldNames: string | undefined;
     // A copy of the workspace out of the builder's reach: the builder goes on writing its own while
     // this one is checked, and bundling runs npm on it.
     const copy: BuildRow = { ...build, id: `${build.id}-check` };
@@ -858,6 +874,9 @@ export class Validation extends Domain {
       failures = [(e as Error).message];
     } finally {
       this.d.stalls.forgetRun(copy.id);
+      // The old names in use (manifest-names.ts) are a part of their own, not a step that passed.
+      const at = passed.findIndex((l) => l.startsWith(OLD_NAMES_STEP));
+      if (at >= 0) oldNames = passed.splice(at, 1)[0].slice(OLD_NAMES_STEP.length);
       await this.workbench.remove(copy.id).catch(() => {});
     }
     const defects = candidate?.defects ?? [];
@@ -871,7 +890,7 @@ export class Validation extends Domain {
     const parts = shots.filter((s) => isPart(s.name) && (room -= s.png.length) >= 0);
     // Its UI renders unless it has none, or the build adds widgets only (they're drawn, but not shown back).
     const ui = candidate ? !!candidate.manifest.ui?.available && build.kind !== "widgets" : undefined;
-    return { passed: !failures.length, text: checkText({ failures, warnings, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files" }), failures, warnings, defects, images, ...(parts.length ? { parts } : {}) };
+    return { passed: !failures.length, text: checkText({ failures, warnings, defects, images: images.map((i) => i.name), parts: parts.map((i) => i.name), passed, ui, sampled: !!candidate?.sampled, shown: opts.shots ?? "files", oldNames }), failures, warnings, defects, images, ...(parts.length ? { parts } : {}) };
   }
 
   /**
@@ -996,7 +1015,7 @@ export class Validation extends Domain {
       const op = m?.operations.find((o) => opKey(o.name, o.version) === key);
       return !!m && !!op && actsInOwnersName(m, op);
     };
-    const asked = versions.flatMap((m) => (m.requires?.capabilities ?? []).flatMap((c) => c.operations.map((key) => [c.id, key] as const)));
+    const asked = versions.flatMap((m) => (m.requires?.apps ?? []).flatMap((c) => c.operations.map((key) => [c.id, key] as const)));
     const granted = grants
       ? [...this.registry.grants(build.capabilityId)].filter((g) => g.startsWith("capability:")).map((g) => g.slice("capability:".length).split("/") as [string, string])
       : [];
@@ -1295,7 +1314,7 @@ export class Validation extends Domain {
   private async runCase(manifest: CapabilityManifest, target: ExecutionTarget, c: TestCase, layouts = new Map<string, Layout>()) {
     const label = `test '${c.name}'`;
     try {
-      const declared = manifest.requires?.capabilities ?? [];
+      const declared = manifest.requires?.apps ?? [];
       // A widget's operation is tested as it runs: read-only, read calls only, no model, and its output drawable.
       const op = manifest.operations.find((o) => o.name === c.operation && (c.version === undefined || o.version === c.version));
       // Every widget that shows this operation's result: two may share one (two layouts over the same data).
@@ -1590,6 +1609,9 @@ function shotsText(images: string[], parts: string[], shown: ShotsShown): string
 /** An advisory in a line: "tiny-dep (<1.0.1): Prototype pollution (high, https://…)". */
 const advisoryWords = (a: Advisory) => `${a.name}${a.range ? ` (${a.range})` : ""}${a.through?.length ? `, through ${a.through.slice(0, 3).join(", ")}` : ""}: ${a.title} (${a.severity}${a.url ? `, ${a.url}` : ""})`;
 
+/** A build's log line (and a check's part) for the names from before 0.5.0 a manifest a person wrote still uses. REMOVED IN 0.6.0. */
+const OLD_NAMES_STEP = "old names: ";
+
 /** A warning in one line: "secret-scan: a long random string (src/data.ts:12)". */
 export const warningText = (w: CheckWarning) => `${w.check}: ${w.message}${w.file ? ` (${w.file}${w.line ? `:${w.line}` : ""})` : ""}`;
 
@@ -1599,8 +1621,8 @@ export const warningText = (w: CheckWarning) => `${w.check}: ${w.message}${w.fil
  * `sampled`: whether the renders show the sample data; `parts`: the rest of a long page; `shown`:
  * where the renders are.
  */
-function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown }): string {
-  const { failures, warnings, defects, images, parts, passed, ui, sampled, shown } = c;
+function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: string[]; images: string[]; parts: string[]; passed: string[]; ui: boolean | undefined; sampled: boolean; shown: ShotsShown; oldNames?: string }): string {
+  const { failures, warnings, defects, images, parts, passed, ui, sampled, shown, oldNames } = c;
   const list = (lines: string[]) => lines.map((l) => `- ${l.replace(/ \(screenshot attached[^)]*\)/, "")}`).join("\n");
   const skipped = passed.find((l) => /visual check skipped/.test(l));
   return [
@@ -1608,6 +1630,7 @@ function checkText(c: { failures: string[]; warnings: CheckWarning[]; defects: s
     failures.length ? `What failed:\n${list(failures)}` : "",
     warnings.length ? `Warnings (they don't fail it; the owner sees each one on the build, so fix what you can):\n${list(warnings.map(warningText))}` : "",
     defects.length ? `Measured on the UI (fix these too: on the phone first, keep it working from 375 px up):\n${list(defects)}` : "",
+    oldNames ? `Names to change before Hewn 0.6.0 (they work until then):\n${list([oldNames])}` : "",
     images.length
       ? `Your UI ${sampled ? "filled with your sample data" : "empty (there's no sample/calls.json to fill it)"}, at 1280 and 390 px wide, light and dark: ${shotsText(images, parts, shown)}`
       : ui === false

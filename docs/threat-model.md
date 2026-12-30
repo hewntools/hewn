@@ -81,7 +81,7 @@ Out the other way, Hewn sends nothing on its own but the release check, and its 
 ### Other websites in your browser
 
 - **Its own names only:** Hewn's local port answers only `127.0.0.1`, `localhost` and `hewn.localhost`, so a page can't reach it by pointing its own name at your machine (DNS rebinding). MCP refuses other sites' requests.
-- **Origins:** the web client has its own (`hewn.localhost`, or the public URL). Each app UI runs sandboxed on an opaque origin (under `/tools/<id>/`), with a strict CSP and SameSite cookies (`__Host-` and `Secure` on the public URL).
+- **Origins:** the web client has its own (`hewn.localhost`, or the public URL). Each app UI runs sandboxed on an opaque origin (under `/apps/<id>/`), with a strict CSP and SameSite cookies (`__Host-` and `Secure` on the public URL).
 - **Sign-in:** links work once, for two minutes. Passkeys work only on the address they were made for.
 - **Links and windows from other sites:** on the public URL, a link or a window another website opens lands on Home when you're signed in, never on a page it chose, and that site can't move the window afterwards. So does one from a site under the same domain, where the browser says where a page load came from (not Safari before 16.4, nor behind a proxy that drops the `Sec-Fetch-` headers). When you sign in with a passkey there, Hewn opens the page the link asked for. A link in an app outside the browser (mail, chat) opens like an address you typed, through a redirect too: on the page it points to.
 - **The intake's box:** A Hewn address can't fill the intake's box or send it a request: only Hewn's own buttons put text in the box, and only your click sends it.

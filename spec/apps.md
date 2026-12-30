@@ -30,6 +30,14 @@ A card widget has no file of its own: it is declared in the manifest and backed 
 
 `capability.json` is the app's public, machine-readable description. The host validates it before it installs or promotes any version. Its full shape is [`schemas/capability.schema.json`](schemas/capability.schema.json) and the `CapabilityManifest` type in [`src/manifest.ts`](src/manifest.ts).
 
+Since 2.9 the manifest has new names:
+- The file is `app.json`, `capability.json` before.
+- The apps it calls are `requires.apps`, `requires.capabilities` before.
+- Its `kind` is `"app"` by default, `"capability"` before.
+- The schema is [`schemas/app.schema.json`](schemas/app.schema.json) and the type `AppManifest`.
+
+Hewn reads the old names through 0.5.x, and ABI 3.0 removes them. A folder with both files, or a manifest with both `requires.apps` and `requires.capabilities`, is refused. Unlike the other additions of an ABI version, both sets of names are read by a host of ABI 2.9 or later whatever `"abi"` the manifest declares. They are names, not features: a host before 2.9 can't read the new ones at any `"abi"`, and an app moved to them keeps the ABI it runs with, so none of 2.9's stricter rules is switched on for it.
+
 | Field | Required | Since | What |
 | --- | --- | --- | --- |
 | `id` | yes | 2.0 | Stable id, `^[a-z0-9][a-z0-9-]*$`. Must be the id the host installs it under. |
@@ -37,7 +45,7 @@ A card widget has no file of its own: it is declared in the manifest and backed 
 | `purpose` | yes | 2.0 | Why it exists, in a sentence or two. Agents use it to decide when the app is relevant. |
 | `description` | no | 2.0 | Longer description. |
 | `abi` | no | 2.0 | Lowest ABI it needs, `major.minor`. Missing means `"2.0"`. |
-| `kind` | no | 2.1 | `"capability"` (default) or `"connection"`. See [Connections](#connections-since-21). |
+| `kind` | no | 2.1 | `"capability"` (default; `"app"` since 2.9) or `"connection"`. See [Connections](#connections-since-21). |
 | `config` | no | 2.1 | Non-secret settings the owner fills in: `[{ name, description, suggested? }]` (`suggested` since 2.6). See [Config](#config-since-21). |
 | `runtime` | no | 2.0 | Leave it out. The only profile is `"isolate"`. |
 | `hue` | no | 2.0 | Tile colour for the icon: an OKLCH hue, integer 0–359. |
@@ -45,7 +53,7 @@ A card widget has no file of its own: it is declared in the manifest and backed 
 | `source` | no | 2.5 | Where an installed app came from: `{ id, name, version, hash, from }` (`from`: `"file"`, `"link"` with its `host`, or `"hub"`). The host writes it when it installs an app from outside and keeps it on every later version. Leave it out: a value you write is replaced. |
 | `license` | no | 2.7 | The license the app is shared under: an SPDX id (`"MIT"`, `"Apache-2.0"`) or an expression of them. Missing means all rights reserved. The host writes it when the owner shares the app, with a `LICENSE` file beside the manifest; leave both as they are. |
 | `tags` | no | 2.0 | Strings agents can filter on. |
-| `requires` | no | 2.0 | Authority the code needs: `secrets`, `hosts`, `capabilities`, and `model` (since 2.2). See [Grants](#grants). |
+| `requires` | no | 2.0 | Authority the code needs: `secrets`, `hosts`, `apps` (`capabilities` before 2.9), and `model` (since 2.2). See [Grants](#grants). |
 | `operations` | yes | 2.0 | At least one. See [Operations](#operations). |
 | `ui` | no | 2.0 | `{ "available": true }` if the app ships `ui/index.html`. |
 | `widgets` | no | 2.3 | At most 8. See [Widgets](#widgets-since-23). |
@@ -76,7 +84,7 @@ The `abi` field says which version of the contract the app is written against. A
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the app) |
 | 2.8 | A widget's `layout` (a [widget the app draws](#a-widget-the-app-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another app it works with but doesn't need](#an-app-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm` |
+| 2.9 | `requires.capabilities[]` `optional`: [another app it works with but doesn't need](#an-app-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm`; app names: `app.json`, `requires.apps` and `kind` `"app"` (`capability.json`, `requires.capabilities` and `"capability"` before, read through Hewn 0.5.x) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -171,7 +179,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names the operation is given, and are dropped in a widget's run.
 - **`call(appId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [An app it can do without](#an-app-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 apps deep, and a cycle (an app reached twice on one path) is refused.
 - **`sample` (since 2.9):** `true` on the calls a sample replay makes, and absent on every other call. Only the host sets it. See [Removing sample data](#removing-sample-data-since-29).
-- **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call.
+- **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call. Another app's call has `kind` `"capability"` through ABI 2.x, beside the app names of 2.9, and `"app"` from ABI 3.0.
 - **`config`:** always present; empty when the manifest declares no config.
 - **`model`:** present only when the manifest declares ABI 2.2 or later and `requires.model`, the owner has granted it, and the call isn't a widget's. See [Using a model](#using-a-model-since-22).
 - **`timeZone`, `locale`:** what the owner set in Settings › General (time zone, and Dates), on every call. Count "today" in `timeZone` (`new Intl.DateTimeFormat("en-CA", { timeZone })` gives `YYYY-MM-DD`), not in the runtime's clock, which is UTC on a hosted Hewn. Write dates and numbers in words with `locale` (`toLocaleDateString(ctx.locale, …)`). Both are always valid: a bad setting falls back to `"UTC"` and `"en-US"`.
@@ -666,9 +674,9 @@ Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); 
 
 An app can ship a UI for the owner: static files under `ui/`, with `ui/index.html` as the entry point and `"ui": { "available": true }` in the manifest. Plain HTML, CSS and JavaScript; no build step.
 
-**Where it runs.** The host serves it at `<host>/tools/<id>/~<key>/`, where the key is random per app, so the address can't be guessed; other paths under `/tools/<id>/` answer `404`. Every response there carries a CSP `sandbox` without `allow-same-origin`, so the page gets an opaque origin of its own, whether it's opened as a page or framed by Hewn's web client. It can't read the web client, its cookies, or another app's UI. It also has no browser storage: `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the app through its operations, and view state (a tab, a filter) in memory or the URL fragment.
+**Where it runs.** The host serves it at `<host>/apps/<id>/~<key>/`, where the key is random per app, so the address can't be guessed; other paths under `/apps/<id>/` answer `404`. Before 0.5.0 the address was `/tools/<id>/~<key>/`: a page loaded there still works through 0.5.x, and the old address is gone in 0.6.0. Every response there carries a CSP `sandbox` without `allow-same-origin`, so the page gets an opaque origin of its own, whether it's opened as a page or framed by Hewn's web client. It can't read the web client, its cookies, or another app's UI. It also has no browser storage: `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the app through its operations, and view state (a tab, a filter) in memory or the URL fragment.
 
-**What it may load.** The CSP allows scripts and styles from the UI's own files, `/_platform/` and inline; images from its own files, `/_platform/`, `data:` and `blob:`; network requests to its own API only. No CDNs, external fonts or outside APIs (an app that needs one fetches it in an operation). Link your own files with relative paths (`app.js`, not `/app.js`), since the UI lives under `/tools/<id>/~<key>/`.
+**What it may load.** The CSP allows scripts and styles from the UI's own files, `/_platform/` and inline; images from its own files, `/_platform/`, `data:` and `blob:`; network requests to its own API only. No CDNs, external fonts or outside APIs (an app that needs one fetches it in an operation). Link your own files with relative paths (`app.js`, not `/app.js`), since the UI lives under `/apps/<id>/~<key>/`.
 
 **The UI kit** at `/_platform/` (Apache-2.0, [`../packages/ui`](../packages/ui)):
 
@@ -686,7 +694,7 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` off a Mac) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
 
-**Calling operations.** The UI is just another client: it calls its own app's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/tools/<id>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
+**Calling operations.** The UI is just another client: it calls its own app's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/apps/<id>/~<key>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
 
 ```js
 const out = await hewn.call("record_run", { distanceKm: 5, durationSeconds: 1680 });

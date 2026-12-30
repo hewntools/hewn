@@ -13,7 +13,7 @@ export class Sessions extends Domain {
   /** Outstanding WebAuthn challenges (in memory: a restart only cancels sign-ins in progress). */
   private challenges = new Map<string, { kind: "create" | "get"; expires: number }>();
 
-  /** One-time ticket for the web client's frame (the owner's): `/tools/<id>/auth` exchanges it for a session. */
+  /** One-time ticket for the web client's frame (the owner's): `/apps/<id>/auth` exchanges it for a session. */
   createUiTicket(capabilityId: string): string {
     const m = this.activeManifest(capabilityId);
     if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
@@ -235,7 +235,7 @@ export class Sessions extends Domain {
   }
 
   /**
-   * The secret path segment a capability's UI is served under (`/tools/<id>/~<key>/`): its files are
+   * The secret path segment a capability's UI is served under (`/apps/<id>/~<key>/`): its files are
    * code, not data, but which tools exist and how they work is the owner's business. Only the
    * signed-in web client leads there (through a UI ticket). Undefined for an unknown capability.
    */

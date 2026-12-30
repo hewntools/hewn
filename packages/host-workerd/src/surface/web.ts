@@ -28,13 +28,13 @@ import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STAT
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
 import { PUBLIC_FILES, WEB_CODE } from "./web-files.ts";
-import { dnsRecords, localSite, type Site } from "./site.ts";
+import { dnsRecords, localSite, type Site, UI_PREFIXES } from "./site.ts";
 import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
 export { PUBLIC_FILES, WEB_CODE };
 const SESSION_MAX_AGE = 30 * 86400;
 // On the public URL the cookie is __Host- (Secure, this exact host, Path=/). Capability UIs under
-// /tools/ run on opaque origins: they can neither read it nor send it (their requests are cross-site).
+// /apps/ run on opaque origins: they can neither read it nor send it (their requests are cross-site).
 const cookieName = (site: Site) => (site.secure ? "__Host-hewn_web" : "hewn_web");
 /**
  * Where to go after signing in, when it wasn't Home: set by the signed-out /approve page (an agent
@@ -48,7 +48,7 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 
 // No inline scripts: the owner surface holds owner authority, so XSS must have nowhere to run.
 const webCsp = (site: Site) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${UI_PREFIXES.map((p) => `${site.web}${p}/`).join(" ")} ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
 /**
  * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
@@ -125,9 +125,13 @@ const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your ac
 
 let webBuild: Promise<string> | undefined;
 
+/**
+ * The fingerprint covers the page's CSP too: a tab loaded under an older one can't frame what a newer Hewn hands out
+ * (0.5.0 moved app pages to /apps/), so it is outdated as well, and offers the reload.
+ */
 function webBuildOf(host: SurfaceHost): Promise<string> {
   return (webBuild ??= (async () => {
-    const parts = await Promise.all(WEB_CODE.map((f) => host.asset(`web/${f}`)));
+    const parts = [...(await Promise.all(WEB_CODE.map((f) => host.asset(`web/${f}`)))), new TextEncoder().encode(WEB_CSP)];
     const all = new Uint8Array(parts.reduce((n, p) => n + (p?.length ?? 0), 0));
     let at = 0;
     for (const p of parts) {

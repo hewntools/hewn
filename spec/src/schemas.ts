@@ -1,14 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-// JSON Schemas for a tool's capability.json and tests/cases.json. These objects are the source;
+// JSON Schemas for an app's app.json (capability.json before ABI 2.9) and tests/cases.json. These objects are the source;
 // ../schemas/*.json are generated from them (npm run spec:schemas) and published with the spec.
 // Rules a schema can't express (a feature used below its declared ABI, duplicate operations,
 // requires.model's tier-or-model) are described in app-model.md and checked by the host.
 import { MODEL_TIERS, RUNTIME_PROFILES, SECRET_SUGGESTIONS, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
 
+// Another app's operations this one calls: an item of requires.apps (requires.capabilities before ABI 2.9).
+const APP_REQUIREMENT: JSONSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    required: ["id", "operations"],
+    additionalProperties: false,
+    properties: {
+      id: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
+      operations: { type: "array", minItems: 1, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
+      hub: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$" },
+      minVersion: { type: "integer", minimum: 1 },
+      optional: { type: "boolean" },
+    },
+  },
+};
+
 export const MANIFEST_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://hewn.tools/spec/2/capability.schema.json",
-  title: "Hewn capability manifest (capability.json), ABI 2",
+  $id: "https://hewn.tools/spec/2/app.schema.json",
+  title: "Hewn app manifest (app.json), ABI 2",
   type: "object",
   required: ["id", "name", "purpose", "operations"],
   properties: {
@@ -17,7 +34,8 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     purpose: { type: "string", minLength: 1 },
     description: { type: "string" },
     abi: { type: "string", pattern: "^[0-9]+\\.[0-9]+$" },
-    kind: { enum: ["capability", "connection"] },
+    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x.
+    kind: { enum: ["app", "capability", "connection"] },
     config: {
       type: "array",
       items: {
@@ -99,21 +117,9 @@ export const MANIFEST_SCHEMA: JSONSchema = {
             input: { type: "array", uniqueItems: true, items: { enum: ["text", "image"] } },
           },
         },
-        capabilities: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["id", "operations"],
-            additionalProperties: false,
-            properties: {
-              id: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
-              operations: { type: "array", minItems: 1, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
-              hub: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$" },
-              minVersion: { type: "integer", minimum: 1 },
-              optional: { type: "boolean" },
-            },
-          },
-        },
+        apps: APP_REQUIREMENT,
+        // requires.apps before ABI 2.9, read through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0); never both.
+        capabilities: { ...APP_REQUIREMENT, deprecated: true },
       },
     },
     tags: { type: "array", items: { type: "string" } },
@@ -215,5 +221,16 @@ export const SAMPLE_SCHEMA: JSONSchema = {
   },
 };
 
+/**
+ * @deprecated The manifest's schema under its name before ABI 2.9 (capability.json): the same rules as MANIFEST_SCHEMA,
+ * published as capability.schema.json through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0).
+ */
+export const OLD_MANIFEST_SCHEMA: JSONSchema = {
+  ...MANIFEST_SCHEMA,
+  $id: "https://hewn.tools/spec/2/capability.schema.json",
+  title: "Hewn app manifest under its old name (capability.json), ABI 2: use app.json and app.schema.json",
+  deprecated: true,
+};
+
 /** The published files: name → schema. */
-export const SCHEMA_FILES: Record<string, JSONSchema> = { "capability.schema.json": MANIFEST_SCHEMA, "cases.schema.json": CASES_SCHEMA, "sample.schema.json": SAMPLE_SCHEMA };
+export const SCHEMA_FILES: Record<string, JSONSchema> = { "app.schema.json": MANIFEST_SCHEMA, "capability.schema.json": OLD_MANIFEST_SCHEMA, "cases.schema.json": CASES_SCHEMA, "sample.schema.json": SAMPLE_SCHEMA };

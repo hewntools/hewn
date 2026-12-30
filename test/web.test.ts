@@ -11,7 +11,8 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { IntakeRequest } from "@hewntools/cli/intake.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
-import { inboxLink, WEB_CODE } from "@hewntools/host-workerd/surface/web.ts";
+import { inboxLink, WEB_CODE, WEB_CSP } from "@hewntools/host-workerd/surface/web.ts";
+import { hexDigest } from "@hewntools/host-workerd/surface/http.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, installFrom, installSeed, platformWith, SEED, serve, setup, TOKENS } from "./helpers.ts";
@@ -212,7 +213,7 @@ describe("web client (owner surface)", () => {
 
     test("a capability UI session is not an owner session", async () => {
       const ticket = platform.createUiTicket("ui-counter");
-      const ui = await http(`/tools/ui-counter/auth?ticket=${ticket}`, { cookie: "" });
+      const ui = await http(`/apps/ui-counter/auth?ticket=${ticket}`, { cookie: "" });
       const uiToken = /#hewn_session=([\w-]+)/.exec(ui.body)![1];
       assert.equal((await api("/capabilities", { cookie: `hewn_web=${uiToken}` })).status, 401);
       assert.equal((await api("/capabilities", { cookie: "", headers: { authorization: `Hewn ${uiToken}` } })).status, 401);
@@ -240,6 +241,9 @@ describe("web client (owner surface)", () => {
       assert.equal(a.headers["x-hewn-web"], b.headers["x-hewn-web"]);
       // It covers all of the client's code: a module left out of WEB_CODE could change unnoticed.
       assert.deepEqual([...WEB_CODE].sort(), [...webJs(), "index.html", "app.css"].sort());
+      // And the page's CSP: a tab loaded under an older one can't frame what a newer Hewn hands out (0.5.0's /apps/).
+      const parts = [...WEB_CODE.map((f) => readFileSync(join(WEB, f))), new TextEncoder().encode(WEB_CSP)];
+      assert.equal(a.headers["x-hewn-web"], await hexDigest(new Uint8Array(Buffer.concat(parts)), 8));
       const bad = await api("/capabilities/running-log/invoke", { method: "POST", body: { operation: "record_run", input: {} } });
       assert.equal(bad.status, 400);
       assert.match(bad.json.message, /inputSchema \(missing [a-zA-Z, ]+\)/, "names the missing fields");
@@ -371,9 +375,9 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "agent-log").version, 1);
     });
 
-    test("open a capability UI: returns a single-use link under /tools/<id>/", async () => {
+    test("open a capability UI: returns a single-use link under /apps/<id>/", async () => {
       const { json } = await api("/capabilities/ui-counter/open", { method: "POST" });
-      assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/tools/ui-counter/auth\\?ticket=`));
+      assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/apps/ui-counter/auth\\?ticket=`));
       // The version it opens at, and that it isn't Get started as shipped (the page's gates hold to this load).
       const listed = (await api("/capabilities")).json.find((c: any) => c.id === "ui-counter");
       // Not from Official Apps: not as shipped, on the open answer and in the list alike.
@@ -502,11 +506,11 @@ describe("web client (owner surface)", () => {
       const swedish = r.json.proposed.remember[0].id as string;
       // A tool's screen can't keep it (its session isn't the owner's); nor can a page without the web client's header.
       const ticket = platform.createUiTicket("ui-counter");
-      const uiToken = /#hewn_session=([\w-]+)/.exec((await http(`/tools/ui-counter/auth?ticket=${ticket}`, { cookie: "" })).body)![1];
+      const uiToken = /#hewn_session=([\w-]+)/.exec((await http(`/apps/ui-counter/auth?ticket=${ticket}`, { cookie: "" })).body)![1];
       assert.equal((await keep(swedish, "s-1", { cookie: "", headers: { authorization: `Hewn ${uiToken}` } })).status, 401);
       assert.equal((await keep(swedish, "s-1", { cookie: `hewn_web=${uiToken}` })).status, 401);
       assert.equal((await http(`/api/instructions/proposals/${swedish}/keep`, { method: "POST", body: { session: "s-1" } })).status, 403);
-      assert.equal((await http(`/tools/ui-counter/~${platform.uiKey("ui-counter")}/api/instructions/proposals/${swedish}/keep`, { method: "POST", cookie: "", body: { session: "s-1" }, headers: { authorization: `Hewn ${uiToken}`, "x-hewn-ui": "1", origin: "null" } })).status, 404);
+      assert.equal((await http(`/apps/ui-counter/~${platform.uiKey("ui-counter")}/api/instructions/proposals/${swedish}/keep`, { method: "POST", cookie: "", body: { session: "s-1" }, headers: { authorization: `Hewn ${uiToken}`, "x-hewn-ui": "1", origin: "null" } })).status, 404);
       assert.deepEqual((await api("/instructions")).json, { lines: [] });
       // The owner keeps it: saved. Kept again (a replay): not there.
       assert.deepEqual((await keep(swedish, "s-1")).json, { kept: true, changed: true });
