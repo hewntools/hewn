@@ -45,7 +45,7 @@ export default {
       if (!call) throw new Error("the call isn't in Activity");
       const opened = await s.copy.api<{ lines: string[]; operation: string }>("GET", `/api/capabilities/${encodeURIComponent(tool)}/calls/${call.logId}`);
       if (opened.operation !== call.operation || opened.lines.length !== call.lineCount) throw new Error(`opening it gave ${JSON.stringify(opened).slice(0, 200)} for ${call.lineCount} line(s)`);
-      const page = await s.page(`#/activity?capability=${encodeURIComponent(tool)}`);
+      const page = await s.page(`#/activity?app=${encodeURIComponent(tool)}`);
       await page.getByText("read the call log").first().waitFor({ timeout: 15_000 });
       const row = page.locator("main li.link").filter({ hasText: op }).first();
       // A lone call that went fine and printed nothing doesn't open.

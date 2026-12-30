@@ -8,6 +8,7 @@ import type { SampleCall } from "@hewntools/spec/cases.ts";
 import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
 import { checkCadence } from "./schedules.ts";
+import { type SidecarApp, sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
@@ -151,8 +152,10 @@ export interface Sidecar {
   /** The manifest's ABI. */
   abi: string;
   exportedAt: string;
-  /** The tool and version it was exported from: becomes the installed tool's `source`. */
-  tool: { id: string; version: number; hash: string };
+  /** The app and version it was exported from: becomes the installed app's `source`. */
+  app: SidecarApp;
+  /** The same as `app`, for a Hewn before 0.5.0: its old name, written and read until 0.6.0 (old-names.ts). */
+  tool?: SidecarApp;
   summary?: BundleSummary;
   /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
@@ -453,7 +456,8 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This app was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
   if (!files["capability.json"]) throw new BundleError("This zip has no capability.json.");
   delete files[SIDECAR];
-  return { files, sidecar };
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts).
+  return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 
 // ---------- the scan before sharing ----------

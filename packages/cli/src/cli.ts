@@ -14,6 +14,7 @@ import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { proxySteps } from "./url-steps.ts";
 import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { oldStatusKeys } from "./old-names.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, processUser, runDoctor } from "./doctor.ts";
@@ -660,11 +661,12 @@ async function main() {
         const caps = await c.call("list");
         const st = c.control ? await c.control("/control/status") : undefined;
         // --json: the same, for a script or a host's loop (`idle` is the idle report GET /status gives on the metrics port).
-        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, tools: caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
+        const apps = caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready }));
+        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, apps, ...oldStatusKeys(apps), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
         console.log(`Hewn at ${c.url}`);
-        console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
+        console.table(apps);
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.toolsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.appsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });
@@ -983,7 +985,7 @@ async function main() {
         console.table(
           rows.map((r: any) => ({
             build: r.buildId,
-            tool: r.capabilityId,
+            app: r.appId,
             kind: r.kind,
             status: r.status,
             attempts: r.attempts,
@@ -1169,18 +1171,18 @@ async function agentsCommand(c: PlatformClient) {
   }
 }
 
-/** `hewn data limit`: how big each tool's data may grow; with <MB>, everyone's; with <id> <MB>|default, one tool's own. */
+/** `hewn data limit`: how big each app's data may grow; with <MB>, everyone's; with <id> <MB>|default, one app's own. */
 async function dataLimit(c: PlatformClient, first?: string, second?: string) {
   let s = await c.settings();
-  if (first !== undefined && second === undefined) s = await c.settings({ toolDataLimitMB: Number(first) });
+  if (first !== undefined && second === undefined) s = await c.settings({ appDataLimitMB: Number(first) });
   else if (first !== undefined) {
-    const own: Record<string, number> = { ...s.toolDataLimitsMB };
+    const own: Record<string, number> = { ...s.appDataLimitsMB };
     if (second === "default") delete own[first];
     else own[first] = Number(second);
-    s = await c.settings({ toolDataLimitsMB: own });
+    s = await c.settings({ appDataLimitsMB: own });
   }
-  console.log(`Data per app: up to ${s.toolDataLimitMB} MB`);
-  for (const [id, n] of Object.entries((s.toolDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
+  console.log(`Data per app: up to ${s.appDataLimitMB} MB`);
+  for (const [id, n] of Object.entries((s.appDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
 }
 
 /** hewn url: the public URL (where the owner reaches Hewn from anywhere), its DNS records and proxy. */
@@ -1487,7 +1489,7 @@ async function schedules(c: PlatformClient) {
   const [sub, ...rest] = positional();
   const print = (list: any[]) => {
     if (!list.length) return console.log("no schedules");
-    console.table(list.map((s) => ({ id: s.id, tool: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
+    console.table(list.map((s) => ({ id: s.id, app: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
   };
   if (!sub || !["add", "pause", "resume", "rm"].includes(sub)) return print(await c.call("listSchedules", sub));
   if (sub === "add") {

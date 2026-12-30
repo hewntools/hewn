@@ -32,6 +32,7 @@ import { placed, readable, type SummaryInput } from "./sharing.ts";
 import { skillText } from "../skill.ts";
 import type { PlatformOptions } from "../platform.ts";
 import { secretsWords } from "./secret-words.ts";
+import { oldBuildRowKeys } from "../old-names.ts";
 import spec from "@hewntools/spec/package.json" with { type: "json" };
 
 export interface BuildView {
@@ -224,6 +225,8 @@ const MAX_FEEDBACK_NOTE = 1000;
 /** One build in the feedback report (`hewn feedback`): what it ran on, how it ended, what the owner said, and the signs in the record. */
 export interface BuildReportRow {
   buildId: string;
+  appId: string;
+  /** The same as `appId`: its old name, removed in 0.6.0 (old-names.ts). */
   capabilityId: string;
   kind: BuildKind;
   status: BuildRow["status"];
@@ -1631,7 +1634,8 @@ export class Builds extends Domain {
       const live = b.status === "promoted";
       return {
         buildId: b.id,
-        capabilityId: b.capabilityId,
+        appId: b.capabilityId,
+        ...oldBuildRowKeys(b.capabilityId),
         kind: b.kind,
         status: b.status,
         createdAt: b.createdAt,

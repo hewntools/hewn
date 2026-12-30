@@ -15,11 +15,23 @@ import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.t
 import { Domain, type Domains } from "./context.ts";
 import { freeName, nameTaken, slugify } from "./builds.ts";
 import { REVIEW_SHOTS, reviewShotKey } from "./validation.ts";
+import { oldExportKeys } from "../old-names.ts";
 
 /** How many of a capability's latest calls Info › Data looks through for its last write. */
 const WRITE_LOOKBACK = 500;
 
 /** Info › Data: rows per table, and the last write found in the call log. */
+/** `hewn export`, and Export data: the app's data, and which app and version it came from. */
+export interface ExportedData {
+  app: string;
+  /** The same as `app`: its old name, removed in 0.6.0 (old-names.ts). */
+  capability: string;
+  version: number;
+  exportedAt: string;
+  source: "operation" | "state";
+  data: unknown;
+}
+
 export interface DataSummary {
   tables: Record<string, number>;
   rows: number;
@@ -160,11 +172,11 @@ export class Data extends Domain {
    * The owner's data, as JSON: the capability's own `export` operation (read) if it has one,
    * otherwise a platform dump of its state tables.
    */
-  async exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> {
+  async exportData(owner: Agent, capabilityId: string): Promise<ExportedData> {
     requireOwner(owner);
     const cap = this.visibleActive(owner, capabilityId);
     const op = latestOp(this.activeManifest(capabilityId), "export");
-    const base = { capability: capabilityId, version: cap.activeVersion!, exportedAt: new Date().toISOString() };
+    const base = { app: capabilityId, ...oldExportKeys(capabilityId), version: cap.activeVersion!, exportedAt: new Date().toISOString() };
     if (op && op.sideEffect === "read" && this.platform.readiness(capabilityId).ready) {
       const r = await this.platform.invoke(owner, { capabilityId, operation: "export", operationVersion: op.version, input: {} });
       return { ...base, source: "operation", data: r.result };

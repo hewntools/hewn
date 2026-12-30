@@ -172,8 +172,14 @@ describe("each tool's data has a size limit (workerd)", () => {
     assert.match(await hewn("data", "limit", "filler", "default"), /^Data per app: up to 4 MB\n$/);
     await h.sv.admin("settings", { toolDataLimitMB: 2 });
     await h.invoke("filler", "clear");
-    for (const bad of [{ toolDataLimitMB: 0 }, { toolDataLimitMB: 1.5 }, { toolDataLimitsMB: { "Not an id": 5 } }, { toolDataLimitsMB: { filler: 0 } }]) await assert.rejects(h.sv.admin("settings", bad), /toolDataLimit/);
-    await assert.rejects(hewn("data", "limit", "lots"), /toolDataLimitMB must be a whole number of MB/);
+    for (const bad of [{ appDataLimitMB: 0 }, { appDataLimitMB: 1.5 }, { appDataLimitsMB: { "Not an id": 5 } }, { toolDataLimitsMB: { filler: 0 } }]) await assert.rejects(h.sv.admin("settings", bad), /appDataLimit/);
+    await assert.rejects(hewn("data", "limit", "lots"), /appDataLimitMB must be a whole number of MB/);
+    // The old names (the one set in before()) work as the new until 0.6.0 (#996), and are answered beside them; one
+    // set under both names with different values is refused, naming both.
+    assert.deepEqual(((s) => [s.appDataLimitMB, s.toolDataLimitMB])(await h.sv.admin("settings")), [2, 2]);
+    await assert.rejects(h.sv.admin("settings", { appDataLimitMB: 3, toolDataLimitMB: 4 }), /has both appDataLimitMB and toolDataLimitMB, its old name, with different values/);
+    assert.equal((await h.sv.admin("settings", { appDataLimitMB: 3, toolDataLimitMB: 3 })).appDataLimitMB, 3);
+    await h.sv.admin("settings", { appDataLimitMB: 2 });
   });
 
   test("the tool's own code can't lift its limit", async () => {

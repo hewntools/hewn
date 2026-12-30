@@ -236,11 +236,13 @@ Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text a
 
 It has counts and sums, never what's in your apps, and its labels are fixed categories: no app, widget or agent is ever named. What it has:
 
-- `hewn_info` (the version), `hewn_tools` by state, `hewn_builds` by status, `hewn_builds_caught` (builds stopped by their checks on a copy for the app's data), and the time of builds promoted in the last 7 days.
-- `hewn_calls`: tool calls in the last 24 hours and 7 days, by the kind of caller that called them directly (`caller`): `user` (you), `agent` (any connected agent), `ui` (an app's own page), `widget`, `schedule`, or `capability` (another app), and how they went (`outcome`: `ok` or `error`).
-- `hewn_tools_used`: how many different apps were called in the last 24 hours, by the same kinds of caller. An app called many times counts once.
+- `hewn_info` (the version), `hewn_apps` by state, `hewn_builds` by status, `hewn_builds_caught` (builds stopped by their checks on a copy for the app's data), and the time of builds promoted in the last 7 days.
+- `hewn_calls`: app calls in the last 24 hours and 7 days, by the kind of caller that called them directly (`caller`): `user` (you), `agent` (any connected agent), `ui` (an app's own page), `widget`, `schedule`, or `capability` (another app), and how they went (`outcome`: `ok` or `error`).
+- `hewn_apps_used`: how many different apps were called in the last 24 hours, by the same kinds of caller. An app called many times counts once.
 - Model spend, tokens and calls this month, connected agents (and those active in the last 7 days), and schedules by status, with those failing.
 - The idle report ([below](#suspending-hewn-when-idle)): `hewn_idle` (1 when idle), `hewn_busy` (1 for each reason it isn't, by `reason`), `hewn_next_alarm_seconds` (when the next schedule runs, in epoch seconds, 0 if none) and `hewn_backup_changed_since` (1 when something changed since the newest backup).
+
+Until 0.6.0, `hewn_apps` and `hewn_apps_used` are also sent under their old names, `hewn_tools` and `hewn_tools_used`, with the same values.
 
 `/status` on the same port is the one place with times rather than counts: when Hewn was last used (`lastRequestAt`, `lastCallAt`) and when its next schedule runs. Keep the port private.
 
