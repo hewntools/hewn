@@ -128,7 +128,7 @@ Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 The agent builds it, writing it itself or asking Hewn's builder, and it's checked. An app an agent makes waits for you (unless you put the agent in [Auto Mode](building-apps.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
-![Your first app: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the app, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the page loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new app from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
+![Your first app: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the app, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the page loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card says Claude Code asked for a new app, Reading List, that it passed the checks and goes live only if you allow it, and its operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 
 Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building apps](building-apps.md).
 

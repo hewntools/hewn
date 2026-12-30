@@ -2,7 +2,7 @@
 
 You don't write apps by hand. You ask for one in plain words, and an AI agent writes it: the coding agent you already work in (Claude Code, Codex, OpenCode), in a folder of its own, or Hewn's builder, from a conversation in the web client. Either way the app is checked before it goes live, and an app an agent makes waits for your approval, unless you've put that agent in [Auto Mode](#your-approval).
 
-![An agent writes an app itself: 1, you ask Claude Code for a reading list in Hewn. 2, it takes the pack, a bundle of your rules and descriptions of your other apps. 3, it writes the app in its own folder. 4, it asks Hewn to check its work until it passes: the tests, and screenshots at 1280 and 390 px, light and dark. 5, it submits. 6, Hewn checks it again (24 of 24 tests pass, migrations validated) and you approve it. 7, Reading List v1 is live.](images/diagrams/agent-build.png)
+![An agent writes an app itself: 1, you ask Claude Code for a reading list in Hewn. 2, it takes the pack, a bundle of your rules and descriptions of your other apps. 3, it writes the app in its own folder. 4, it asks Hewn to check its work until it passes: the tests, and screenshots at 1280 and 390 px, light and dark. 5, it submits. 6, Hewn checks it again, the card says it passed the checks, and you allow it. 7, Reading List v1 is live.](images/diagrams/agent-build.png)
 
 <a id="tools-an-agent-writes-itself"></a>
 
