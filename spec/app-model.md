@@ -4,7 +4,7 @@
 
 This document defines Hewn's domain concepts and the invariants between them. It is meant to be more stable than any database schema, repository layout or host implementation.
 
-Before ABI 2.9 an **App** was called a **capability**, and the word is left until ABI 3.0 (Hewn 0.6.0) only in the old names a host still reads (`capability.json`, `requires.capabilities`, `kind` `"capability"`, `CapabilityManifest`) and in `ctx.caller.kind` for another App's call. For the practical side, see [Writing an app](apps.md) and [Connecting an agent](agents.md).
+Until spec 2.9 (Hewn 0.5.0) an **App** was called a **capability**. Its new names are read at any declared ABI, and the old word is left until ABI 3.0 (Hewn 0.6.0) only in the old names a host still reads (`capability.json`, `requires.capabilities`, `kind` `"capability"`, `CapabilityManifest`) and in `ctx.caller.kind` for another App's call. For the practical side, see [Writing an app](apps.md) and [Connecting an agent](agents.md).
 
 [ABI](README.md#versions) 2.9 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [App ABI](#app-abi).
 
