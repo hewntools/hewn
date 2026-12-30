@@ -232,7 +232,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(added.status, "review", added.log.join("\n"));
     assert.equal(added.review!.hitl, "has");
     assert.equal(added.review!.asks, undefined, "it asks for nothing new: the hitl operation alone holds it");
-    assert.ok(added.log.some((l) => l.includes("the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner")), added.log.join("\n"));
+    assert.ok(added.log.some((l) => l.includes("the tool has operations that act in the owner's name (HITL), so changes to it wait for the owner")), added.log.join("\n"));
     assert.equal(active("ui-counter"), 1, "not live");
     assert.equal((await t.platform.approveBuild(WEB_USER, added.buildId)).status, "promoted");
     assert.equal(active("ui-counter"), 2);
@@ -275,7 +275,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(reworded.status, "review", reworded.log.join("\n"));
     assert.equal(reworded.review!.hitl, "uses");
     assert.equal(reworded.review!.asks, undefined);
-    assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (hitl)")), reworded.log.join("\n"));
+    assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (HITL)")), reworded.log.join("\n"));
     await t.platform.rejectBuild(USER, reworded.buildId);
     // Asking for get@1 too: still allowed to use post@1, so it still waits.
     const plain = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["post@1", "get@1"] }])));
@@ -340,7 +340,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", "has"]);
     const ops = t.platform.activeManifest("ui-counter").operations.length;
     assert.equal(added.review!.newOperations.length, ops + 1, "every operation, as a new app's");
-    assert.ok(added.log.some((l) => l.includes("gives the tool its first operation that acts in the owner's name (hitl): the owner reviews all of it")), added.log.join("\n"));
+    assert.ok(added.log.some((l) => l.includes("gives the tool its first operation that acts in the owner's name (HITL): the owner reviews all of it")), added.log.join("\n"));
     assert.ok(!added.log.some((l) => l.includes("without the owner's review")), "no word of an approval mode");
     await t.platform.rejectBuild(USER, added.buildId);
     // The owner's own Change… that adds it waits the same way.

@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The agent tools' old names. Hewn 0.5.0 renamed the eleven capabilities_* tools to apps_* (appId for capabilityId).
 // A Hewn answers a call to an old name through 0.5.x, with the old inputs and the old result, and lists only the new
-// names unless its switch says both. REMOVED IN 0.6.0: this file, and every use of it.
+// names unless its switch says both. REMOVED IN 0.6.0: this file and every use of it, and with it what else exists only
+// for the old words:
+// - spec/src/agents.ts: `oldAppId` and `keptBuild` (capabilityId beside appId in what builds_* and schedules_* return).
+// - packages/host-workerd/src/mcp.ts: its OLD NAMES block, and the lines marked REMOVED IN 0.6.0 (capabilityId taken
+//   by widgets_show and schedules_*, and returned beside appId by them and builds_*).
+// - packages/host-workerd/src/surface/widget-app.ts: `appOf`'s capabilityId, for a widget shown before 0.5.0.
+// - test/mcp-old-names.test.ts.
 import { AGENT_TOOLS, type AgentTool } from "./agents.ts";
 import type { JSONSchema } from "./manifest.ts";
 

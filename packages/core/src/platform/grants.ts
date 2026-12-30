@@ -647,14 +647,14 @@ export class Grants extends Domain {
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use apps_logs (appId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask: first read apps_logs (appId "${c.root.capabilityId}", confirmationId "${id}"), and call again only if it shows no run.`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
-  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
+  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (HITL)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (HITL)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {

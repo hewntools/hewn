@@ -126,10 +126,12 @@ describe("old names over MCP", () => {
       throw new Error("no build here");
     };
     t.queue(fail, fail, fail);
-    const created = await call("capabilities_create", { name: "Reading List", purpose: "Books to read.", requirements: "Add a book; list them.", kind: "capability" });
-    assert.equal(created.capabilityId, "reading-list");
+    const created = await call("capabilities_create", { name: "Reading List", purpose: "Books to read.", requirements: "Add a book; list them.", kind: "app" });
+    assert.equal(created.capabilityId, "reading-list", "the old name takes the new kind too");
+    assert.equal(created.request.kind, "capability");
     await t.platform.settle(created.buildId);
     const changed = await call("capabilities_modify", { capabilityId: "running-log", request: "add a note field" });
+    assert.equal(changed.request.capabilityId, "running-log");
     await t.platform.settle(changed.buildId);
     const widgets = await call("capabilities_add_widgets", { capabilityId: "running-log" });
     await t.platform.settle(widgets.buildId);
@@ -164,6 +166,12 @@ describe("old names over MCP", () => {
     assert.ok(!got.status.pendingGrants.some((g: string) => g.startsWith("capability:")));
     const asked = parse(await c.callTool({ name: "apps_request_access", arguments: { appId: "run-feeder", note: "to test" } }));
     assert.ok(asked.pendingGrants.includes("app:running-log/record_run@1"));
+    // A refusal's details are in the same words: run-feeder waits for its grant.
+    const notReady = parse(await c.callTool({ name: "apps_invoke", arguments: { appId: "run-feeder", operation: "feed", input: { runs: [] } } }));
+    assert.equal(notReady.error, "not_ready");
+    assert.ok(notReady.details.pendingGrants.includes("app:running-log/record_run@1"), JSON.stringify(notReady.details));
+    const oldNotReady = parse(await c.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "run-feeder", operation: "feed", input: { runs: [] } } }));
+    assert.ok(oldNotReady.details.pendingGrants.includes("capability:running-log/record_run@1"), "the old name: the old words");
     const ran = parse(await c.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "get_summary" } }));
     assert.equal(ran.appId, "running-log");
     assert.ok(!("capabilityId" in ran) && !(OLD_TOOL_NOTE_FIELD in ran));
@@ -178,10 +186,11 @@ describe("old names over MCP", () => {
     const fail = () => {
       throw new Error("no build here");
     };
-    t.queue(fail);
+    t.queue(fail, fail);
     const created = parse(await c.callTool({ name: "apps_create", arguments: { name: "Bike Log", purpose: "Rides.", requirements: "Log a ride.", kind: "app" } }));
     assert.equal(created.appId, "bike-log");
-    assert.ok(!("capabilityId" in created));
+    assert.ok(!JSON.stringify(created).includes("capabilit"), JSON.stringify(created));
+    assert.equal(created.request.kind, "app");
     await t.platform.settle(created.buildId);
     const odd: any = await c.callTool({ name: "apps_create", arguments: { name: "X", purpose: "x", requirements: "x", kind: "thing" } });
     assert.match(parse(odd).message, /^kind must be "app" or "connection"$/);
@@ -190,6 +199,9 @@ describe("old names over MCP", () => {
     const b = parse(await c.callTool({ name: "builds_get", arguments: { buildId: created.buildId } }));
     assert.equal(b.appId, "bike-log");
     assert.equal(b.capabilityId, "bike-log");
+    const modified = parse(await c.callTool({ name: "apps_modify", arguments: { appId: "running-log", request: "a pace column" } }));
+    assert.deepEqual([modified.appId, modified.request.appId, "capabilityId" in modified.request], ["running-log", "running-log", false], JSON.stringify(modified.request));
+    await t.platform.settle(modified.buildId);
   });
 
   test("widgets_show and schedules_* take appId or capabilityId (both naming different apps: refused), and return both", async () => {

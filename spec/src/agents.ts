@@ -123,7 +123,7 @@ const readiness = {
 };
 /**
  * appId by its old name, which a tool that kept its name also returns through 0.5.x (builds_*, schedules_*,
- * widgets_show). Removed in 0.6.0, with the old tool names (agents-old.ts).
+ * widgets_show). REMOVED IN 0.6.0, with the old tool names (agents-old.ts).
  */
 const oldAppId = { capabilityId: text("The same as appId, by its old name: removed in Hewn 0.6.0") };
 /** A build, as every build tool returns it. */
@@ -171,7 +171,7 @@ const schedule = result(
   },
   ["id", "appId", "operation", "operationVersion", "cadence", "status"],
 );
-/** A build as builds_* return it: with appId by its old name too, through 0.5.x. */
+/** A build as builds_* return it: with appId by its old name too, through 0.5.x (REMOVED IN 0.6.0). */
 const keptBuild = (more: Record<string, JSONSchema> = {}) => build({ ...oldAppId, ...more });
 const OUT = {
   list: result({ apps: list(summary), connections: list(summary) }, ["apps", "connections"]),

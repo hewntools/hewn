@@ -134,15 +134,17 @@ const listed = ({ name, title, annotations, description, inputSchema, outputSche
   ...(meta ? { _meta: meta } : {}),
 });
 
-/**
- * An agent's words, apart from the platform's. The platform names an app's id capabilityId; the apps_* tools take and
- * return appId, and the tools that kept their names (widgets_show, schedules_*, builds_*) take either and return both
- * through 0.5.x. capabilityId in them goes in 0.6.0, with the old tool names (OLD NAMES below).
- */
-/** The tools that kept their names and take an app's id: appId, or capabilityId (its old name) until 0.6.0. */
+// An agent's words, apart from the platform's. The platform names an app's id capabilityId and another app's grant
+// capability:<id>/<op>; the apps_* tools say appId and app:<id>/<op>. The tools that kept their names (widgets_show,
+// schedules_*, builds_*) say the same, and through 0.5.x also take capabilityId and return it beside appId: the lines
+// marked REMOVED IN 0.6.0 below, with the OLD NAMES block further down and spec/src/agents-old.ts.
+
+/** The tools that kept their names and take an app's id: appId, or capabilityId (its old name; REMOVED IN 0.6.0). */
 const TAKES_EITHER = new Set(["widgets_show", "schedules_list", "schedules_propose"]);
-/** The tools that kept their names and return an app's id: appId, and capabilityId beside it until 0.6.0. */
-const RETURNS_BOTH = new Set(["builds_get", "builds_wait", "builds_retry", "builds_cancel", "schedules_propose"]);
+/** The tools that kept their names and return an app's id: appId, and capabilityId beside it (REMOVED IN 0.6.0). */
+const RETURNS_BOTH = new Set(["builds_get", "builds_wait", "builds_retry", "builds_cancel", "schedules_list", "schedules_propose"]);
+/** The tools whose words this maps: the apps_* tools and the ones that kept their names. */
+const inAppWords = (tool: string) => tool.startsWith("apps_") || TAKES_EITHER.has(tool) || RETURNS_BOTH.has(tool);
 
 /** A refusal written in an agent's words already: its message is left as it is. */
 class AgentRefusal extends PlatformError {}
@@ -152,13 +154,9 @@ function platformArgs(tool: string, a: Record<string, any>): Record<string, any>
   if (tool.startsWith("apps_")) {
     if (a.capabilityId !== undefined) throw new AgentRefusal("invalid_request", `${tool} takes appId, the app's id: capabilityId is its old name`);
     const { appId, ...rest } = a;
-    if (tool === "apps_create" && rest.kind !== undefined) {
-      // "capability" is still accepted, as the old tool's word.
-      if (!["app", "capability", "connection"].includes(rest.kind)) throw new AgentRefusal("invalid_request", 'kind must be "app" or "connection"');
-      if (rest.kind === "app") rest.kind = "capability";
-    }
     return appId === undefined ? rest : { ...rest, capabilityId: appId };
   }
+  // REMOVED IN 0.6.0: capabilityId taken beside appId (the platform's word is what goes on, so a call with it alone is as before).
   if (TAKES_EITHER.has(tool) && a.appId !== undefined) {
     if (a.capabilityId !== undefined && a.capabilityId !== a.appId) throw new AgentRefusal("invalid_request", "appId and capabilityId name different apps: send appId alone");
     const { appId, ...rest } = a;
@@ -167,21 +165,34 @@ function platformArgs(tool: string, a: Record<string, any>): Record<string, any>
   return a;
 }
 
-/** `r` with appId where it says capabilityId; `keep`: capabilityId stays beside it (a tool that kept its name). */
-function withAppId<T>(r: T, keep = true): T {
-  if (!r || typeof r !== "object" || Array.isArray(r) || !("capabilityId" in r)) return r;
-  return Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === "capabilityId" ? [["appId", v], ...(keep ? [[k, v]] : [])] : [[k, v]]))) as T;
-}
-
-/** A readiness's grants in an agent's words: app:<id>/<op> for the platform's capability:<id>/<op>. */
-function appGrants<T>(r: T): T {
-  if (!r || typeof r !== "object") return r;
-  const out: Record<string, unknown> = { ...(r as Record<string, unknown>) };
-  for (const k of ["pendingGrants", "optionalGrants", "declinedGrants"]) {
-    const v = out[k];
-    if (Array.isArray(v)) out[k] = v.map((g) => (typeof g === "string" && g.startsWith("capability:") ? `app:${g.slice("capability:".length)}` : g));
+/**
+ * `r` with appId where it says capabilityId, and its `request` (a build's, as asked) in the same words; `keep`:
+ * capabilityId stays beside appId (a tool that kept its name; REMOVED IN 0.6.0).
+ */
+function withAppId<T>(r: T, keep = false): T {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+  const out = Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === "capabilityId" ? [["appId", v], ...(keep ? [[k, v]] : [])] : [[k, v]]))) as Record<string, any>;
+  if (out.request && typeof out.request === "object" && !Array.isArray(out.request)) {
+    const request = withAppId(out.request, keep) as Record<string, unknown>;
+    out.request = request.kind === "capability" ? { ...request, kind: "app" } : request;
   }
   return out as T;
+}
+
+/** Where Hewn names another app's grant in what it says: a grant list, and the lines that name one. */
+const GRANT_WORDS = /grants$|^(userAction|instructions|log|message)$/i;
+/** capability:<id>/<op> as an agent reads it: app:<id>/<op>. */
+const appGrant = (s: string) => s.replace(/\bcapability:(?=[\w.-]+\/)/g, "app:");
+/**
+ * A result (or a refusal's details) with every grant in an agent's words, however deep: a readiness, a build's review
+ * (asks, changes, allow), a log line. Never inside an operation's own output (`result`): that is the app's data.
+ */
+function appGrantWords<T>(v: T, key?: string): T {
+  if (key === "result") return v;
+  if (typeof v === "string") return (key && GRANT_WORDS.test(key) ? appGrant(v) : v) as T;
+  if (Array.isArray(v)) return v.map((x) => appGrantWords(x, key)) as T;
+  if (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, appGrantWords(x, k)])) as T;
+  return v;
 }
 
 /**
@@ -205,19 +216,20 @@ export function manifestWords<T>(m: T, words: "apps" | "old"): T {
 
 /** A tool's result in an agent's words. */
 function agentResult(tool: string, r: any): any {
+  // widgets_show says appId in its own handler: its result is the key its drawing is kept under (ownShown).
+  if (!inAppWords(tool) || tool === "widgets_show") return r;
+  let out = r;
   if (tool === "apps_list") {
     const { capabilities, connections, ...rest } = r;
-    return { apps: capabilities.map((x: unknown) => manifestWords(x, "apps")), connections: connections.map((x: unknown) => manifestWords(x, "apps")), ...rest };
-  }
-  if (tool === "apps_get") return { ...manifestWords(r, "apps"), status: appGrants(r.status) };
-  if (tool === "apps_request_access") return appGrants(r);
-  if (tool === "schedules_list") return Array.isArray(r) ? r.map((x) => withAppId(x)) : r;
-  if (RETURNS_BOTH.has(tool)) return withAppId(r);
-  return tool.startsWith("apps_") ? withAppId(r, false) : r;
+    out = { apps: capabilities.map((x: unknown) => manifestWords(x, "apps")), connections: connections.map((x: unknown) => manifestWords(x, "apps")), ...rest };
+  } else if (tool === "apps_get") out = manifestWords(r, "apps");
+  else if (tool === "schedules_list") out = Array.isArray(r) ? r.map((x) => withAppId(x, true)) : r;
+  else out = withAppId(r, RETURNS_BOTH.has(tool));
+  return appGrantWords(out);
 }
 
-/** A refusal in an agent's words: the platform's message names the id by the platform's word. */
-const agentMessage = (tool: string, message: string) => (tool.startsWith("apps_") ? message.replace(/\bcapabilityId\b/g, "appId") : message);
+/** A refusal in an agent's words: the platform's message names the id and the grants in the platform's words. */
+const agentMessage = (tool: string, message: string) => (inAppWords(tool) ? appGrant(tool.startsWith("apps_") ? message.replace(/\bcapabilityId\b/g, "appId") : message) : message);
 
 // ---- OLD NAMES. The capabilities_* tools, renamed apps_* in 0.5.0, answered through 0.5.x. REMOVED IN 0.6.0, with
 // spec/src/agents-old.ts. A call to an old name runs its new tool in the old words: capabilityId in, the old result
@@ -280,7 +292,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
         // appId, with capabilityId (its old name) beside it through 0.5.x.
-        const shown = { ...withAppId(r), view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
+        const shown = { ...withAppId(r, true), view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
         if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}), ...(own.locale ? { locale: own.locale } : {}) } });
         return shown;
       },
@@ -428,7 +440,7 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
     } catch (e) {
       const err =
         e instanceof PlatformError
-          ? { error: e.code, message: tool && !renamed && !(e instanceof AgentRefusal) ? agentMessage(tool.name, e.message) : e.message, details: e.details }
+          ? { error: e.code, message: tool && !renamed && !(e instanceof AgentRefusal) ? agentMessage(tool.name, e.message) : e.message, details: tool && !renamed && inAppWords(tool.name) ? appGrantWords(e.details) : e.details }
           : { error: "internal", message: (e as Error).message };
       log(`  -> ${err.error}: ${err.message}`);
       return { isError: true, content: [{ type: "text", text: JSON.stringify(renamed ? { ...err, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) } : err, null, 2) }] };

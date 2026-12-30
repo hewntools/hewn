@@ -62,7 +62,7 @@ const tapSaid = (r, words) => {
   if (e.error === "awaiting_confirmation") return "\u201c" + words + (/to get its result/.test(e.message || "") ? "\u201d waits for your OK in Hewn and runs once you allow it there." : "\u201d waits for your OK in Hewn, so allow it there and tap again.");
   return "\u201c" + words + "\u201d didn\u2019t work: " + (e.message || "no reason given.");
 };
-// A result shown before 0.5.0 (a chat's history) has only capabilityId: appId's old name.
+// A result shown before 0.5.0 (a chat's history) has only capabilityId: appId's old name (REMOVED IN 0.6.0).
 const appOf = (s) => s.appId || s.capabilityId;
 const showAgain = (s) => request("tools/call", { name: "widgets_show", arguments: { appId: appOf(s), widget: s.widget, input: s.input || {}, size: s.size } });
 const ownOf = (result) => {
