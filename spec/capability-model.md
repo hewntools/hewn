@@ -1,3 +1,5 @@
+<a id="capability"></a>
+
 # Moved
 
 This page is now [App model](app-model.md).

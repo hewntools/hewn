@@ -230,7 +230,7 @@ describe("platform-assigned builder", () => {
     assert.match(brief, /^# How to build for Hewn\n\nThe request is in `BUILDER\.md`; this is how to build it\. Read all of it before you write anything\.\n\n## Implementation contract\n/);
     assert.match(brief, /platform validates it automatically/, "{{SUBMIT}} filled in: the platform validates, the builder doesn't submit");
     assert.doesNotMatch(brief, /call `builds_submit`|\{\{SUBMIT\}\}|\{\{ABI\}\}/);
-    assert.match(agents, /Read `BUILDER\.md` first \(the request and the owner's other tools\), then `BRIEF\.md`, all of it, before you write anything/);
+    assert.match(agents, /Read `BUILDER\.md` first \(the request and the owner's other apps\), then `BRIEF\.md`, all of it, before you write anything/);
     const files = Object.keys((await platform.loadVersion("running-log", done.resultVersion!)).files);
     assert.ok(!files.includes("BUILDER.md") && !files.includes("BRIEF.md"), files.join(", "));
   });

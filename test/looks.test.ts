@@ -55,7 +55,7 @@ describe("the owner's other tools' looks", () => {
     // A connection has no UI: not among the looks, and its own build gets none.
     const conn = await t.build(() => t.platform.create(USER, { name: "Site Connection", purpose: "the site", requirements: "r", kind: "connection" }), (ws) => (read(ws), cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true })));
     assert.equal(conn.status, "promoted", conn.log.join("\n"));
-    assert.match(request, /## The owner's other capabilities/, "a connection's build still gets the contracts");
+    assert.match(request, /## The owner's other apps/, "a connection's build still gets the contracts");
     assert.equal(otherTools(), undefined);
 
     const sleep = await t.build(() => t.platform.create(USER, { name: "Sleep Log", purpose: "sleep", requirements: "r" }), (ws) => (read(ws), seedAs("sleep-log", "Sleep Log")(ws)));
