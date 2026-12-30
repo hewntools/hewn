@@ -141,13 +141,13 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     // Info has no Inbox button: the count is the one Home's bar shows, kept up to date while Info is open.
     await page.eval(`import("/app/inbox.js").then((m) => (window.inboxCount = m.inboxBtn.querySelector(".inbox-count"), true))`);
     const count = `(inboxCount.hidden ? 0 : Number(inboxCount.textContent))`;
-    const server = () => page.eval<number>(`import("/kit.js").then((k) => k.api("/inbox")).then((r) => r.needs.length)`);
-    const before = await server();
+    const needs = () => page.eval<number>(`import("/kit.js").then((k) => k.api("/inbox")).then((r) => r.needs.length)`);
+    const before = await needs();
     await page.eval(until(`${count} === ${before}`));
     const notice = `[...document.querySelectorAll(".info-ask-notice")].find((n) => n.textContent.includes("example.com"))`;
     await page.eval(until(notice));
     await page.eval(press(notice, "Deny"));
-    assert.equal(await server(), before - 1, "Deny takes its row away");
+    assert.equal(await needs(), before - 1, "Deny takes its row away");
     await page.eval(until(`${count} === ${before - 1}`, 3000));
     assert.deepEqual(errors(), []);
   });

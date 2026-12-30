@@ -1341,7 +1341,7 @@ describe("web client (owner surface)", () => {
         assert.equal(ask?.about?.capabilityId, "telegram", JSON.stringify(ask));
         assert.match(ask.detail, /\bTelegram\b/);
         assert.doesNotMatch(ask.detail, /\btelegram\b/);
-        assert.deepEqual([ask.about.name, ask.about.icon], ["Telegram", card.icon]);
+        assert.deepEqual([ask.about.name, ask.about.icon, ask.about.connection], ["Telegram", card.icon, true]);
         // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
         const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
         assert.equal(preview.status, 409, JSON.stringify(preview.json));

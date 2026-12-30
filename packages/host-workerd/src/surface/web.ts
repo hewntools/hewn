@@ -1546,7 +1546,7 @@ export interface InboxItem {
    * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
    * that name, for an agent that may not see it (`inbox_list`).
    */
-  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"] };
+  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"]; connection?: true };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1906,6 +1906,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   };
   // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
   const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  // Another app one asks to use that isn't installed: named from Official Apps or the deleted apps, not by its id.
+  // Official Apps are read once for all of them.
+  const ready = new Map(caps.map((c) => [c.id, platform.readiness(c.id)]));
+  await nameNotInstalled(platform, owner, host, [...ready.values()]);
   for (const c of caps) {
     const m = platform.activeManifest(c.id);
     if (m.requires?.model) modelUsers = true;
@@ -1916,11 +1920,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
       continue;
     }
     if (live.has(c.id)) continue;
-    const st = platform.readiness(c.id);
+    const st = ready.get(c.id)!;
     // Held back only by what the owner said no to (Deny): nothing to ask.
     if (st.onlySaidNo) continue;
-    // Another app it asks to use that isn't installed: by its name from Official Apps or the deleted apps, not its id.
-    await nameNotInstalled(platform, owner, host, [st]);
     const gone = (x: string) => st.notInstalled?.find((t) => (t.id === x || t.answeredBy === x) && t.name);
     const otherName = (x: string) => gone(x)?.name ?? nameOf(x);
     const connection = m.kind === "connection";
@@ -1941,7 +1943,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
             : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
-      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon } : {}) } } : {};
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon, ...(gone(first.target)!.connection ? { connection: true as const } : {}) } : {}) } } : {};
     if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
       const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a

@@ -24,8 +24,6 @@ export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFr
 /** A file may be at most this big (Hewn says so too). */
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
-
 /** Where toolRef looks up a tool another one names: your tools, then Hewn's. Nothing is fetched when none is named. */
 async function toolNames(ids) {
   if (!ids.length) return {};

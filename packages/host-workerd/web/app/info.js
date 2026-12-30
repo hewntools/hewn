@@ -970,14 +970,15 @@ async function connectionPage(c, cap, all, agents, calls) {
       ),
     ),
   );
-  // Not working: checked again when the owner comes back to the page (from Telegram, after Start), not on a timer.
+  // Not working (broken, refused or expired): checked again when the owner comes back to the page (from Telegram, after
+  // Start), not on a timer.
   const here = stillHere();
   const back = () => !document.hidden && (document.removeEventListener("visibilitychange", back), here() && check());
   onLeave(() => document.removeEventListener("visibilitychange", back));
   const check = () =>
     api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
-      if (hl.status !== "connected" && here()) document.addEventListener("visibilitychange", back);
+      if ((hl.status === "broken" || hl.status === "expired") && here()) document.addEventListener("visibilitychange", back);
       // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
       const refused = hl.status === "expired" && !signIn;
       const [dot, word] = healthWords(hl.status, { signIn }) ?? ["warn", hl.status];
@@ -1021,4 +1022,4 @@ async function connectionPage(c, cap, all, agents, calls) {
  * the owner can act on it there. Only an address with a path, and always https. A full stop or comma after it stays text.
  */
 const withLinks = (text) =>
-  text.split(/((?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]*[^\s.,;:!?)])/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: part.startsWith("https://") ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));
+  text.split(/((?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]*[^\s.,;:!?)])/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: /^https:\/\//i.test(part) ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));
