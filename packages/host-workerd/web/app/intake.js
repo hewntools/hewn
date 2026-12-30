@@ -856,7 +856,7 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // "Claude Code - Fable" and "at high effort": who builds, on what, how hard, as Settings › AI says it.
+  // "Claude Code - Fable" and "at high effort": who builds, on what, how hard.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
     const model = m.model ? labelOf(ctx.bCat, m.model) : null;
