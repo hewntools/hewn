@@ -32,6 +32,7 @@ import { renderUnicodeCompact } from "uqr";
 import { dnsRecords, localSite, publicSite } from "@hewntools/host-workerd/surface/site.ts";
 import { webOrigin } from "@hewntools/host-workerd/surface/web.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
+import { MANIFEST_FILE, manifestPath } from "@hewntools/core/manifest-names.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 import { tokenFetch } from "./token-fetch.ts";
 import { localTime } from "./local-time.ts";
@@ -267,7 +268,8 @@ const openUrl = (target: string) => {
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
 function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
-  const [kind, ...rest] = g.split(":");
+  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts).
+  const [kind, ...rest] = (g.startsWith("app:") ? `capability:${g.slice(4)}` : g).split(":");
   const x = rest.join(":");
   const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
   if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${where(a.hosts[x.slice(7)])})` : ""}`;
@@ -691,7 +693,9 @@ async function main() {
       // A shared tool's file (a zip) or link (Hewn fetches it: https only, 5 MB): installed under its name (or --name), with its sample data unless --no-sample.
       const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(given);
       const zip = !link && statSync(dir, { throwIfNoEntry: false })?.isFile();
-      const manifest = zip || link ? null : JSON.parse(readFileSync(resolve(dir, "capability.json"), "utf8"));
+      // A folder's app.json, or its capability.json (the name before 0.5.0): Hewn refuses one with both, saying so.
+      const file = zip || link ? undefined : (manifestPath((p) => existsSync(resolve(dir, p)), dir) ?? MANIFEST_FILE);
+      const manifest = file ? JSON.parse(readFileSync(resolve(dir, file), "utf8")) : null;
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
       const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -702,7 +706,12 @@ async function main() {
       if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).
-      if (result.status === "promoted") console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
+      if (result.status === "promoted") {
+        console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
+        // A folder that still uses the names from before 0.5.0 is told so once (REMOVED IN 0.6.0, manifest-names.ts).
+        const old = (result.log ?? []).find((l: string) => / old names: /.test(` ${l}`));
+        if (old) console.log(`  ${old.replace(/^.*?old names: /, "Old names: ")}`);
+      }
       else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
       return;

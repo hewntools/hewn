@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "./scratch.ts";
+import { MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE } from "@hewntools/core/manifest-names.ts";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
@@ -133,7 +134,8 @@ function readConfined(workspace: string, platformRoot: string): Promise<Files> {
 export const copyBuilder = (from: string): CapabilityBuilder => ({
   name: `copy:${from}`,
   build: async (job) => {
-    if (!existsSync(join(from, "capability.json"))) throw Object.assign(new Error(`${from} has no capability.json`), { unavailable: true });
+    // app.json, or capability.json (its name before 0.5.0); both is refused, saying so.
+    if (!manifestPath((p) => existsSync(join(from, p)), from)) throw Object.assign(new Error(`${from} has no ${MANIFEST_FILE} (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`), { unavailable: true });
     // Keep BUILDER.md and BRIEF.md; replace everything else with the source.
     for (const e of readdirSync(job.workspace)) if (e !== "BUILDER.md" && e !== "BRIEF.md") rmSync(join(job.workspace, e), { recursive: true, force: true });
     cpSync(from, job.workspace, { recursive: true, filter: (src) => !isArtefact(relative(from, src)) });

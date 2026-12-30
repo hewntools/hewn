@@ -201,8 +201,8 @@ async function infoPage(id, { at = null } = {}) {
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
   // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
-  const uses = [...new Set((cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id))];
-  const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
+  const uses = [...new Set((cap.requires?.apps ?? []).filter((u) => !u.optional).map((u) => u.id))];
+  const worksWith = [...new Set((cap.requires?.apps ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
   // An app it uses that isn't installed, named as Hewn or Official Apps have it ("Telegram connection"), never by its id (#653).
