@@ -1339,6 +1339,8 @@ async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<Sur
     const card = cards.get(t.id);
     t.official = !!card;
     t.name ??= card?.name ?? null;
+    // Drawn as Official Apps draw it, its glyph in its colours, not its initial.
+    if (card) t.icon = card.icon;
     if (card?.kind === "connection") t.connection = true;
   }
 }
@@ -1544,7 +1546,7 @@ export interface InboxItem {
    * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
    * that name, for an agent that may not see it (`inbox_list`).
    */
-  about?: { capabilityId: string; detail: string };
+  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"] };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1917,6 +1919,10 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const st = platform.readiness(c.id);
     // Held back only by what the owner said no to (Deny): nothing to ask.
     if (st.onlySaidNo) continue;
+    // Another app it asks to use that isn't installed: by its name from Official Apps or the deleted apps, not its id.
+    await nameNotInstalled(platform, owner, host, [st]);
+    const gone = (x: string) => st.notInstalled?.find((t) => (t.id === x || t.answeredBy === x) && t.name);
+    const otherName = (x: string) => gone(x)?.name ?? nameOf(x);
     const connection = m.kind === "connection";
     // What the owner said no to isn't asked again; whatever else it needs is.
     const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
@@ -1927,7 +1933,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
     const askWords = (first: ReturnType<typeof unasked>[number]) =>
       first.kind === "capability"
-        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? otherName(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
         : first.kind === "host"
           ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
           : first.kind === "secret"
@@ -1935,7 +1941,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
             : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
-      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }) } } : {};
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon } : {}) } } : {};
     if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
       const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a

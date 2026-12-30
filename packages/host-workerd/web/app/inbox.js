@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Inbox (Needs you, Building, Recent), behind the bell in the top bar, and the banner for an
 // agent blocked on a destructive call.
-import { api, appIcon, BRAND, cadenceWords, callerOf, capRef, caps, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast, toastRegion } from "../kit.js";
+import { api, appIcon, BRAND, cadenceWords, callerOf, capRef, caps, dependencyRef, changelogAt, opWords, commandBlock, confirmDialog, enc, fail, h, pixelGlyph, rowCells, scheduleDetail, skeleton, toast, toastRegion } from "../kit.js";
 import { activityRow, groupItems } from "./activity.js";
 import { agentRequestSheet, agentTile, confirmationSheet, providerTile } from "./agents.js";
 import { waitingPill } from "./build.js";
@@ -93,9 +93,11 @@ let needOpen = null;
 
 /** A row's line with the other app it names (`about`: "Wants to read Garmin (optional)") named with its glyph, as elsewhere. */
 const aboutNamed = (n, all) => {
-  const c = n.about && all.get(n.about.capabilityId);
+  // One that isn't installed comes with its name and Official icon (`about.name`, `about.icon`), drawn as Official Apps draw it.
+  const mine = n.about && all.get(n.about.capabilityId);
+  const c = mine ?? (n.about?.name ? { id: n.about.capabilityId, name: n.about.name, icon: n.about.icon } : null);
   const at = c?.name ? n.detail.indexOf(c.name) : -1;
-  return at < 0 ? n.detail : [n.detail.slice(0, at), capRef(c, n.about.capabilityId), n.detail.slice(at + c.name.length)];
+  return at < 0 ? n.detail : [n.detail.slice(0, at), mine ? capRef(c, n.about.capabilityId) : dependencyRef(c, 20), n.detail.slice(at + c.name.length)];
 };
 
 /** What a Needs-you row opens: its own sheet (or page). */

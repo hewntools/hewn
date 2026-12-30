@@ -813,7 +813,8 @@ const latestOps = (operations) => {
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
 // The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
-const sidePill = (sideEffect, hitl = false, { focus = true } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus })];
+// A deprecated one says so last (`deprecated`): it still runs, and a later version may remove it.
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = false } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && h("span", { class: "pill" }, "deprecated")];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -842,7 +843,7 @@ async function runPage(id, q) {
     { class: "side-list", "aria-label": "Operations" },
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
-      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false }));
+      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: !!op.deprecated }));
       rows.set(op.name, b);
       return b;
     }),

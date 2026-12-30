@@ -268,7 +268,7 @@ function settingRow(x, onInput) {
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
  * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false, refOf }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -285,7 +285,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   return {
     pill: kindPill(i),
-    main: grantText(i, all, { tool, secrets }),
+    main: grantText(i, all, { tool, secrets, refOf }),
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does, unless
     // every one on the sheet is (one line under the rows says it then).
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
@@ -451,7 +451,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       // Every other app's operation asked for here is optional: one line under the rows says so, not "Optional: " on each.
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn });
+      // An app it asks to use that isn't installed: by its glyph and name from Official Apps or the deleted apps (#653), never its id.
+      const notThere = (x) => !all.has(x) && (cap.status.notInstalled ?? []).find((n) => (n.id === x || n.answeredBy === x) && n.name);
+      const refOf = (x) => (notThere(x) ? dependencyRef(notThere(x), 20) : capRef(all.get(x), x));
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn, refOf });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();

@@ -5,7 +5,7 @@
 // ask for (a preview: grants still happen after install), the schedules one of the Official Tools suggests (a switch
 // each), Name, Start with sample data; R4 the
 // build page; R7 one reason and one way forward when it can't be installed.
-import { api, appIcon, builderLabel, buttonWaits, capRef, caps, commandBlock, enc, fail, firstSentence, h, hueOf, kindTag, modal, opWords, pixelGlyph, postStream, refList, satOf, sheetActions, sheetHead, verChip, withCode } from "../kit.js";
+import { api, appIcon, builderLabel, bundleTile, buttonWaits, capRef, caps, commandBlock, enc, fail, firstSentence, h, kindTag, modal, opWords, postStream, refList, sheetActions, sheetHead, verChip, withCode } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { browserZone, go, goAfter, put, routeAgain, settings, zoneWords } from "./frame.js";
 import { codeBrowser } from "./files.js";
@@ -25,12 +25,6 @@ export { bundleTile, firstNeeded, firstNotice, goToNeeded, guideStrip, installFr
 const MAX_BYTES = 5 * 1024 * 1024;
 
 /** The tile of a tool that isn't installed yet: its hue, saturation and glyph from the file (or its card in Official Tools). */
-
-function bundleTile(p, size = 48) {
-  const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
-  if (!p.icon?.glyph?.length) return appIcon(cap, { size });
-  return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
-}
 
 /** Where toolRef looks up a tool another one names: your tools, then Hewn's. Nothing is fetched when none is named. */
 async function toolNames(ids) {

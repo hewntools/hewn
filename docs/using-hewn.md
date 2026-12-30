@@ -182,6 +182,7 @@ Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* op
 - **Operations:** the first five, then **Show all**.
   - Each shows the first sentence of its description. The rest opens under **Full description**.
   - **Run** opens it as a form and shows the result.
+  - A deprecated one has a **deprecated** tag. It still runs, until a later version of the app removes it.
 - **Allowed to:** the hosts, secrets, other apps and model it may use: its [grants](concepts.md#grants).
   - **Allow** or **Deny** a host, another app or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers). The app can't run without it, so **Ask builder to work without it** is there too. An app it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the app needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the app runs without it.
   - **Set…** a secret it asks for, **Revoke** what it has, model access and a secret too. A secret revoked is kept, and the app waits until you allow it again.
@@ -194,6 +195,8 @@ Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* op
 - **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-tools.md#instructions))
 - **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-tools.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
 - **Recent calls:** its last ten calls, each opening to the lines its code printed, as in [Activity](#activity), and **All in Activity** for the rest
+
+Under what the app is for, **Uses** names the apps it calls and **Used by** the apps that call it, each on a line of its own.
 
 Anything that needs you (something to allow, a failed change, a model to set up, a paused schedule, **Resume** for a suspended app) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
