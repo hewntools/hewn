@@ -84,10 +84,10 @@ test("agents: every MCP tool's parameter is described, down to array items, and 
   const verbs = ["Add", "Ask", "Cancel", "Check", "Follow", "Get", "Hand", "Invoke", "List", "Propose", "Re-run", "Read", "Show"];
   for (const t of AGENT_TOOLS) assert.ok(verbs.includes(t.description.split(" ")[0]), `${t.name} opens with "${t.description.split(" ")[0]}", not a verb`);
   // The ones a tool-quality score found silent on it (#260), and the two that could read as each other's job.
-  for (const name of ["capabilities_get", "schedules_list", "builds_get", "builds_cancel", "capabilities_modify", "capabilities_submit", "builds_wait"])
+  for (const name of ["apps_get", "schedules_list", "builds_get", "builds_cancel", "apps_modify", "apps_submit", "builds_wait"])
     assert.match(AGENT_TOOLS.find((t) => t.name === name)!.description, /\bUse (it|when)\b/, name);
-  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_modify")!.description, /files you wrote, use capabilities_submit instead/);
-  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_submit")!.description, /builder make a change instead, use capabilities_modify/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "apps_modify")!.description, /files you wrote, use apps_submit instead/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "apps_submit")!.description, /builder make a change instead, use apps_modify/);
   assert.match(AGENT_TOOLS.find((t) => t.name === "builds_get")!.description, /to follow one until it ends, use builds_wait/);
 });
 

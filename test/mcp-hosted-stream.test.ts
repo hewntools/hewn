@@ -69,9 +69,9 @@ for (const hosted of [true, false]) {
 
     test("requests and calls work; a changed tool list shows at the next tools/list", async () => {
       const { c } = await agent();
-      const described = async () => (await c.listTools()).tools.find((x) => x.name === "capabilities_invoke")!.description!;
+      const described = async () => (await c.listTools()).tools.find((x) => x.name === "apps_invoke")!.description!;
       assert.match(await described(), /running-log/);
-      const r = await c.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "get_summary" } });
+      const r = await c.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "get_summary" } });
       assert.notEqual(r.isError, true, JSON.stringify(r));
       t.platform.setCapabilityAgent(USER, "running-log", "codex", false);
       await sleep(300);

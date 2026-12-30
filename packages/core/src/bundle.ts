@@ -74,7 +74,7 @@ export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind"
   const ops = (m.operations ?? []).filter((o) => o.name === x.operation);
   if (!ops.length) return `${x.operation}: the app has no such operation`;
   if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
-  if (ops.some((o) => o.hitl)) return `${x.operation} acts in the owner's name (hitl): only read and write operations can be scheduled`;
+  if (ops.some((o) => o.hitl)) return `${x.operation} acts in the owner's name (HITL): only read and write operations can be scheduled`;
   if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
   // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
   const newest = ops.reduce((a, b) => (b.version > a.version ? b : a));

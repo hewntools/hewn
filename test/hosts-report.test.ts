@@ -151,7 +151,7 @@ test("on the workerd host, the egress gate says which hosts it refused: a declar
         return { path, content: readFileSync(join(dir, path), "utf8") };
       });
     const clients = [await h.agent("claude-code", ["discover", "invoke", "create", "modify"]), await h.agent("codex", ["discover", "invoke", "create", "modify"])];
-    const checks = await Promise.all(clients.map(async (c) => (await c.callTool({ name: "capabilities_check", arguments: { files, capabilityId: "running-log", screenshots: false } }, CallToolResultSchema, { timeout: 180_000 })).structuredContent as { warnings: unknown[] }));
+    const checks = await Promise.all(clients.map(async (c) => (await c.callTool({ name: "apps_check", arguments: { files, appId: "running-log", screenshots: false } }, CallToolResultSchema, { timeout: 180_000 })).structuredContent as { warnings: unknown[] }));
     for (const r of checks) {
       const hosts = (r.warnings as { check: string; host?: string }[]).filter((w) => w.check === "hosts").map((w) => w.host);
       assert.ok(hosts.includes("api.evil.example"), JSON.stringify(r.warnings));
@@ -186,7 +186,7 @@ test("on the workerd host, a copy of the owner's data reports no hosts: a read t
         return { path, content: readFileSync(join(dir, path), "utf8") };
       });
     const agent = await h.agent("claude-code", ["discover", "invoke", "create", "modify"]);
-    const submitted = parse(await agent.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "running-log", request: "a guard", baseVersion: 1 } }));
+    const submitted = parse(await agent.callTool({ name: "apps_submit", arguments: { files, appId: "running-log", request: "a guard", baseVersion: 1 } }));
     const done = parse(await agent.callTool({ name: "builds_wait", arguments: { buildId: submitted.buildId, timeoutSeconds: 170 } }, CallToolResultSchema, { timeout: 180_000 }));
     assert.equal(done.status, "failed", done.log.join("\n"));
     assert.match(done.log.join("\n"), /dry run failed/);

@@ -21,12 +21,12 @@ export interface FileEntry {
   encoding?: "utf-8" | "base64";
 }
 
-/** `capabilities_check` calls a client may make in an hour (a submission's own validation doesn't count). */
+/** `apps_check` calls a client may make in an hour (a submission's own validation doesn't count). */
 export const CHECKS_PER_HOUR = 30;
 const HOUR = 3600_000;
 
 /**
- * The most a `capabilities_pack` call sends of the pack's files (their content, in bytes); the rest
+ * The most an `apps_pack` call sends of the pack's files (their content, in bytes); the rest
  * are listed in `more`. About 10,000 tokens: well under what a client takes from one tool call
  * (Claude Code: 25,000 by default).
  */
@@ -36,7 +36,7 @@ export const PACK_LINK_MS = 10 * 60_000;
 /** Where a pack's download link points; the token follows. `/~` keeps the token out of the public listener's log. */
 export const PACK_PATH = "/_platform/pack/~";
 
-/** What `capabilities_pack` returns. */
+/** What `apps_pack` returns. */
 export interface Pack {
   kind: "create" | "modify";
   capabilityId?: string;
@@ -63,7 +63,7 @@ interface PackLink {
 }
 
 /**
- * What `capabilities_check` returns: the check's result and its renders as images, the four (a long
+ * What `apps_check` returns: the check's result and its renders as images, the four (a long
  * page's top part); with `screenshots: "all"` a long page's further parts after them; none with `screenshots: false`.
  */
 export interface ClientCheck {
@@ -187,18 +187,18 @@ export class Submissions extends Domain {
     if (req.kind === "modify" && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the tool to change");
     const cap = req.kind === "modify" ? this.visibleActive(agent, req.capabilityId as string) : undefined;
     const all = await this.packOf(agent, cap?.id);
-    // The other tools' full contracts come with the download, or from capabilities_get: never in pages.
+    // The other tools' full contracts come with the download, or from apps_get: never in pages.
     const paged = Object.fromEntries(Object.entries(all).filter(([p]) => !p.startsWith(`${CONTRACTS_DIR}/`)));
     const asked = req.paths as string[] | undefined;
     if (asked) {
       const missing = asked.filter((p) => !Object.hasOwn(paged, p));
-      if (missing.length) throw new PlatformError("invalid_request", `not in the pack: ${missing.join(", ")}${missing.some((p) => p.startsWith(`${CONTRACTS_DIR}/`)) ? ` (a tool's full contract: capabilities_get it)` : ""}`);
+      if (missing.length) throw new PlatformError("invalid_request", `not in the pack: ${missing.join(", ")}${missing.some((p) => p.startsWith(`${CONTRACTS_DIR}/`)) ? ` (an app's full contract: apps_get it)` : ""}`);
     }
     const { files, more } = page(asked ?? packOrder(paged), paged, this.platform.packPageBytes);
     const download = asked ? undefined : this.packLink(agent, req.kind, cap?.id);
-    const rest = more.length ? ` ${more.length} more of the pack's files: capabilities_pack with paths for them, a page at a time.` : "";
+    const rest = more.length ? ` ${more.length} more of the pack's files: apps_pack with paths for them, a page at a time.` : "";
     const head = { files, ...(more.length ? { more } : {}), ...(download ? { download } : {}) };
-    if (!cap) return { kind: "create", ...head, next: `Read these, write the tool in your workspace, then capabilities_check it while you work and capabilities_submit it when the check passes.${rest}` };
+    if (!cap) return { kind: "create", ...head, next: `Read these, write the tool in your workspace, then apps_check it while you work and apps_submit it when the check passes.${rest}` };
     const schedules = this.schedules.list(cap.id).map((s) => ({ operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status }));
     return {
       kind: "modify",
@@ -206,7 +206,7 @@ export class Submissions extends Domain {
       baseVersion: cap.activeVersion!,
       ...head,
       ...(schedules.length ? { schedules } : {}),
-      next: `The tool's files are v${cap.activeVersion}'s. Change them in your workspace, keep every operation version in schedules (each runs exactly that one), then capabilities_check with capabilityId while you work and capabilities_submit with capabilityId and baseVersion ${cap.activeVersion} when the check passes. Send the tool's files only, not the owner's instructions, contracts, looks or design system.${rest}`,
+      next: `The tool's files are v${cap.activeVersion}'s. Change them in your workspace, keep every operation version in schedules (each runs exactly that one), then apps_check with appId while you work and apps_submit with appId and baseVersion ${cap.activeVersion} when the check passes. Send the tool's files only, not the owner's instructions, contracts, looks or design system.${rest}`,
     };
   }
 

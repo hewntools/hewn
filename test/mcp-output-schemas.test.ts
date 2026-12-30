@@ -39,7 +39,7 @@ test("each one's results match it, as structured content and the same as text", 
       const checked = new Validator(schema as any, "2020-12", false).validate(r.structuredContent);
       assert.ok(checked.valid, `${name}: ${JSON.stringify(checked.errors.slice(0, 3))}`);
       // The text stays as it was: the result's JSON (a list of schedules is wrapped only in structured content, which is an object); the check's is its report.
-      if (name === "capabilities_check") {
+      if (name === "apps_check") {
         assert.match(content[0].text, /^(PASS|FAIL)/);
         assert.equal((r.structuredContent as { report: string }).report, content[0].text, "the report in structured content too");
       }
@@ -49,19 +49,19 @@ test("each one's results match it, as structured content and the same as text", 
       return r.structuredContent;
     };
 
-    await call("capabilities_list", {});
-    await call("capabilities_get", { capabilityId: "running-log" });
-    await call("capabilities_invoke", { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } });
-    await call("capabilities_logs", { capabilityId: "running-log" });
-    await call("schedules_propose", { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00" });
+    await call("apps_list", {});
+    await call("apps_get", { appId: "running-log" });
+    await call("apps_invoke", { appId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } });
+    await call("apps_logs", { appId: "running-log" });
+    await call("schedules_propose", { appId: "running-log", operation: "get_summary", cadence: "daily 07:00" });
     await call("schedules_list", {});
-    await call("capabilities_request_access", { capabilityId: "running-log", note: "to test" });
+    await call("apps_request_access", { appId: "running-log", note: "to test" });
     assert.ok((await call("inbox_list", {})).total >= 1, "the schedule proposed waits");
 
-    const pack = await call("capabilities_pack", { kind: "modify", capabilityId: "running-log" });
+    const pack = await call("apps_pack", { kind: "modify", appId: "running-log" });
     const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
-    await call("capabilities_check", { files, capabilityId: "running-log" });
-    const submitted = await call("capabilities_submit", { files, capabilityId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
+    await call("apps_check", { files, appId: "running-log" });
+    const submitted = await call("apps_submit", { files, appId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
     assert.equal((await call("builds_wait", { buildId: submitted.buildId, timeoutSeconds: 60 })).status, "review");
     await call("builds_get", { buildId: submitted.buildId });
     assert.equal((await call("builds_cancel", { buildId: submitted.buildId })).status, "cancelled");
@@ -74,14 +74,14 @@ test("each one's results match it, as structured content and the same as text", 
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     t.queue(fail, fail, async () => (await gate, fail()), fail);
-    const created = await call("capabilities_create", { name: "Reading List", purpose: "Books to read.", requirements: "Add a book; list them." });
+    const created = await call("apps_create", { name: "Reading List", purpose: "Books to read.", requirements: "Add a book; list them." });
     assert.equal((await t.platform.settle(created.buildId)).status, "failed");
     const retried = await call("builds_retry", { buildId: created.buildId });
     await t.platform.settle(retried.buildId);
     assert.ok((await call("builds_get", { buildId: created.buildId })).failure, "a failed build's failure");
-    const changed = await call("capabilities_modify", { capabilityId: "running-log", request: "add a note field" });
-    const widgets = await call("capabilities_add_widgets", { capabilityId: "running-log" });
-    assert.deepEqual((await call("capabilities_get", { capabilityId: "running-log" })).changesComing.map((c: { buildId: string }) => c.buildId), [changed.buildId, widgets.buildId]);
+    const changed = await call("apps_modify", { appId: "running-log", request: "add a note field" });
+    const widgets = await call("apps_add_widgets", { appId: "running-log" });
+    assert.deepEqual((await call("apps_get", { appId: "running-log" })).changesComing.map((c: { buildId: string }) => c.buildId), [changed.buildId, widgets.buildId]);
     assert.equal((await call("builds_get", { buildId: widgets.buildId })).queued, true);
     assert.equal((await call("builds_wait", { buildId: changed.buildId, timeoutSeconds: 1 })).waitTimedOut, true);
     release();
@@ -106,11 +106,11 @@ test("the check's report is in its structured content too, in the same words, on
     await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.claude}` } } }));
     await c.listTools();
     // Its data makes "Not in a check" (the upgrade dry run on a copy of it) part of the report.
-    await c.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "increment", input: {} } });
-    const pack = (await c.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } })).structuredContent as { files: { path: string }[] };
+    await c.callTool({ name: "apps_invoke", arguments: { appId: "ui-counter", operation: "increment", input: {} } });
+    const pack = (await c.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } })).structuredContent as { files: { path: string }[] };
     const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     const check = async (files: unknown[]) => {
-      const r = await c.callTool({ name: "capabilities_check", arguments: { files, capabilityId: "ui-counter" } });
+      const r = await c.callTool({ name: "apps_check", arguments: { files, appId: "ui-counter" } });
       const s = r.structuredContent as { passed: boolean; report: string };
       assert.equal(s.report, (r.content as { text: string }[])[0].text, "the same words as the text");
       return s;

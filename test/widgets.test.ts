@@ -739,7 +739,7 @@ describe("widgets: a button's press on Home, in one step", () => {
     const f = fixtureCopy((m) => ((m.abi = "2.9"), (m.operations.find((o: { name: string }) => o.name === "increment").hitl = true)));
     remove = f.remove;
     await place(f.dir);
-    for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(hitl\): open .+ to run it/ });
+    for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(HITL\): open .+ to run it/ });
     const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
     assert.equal((result as { value: number }).value, 0, "nothing ran");
     assert.equal(t.platform.confirmations(USER).length, 0, "nothing waits either");
@@ -778,12 +778,12 @@ describe("widgets in agent chats (MCP Apps)", () => {
   test("the result carries the view model and a text rendering; the resource draws it with no network", async () => {
     await installFrom(t.platform, join(FIXTURES, "widget-counter"));
     const c = await connect(TOKENS.codex);
-    const r: any = await c.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", size: "large" } });
+    const r: any = await c.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", size: "large" } });
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Count: 0\ntaps");
     assert.equal(r.structuredContent.view.template, "stat");
     assert.equal(r.structuredContent.size, "medium", "large isn't offered: falls back to medium");
-    const sneaky: any = await c.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", input: { sneak: true } } });
+    const sneaky: any = await c.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", input: { sneak: true } } });
     assert.equal(sneaky.isError, true);
     assert.match(sneaky.content[0].text, /read-only/);
 
@@ -792,7 +792,7 @@ describe("widgets in agent chats (MCP Apps)", () => {
     const [html] = (await c.readResource({ uri: "ui://hewn/widget" })).contents as { text: string; _meta: any }[];
     assert.match(html.text, /function renderWidget/);
     assert.match(html.text, /ui\/notifications\/tool-result/);
-    assert.match(html.text, /"tools\/call", { name: "capabilities_invoke"/, "buttons call the operation through the host");
+    assert.match(html.text, /"tools\/call", { name: "apps_invoke"/, "buttons call the operation through the host");
     assert.equal(r.structuredContent.capabilityId, "widget-counter");
     assert.deepEqual(r.structuredContent.input, {});
     // The same corner icon as on Home: the capability's app icon, inlined.

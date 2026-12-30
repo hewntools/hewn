@@ -11,7 +11,7 @@ import { serverUrl } from "@hewntools/test-host/server.ts";
 import { serve, setup } from "./helpers.ts";
 
 /** Reviewed tool by tool: no call of these changes anything (the pull request says why for each). */
-const READ_ONLY = ["builds_get", "builds_wait", "capabilities_check", "capabilities_get", "capabilities_list", "capabilities_logs", "hewn_docs", "inbox_list", "schedules_list", "widgets_show"];
+const READ_ONLY = ["apps_check", "apps_get", "apps_list", "apps_logs", "builds_get", "builds_wait", "hewn_docs", "inbox_list", "schedules_list", "widgets_show"];
 /** A call can undo work. */
 const DESTRUCTIVE = ["builds_cancel"];
 
@@ -21,8 +21,8 @@ describe("agent tools: titles, annotations, the server's version", () => {
     assert.deepEqual(AGENT_TOOLS.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), READ_ONLY);
     assert.deepEqual(AGENT_TOOLS.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort(), DESTRUCTIVE);
     assert.ok(!AGENT_TOOLS.some((t) => t.annotations?.readOnlyHint && t.annotations.destructiveHint));
-    assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_invoke")!.description, /depends on the operation: its sideEffect/);
-    assert.equal(AGENT_TOOLS.find((t) => t.name === "capabilities_invoke")!.annotations, undefined, "no promise: it depends on the operation");
+    assert.match(AGENT_TOOLS.find((t) => t.name === "apps_invoke")!.description, /depends on the operation: its sideEffect/);
+    assert.equal(AGENT_TOOLS.find((t) => t.name === "apps_invoke")!.annotations, undefined, "no promise: it depends on the operation");
   });
 
   test("tools/list carries them, and initialize carries Hewn's version", async () => {

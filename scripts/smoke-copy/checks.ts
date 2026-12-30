@@ -274,7 +274,7 @@ export const readOps = (r: RunContext) =>
       const a = await r.c.agent("smoke-agent", ["discover", "invoke"]);
       try {
         const t0 = Date.now();
-        await a.tool("capabilities_invoke", { capabilityId: fastest.t.id, operation: fastest.o.name, input: {} });
+        await a.tool("apps_invoke", { appId: fastest.t.id, operation: fastest.o.name, input: {} });
         r.timings[`a tool call over MCP (${fastest.t.id} · ${fastest.o.name})`] = Date.now() - t0;
       } finally {
         await a.close();

@@ -128,7 +128,7 @@ describe("a statement takes at most 100 bound parameters (workerd)", () => {
   test("Hewn's own statements stay under it: a call log read 100 at a time", async () => {
     for (let i = 0; i < 101; i++) await h.invoke("bulk", "count");
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
-    const r: any = await agent.callTool({ name: "capabilities_logs", arguments: { capabilityId: "bulk", n: 100 } });
+    const r: any = await agent.callTool({ name: "apps_logs", arguments: { appId: "bulk", n: 100 } });
     assert.equal(r.isError, undefined, JSON.stringify(r).slice(0, 500));
     const entries = parse(r).entries as { at: string }[];
     assert.equal(entries.length, 100);

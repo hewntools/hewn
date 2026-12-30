@@ -57,7 +57,7 @@ describe("builds_wait streams progress over MCP", () => {
   const create = async () =>
     parse(
       await client.callTool({
-        name: "capabilities_create",
+        name: "apps_create",
         arguments: { name: "Running Log", purpose: "p", requirements: "r" },
       }),
     );
