@@ -106,7 +106,7 @@ export async function loadTools(c: CopyClient): Promise<Tool[]> {
 
 const isConnection = (t: Tool) => t.manifest.kind === "connection";
 const hostsOf = (t: Tool): string[] => t.manifest.requires?.hosts ?? [];
-const calleesOf = (t: Tool, all: Tool[]): Tool[] => (t.manifest.requires?.capabilities ?? []).map((r: { id: string }) => all.find((x) => x.id === r.id)).filter(Boolean) as Tool[];
+const calleesOf = (t: Tool, all: Tool[]): Tool[] => (t.manifest.requires?.apps ?? []).map((r: { id: string }) => all.find((x) => x.id === r.id)).filter(Boolean) as Tool[];
 
 /** Whether a call into `t` may go out to the network (its own hosts, or a tool it calls). */
 function reachesNetwork(t: Tool, all: Tool[], seen = new Set<string>()): boolean {
@@ -323,7 +323,7 @@ export const pages = (r: RunContext) =>
 /** The tool changes are made on: ready, its own code only (no network, model or other tools), with a screen if one has. */
 export function pickTool(tools: Tool[], wanted?: string): Tool | undefined {
   if (wanted) return tools.find((t) => t.id === wanted);
-  const plain = tools.filter((t) => t.ready && !isConnection(t) && !t.manifest.requires?.model && !hostsOf(t).length && !(t.manifest.requires?.capabilities ?? []).length && t.version);
+  const plain = tools.filter((t) => t.ready && !isConnection(t) && !t.manifest.requires?.model && !hostsOf(t).length && !(t.manifest.requires?.apps ?? []).length && t.version);
   return plain.find((t) => t.manifest.ui?.available) ?? plain[0];
 }
 

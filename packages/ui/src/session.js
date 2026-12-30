@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Injected by the platform into every capability UI page (served at /_platform/session.js).
-// A UI lives at <hewn>/tools/<id>/~<key>/ in a sandbox with an opaque origin of its own (no cookies, no
+// A UI lives at <hewn>/apps/<id>/~<key>/ in a sandbox with an opaque origin of its own (no cookies, no
 // storage), so it authenticates with a session token instead. The token arrives in the URL
 // fragment (never sent to servers or logs), is kept for the tab in window.name (it survives a
 // reload; browsers clear it when the tab goes to another site), and is attached to the UI's own
 // API requests. Existing `fetch("/api/invoke")` code just works: the shim sends it to this UI's
-// API (<hewn>/tools/<id>/~<key>/api/invoke).
+// API (<hewn>/apps/<id>/~<key>/api/invoke).
 (() => {
-  // /tools/<id>/~<key>/ (a held build's Try it: /try/<build>/~<key>/): the key is part of the base.
-  const base = /^\/(?:tools\/[a-z0-9][a-z0-9-]*|try\/b-[a-z0-9]+)\/(?:~[A-Za-z0-9_-]+\/)?/.exec(location.pathname)?.[0] ?? "/";
+  // /apps/<id>/~<key>/ (a held build's Try it: /try/<build>/~<key>/): the key is part of the base. A page loaded under
+  // the old /tools/<id>/~<key>/ stays there: Hewn serves it through 0.5.x. Removed in 0.6.0 (site.ts OLD_UI_PREFIX):
+  // APP becomes "apps".
+  const APP = "(?:apps|tools)";
+  const base = new RegExp(`^/(?:${APP}/[a-z0-9][a-z0-9-]*|try/b-[a-z0-9]+)/(?:~[A-Za-z0-9_-]+/)?`).exec(location.pathname)?.[0] ?? "/";
   const NAME = `hewn_session:${base}:`;
   let memory = null;
   // The web client's light or dark (Settings › General), when it isn't the system's: a sandboxed
@@ -117,7 +120,7 @@
   // (a ticket: the web client has the owner's session, this page never does), exchanges it, and goes again once: no
   // reload. While the tab is hidden that waits until it's shown. Opened on its own, or as a preview (Try it), the 401
   // stands. One renewal at a time; calls that ran out meanwhile wait for it.
-  const renewable = window.top !== window.self && base.startsWith("/tools/");
+  const renewable = window.top !== window.self && new RegExp(`^/${APP}/`).test(base);
   let renewing = null;
   const shown = () => new Promise((resolve) => {
     if (!document.hidden) return resolve();

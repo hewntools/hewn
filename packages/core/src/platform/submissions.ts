@@ -3,6 +3,7 @@
 // builder finds in its workspace), checks its files as validation would while it works, and submits
 // them; Hewn validates the submission and holds it for the owner or promotes it, as any build.
 // Files travel as a list of { path, content, encoding? }; the gate itself is Builds.submit.
+import { MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE } from "../manifest-names.ts";
 import { type Agent, requireScope } from "../auth.ts";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, writeZip } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
@@ -311,16 +312,17 @@ export class Submissions extends Domain {
     });
   }
 
-  /** A new tool's id, from its capability.json: one that names a tool already here is a change, not a new tool. */
+  /** A new tool's id, from its app.json (or capability.json, its name before 0.5.0): one that names a tool already here is a change, not a new tool. */
   private newToolId(files: Files): string {
+    const file = manifestPath(files, "The app");
+    if (!file) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let id: unknown;
     try {
-      id = JSON.parse(new TextDecoder().decode(files["capability.json"])).id;
+      id = JSON.parse(new TextDecoder().decode(files[file])).id;
     } catch {
       // said below
     }
-    if (!files["capability.json"]) throw new PlatformError("invalid_request", "capability.json is missing");
-    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", "capability.json needs an id: lowercase letters, digits and dashes");
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", `${file} needs an id: lowercase letters, digits and dashes`);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
     if (existing?.activeVersion) throw new PlatformError("conflict", `'${id}' is already a tool here: pass capabilityId '${id}' to check a change to it, or give the new tool another id`);

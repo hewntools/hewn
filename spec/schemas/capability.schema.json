@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hewn.tools/spec/2/capability.schema.json",
-  "title": "Hewn capability manifest (capability.json), ABI 2",
+  "title": "Hewn app manifest under its old name (capability.json), ABI 2: use app.json and app.schema.json",
   "type": "object",
   "required": [
     "id",
@@ -31,6 +31,7 @@
     },
     "kind": {
       "enum": [
+        "app",
         "capability",
         "connection"
       ]
@@ -257,7 +258,7 @@
             }
           }
         },
-        "capabilities": {
+        "apps": {
           "type": "array",
           "items": {
             "type": "object",
@@ -292,6 +293,43 @@
               }
             }
           }
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "operations"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*@[0-9]+$"
+                }
+              },
+              "hub": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+              },
+              "minVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "optional": {
+                "type": "boolean"
+              }
+            }
+          },
+          "deprecated": true
         }
       }
     },
@@ -461,5 +499,6 @@
         }
       }
     }
-  }
+  },
+  "deprecated": true
 }
