@@ -12,6 +12,7 @@ import { listingSecretProblems, packBundle, readSample, scanFiles, suggestedSche
 import { text } from "@hewntools/core/files.ts";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
+import { toAppNames } from "@hewntools/core/manifest-names.ts";
 import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/widget.ts";
 import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
@@ -56,6 +57,8 @@ describe("seeds", () => {
       const m = JSON.parse(text(t.files["app.json"]));
       assert.ok(!("capabilities" in (m.requires ?? {})), `${t.id}: requires.capabilities`);
       assert.notEqual(m.kind, "capability", t.id);
+      // What Hewn itself moves an app over by finds nothing left to move.
+      assert.equal(toAppNames(t.files), null, t.id);
     }
   });
 
