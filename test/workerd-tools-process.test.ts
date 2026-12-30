@@ -215,8 +215,10 @@ describe("two processes on the real host", { skip: process.env.HEWN_CHANNEL === 
 
   test("neither workerd process has a secret in its environment (another program can read a process's environment)", async (t) => {
     const status = await (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
-    assert.ok(status.toolsPid && status.toolsPid !== status.workerdPid);
-    for (const pid of [status.workerdPid, status.toolsPid]) {
+    assert.ok(status.appsPid && status.appsPid !== status.workerdPid);
+    // Their old names too until 0.6.0 (#996).
+    assert.deepEqual([status.toolsPid, status.toolsRestarts], [status.appsPid, status.appsRestarts]);
+    for (const pid of [status.workerdPid, status.appsPid]) {
       let env: string;
       try {
         env = osPlatform() === "linux" ? readFileSync(`/proc/${pid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
@@ -288,7 +290,7 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
   test("the tools' process comes back in its sandbox after it goes: its secrets are written again before each start", async () => {
     const status = async () => (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
     const before = h.sv.toolsRestarts();
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h.sv.toolsRestarts(), before + 1);
     for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
@@ -405,7 +407,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
 
   test("each restart writes them there again: the tools alone, then the platform (which takes the tools with it)", async () => {
     const before = { platform: h!.sv.restarts(), tools: h!.sv.toolsRestarts() };
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before.tools && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h!.sv.toolsRestarts(), before.tools + 1);
     await callable("tools-again");
@@ -421,7 +423,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
     chmodSync(chosen, 0o777);
     try {
       const before = h!.sv.toolsRestarts();
-      process.kill((await status()).toolsPid, "SIGKILL");
+      process.kill((await status()).appsPid, "SIGKILL");
       for (const end = Date.now() + 15_000; !lines.some((l) => /^tools: workerd couldn't start \(.*can be written by others.*\); trying again in \d+s$/.test(l)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
       assert.ok(lines.some((l) => /^tools: workerd couldn.t start \(.*can be written by others/.test(l)), lines.slice(-5).join("\n"));
       assert.equal(h!.sv.toolsRestarts(), before + 1);
@@ -464,7 +466,7 @@ describe("the runtime folder gone between two starts (logged out without lingeri
   };
   const restartTools = async () => {
     const before = h!.sv.toolsRestarts();
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h!.sv.toolsRestarts(), before + 1);
   };

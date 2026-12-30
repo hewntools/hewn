@@ -20,7 +20,7 @@ If you say yes, once a day it sends this, and only this:
 | `version` | Hewn's version, such as `0.5.0`. |
 | `runs` | How it runs: `macos`, `linux` or `docker`. |
 | `ageWeeks` | Whole weeks since this Hewn's first run. |
-| `tools` | How many apps it has. |
+| `apps` | How many apps it has. Called `tools` before 0.5.0. |
 | `builderBuilds` | How many builds ran on Hewn's builder, failed ones included. |
 | `agentBuilds` | How many apps or versions your agents handed in, failed ones included. |
 | `installs` | How many installs and updates there were, from a file, a link or Official Apps, failed ones included. |
@@ -49,7 +49,7 @@ A report looks like this:
   "version": "0.5.0",
   "runs": "macos",
   "ageWeeks": 6,
-  "tools": 8,
+  "apps": 8,
   "builderBuilds": 15,
   "agentBuilds": 3,
   "installs": 5,

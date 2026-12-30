@@ -70,7 +70,7 @@ Routes stay hash-based. New routes are marked **new**.
   - Menu items: Open, Info, Change…, Activity, Rename, (Set icon…), ─, Delete…. "Modify…" is renamed "Change…".
   - **Rename** is inline: the label becomes an `<input>`. Enter saves, Esc cancels. **No `prompt()`.**
   - **Delete** is a `<dialog class="dialog">` (C4). **No typed confirmation.**
-  - **Activity** goes to `#/activity?capability=<id>`.
+  - **Activity** goes to `#/activity?app=<id>` (`?capability=` before 0.5.0, which still opens it until 0.6.0).
 - **Tapping a tile always opens the capability.**
   - It has a UI → A4 (`#/app/:id`).
   - It has no UI → **A5 Run view** (`#/run/:id`, **new**).

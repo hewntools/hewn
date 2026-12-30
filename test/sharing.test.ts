@@ -127,10 +127,15 @@ describe("bundles: the zip and the scan", () => {
   });
 
   test("a bundle needs its sidecar, a format this Hewn reads, and at most 5 MB", () => {
-    const tool = { id: "x", version: 1, hash: "a".repeat(64) };
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool };
+    const app = { id: "x", version: 1, hash: "a".repeat(64) };
+    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app };
     const ok = unpackBundle(packBundle({ "app.json": bytes("{}") }, sidecar));
     assert.ok(!("hewn-bundle.json" in ok.files), "the sidecar isn't one of the tool's files");
+    // A file from a Hewn before 0.5.0 names its app `tool`, read until 0.6.0 (#996); one with both is read by its `app`.
+    const { app: _, ...old } = { ...sidecar, tool: app };
+    assert.deepEqual(unpackBundle(packBundle({ "capability.json": bytes("{}") }, old as unknown as Sidecar)).sidecar.app, app);
+    const other = { ...app, id: "y" };
+    assert.deepEqual(unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, tool: other })).sidecar.app, app);
     assert.throws(() => unpackBundle(writeZip({ "app.json": bytes("{}") })), /isn't a Hewn app/);
     assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, format: 3 })), /newer Hewn \(bundle format 3; this Hewn reads 2\)/);
     assert.throws(() => unpackBundle(new Uint8Array(MAX_BUNDLE_BYTES + 1)), /at most 5 MB/);
@@ -223,7 +228,7 @@ describe("sharing: a tool as a file", () => {
     const { name, bundle } = await t.platform.shareBundle(USER, "running-log");
     assert.equal(name, "running-log.hewn.zip");
     const { files, sidecar } = unpackBundle(bundle);
-    assert.deepEqual(sidecar.tool, { id: "running-log", version: 2, hash: t.platform.registry.getVersion("running-log", 2)!.contentHash });
+    assert.deepEqual(sidecar.app, { id: "running-log", version: 2, hash: t.platform.registry.getVersion("running-log", 2)!.contentHash });
     assert.ok(files["sample/calls.json"] && files["src/index.ts"]);
     // Any version, not only the active one: v1 has no sample data.
     assert.deepEqual((await t.platform.shareCheck(USER, "running-log", 1)).blocked, { kind: "no-sample" });
@@ -260,7 +265,7 @@ describe("sharing: a tool as a file", () => {
       "tests/cases.json": bytes(JSON.stringify([{ name: "adds", operation: "add", input: {}, expect: { ok: true } }])),
       "sample/calls.json": bytes(JSON.stringify([{ operation: "add", input: {} }, { operation: "add", input: {} }])),
     };
-    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "picky", version: 1, hash: "f".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "picky", version: 1, hash: "f".repeat(64) } });
     const preview = await t.platform.stageBundle(USER, zip);
     const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Picky", sample: true })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
@@ -287,7 +292,7 @@ describe("sharing: a tool as a file", () => {
       "tests/cases.json": bytes(JSON.stringify([{ name: "adds", operation: "add", input: {}, expect: { ok: true } }])),
       "sample/calls.json": bytes(JSON.stringify([{ operation: "add", input: {} }])),
     };
-    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "sloppy", version: 1, hash: "f".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "sloppy", version: 1, hash: "f".repeat(64) } });
     const preview = await t.platform.stageBundle(USER, zip);
     const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Sloppy", sample: true })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
@@ -305,7 +310,8 @@ describe("sharing: a tool as a file", () => {
       "src/index.ts": bytes('export const operations = { "add@1": () => ({ ok: true }) };\n'),
       "tests/cases.json": bytes("[]"),
     };
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "adder", version: 3, hash: "f".repeat(64) } };
+    // A file from a Hewn before 0.5.0: its sidecar names the app under the old name `tool`, read until 0.6.0 (#996).
+    const sidecar = { format: 1, hewn: "0.4.17", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "adder", version: 3, hash: "f".repeat(64) } } as unknown as Sidecar;
     const preview = await t.platform.stageBundle(USER, packBundle(files, sidecar));
     const failed = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "My Adder", sample: true })).buildId);
     // Submitted as a new tool: no base version, builder "bundle", its source and the request kept with the build.
@@ -424,7 +430,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(other.platform.nextLabel("running-log"), "2");
     // #784 Shared on, each goes as the number its owner sees: the install as the file's v2, the fork as its v1. Activity
     // says the same, and a restore names both.
-    const sharedAs = async (version: number) => unpackBundle((await other!.platform.shareBundle(USER, "running-log", version)).bundle).sidecar.tool.version;
+    const sharedAs = async (version: number) => unpackBundle((await other!.platform.shareBundle(USER, "running-log", version)).bundle).sidecar.app.version;
     assert.equal(await sharedAs(1), 2, "the install, at the number it came with");
     assert.equal(await sharedAs(2), 1, "the fork, at its own number");
     const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
@@ -508,7 +514,7 @@ describe("sharing: a tool as a file", () => {
   });
 
   test("install refuses a tool that needs a newer Hewn, with the reason", async () => {
-    const sidecar: Sidecar = { format: 1, hewn: "9.9.9", abi: "2.10", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "future", version: 1, hash: "c".repeat(64) } };
+    const sidecar: Sidecar = { format: 1, hewn: "9.9.9", abi: "2.10", exportedAt: "2026-10-26T00:00:00Z", app: { id: "future", version: 1, hash: "c".repeat(64) } };
     const manifest = { id: "future", name: "Future Tool", purpose: "x", abi: "2.10", operations: [] };
     const zip = packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, sidecar);
     await assert.rejects(t.platform.stageBundle(USER, zip), (e: any) => /Future Tool needs Hewn ABI 2\.10; this Hewn has 2\.9\. Upgrade Hewn/.test(e.message) && e.details?.refusal === "newer");
@@ -518,13 +524,16 @@ describe("sharing: a tool as a file", () => {
   });
 
   test("a malformed manifest or sidecar is refused with the reason before anything is kept", async () => {
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "odd", version: 1, hash: "c".repeat(64) } };
+    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "odd", version: 1, hash: "c".repeat(64) } };
     const op = { name: "get", description: "x", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
     const manifest = { id: "odd", name: "Odd Tool", purpose: "x", abi: "2.0", operations: [op] };
     const noOps = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, operations: undefined })) }, sidecar);
     await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /app\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
     for (const tool of [{ id: 7, version: 1, hash: "c".repeat(64) }, { id: "Not An Id", version: 1, hash: "c".repeat(64) }, { id: "odd", version: 0, hash: "c".repeat(64) }]) {
-      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, tool } as any)), /doesn't say which app and version it is/);
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, app: tool } as any)), /doesn't say which app and version it is/);
+      // The same under the old name, in a file from a Hewn before 0.5.0 (#996).
+      const { app: _, ...old } = sidecar;
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, { ...old, tool } as any)), /doesn't say which app and version it is/);
     }
     assert.ok(!existsSync(join(t.home.root, "blobs", "bundles")), "no file kept of what was refused");
   });

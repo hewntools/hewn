@@ -253,7 +253,7 @@ try {
 
   // 6. Official Tools, under + New: every card in the shot.
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/#/new/tools`);
+  await page.goto(`${web}/#/new/apps`);
   await page.locator(".hub-card").first().waitFor();
   await page.waitForTimeout(800);
   const toolsH = await page.evaluate(() => Math.ceil(Math.max(...[...document.querySelectorAll(".hub-card")].map((el) => el.getBoundingClientRect().bottom + window.scrollY)) + 40));
@@ -289,7 +289,7 @@ try {
   await page.keyboard.press("Escape");
 
   // 8. Installing one of the Official Tools: Hewn's reading, what it will ask for, the name, sample data.
-  await page.goto(`${web}/#/new/tools/plant-log`);
+  await page.goto(`${web}/#/new/apps/plant-log`);
   await page.getByRole("button", { name: "Install" }).click();
   await page.locator("dialog[open]").getByText("Access", { exact: true }).waitFor();
   await page.waitForTimeout(400);

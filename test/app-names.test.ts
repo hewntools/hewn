@@ -101,7 +101,8 @@ describe("the manifest's names", () => {
   });
 
   test("a shared file has its manifest under one name or the other, never both", () => {
-    const sidecar = { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", tool: { id: "x", version: 1, hash: "f".repeat(64) } };
+    // About the manifest in the zip, app.json or capability.json; the sidecar is the one Hewn writes since 0.5.0 (#996).
+    const sidecar = { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", app: { id: "x", version: 1, hash: "f".repeat(64) } };
     assert.ok(unpackBundle(packBundle({ "app.json": bytes("{}") }, sidecar)).files["app.json"]);
     assert.throws(() => unpackBundle(packBundle({ "src/index.ts": bytes("") }, sidecar)), /This zip has no app\.json\./);
     assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}"), "capability.json": bytes("{}") }, sidecar)), /This app has two manifests, app\.json and capability\.json, so Hewn won't install it\. Whoever shared it can share it again with app\.json only\./);
@@ -157,7 +158,8 @@ describe("an app under the new names", () => {
   });
 
   test("installed from a shared file: staged, installed and allowed as any other", async () => {
-    const zip = packBundle(filesOf(folder("new")), { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", tool: { id: "run-feeder", version: 1, hash: "f".repeat(64) } });
+    // app.json in the zip; the sidecar as Hewn writes it since 0.5.0 (#996).
+    const zip = packBundle(filesOf(folder("new")), { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", app: { id: "run-feeder", version: 1, hash: "f".repeat(64) } });
     const staged = await t.platform.stageBundle(USER, zip);
     const b = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Run Feeder", sample: false })).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));

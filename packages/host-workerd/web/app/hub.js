@@ -312,7 +312,7 @@ async function hubToolPage(id, q) {
   );
   if (q?.get("install") === "1") {
     // Once: back on this page, or a reload, shows the page alone.
-    rewrite(`#/new/tools/${enc(id)}`);
+    rewrite(`#/new/apps/${enc(id)}`);
     if (!mine && !t.missing.length) install();
   }
 }

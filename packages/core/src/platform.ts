@@ -14,7 +14,7 @@ import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
 import { Presentation } from "./platform/presentation.ts";
-import { Data, type DataSummary } from "./platform/data.ts";
+import { Data, type DataSummary, type ExportedData } from "./platform/data.ts";
 import { Sessions } from "./platform/sessions.ts";
 import { Attachments, type AttachmentWithData } from "./platform/attachments.ts";
 import { Instructions, type Instruction } from "./platform/instructions.ts";
@@ -41,7 +41,7 @@ import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, shown
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
-export { type DataSummary } from "./platform/data.ts";
+export { type DataSummary, type ExportedData } from "./platform/data.ts";
 export { MAX_SATURATION } from "./platform/presentation.ts";
 export { type Readiness, hostOf, hostWords, resolveHosts } from "./platform/grants.ts";
 export { WEB_SESSION_MS, normalizePublicUrl } from "./platform/sessions.ts";
@@ -295,7 +295,7 @@ export class Platform {
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
   rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
-  exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
+  exportData(owner: Agent, capabilityId: string): Promise<ExportedData> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
   versionFile(owner: Agent, capabilityId: string, version: number, path: string) { return this.d.data.versionFile(owner, capabilityId, version, path); }
   startOver(owner: Agent, capabilityId: string, req: { confirm: string; sample?: boolean }) { return this.d.data.startOver(owner, capabilityId, req); }

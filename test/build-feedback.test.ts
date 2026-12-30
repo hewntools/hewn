@@ -56,6 +56,8 @@ describe("build feedback: Got what you asked for?", () => {
     const report = t.platform.buildReport(USER);
     assert.equal(report.days, 30);
     const rows = report.builds;
+    // `appId`, and `capabilityId` beside it until 0.6.0 (#996).
+    assert.ok(rows.length && rows.every((r) => r.appId === "running-log" && r.capabilityId === r.appId));
     assert.deepEqual(
       rows.map((r) => r.buildId),
       [third.buildId, fixed.buildId, broken.buildId, first.buildId],

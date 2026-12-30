@@ -53,7 +53,7 @@ With `HEWN_SCHEDULES=off`, a build that was running when the backup was made sta
 
 ## Export
 
-**Export data** in an app's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. Info › Data also has how many rows the app keeps and when it last wrote.
+**Export data** in an app's menu, or **Export** in Info › Data, downloads all its data as JSON. Or `hewn export <id> --out file.json`. The file names the app as `app`, and as `capability` too until 0.6.0. Info › Data also has how many rows the app keeps and when it last wrote.
 
 Export is your data, for you. A backup is all of Hewn, and **Share…** is the app, for someone else ([Sharing apps](sharing.md)):
 
@@ -82,6 +82,8 @@ hewn data limit                 each app's limit, and the apps with their own
 hewn data limit 250             every app's limit, in MB
 hewn data limit <id> 1000       one app's own (default: back to every app's)
 ```
+
+In the settings API (`PUT /api/settings`), the limits are `appDataLimitMB` and `appDataLimitsMB` (`{ "plant-log": 1000 }`). Their old names, `toolDataLimitMB` and `toolDataLimitsMB`, work too until 0.6.0. A change that gives one limit under both names, with different values, is refused: send the new name alone.
 
 When the disk with the Hewn home is nearly full (less than 1 GB free, or a tenth of a small disk), no app can add data: a call that would fails with "Plant Log can't save more: the disk with Hewn's data has less than 1 GB free." Reading still works, and Hewn keeps running. Free some space and apps can save again within seconds.
 

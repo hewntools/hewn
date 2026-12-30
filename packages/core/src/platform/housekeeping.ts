@@ -24,7 +24,8 @@ export const USAGE_FIRST_RUN = "usage:first-run";
 export interface UsageCounts {
   id: string;
   ageWeeks: number;
-  tools: number;
+  /** Apps it has (`tools` before 0.5.0). */
+  apps: number;
   /** Builds by who built: a builder ran it, an agent handed its files in, an install or update, a quick change (no builder). */
   builderBuilds: number;
   agentBuilds: number;
@@ -136,7 +137,7 @@ export class Housekeeping extends Domain {
     return {
       id: this.installId(),
       ageWeeks: Math.max(0, Math.floor((now - Date.parse(this.firstRun(now))) / (7 * 86_400_000))),
-      tools: m.tools.active,
+      apps: m.tools.active,
       // Builds run, finished or not, by who built: all Hewn keeps but those still waiting for another build to start.
       ...byWho,
       agents: m.agents.connected,

@@ -190,13 +190,13 @@ async function restartCycle(r: checks.RunContext): Promise<CheckResult> {
     const items: Item[] = [];
     const st0 = await r.c.control<any>("status");
     // The tools' workerd dies: the watchdog brings it back alone.
-    process.kill(st0.toolsPid, "SIGKILL");
+    process.kill(st0.appsPid, "SIGKILL");
     await until("the tools come back", async () => {
       const s = await r.c.control<any>("status");
-      return s.toolsPid && s.toolsPid !== st0.toolsPid && s.toolsRestarts > st0.toolsRestarts && !alive(st0.toolsPid);
+      return s.appsPid && s.appsPid !== st0.appsPid && s.appsRestarts > st0.appsRestarts && !alive(st0.appsPid);
     }, 30_000);
     const st1 = await r.c.control<any>("status");
-    items.push({ name: "the tools' workerd killed: restarted", status: "pass", reason: `restarts: platform ${st1.restarts}, tools ${st1.toolsRestarts}` });
+    items.push({ name: "the tools' workerd killed: restarted", status: "pass", reason: `restarts: platform ${st1.restarts}, tools ${st1.appsRestarts}` });
     // The platform's dies: it comes back, and the tools with it.
     process.kill(st1.workerdPid, "SIGKILL");
     await until("the platform comes back", async () => {
@@ -207,7 +207,7 @@ async function restartCycle(r: checks.RunContext): Promise<CheckResult> {
     const st2 = await r.c.control<any>("status");
     // The tools as they are now (a scenario may have added one), to find them all again after the start.
     const tools = (await r.c.call<any[]>("list")).length;
-    items.push({ name: "the platform's workerd killed: restarted, the tools with it", status: alive(st2.toolsPid) && st2.toolsPid !== st1.toolsPid ? "pass" : "fail", reason: `restarts: platform ${st2.restarts}, tools ${st2.toolsRestarts}` });
+    items.push({ name: "the platform's workerd killed: restarted, the tools with it", status: alive(st2.appsPid) && st2.appsPid !== st1.appsPid ? "pass" : "fail", reason: `restarts: platform ${st2.restarts}, tools ${st2.appsRestarts}` });
     // A stop by the supervisor's pid, and a start on the same home.
     const clean = await hewn!.stop();
     await sleep(500);
@@ -217,7 +217,7 @@ async function restartCycle(r: checks.RunContext): Promise<CheckResult> {
     await until("up again", () => r.c.health(), 30_000);
     const st3 = await r.c.control<any>("status");
     const list = await r.c.call<any[]>("list");
-    items.push({ name: "started again on the same copy", status: alive(st3.workerdPid) && alive(st3.toolsPid) && list.length === tools ? "pass" : "fail", reason: `restarts: platform ${st3.restarts}, tools ${st3.toolsRestarts}; ${list.length} of ${tools} tools` });
+    items.push({ name: "started again on the same copy", status: alive(st3.workerdPid) && alive(st3.appsPid) && list.length === tools ? "pass" : "fail", reason: `restarts: platform ${st3.restarts}, tools ${st3.appsRestarts}; ${list.length} of ${tools} tools` });
     return { status: worst(items.map((i) => i.status)), summary: items.map((i) => i.reason).join("; "), items };
   });
 }
