@@ -682,7 +682,7 @@ describe("web client (owner surface)", () => {
       assert.notEqual(darkImg.body, img.body, "the dark picture isn't the light one");
       assert.equal((await http("/api/hub/plant-log/image/nope", { headers: { "x-hewn-ui": "1" } })).status, 404);
       // Only the images the tool has: a path in the name reaches nothing.
-      for (const name of ["..%2F..", "..%2Fcapability.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
+      for (const name of ["..%2F..", "..%2Fapp.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
       // No Download: an Official tool is installed only through the install sheet.
       assert.equal((await api("/hub/plant-log/download")).status, 404);
       const code = await api("/hub/plant-log/code");
