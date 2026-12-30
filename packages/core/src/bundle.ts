@@ -12,7 +12,14 @@ import { checkCadence } from "./schedules.ts";
 
 export type { SampleCall };
 
-export const BUNDLE_FORMAT = 1;
+/**
+ * The newest bundle format this Hewn reads. 2: the app's manifest is app.json (Hewn 0.5.0). A Hewn before 0.5.0 reads
+ * the format before it looks for capability.json, so a file of 2 gets "shared from a newer Hewn" there, and the way to
+ * upgrade, not "This zip has no capability.json.".
+ */
+export const BUNDLE_FORMAT = 2;
+/** The format a bundle of `files` is written with: 2 with app.json, 1 with capability.json (REMOVED IN 0.6.0, with manifest-names.ts: 2 always). */
+export const bundleFormatOf = (files: Files) => (Object.hasOwn(files, MANIFEST_FILE) ? 2 : 1);
 /** A bundle (zipped) may be at most this big. */
 export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 export const SIDECAR = "hewn-bundle.json";

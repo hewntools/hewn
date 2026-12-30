@@ -10,7 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { MANIFEST_FILE, manifestPath, normaliseManifest, OLD_MANIFEST_FILE, oldNamesNote } from "../manifest-names.ts";
+import { MANIFEST_FILE, manifestPath, normaliseManifest, OLD_MANIFEST_FILE, oldNamesNote, writtenManifest } from "../manifest-names.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
@@ -1141,7 +1141,9 @@ export class Validation extends Domain {
     const installed = installedFrom(build);
     try {
       this.registry.transaction(() => {
-        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id, ownerOk });
+        // Stored as the app's files have it (either name, REMOVED IN 0.6.0 with manifest-names.ts), so a Hewn from before
+        // 0.5.0 reading the same database finds its callees; read in one shape (registry toVersion).
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest: writtenManifest(files).manifest, contentHash: code.hash, buildId: build.id, ownerOk });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
         // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
         // version is stamped from.

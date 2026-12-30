@@ -84,7 +84,7 @@ test("hewn install on a deleted tool's id names the commands: restore or purge, 
     const err = await new Promise<string>((resolve) =>
       execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, "install", SEED], { env: { ...process.env, HEWN_HOME: home } }, (_e, out, stderr) => resolve(stderr + out)),
     );
-    assert.match(err, /Running Log \(running-log\) was deleted and is kept with its data: hewn restore running-log brings it back, hewn purge running-log deletes it for good, or install this one under another name \(another id in its capability\.json\)/);
+    assert.match(err, /Running Log \(running-log\) was deleted and is kept with its data: hewn restore running-log brings it back, hewn purge running-log deletes it for good, or install this one under another name \(another id in its app\.json\)/);
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

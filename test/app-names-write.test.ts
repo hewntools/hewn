@@ -3,16 +3,20 @@
 // over by being used, when a change's workspace opens, a client packs it or it's shared (toAppNames). The move-over
 // alone changes no access and shows the person nothing of its own.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
-import { unpackBundle } from "@hewntools/core/bundle.ts";
+import { bundleFormatOf, unpackBundle } from "@hewntools/core/bundle.ts";
 import { codeFiles } from "@hewntools/core/code.ts";
 import { isWorkspaceOnly, versionFiles } from "@hewntools/core/files.ts";
 import { toAppNames } from "@hewntools/core/manifest-names.ts";
-import { editJson, editText, FIXTURES, installFrom, installSeed, onOldNames, setup } from "./helpers.ts";
+import { answerProof, editJson, editText, FIXTURES, installFrom, installSeed, onOldNames, setup } from "./helpers.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -77,13 +81,16 @@ describe("Hewn writes the app names", () => {
     return t.platform.settle((await t.platform.modify(agent, { capabilityId: "run-feeder", request: "change" })).buildId);
   };
 
-  test("a new app's workspace has app.json, no capability.json", async () => {
+  test("a new app's workspace has app.json, no capability.json, and BUILDER.md says which file the manifest is", async () => {
     let seen: string[] = [];
+    let builder = "";
     t.queue((ws) => {
       seen = ["app.json", "capability.json"].filter((f) => existsSync(join(ws, f)));
+      builder = readFileSync(join(ws, "BUILDER.md"), "utf8");
     });
     await t.platform.settle((await t.platform.create(USER, { name: "Plant log", purpose: "Log plants", requirements: "Log plants" })).buildId);
     assert.deepEqual(seen, ["app.json"]);
+    assert.match(builder.replace(/\n(?:  )?/g, " "), /The manifest in this workspace is `app\.json`: change that one, and never write a `capability\.json` beside it/);
   });
 
   test("a change opens on the app names and is stored under them; the move-over alone asks for nothing, and an agent's change in Auto Mode goes live", async () => {
@@ -180,9 +187,41 @@ describe("a widgets build of an app on the old names", () => {
 
   test("a shared file of it holds app.json; the version stored stays as it was", async () => {
     const { bundle } = await t.platform.shareBundle(USER, "ui-counter");
-    const { files } = unpackBundle(bundle);
+    const { files, sidecar } = unpackBundle(bundle);
     assert.ok(files["app.json"] && !files["capability.json"], Object.keys(files).join(", "));
+    // Format 2: a Hewn before 0.5.0 reads the format first (0.4.17's bundle.ts:352) and says it was shared from a newer Hewn.
+    assert.equal(sidecar.format, 2);
+    assert.equal(bundleFormatOf({ "capability.json": bytes("{}") }), 1);
     assert.ok((await t.platform.loadVersion("ui-counter", 1)).files["capability.json"]);
   });
 });
 
+
+test("hewn install <dir> of a folder on the old names says so once, in its own words, under the line it was installed", async () => {
+  const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-names-"));
+  const folder = mkdtempSync(join(tmpdir(), "hewn-names-"));
+  cpSync(join(FIXTURES, "run-feeder"), folder, { recursive: true });
+  onOldNames(folder);
+  const line = "it uses names from before Hewn 0.5.0, which are removed in 0.6.0: capability.json is now app.json and requires.capabilities is now requires.apps";
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ status: "promoted", capabilityId: "run-feeder", resultVersion: 1, log: ["attempt 1: validating candidate", `attempt 1: old names: ${line}`, "attempt 1: promoted to v1"] }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const out = await new Promise<string>((resolve) => execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, "install", folder], { env: { ...process.env, HEWN_HOME: home } }, (_e, stdout, stderr) => resolve(stdout + stderr)));
+    assert.equal(out, "✔ run-feeder v1\n  This folder uses names from before Hewn 0.5.0, which are removed in 0.6.0: capability.json is now app.json and requires.capabilities is now requires.apps\n");
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

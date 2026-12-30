@@ -51,12 +51,6 @@ Integration tests are in `test/`. Example tools are in `seeds/`. `scripts/smoke-
 
 `packages/core/src/platform.ts` holds `Platform`, the one object every surface calls. It never touches a filesystem, process or socket; a host gives it ports (`ports.ts`):
 
-The manifest's names (0.5.0): an app's manifest is `app.json` with `requires.apps`, and through 0.5.x also `capability.json` with `requires.capabilities`, its names before. `manifest-names.ts` is the one place that knows both:
-- A manifest is brought to one shape where it enters (`normaliseManifest`: `requires.apps`, no default `kind`), and a stored version's row where it's read (`toVersion`).
-- An app's files are never rewritten to that shape: what Hewn changes in a manifest (a stamp, a license) is written back under the file's own name and fields (`writtenManifest`).
-- What's handed out (`Platform.activeManifest`, `Discovery.get`, Try it) carries `requires.capabilities` beside `requires.apps` (`withOldNames`).
-- Everything there, and each line elsewhere marked "REMOVED IN 0.6.0", goes with 0.6.0.
-
 | Port | What | workerd host | test host |
 | --- | --- | --- | --- |
 | `Sql` | the owner's database, synchronous | DO `storage.sql` | `node:sqlite` |
@@ -100,6 +94,14 @@ The lower-level modules sit next to `platform.ts`: `registry.ts` (the owner's da
 **The Official shelf** is `seeds/` (`shelf.json`, and each tool's `.hub/` folder with its listing and card images, which never becomes part of a version). A Hewn offers an Official App's update only when the listing's `version` is past the installed one, so a change to a seed bumps it, with a `versions[]` line: `test/seed-versions.test.ts` checks every seed against the last release tag and the current candidates. The supervisor reads it (`cli/src/shelf.ts`) and serves it to workerd (`/shelf/tools`, `/shelf/image`); the npm package carries it in `dist/seeds/`. `test/e2e/shelf-shots.ts` makes the card images.
 
 Principals (`auth.ts`): `user` (the owner, from the web client or the CLI), `agent` (an MCP client), `ui` (a tool's own UI, limited to that tool), `capability` (a `ctx.call`), `schedule` and `widget`.
+
+### The manifest's names (0.5.0)
+
+An app's manifest is `app.json` with `requires.apps`, and through 0.5.x also `capability.json` with `requires.capabilities`, its names before. `manifest-names.ts` is the one place that knows both:
+- A manifest is brought to one shape where it enters (`normaliseManifest`: `requires.apps`), and a stored version's row where it's read (`toVersion`). The row itself is stored as the app's files have it, so a Hewn from before 0.5.0 reading the same database finds its callees.
+- Hewn moves an app to the new names by using it (`toAppNames`): when a change's workspace opens, when a client packs it, and when it's shared (a file of `app.json` is bundle format 2). An install keeps its files as they came. What Hewn itself changes in a manifest (a stamp, a license) is written back under the file's own name and fields (`writtenManifest`).
+- What's handed out (`Platform.activeManifest`, `Discovery.get`, Try it) carries `requires.capabilities` beside `requires.apps` (`withOldNames`), and `kind` as written.
+- Everything there, and each line elsewhere marked "REMOVED IN 0.6.0", goes with 0.6.0.
 
 ## The workerd host
 

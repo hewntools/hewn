@@ -274,8 +274,8 @@ interface CapabilityManifest {
 
   /** Lowest ABI (major.minor) the capability needs. Missing means "2.0". See Capability ABI. */
   abi?: string;
-  /** Since 2.1. Default "capability". */
-  kind?: "app" | "capability" | "connection"; // "app" since 2.9, "capability" before
+  /** Since 2.1. Default "app" ("capability" before 2.9). */
+  kind?: "app" | "capability" | "connection";
   /** Runtime profile. Default and only value "isolate". */
   runtime?: "isolate";
 

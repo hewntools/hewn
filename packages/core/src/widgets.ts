@@ -122,8 +122,11 @@ export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files
   const b = base.manifest, n = next.manifest;
   if (!n.widgets?.length) out.push('declares no widgets (add "widgets" to app.json)');
   const keys = new Set([...Object.keys(b), ...Object.keys(n)]);
+  // The default kind under its names, none, "app" and "capability" before 0.5.0, is one kind (REMOVED IN 0.6.0, manifest-names.ts).
+  const kindOf = (m: CapabilityManifest) => (m.kind === "connection" ? "connection" : "app");
+  if (kindOf(b) !== kindOf(n)) out.push('"kind" changed (a widgets build may only change widgets)');
   for (const k of keys) {
-    if (k === "widgets" || k === "abi" || k === "operations") continue;
+    if (k === "widgets" || k === "abi" || k === "operations" || k === "kind") continue;
     if (canonical((b as unknown as Record<string, unknown>)[k]) !== canonical((n as unknown as Record<string, unknown>)[k])) out.push(`"${k}" changed (a widgets build may only change widgets)`);
   }
   const used = new Set((n.widgets ?? []).map((w) => w.operation));

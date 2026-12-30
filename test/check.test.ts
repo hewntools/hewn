@@ -115,7 +115,7 @@ describe("the builder's check", () => {
     const done = await platform.settle((await platform.create(USER, { name: "UI Counter", purpose: "x", requirements: "x" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(checked!.passed, false);
-    assert.match(checked!.failures[0], /capability\.json is not valid JSON/);
+    assert.match(checked!.failures[0], /app\.json is not valid JSON/);
     assert.deepEqual(checked!.images, []);
     assert.match(checked!.text, /No screenshots: the UI wasn't rendered \(fix the failures first\)/);
     platform.close();

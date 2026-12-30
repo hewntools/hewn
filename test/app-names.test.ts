@@ -47,9 +47,8 @@ describe("the manifest's names", () => {
     const old = manifest({ requires: { hosts: ["a.example"], capabilities: calls } });
     const read = normaliseManifest(old);
     assert.deepEqual(read.requires, { hosts: ["a.example"], apps: calls });
-    assert.equal(normaliseManifest(manifest({ kind: "capability" })).kind, undefined, "the default kind isn't written, under either name");
-    assert.equal(normaliseManifest(manifest({ kind: "app" })).kind, undefined);
-    assert.equal(normaliseManifest(manifest({ kind: "connection" })).kind, "connection");
+    assert.equal(normaliseManifest(manifest({ kind: "capability" })).kind, "capability", "kind as written: what's handed out has it as the app has it");
+    assert.equal(normaliseManifest(manifest({ kind: "app" })).kind, "app");
     assert.ok("capabilities" in old.requires!, "the manifest as written is left as it was");
     const now = manifest({ requires: { apps: calls } });
     assert.equal(normaliseManifest(now), now);
@@ -88,6 +87,7 @@ describe("the manifest's names", () => {
   test("a failed build's title: no manifest is nothing usable under either name; two manifests say so", () => {
     assert.equal(explainFailure(["FAILED: app.json missing (or capability.json, its name before 0.5.0)"]).title, "The build produced nothing usable");
     assert.equal(explainFailure(["FAILED: capability.json is not valid JSON: x"]).title, "The build produced nothing usable");
+    assert.notEqual(explainFailure(["FAILED: src/webapp.json is not valid JSON: x"]).title, "The build produced nothing usable", "a whole file name only");
     assert.equal(explainFailure(["FAILED: The workspace has both app.json and capability.json, two manifests: keep app.json"]).title, "It has two manifests");
   });
 
@@ -171,6 +171,9 @@ describe("an app under the new names", () => {
     assert.deepEqual(widgetsBuildProblems({ manifest: base, files: {} }, { manifest: next, files: {} }), []);
     const other = normaliseManifest({ ...next, requires: { apps: [{ id: "running-log", operations: ["record_run@1"] }] } });
     assert.deepEqual(widgetsBuildProblems({ manifest: base, files: {} }, { manifest: other, files: {} }), ['"requires" changed (a widgets build may only change widgets)']);
+    // The default kind under its three names is one kind; a connection is another.
+    for (const [from, to] of [["capability", "app"], [undefined, "app"], ["capability", undefined]] as const) assert.deepEqual(widgetsBuildProblems({ manifest: { ...base, kind: from }, files: {} }, { manifest: { ...next, kind: to }, files: {} }), [], `${from} → ${to}`);
+    assert.deepEqual(widgetsBuildProblems({ manifest: { ...base, kind: "capability" }, files: {} }, { manifest: { ...next, kind: "connection" }, files: {} }), ['"kind" changed (a widgets build may only change widgets)']);
   });
 
   test("a folder with both manifests is refused, naming both", async () => {
@@ -185,6 +188,13 @@ describe("an app under the new names", () => {
     assert.deepEqual(t.platform.readiness("run-feeder").pendingGrants, ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]);
     // Once, in its log: nothing for the owner to fix, so no warning on its card.
     assert.deepEqual(b.log.filter((l) => l.includes("old names")), ["attempt 1: old names: it uses names from before Hewn 0.5.0, which are removed in 0.6.0: capability.json is now app.json and requires.capabilities is now requires.apps"]);
+  });
+
+  test("a version's row is stored as the app was written, so a Hewn from before finds its callees; read in one shape", async () => {
+    await install(folder("old"));
+    const raw = (v: number) => JSON.parse((t.platform.registry.db.prepare("SELECT manifest FROM capability_versions WHERE capability_id = ? AND version = ?").get("run-feeder", v) as { manifest: string }).manifest);
+    assert.deepEqual(raw(1).requires, { capabilities: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }] }, "as written");
+    assert.deepEqual(t.platform.registry.getVersion("run-feeder", 1)!.manifest.requires, { apps: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }] }, "as read");
   });
 
   test("a version stored before 0.5.0 is read under the new name", async () => {

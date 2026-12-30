@@ -122,7 +122,7 @@ describe("bundles: the zip and the scan", () => {
     assert.throws(() => readZip(writeZip({ "src/caf\u00e9.ts": one, "src/cafe\u0301.ts": one })), /the same file/);
     assert.throws(() => readZip(rawZip([{ path: "a.ts", data: one }, { path: "a.ts", data: one }])), /a\.ts is in the zip twice/);
     assert.throws(() => readZip(rawZip([{ path: "src/index.ts", data: one }, { path: "src/./index.ts", data: one }])), /"src\/\.\/index\.ts" isn't a path Hewn accepts/);
-    assert.throws(() => readZip(rawZip([{ path: "./app.json", data: one }])), /"\.\/capability\.json" isn't a path Hewn accepts/);
+    assert.throws(() => readZip(rawZip([{ path: "./app.json", data: one }])), /"\.\/app\.json" isn't a path Hewn accepts/);
     assert.throws(() => readZip(writeZip({ "src/a\nb.ts": one })), /"src\/a\\nb\.ts" isn't a path Hewn accepts/);
   });
 
@@ -132,7 +132,7 @@ describe("bundles: the zip and the scan", () => {
     const ok = unpackBundle(packBundle({ "app.json": bytes("{}") }, sidecar));
     assert.ok(!("hewn-bundle.json" in ok.files), "the sidecar isn't one of the tool's files");
     assert.throws(() => unpackBundle(writeZip({ "app.json": bytes("{}") })), /isn't a Hewn app/);
-    assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, format: 2 })), /newer Hewn \(bundle format 2/);
+    assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, format: 3 })), /newer Hewn \(bundle format 3; this Hewn reads 2\)/);
     assert.throws(() => unpackBundle(new Uint8Array(MAX_BUNDLE_BYTES + 1)), /at most 5 MB/);
   });
 
@@ -513,8 +513,8 @@ describe("sharing: a tool as a file", () => {
     const zip = packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, sidecar);
     await assert.rejects(t.platform.stageBundle(USER, zip), (e: any) => /Future Tool needs Hewn ABI 2\.10; this Hewn has 2\.9\. Upgrade Hewn/.test(e.message) && e.details?.refusal === "newer");
     // A newer bundle format is the same case: the sheet offers hewn upgrade, not "unreadable".
-    const format2 = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, abi: "2.0" })) }, { ...sidecar, format: 2 });
-    await assert.rejects(t.platform.stageBundle(USER, format2), (e: any) => /shared from a newer Hewn \(bundle format 2/.test(e.message) && e.details?.refusal === "newer");
+    const format2 = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, abi: "2.0" })) }, { ...sidecar, format: 3 });
+    await assert.rejects(t.platform.stageBundle(USER, format2), (e: any) => /shared from a newer Hewn \(bundle format 3/.test(e.message) && e.details?.refusal === "newer");
   });
 
   test("a malformed manifest or sidecar is refused with the reason before anything is kept", async () => {
@@ -522,7 +522,7 @@ describe("sharing: a tool as a file", () => {
     const op = { name: "get", description: "x", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
     const manifest = { id: "odd", name: "Odd Tool", purpose: "x", abi: "2.0", operations: [op] };
     const noOps = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, operations: undefined })) }, sidecar);
-    await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /capability\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
+    await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /app\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
     for (const tool of [{ id: 7, version: 1, hash: "c".repeat(64) }, { id: "Not An Id", version: 1, hash: "c".repeat(64) }, { id: "odd", version: 0, hash: "c".repeat(64) }]) {
       await assert.rejects(t.platform.stageBundle(USER, packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, tool } as any)), /doesn't say which app and version it is/);
     }
@@ -634,7 +634,7 @@ describe("sharing: a tool as a file", () => {
 
   test("Official Tools: owner only; an Official tool staged carries Hewn's reading and the release that made it; only its own images", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
-    for (const call of [() => t.platform.hubCards(t.claude, shelf), () => t.platform.hubDetail(t.claude, shelf, "plant-log"), () => t.platform.hubCode(t.claude, shelf, "plant-log"), () => t.platform.hubFile(t.claude, shelf, "plant-log", "app.json"), () => t.platform.hubImage(t.claude, shelf, "plant-log", "screen")]) assert.throws(call, /cannot perform owner actions/);
+    for (const call of [() => t.platform.hubCards(t.claude, shelf), () => t.platform.hubDetail(t.claude, shelf, "plant-log"), () => t.platform.hubCode(t.claude, shelf, "plant-log"), () => t.platform.hubFile(t.claude, shelf, "plant-log", "capability.json"), () => t.platform.hubImage(t.claude, shelf, "plant-log", "screen")]) assert.throws(call, /cannot perform owner actions/);
     await assert.rejects(t.platform.hubStage(t.claude, shelf, "plant-log"), /cannot perform owner actions/);
     for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "app.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Apps/);
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen"), { id: "plant-log", name: "screen" });
@@ -663,10 +663,10 @@ describe("sharing: a tool as a file", () => {
   test("Official Tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
       if (x.id !== "plant-log") return x;
-      const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
+      const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
       m.abi = "2.9";
       m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] };
-      return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
+      return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
     });
     const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "plant-log")!;
     assert.deepEqual(card.needs.tools, ["running-log"]);
@@ -684,9 +684,9 @@ describe("sharing: a tool as a file", () => {
     const calling = (operations: string[]) =>
       readShelf(seeds).tools.map((x) => {
         if (x.id !== "plant-log") return x;
-        const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
+        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
         m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations }] };
-        return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
+        return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
       });
     const effect = async (operations: string[]) => (await t.platform.hubStage(USER, calling(operations), "plant-log")).asks.tools[0]!.effect;
     if (!(await t.platform.hubStage(USER, calling(["list_runs@1"]), "plant-log")).asks.tools[0]!.installed) await installFrom(t.platform, join(seeds, "running-log"));

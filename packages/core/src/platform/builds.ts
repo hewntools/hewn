@@ -2742,7 +2742,7 @@ export class Builds extends Domain {
    */
   private builderText(kind: BuildKind, id: string, request: string, context?: BuildContext): string {
     const instructions = ownerInstructionsNote(context?.ownerInstructions);
-    const parts = [`# Build: ${kind} \`${id}\``, READ_BRIEF, `${request}${ownersWordsNote(context?.conversation)}`, instructions, this.catalogForBuilder(id), READ_BRIEF_NOW];
+    const parts = [`# Build: ${kind} \`${id}\``, READ_BRIEF, MANIFEST_NOTE, `${request}${ownersWordsNote(context?.conversation)}`, instructions, this.catalogForBuilder(id), READ_BRIEF_NOW];
     return shortLines(`${parts.flatMap((p) => p?.trim() || []).join("\n\n")}\n`);
   }
 
@@ -3435,6 +3435,8 @@ export function cssForBuilders(css: string): string {
 const READ_BRIEF =
   "**Read `BRIEF.md` in your workspace, all of it, before you write anything** (in parts, if your reader cuts it short): it is the implementation contract, how to build for Hewn. This file is the request.";
 const READ_BRIEF_NOW = "Now read `BRIEF.md`, all of it, before you write anything.";
+/** BUILDER.md's line on the workspace's manifest: app.json, never a second one under its old name (manifest-names.ts). */
+const MANIFEST_NOTE = "The manifest in this workspace is `app.json`: change that one, and never write a `capability.json` beside it (its name before Hewn 0.5.0): a workspace with both fails.";
 
 /**
  * BRIEF.md: the brief (spec/builder-brief.md, or a bench arm's), how to build for Hewn, in a file of

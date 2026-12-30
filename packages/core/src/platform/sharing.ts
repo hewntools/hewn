@@ -8,7 +8,7 @@
 // link serves (the token is the authority there).
 import { localOf } from "../local.ts";
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
+import { BundleError, bundleFormatOf, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -491,7 +491,7 @@ export class Sharing extends Domain {
     const file = license.id === NO_LICENSE ? lines || undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (original ? lines || undefined : undefined));
     // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
     if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
-    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
+    const sidecar: Sidecar = { format: bundleFormatOf(files), hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
 
@@ -834,7 +834,7 @@ export class Sharing extends Domain {
   /** An Official tool as a bundle: its files, and Hewn's reading in the sidecar; made by this release. */
   private hubBundle(t: ShelfTool): Uint8Array {
     const m = manifestOf(t.files);
-    return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
+    return packBundle(t.files, { format: bundleFormatOf(t.files), hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
   }
 
   /**

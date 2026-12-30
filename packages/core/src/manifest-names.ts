@@ -3,21 +3,30 @@
 // app.json), `requires.capabilities` (now `requires.apps`), the kind "capability" (now "app", the default) and the grant
 // "capability:<id>/<op>" an owner gives (now "app:…"). Hewn reads both names through 0.5.x and refuses a folder or a
 // manifest that has both. A manifest is brought to one shape where it enters (normaliseManifest), a stored one where its
-// row is read; an app's files are never rewritten to it.
+// row is read; a version's row is stored as the app's files have it. Hewn moves an app to the new names by using it
+// (toAppNames): a change, a client's pack, a share.
 //
 // REMOVED IN 0.6.0 (ABI 3.0): this file goes, `manifestPath` becomes "app.json or nothing", `normaliseManifest` goes with
-// its callers' calls (0.6.0's upgrade step moves stored manifests and grants to the new names), and so do the lines
-// marked "REMOVED IN 0.6.0" elsewhere:
-// - manifest.ts: the both-fields check in validateManifest
-// - bundle.ts: unpackBundle's both-files check
-// - platform.ts activeManifest, discovery.ts get, trying.ts manifest: withOldNames on what's handed out
-// - platform/grants.ts and platform/builds.ts approveNow: grantAsKept on a grant the owner gives
-// - platform/validation.ts: the old-names note (OLD_NAMES_STEP, and its part in a check's text)
-// - failure.ts: the both-files title and requires.capabilities in a failure's words
-// - cli/src/intake.ts: requires.capabilities in a shared file's reading; cli/src/cli.ts: the old-names line on install
-// - files.ts: OTHER_TOOLS.md in WORKSPACE_ONLY; code.ts: namedAsFiles; host-workerd surface/ui.ts: capabilityId beside
-//   appId in a page's api/invoke
-// - toAppNames and its callers (builds.ts: a change's workspace and a client's pack; sharing.ts: a shared file)
+// its callers' calls (0.6.0's upgrade step moves stored manifests and grants to the new names), and so do these, each
+// marked "REMOVED IN 0.6.0" or calling something here:
+// - core manifest.ts: the both-fields check in validateManifest; the "kind" ABI row's exemption for "app"; requiredApps
+//   in the ABI rows and in stampSource
+// - core bundle.ts: unpackBundle's both-files check; bundleFormatOf (format 2 always, then)
+// - core platform.ts activeManifest, platform/discovery.ts get, platform/trying.ts manifest: withOldNames
+// - core platform/grants.ts (approve, decline, revoke) and platform/builds.ts approveNow: grantAsKept; grants.ts
+//   optionalGrants and wantedGrants: requiredApps
+// - core platform/validation.ts: the old-names note (OLD_NAMES_STEP, its part in a check's text), "(or capability.json,
+//   its name before 0.5.0)" when there's no manifest, and the row stored as written (insertVersion)
+// - core platform/builds.ts: glyphOf's OLD_MANIFEST_FILE fallback, "(or capability.json …)" in manifestIn; toAppNames in
+//   manifestOnlyModify, filesOnlyModify, openWorkspace and packFiles; MANIFEST_NOTE in BUILDER.md
+// - core platform/submissions.ts: "(or capability.json …)" in newToolId; platform/sharing.ts: toAppNames in shareFiles
+// - core failure.ts: the both-files title and requires.capabilities in a failure's words
+// - core widgets.ts: the default kind under its three names in widgetsBuildProblems
+// - core files.ts: OTHER_TOOLS.md in WORKSPACE_ONLY; core code.ts: namedAsFiles
+// - cli workbench.ts: "(or capability.json …)" in the copy builder; cli cli.ts: the old-names line on install and the
+//   manifest's name in the archived-id message; cli intake.ts: requires.capabilities in a shared file's reading and the
+//   manifest's name in the code reading's prompt
+// - host-workerd surface/ui.ts: capabilityId beside appId in a page's api/invoke
 import { MANIFEST_FILE, OLD_MANIFEST_FILE } from "@hewntools/spec/manifest.ts";
 import type { AppManifest } from "@hewntools/spec/manifest.ts";
 import { PlatformError } from "./errors.ts";
@@ -46,24 +55,17 @@ export function manifestPath(has: ((path: string) => boolean) | Record<string, u
 export const isManifestPath = (path: string) => (MANIFEST_FILES as readonly string[]).includes(path);
 
 /**
- * The manifest as the rest of Hewn reads it: what `requires.capabilities` lists is in `requires.apps`, and the default
- * kind ("app", or "capability" before) isn't written, so two versions that differ only in names compare the same (a
- * widgets build). A copy when it changes anything; the same object otherwise. A manifest with both fields keeps them:
- * validation refuses it (BOTH_FIELDS), and nothing past validation has one.
+ * The manifest as the rest of Hewn reads it: what `requires.capabilities` lists is in `requires.apps`. A copy when it
+ * moves anything; the same object otherwise. `kind` stays as written, so what's handed out has it as the app has it
+ * (the default kind under its names is one kind where it's compared: widgetsBuildProblems). A manifest with both fields
+ * keeps them: validation refuses it (BOTH_FIELDS), and nothing past validation has one.
  */
 export function normaliseManifest<T extends AppManifest | undefined | null>(m: T): T {
   if (!m || typeof m !== "object") return m;
-  let out: AppManifest = m;
-  if (out.kind === "app" || out.kind === "capability") {
-    const { kind: _, ...rest } = out;
-    out = rest as AppManifest;
-  }
-  const req = out.requires;
-  if (req && typeof req === "object" && "capabilities" in req && !("apps" in req)) {
-    const { capabilities, ...rest } = req;
-    out = { ...out, requires: { ...rest, apps: capabilities } };
-  }
-  return out as T;
+  const req = m.requires;
+  if (!req || typeof req !== "object" || !("capabilities" in req) || "apps" in req) return m;
+  const { capabilities, ...rest } = req;
+  return { ...m, requires: { ...rest, apps: capabilities } } as T;
 }
 
 /** The apps a manifest calls, under either name: for a manifest as written (validation, stamping), before it's normalised. */

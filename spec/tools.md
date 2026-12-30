@@ -26,7 +26,7 @@ A card widget has no file of its own: it is declared in the manifest and backed 
 
 ## The manifest
 
-`app.json` is the tool's public, machine-readable description. The host validates it before it installs or promotes any version. Its full shape is [`schemas/app.schema.json`](schemas/app.schema.json) and the `CapabilityManifest` type in [`src/manifest.ts`](src/manifest.ts).
+`app.json` is the tool's public, machine-readable description. The host validates it before it installs or promotes any version. Its full shape is [`schemas/app.schema.json`](schemas/app.schema.json) and the `AppManifest` type in [`src/manifest.ts`](src/manifest.ts) (`capability.schema.json` and `CapabilityManifest` before 2.9).
 
 Since 2.9 the manifest has new names:
 - The file is `app.json`, `capability.json` before.
@@ -43,7 +43,7 @@ Hewn reads the old names through 0.5.x, and ABI 3.0 removes them. A folder with 
 | `purpose` | yes | 2.0 | Why it exists, in a sentence or two. Agents use it to decide when the tool is relevant. |
 | `description` | no | 2.0 | Longer description. |
 | `abi` | no | 2.0 | Lowest ABI it needs, `major.minor`. Missing means `"2.0"`. |
-| `kind` | no | 2.1 | `"capability"` (default; `"app"` since 2.9) or `"connection"`. See [Connections](#connections-since-21). |
+| `kind` | no | 2.1 | `"app"` (the default; `"capability"` before 2.9) or `"connection"`. See [Connections](#connections-since-21). |
 | `config` | no | 2.1 | Non-secret settings the owner fills in: `[{ name, description, suggested? }]` (`suggested` since 2.6). See [Config](#config-since-21). |
 | `runtime` | no | 2.0 | Leave it out. The only profile is `"isolate"`. |
 | `hue` | no | 2.0 | Tile colour for the icon: an OKLCH hue, integer 0–359. |
