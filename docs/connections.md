@@ -23,7 +23,7 @@ To let an app use your account with a service, mention the service when you ask 
 
 Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-An agent you let make new apps can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
+An agent you let make new apps can make a connection too. While it waits for [your approval](building-apps.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
@@ -284,7 +284,7 @@ The page's head shows the connection's health, with a link to the service's site
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection waits for [your approval](building-tools.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new key or setting, or the connection has HITL operations: that waits for you.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-a-tool)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new key or setting, or the connection has HITL operations: that waits for you.
 
 ## From the terminal
 

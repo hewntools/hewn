@@ -455,7 +455,7 @@ Sample data shows the app in use: on install, on Start over, when shared and in 
 
 Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. There `ctx.call` to another app fails with `code` `"not_allowed"`: catch it and show what it would fetch as not there yet ("Not fetched yet"), not as an error or nothing. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots.
 
-**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/tools.md`).
+**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/apps.md`).
 
 ### Check your work: `capabilities_check`
 

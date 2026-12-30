@@ -95,7 +95,7 @@ export const operations = {
       const { books } = await ctx.call("reading-list", "list_books@1", {});
       return { runs: runs.length, books: books.length };
     } catch (e) {
-      // As spec/tools.md shows: only not_allowed and not_installed are left out; anything else fails.
+      // As spec/apps.md shows: only not_allowed and not_installed are left out; anything else fails.
       if (e.code !== "not_allowed" && e.code !== "not_installed") throw e;
       return { runs: runs.length, books: null, code: e.code, why: e.message };
     }

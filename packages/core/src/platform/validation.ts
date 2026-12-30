@@ -423,7 +423,7 @@ export class Validation extends Domain {
             break;
           }
         }
-        // From 2.9 the owner can remove what sample data wrote (spec/tools.md, Removing sample data): a built tool whose
+        // From 2.9 the owner can remove what sample data wrote (spec/apps.md, Removing sample data): a built tool whose
         // sample data adds rows marks them. One whose sample data only reads, or only changes rows its migrations
         // wrote, needs nothing. The rule is the code's:
         // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
@@ -1279,7 +1279,7 @@ export class Validation extends Domain {
       sample && abiAtLeast(manifest, "2.9") ? { ...target, caller: { kind: target.caller?.kind ?? "test", id: target.caller?.id ?? "sample", sample: true } } : target,
       { capabilityId: manifest.id, operation: c.operation, operationVersion: c.version, input: c.input ?? {} },
       // Nothing is granted, so a call to another tool fails as any call before the owner's Allow does: `not_allowed`,
-      // which a tool can read to show "not yet" rather than an error (spec/tools.md, Sample data).
+      // which a tool can read to show "not yet" rather than an error (spec/apps.md, Sample data).
       async (call) => {
         throw new PlatformError("not_allowed", `sample data can't call other apps (${call.capabilityId})`);
       },

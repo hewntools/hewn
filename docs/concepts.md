@@ -36,7 +36,7 @@ An **app** is one small piece of software of your own: a Running Log, a Reading 
   ![Reading List's page: two books being read, with how far along each is and the page to update, and 2026 on the shelf, the six books finished this year as spines by month](images/tool-screen.png)
 
 
-Apps are **versioned**. Each change is a new version, tested before it becomes active. Your data stays and is migrated forward, and you can go back to an earlier version. Operation contracts are versioned too (`list_runs@1`): a breaking change adds `list_runs@2` next to it, so whatever relied on `@1` keeps working. See [Versions](building-tools.md#versions), and [Writing apps](capabilities.md) for an app's code.
+Apps are **versioned**. Each change is a new version, tested before it becomes active. Your data stays and is migrated forward, and you can go back to an earlier version. Operation contracts are versioned too (`list_runs@1`): a breaking change adds `list_runs@2` next to it, so whatever relied on `@1` keeps working. See [Versions](building-apps.md#versions), and [Writing apps](writing-apps.md) for an app's code.
 
 ## Agents
 
@@ -54,7 +54,7 @@ See [Connecting agents](agents.md).
 
 Two jobs in Hewn use AI (Settings › AI):
 
-- **Builds apps:** an agent talks your request through with you, proposes a **[spec](building-tools.md#asking-hewns-builder)** of what to build, and once you press **Build 1 app**, writes the app in a sandbox.
+- **Builds apps:** an agent talks your request through with you, proposes a **[spec](building-apps.md#asking-hewns-builder)** of what to build, and once you press **Build 1 app**, writes the app in a sandbox.
 
   It runs Claude Code, Codex or OpenCode on your machine, on however it's signed in: a subscription, an API key, a cloud provider such as Amazon Bedrock or Google Vertex AI, or (OpenCode) a local model server. There are no fees on top. You choose its model and effort, as in [Choosing the model](models.md#building-tools).
 - **Thinks inside apps:** apps that need a model call one through Hewn, with a secret of your own and a monthly budget. See [Models](models.md).
@@ -63,7 +63,7 @@ Underneath, the **intake** talks a request through (quick, writes nothing) and t
 
 ## Builds
 
-An app is written by an agent: the one you work in, [writing it itself](building-tools.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, it's [checked](building-tools.md#the-build):
+An app is written by an agent: the one you work in, [writing it itself](building-apps.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, it's [checked](building-apps.md#the-build):
 - the manifest and contracts
 - a scan for secrets
 - its npm packages' advisories
@@ -72,11 +72,11 @@ An app is written by an agent: the one you work in, [writing it itself](building
 - unusual inputs to every operation
 - its page, on a desktop and a phone
 
-A new app with a page from Hewn's builder also gets a [second look](building-tools.md#the-build) at its design.
+A new app with a page from Hewn's builder also gets a [second look](building-apps.md#the-build) at its design.
 
-What you ask for goes live after the checks. A new app or a change from an **agent** waits for [your approval](building-tools.md#your-approval) (the Inbox, or `hewn review`). On its card, **Try it** opens its page on sample data, and an app the agent wrote itself comes with your builder's reading of its code. [The build](building-tools.md#the-build) has a table of who gets what.
+What you ask for goes live after the checks. A new app or a change from an **agent** waits for [your approval](building-apps.md#your-approval) (the Inbox, or `hewn review`). On its card, **Try it** opens its page on sample data, and an app the agent wrote itself comes with your builder's reading of its code. [The build](building-apps.md#the-build) has a table of who gets what.
 
-Either way, an app reaches nothing new until you approve its [grants](#grants). If a build fails, you see why, and the builder can fix it. See [Building apps](building-tools.md).
+Either way, an app reaches nothing new until you approve its [grants](#grants). If a build fails, you see why, and the builder can fix it. See [Building apps](building-apps.md).
 
 ## Grants
 

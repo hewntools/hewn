@@ -21,7 +21,7 @@ const PAGES: DocPage[] = [
     name: "docs/garden.md",
     text: "# Garden\n\nIntro about the garden.\n\n## Watering\n\nWater the plants every morning. Watering in the evening works too.\n\n### Rain\n\nSkip it when it rains.\n\n## Compost\n\n```sh\n# not a heading: a shell comment about watering\n```\n\nKitchen scraps go in the compost. Plants like compost.\n",
   },
-  { name: "spec/tools.md", text: "# Writing a tool\n\n## Widgets (since 2.3)\n\nA widget is a card. Its sizes: small, medium, large.\n\n## Grants\n\nThe owner approves each grant: hosts, secrets, plants.\n" },
+  { name: "spec/apps.md", text: "# Writing a tool\n\n## Widgets (since 2.3)\n\nA widget is a card. Its sizes: small, medium, large.\n\n## Grants\n\nThe owner approves each grant: hosts, secrets, plants.\n" },
 ];
 
 describe("docs: the pages", () => {
@@ -81,8 +81,8 @@ describe("docs: sections and search", () => {
 
   test("pages by forgiving names; one section with the ones under it", () => {
     assert.equal(findPage(PAGES, "garden")?.name, "docs/garden.md");
-    assert.equal(findPage(PAGES, "../spec/tools.md")?.name, "spec/tools.md");
-    assert.equal(findPage(PAGES, "tools.md")?.name, "spec/tools.md", "the one page of that name");
+    assert.equal(findPage(PAGES, "../spec/apps.md")?.name, "spec/apps.md");
+    assert.equal(findPage(PAGES, "apps.md")?.name, "spec/apps.md", "the one page of that name");
     assert.equal(findPage(PAGES, "nope"), undefined);
     assert.match(sectionText(PAGES[0], "watering")!.text, /^## Watering[^]*### Rain\n\nSkip it when it rains\.$/);
     assert.deepEqual(sectionText(PAGES[1], "Widgets (since 2.3)"), sectionText(PAGES[1], "widgets-since-23"));
@@ -133,16 +133,16 @@ describe("docs: hewn_docs", () => {
     assert.match(list, /docs\/garden\.md: Garden\n  Watering · Compost/);
     const found = docsText(PAGES, { query: "widget sizes" });
     assert.match(found, /best match "widget sizes"/);
-    assert.match(found, /--- spec\/tools\.md#widgets-since-23 \(Writing a tool › Widgets \(since 2\.3\)\) ---\n## Widgets \(since 2\.3\)\n\nA widget is a card/);
-    assert.match(docsText(PAGES, { query: "xyzzy" }), /^Nothing in Hewn's docs matches "xyzzy"\. Try other words, or read a page: docs\/garden\.md, spec\/tools\.md\.$/);
-    assert.equal(docsText(PAGES, { page: "spec/tools.md" }), `spec/tools.md\n\n${PAGES[1].text.trim()}`);
+    assert.match(found, /--- spec\/apps\.md#widgets-since-23 \(Writing a tool › Widgets \(since 2\.3\)\) ---\n## Widgets \(since 2\.3\)\n\nA widget is a card/);
+    assert.match(docsText(PAGES, { query: "xyzzy" }), /^Nothing in Hewn's docs matches "xyzzy"\. Try other words, or read a page: docs\/garden\.md, spec\/apps\.md\.$/);
+    assert.equal(docsText(PAGES, { page: "spec/apps.md" }), `spec/apps.md\n\n${PAGES[1].text.trim()}`);
     assert.match(docsText(PAGES, { page: "garden#watering" }), /^docs\/garden\.md#watering\n\n## Watering[^]*### Rain/);
-    assert.match(docsText(PAGES, { page: "spec/tools.md#Widgets" }), /^spec\/tools\.md#widgets-since-23\n/);
+    assert.match(docsText(PAGES, { page: "spec/apps.md#Widgets" }), /^spec\/apps\.md#widgets-since-23\n/);
     // Both: search that page only, or that section.
-    assert.doesNotMatch(docsText(PAGES, { page: "spec/tools.md", query: "plants" }), /garden/);
+    assert.doesNotMatch(docsText(PAGES, { page: "spec/apps.md", query: "plants" }), /garden/);
     assert.match(docsText(PAGES, { page: "garden#watering", query: "rain" }), /--- docs\/garden\.md#rain /);
     assert.match(docsText(PAGES, { page: "garden#compost", query: "rain" }), /^Nothing in Hewn's docs \(garden#compost\) matches "rain"/);
-    assert.throws(() => docsText(PAGES, { page: "nope.md" }), (e: any) => e.code === "not_found" && /The pages: docs\/garden\.md, spec\/tools\.md/.test(e.message));
+    assert.throws(() => docsText(PAGES, { page: "nope.md" }), (e: any) => e.code === "not_found" && /The pages: docs\/garden\.md, spec\/apps\.md/.test(e.message));
     assert.throws(() => docsText(PAGES, { page: "garden#pruning" }), (e: any) => e.code === "not_found" && /Its sections: #watering, #rain, #compost/.test(e.message));
     assert.throws(() => docsText([], {}), (e: any) => e.code === "not_found");
   });

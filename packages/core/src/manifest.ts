@@ -367,7 +367,7 @@ function sampleDataErrors(m: CapabilityManifest): string[] {
   return errors;
 }
 
-/** The rules of the connection kind (spec/tools.md, "Connections"). */
+/** The rules of the connection kind (spec/apps.md, "Connections"). */
 function kindErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const config = new Set((m.config ?? []).map((c) => c.name));
@@ -412,7 +412,7 @@ const RESTRICTIONS = ["pattern", "format", "const", "multipleOf", "uniqueItems"]
 const OPAQUE = ["oneOf", "anyOf", "allOf", "not", "if", "then", "else", "$ref", "patternProperties", "propertyNames", "contains", "prefixItems", "dependentRequired", "dependentSchemas"];
 
 /**
- * Compatibility check between two schemas of the same operation contract (spec/tools.md,
+ * Compatibility check between two schemas of the same operation contract (spec/apps.md,
  * "Operations"): input must accept everything it accepted before; output must keep every
  * guarantee. Constraints are compared (a tighter input or a looser output breaks); composite
  * keywords (oneOf, $ref, …) aren't compared, so any change to one counts as breaking.

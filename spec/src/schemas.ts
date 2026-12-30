@@ -2,7 +2,7 @@
 // JSON Schemas for a tool's capability.json and tests/cases.json. These objects are the source;
 // ../schemas/*.json are generated from them (npm run spec:schemas) and published with the spec.
 // Rules a schema can't express (a feature used below its declared ABI, duplicate operations,
-// requires.model's tier-or-model) are described in capability-model.md and checked by the host.
+// requires.model's tier-or-model) are described in app-model.md and checked by the host.
 import { MODEL_TIERS, RUNTIME_PROFILES, SECRET_SUGGESTIONS, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
 
 export const MANIFEST_SCHEMA: JSONSchema = {

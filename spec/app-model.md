@@ -2,7 +2,7 @@
 
 This document defines Hewn's domain concepts and the invariants between them. It is meant to be more stable than any database schema, repository layout or host implementation.
 
-A **Capability** is what the rest of the spec, and Hewn's interface, call a **tool**. This document keeps the formal name. For the practical side, see [Writing a tool](tools.md) and [Connecting an agent](agents.md).
+A **Capability** is what the rest of the spec, and Hewn's interface, call a **tool**. This document keeps the formal name. For the practical side, see [Writing a tool](apps.md) and [Connecting an agent](agents.md).
 
 [ABI](README.md#versions) 2.9 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [Capability ABI](#capability-abi).
 
@@ -261,7 +261,7 @@ The authorization representation may later use a relationship-based engine, but 
 
 ## Capability Manifest
 
-The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing a tool](tools.md#the-manifest) explains each field.
+The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing a tool](apps.md#the-manifest) explains each field.
 
 ```ts
 interface CapabilityManifest {
@@ -329,7 +329,7 @@ interface OperationManifest {
 
 - An operation is addressed as `name@version`. Each `name@version` appears once.
 - Schemas are JSON Schema 2020-12. Inputs and outputs are validated on every call.
-- A published `name@version` doesn't break: a new version of the capability must accept every input the old one accepted and keep every output guarantee, and keep its `sideEffect`. A breaking change is a new `name@N+1` next to the old one. The checks a host applies are listed in [Writing a tool](tools.md#changing-a-published-operation).
+- A published `name@version` doesn't break: a new version of the capability must accept every input the old one accepted and keep every output guarantee, and keep its `sideEffect`. A breaking change is a new `name@N+1` next to the old one. The checks a host applies are listed in [Writing a tool](apps.md#changing-a-published-operation).
 - A deprecated operation (since 2.1) may be removed later, once nothing the platform knows of (active capabilities, schedules) uses it.
 
 ### `requires`
@@ -343,7 +343,7 @@ interface OperationManifest {
 
     A link shows on its words with ↗, and its host after them, whatever manifest it comes from.
   - `afterSave` (since 2.9): one sentence under the paste box, for what's left to do once the secret is saved.
-- **`capabilities`**: other capabilities' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that capability is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the capability is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how a tool catches them](tools.md)). Once that capability is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
+- **`capabilities`**: other capabilities' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that capability is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the capability is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how a tool catches them](apps.md)). Once that capability is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
 - **`model`** (since 2.2): a model the platform runs for it through `ctx.model.generate`. Exactly one of `tier` (`light` | `standard` | `strong` | `max`, mapped to a model by the owner) or `model` (pinned `<provider>/<model-id>`, provider `anthropic` | `openai` | `openrouter`). `input` lists what prompts carry (`text`, `image`).
 
 ```ts
@@ -382,13 +382,13 @@ interface WidgetManifest {
 }
 ```
 
-The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing a tool](tools.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; for such a card widget, capability code ships no widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the capability's own operations as an ordinary call by whoever pressed it.
+The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing a tool](apps.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; for such a card widget, capability code ships no widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the capability's own operations as an ordinary call by whoever pressed it.
 
-**A widget the capability draws** (since 2.8) declares a `layout`: a file under `ui/widgets/` with the widget's CSS and a `<template data-size="…">` for each size it offers. Its operation returns an object, and the platform fills the layout with it: `{{name}}` is a value as escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows for an empty one. The platform shows the filled markup in a sandboxed frame on an origin of its own, where only the platform's script runs: it copies an allow-list of elements and attributes, so no script the capability wrote runs in a widget, and nothing in it loads from an outside address. The object's `text` is the widget in plain words, which is what an agent's chat shows. A version whose layout is missing, lacks an offered size, puts data where it wouldn't stay text, or can't be filled by its test cases fails validation. [Writing a tool](tools.md#a-widget-the-tool-draws-since-28) has the rules in full.
+**A widget the capability draws** (since 2.8) declares a `layout`: a file under `ui/widgets/` with the widget's CSS and a `<template data-size="…">` for each size it offers. Its operation returns an object, and the platform fills the layout with it: `{{name}}` is a value as escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows for an empty one. The platform shows the filled markup in a sandboxed frame on an origin of its own, where only the platform's script runs: it copies an allow-list of elements and attributes, so no script the capability wrote runs in a widget, and nothing in it loads from an outside address. The object's `text` is the widget in plain words, which is what an agent's chat shows. A version whose layout is missing, lacks an offered size, puts data where it wouldn't stay text, or can't be filled by its test cases fails validation. [Writing a tool](apps.md#a-widget-the-tool-draws-since-28) has the rules in full.
 
 ## Capability ABI
 
-The Capability ABI is what a capability's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.9. [Writing a tool](tools.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
+The Capability ABI is what a capability's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.9. [Writing a tool](apps.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
 
 ### Versions
 

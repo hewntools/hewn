@@ -1,8 +1,8 @@
 # Writing a tool
 
-A tool is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other tools use it only through its operations. In the manifest, the API and the types, a tool is called a **[capability](capability-model.md#capability)**; this document says "tool".
+A tool is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other tools use it only through its operations. In the manifest, the API and the types, a tool is called a **[capability](app-model.md#capability)**; this document says "tool".
 
-This page is for writing one by hand. On Hewn, a builder agent usually writes tools from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`capability-model.md`](capability-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
+This page is for writing one by hand. On Hewn, a builder agent usually writes tools from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`app-model.md`](app-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
 
 Everything here is [ABI](README.md#versions) 2.9. Anything added after 2.0 is marked with the version that added it ("since 2.1"); a tool may use it only if its manifest declares at least that version.
 
@@ -120,7 +120,7 @@ A published `name@version` is a contract. A new version of the tool must accept 
 - changes any composite keyword at all (`oneOf`, `anyOf`, `allOf`, `not`, `if`/`then`/`else`, `$ref`, `patternProperties`, a schema for `additionalProperties`): these aren't compared, so any change counts as breaking,
 - changes `sideEffect`.
 
-Adding an optional input property, a new output property, or loosening an input constraint is compatible: keep the version. Descriptions don't matter. Anything else is a new contract: add `name@2` next to `name@1`. The exact rules are `breakingChanges` in the host; [`capability-model.md`](capability-model.md#operation-contract) states the invariant.
+Adding an optional input property, a new output property, or loosening an input constraint is compatible: keep the version. Descriptions don't matter. Anything else is a new contract: add `name@2` next to `name@1`. The exact rules are `breakingChanges` in the host; [`app-model.md`](app-model.md#operation-contract) states the invariant.
 
 A connection stays a connection: a new version can't drop `"kind": "connection"`.
 

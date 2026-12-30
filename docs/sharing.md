@@ -4,7 +4,7 @@ An app you made can travel as a file or a link: you share it, someone installs i
 
 ## What travels and what never does
 
-A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-tools.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file that says which app and version it is, and the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
+A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-apps.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file that says which app and version it is, and the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
 
 **Hewn never puts in it** your data, secrets, settings, conversations with the builder, logs, or anything that says whose Hewn it came from. The code is what your builder wrote, though, and a value can end up in it (a secret pasted into a request, an address in a test), so Share… checks it first.
 
@@ -25,7 +25,7 @@ Two things stop a share (a file and a link alike):
 - **One of your own secrets is in the code, or anything shaped like one:** a secret you gave any of your apps, a model provider's secret, or something like `sk-…`, a GitHub, Slack or AWS token, a JWT or a private key (no Hewn would install it). Share… lists each by file and line, and **Change…** asks the builder to take them all out. Share again once the new version is live.
 - **No sample data.** **Ask builder** adds it, or **Write it yourself**. A [connection](connections.md) shares without it; its sign-in never travels.
 
-From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it. `--version N` counts versions the way [`hewn rollback`](building-tools.md#from-the-terminal) does, from v1 at the install, so it can differ from the chip: the first line names both.
+From the terminal: `hewn share <id> [--version N] [--out file]` prints the same findings and writes the file unless something stops it. `--version N` counts versions the way [`hewn rollback`](building-apps.md#from-the-terminal) does, from v1 at the install, so it can differ from the chip: the first line names both.
 
 ![Share Running Log: a version picker, its contents (its sample data, always included), its license (MIT, with the copyright line and a field for your name), Download and Link, and one link that works for 7 more days with Revoke](images/share.png)
 
@@ -70,7 +70,7 @@ A link's code is 192 random bits, so it can't be guessed, and search engines are
 
 Sample data (`sample/calls.json`) is a list of calls to an app's operations that fill an empty app with made-up entries. Whoever installs your app can start with it instead of an empty page, and screenshots show it (each build's, and Official Apps' cards).
 
-Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no secrets, settings, network, other apps or model. The format is in [the app spec](../spec/tools.md#sample-data-since-25).
+Builders write it with a new app and keep it working through changes. For an older app, **Ask builder** in Share… adds some, or **Write it yourself** opens an editor with each operation's inputs beside it. Saving makes a new version, live only if every call runs without error on an empty app, with no secrets, settings, network, other apps or model. The format is in [the app spec](../spec/apps.md#sample-data-since-25).
 
 If the sample data stops at a call, the app starts empty, on an install as on Start over. The install's page says "The sample data didn't go in." with **Ask builder to fix**, which puts the call and its error in the Change box.
 
@@ -98,7 +98,7 @@ Then one sheet shows:
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The app's id comes from the name.
 - **Start with sample data**, when it has some. It starts unticked: tick it to try the app on its examples first.
 
-Installing runs the app's own tests, as for any build, but no builder: the code is the file's, checked as an app [an agent writes itself](building-tools.md#tools-an-agent-writes-itself) is. Then the app opens and asks for what it needs.
+Installing runs the app's own tests, as for any build, but no builder: the code is the file's, checked as an app [an agent writes itself](building-apps.md#tools-an-agent-writes-itself) is. Then the app opens and asks for what it needs.
 
 Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any app; nothing pulls updates from where it came.
 
@@ -139,7 +139,7 @@ Info › Data › **Remove sample data** deletes the sample entries an app start
   - [Start over](#start-over) with **Install sample data** puts the sample data in again, marked.
   - Start over also deletes the entries you added, so use it only if you want those gone too.
 - Agents can do the same through the `remove_sample_data` operation of the app. How many entries went is in Activity.
-- Every Official App but Get started and the connections has sample data. An app you build gets it from its builder, with [the sample data](../spec/tools.md#removing-sample-data-since-29).
+- Every Official App but Get started and the connections has sample data. An app you build gets it from its builder, with [the sample data](../spec/apps.md#removing-sample-data-since-29).
 
 ## Start over
 

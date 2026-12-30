@@ -126,11 +126,11 @@ Start a new session in Claude Code, Codex or OpenCode, and ask:
 
 > Make me a reading list in Hewn.
 
-The agent builds it, writing it itself or asking Hewn's builder, and it's checked. An app an agent makes waits for you (unless you put the agent in [Auto Mode](building-tools.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
+The agent builds it, writing it itself or asking Hewn's builder, and it's checked. An app an agent makes waits for you (unless you put the agent in [Auto Mode](building-apps.md#your-approval)): open the [Inbox](using-hewn.md#the-inbox) (or run `hewn review`), look at what it adds and its page (**Try it** opens it on made-up data), and **Allow** it. From then on it's on Home, and every agent you connect can use it.
 
 ![Your first app: 1, you ask Claude Code to make a reading list in Hewn. 2, it builds the app, itself or with Hewn's builder, and Hewn checks it: 24 tests pass and the page loads, and Reading List v1 waits for your approval. 3, in Hewn, you allow it: the card shows the new app from Claude Code, its checks and operations, with Don't allow and Allow. 4, it's yours: Reading List v1 is live, showing the books you're reading.](images/diagrams/first-tool.png)
 
-Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building apps](building-tools.md).
+Or ask in the web client, in the **New** tile on Home: what you ask for there goes live right after its checks. See [Building apps](building-apps.md).
 
 ## Upgrade
 
@@ -154,7 +154,7 @@ Your data, backups, Hewn itself (`npm uninstall -g @hewntools/cli`) and the secr
 ## Next
 
 - [Concepts](concepts.md): apps, agents, Hewn's two jobs, grants.
-- [The web client](using-hewn.md) and [Building apps](building-tools.md).
+- [The web client](using-hewn.md) and [Building apps](building-apps.md).
 - [Connecting agents](agents.md): Claude Code, Codex, OpenCode, claude.ai and Claude Desktop, ChatGPT.
 - [Using Hewn from anywhere](remote-access.md): your phone and other computers, on an always-on machine.
 - [All the docs](README.md).

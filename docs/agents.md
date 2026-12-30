@@ -30,7 +30,7 @@ Or, in the web client: **Agents › Add… › An agent that uses your apps**. E
 - **Codex:** a pointer is added to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …` signs it in.
 - **OpenCode:** Hewn is registered in its global config (`opencode mcp add hewn --url …`, in `~/.config/opencode/opencode.json`), a pointer is added to `~/.config/opencode/AGENTS.md` (OpenCode reads that, not the server's own description), then `opencode mcp auth hewn` signs it in. If you had no `~/.config/opencode/AGENTS.md` before, OpenCode now reads it instead of `~/.claude/CLAUDE.md`: move any rules you kept there.
 
-Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
+Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-apps.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
 
 Afterwards, start a new session of the agent to use the apps.
 
@@ -119,7 +119,7 @@ With **Read your inbox**, an agent can build a notifier:
 
 **Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up: one app by name ("only Running Log", "every app except Aurora Watch"), and more as how many ("only 3 apps"). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
-**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access, new settings and changes to apps with HITL operations wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
+**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access, new settings and changes to apps with HITL operations wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-apps.md#your-approval).
 
 Once **New apps and changes from agents** is set in Get started, the sheet where you approve a new agent asks this too. It starts from that answer, or from its own mode for an agent that connects again. Change it there before **Approve**. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
 
@@ -139,7 +139,7 @@ Agents get a small set of MCP tools, to:
 
 - list your apps and read their operations
 - call an operation
-- ask for a new app or a change, or write one itself ([Building apps](building-tools.md#tools-an-agent-writes-itself))
+- ask for a new app or a change, or write one itself ([Building apps](building-apps.md#tools-an-agent-writes-itself))
 - follow a build
 - propose a schedule
 - ask for access
@@ -174,7 +174,7 @@ An agent with **Use**, **Make** or **Change** can read what an app printed durin
 
 ## Apps an agent writes itself
 
-An agent with **Make** or **Change** can write an app in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building apps](building-tools.md#tools-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
+An agent with **Make** or **Change** can write an app in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building apps](building-apps.md#tools-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
 
 <a id="for-mcp-directories"></a>
 

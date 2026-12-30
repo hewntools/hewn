@@ -18,7 +18,7 @@ Another page opens at its top, wherever the one before it was scrolled to. While
 
 ## Home
 
-Home holds your apps as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen. A window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the apps around it. A widget its app draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three apps, and the rows fit it, so two widgets have the gap between two rows of apps between them. Click an app to open it: its own page if it has one, otherwise its [operations](concepts.md#tools) as forms. An app with a dot opens what the dot is about instead: a failed build's page (with a link to the app), or what it waits for you on. The **New** tile asks for a new app ([Building apps](building-tools.md)), or installs one ([below](#official-tools)).
+Home holds your apps as icons, and the widgets you've put there, in one grid of columns. How many depends on Edit Home's **Spacing** (below) and the window: at **Between**, the default, three on a phone and seven, ten or thirteen on a wider screen. A window too narrow for them gets as many as fit, so a wider window gets more of them, not bigger ones. A widget is small (2 columns by 2 rows), medium (4 × 2) or large (4 × 4), and lines up with the apps around it. A widget its app draws can also be a strip (2 × 1). On a phone a medium or large widget covers the row's three apps, and the rows fit it, so two widgets have the gap between two rows of apps between them. Click an app to open it: its own page if it has one, otherwise its [operations](concepts.md#tools) as forms. An app with a dot opens what the dot is about instead: a failed build's page (with a link to the app), or what it waits for you on. The **New** tile asks for a new app ([Building apps](building-apps.md)), or installs one ([below](#official-tools)).
 
 ![Home with seven apps as icons (Running Log, Reading List, Habits, Plant Log, Kid Quotes, Aurora Watch, Gift Ideas), Aurora Watch marked as waiting for you, and four widgets below them: today's habits, the book on the nightstand at 79%, a kid quote, and the plants that need water](images/home.png)
 
@@ -157,7 +157,7 @@ Search finds the docs too, as **Documentation**. This browser keeps both choices
 The **Inbox** button on the right of the top bar holds everything that needs you, with a count:
 - apps waiting for your approval of what they need (a host, a secret, another app, a model)
 - an app that can also use another app you have, once you allow it (it's optional: the app runs without it)
-- an agent's change to an app, waiting for [your approval](building-tools.md#your-approval) (opening the app shows it too)
+- an agent's change to an app, waiting for [your approval](building-apps.md#your-approval) (opening the app shows it too)
 - agents waiting to be approved
 - schedules an agent proposed
 - builds that failed, and builds a host's builder paused (**Continue** or **Stop**)
@@ -186,21 +186,21 @@ Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* op
 - **Allowed to:** the hosts, secrets, other apps and model it may use: its [grants](concepts.md#grants).
   - **Allow** or **Deny** a host, another app or the model it asks for. A no is kept until its next version, and through a quick change such as another [tier](models.md#tiers). The app can't run without it, so **Ask builder to work without it** is there too. An app it only works with (marked "Optional") is different: a no there holds nothing back. The Inbox names what the app needs first (a setting, a model, an ask it can't run without), and its row shows an optional ask only once nothing else is left, as information, not a warning, since the app runs without it.
   - **Set…** a secret it asks for, **Revoke** what it has, model access and a secret too. A secret revoked is kept, and the app waits until you allow it again.
-  - A site the app tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it 3 times today". **Allow…** saves a new version of the app that declares the site, so its next call can reach it. The version is in its [versions](building-tools.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the app, as for any host it declares, so go back a version instead. Later versions keep the site like any host the app declares. **Ignore** puts the row away (an app keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the app should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
+  - A site the app tried to reach but wasn't built for shows here too, marked **blocked**: its name, then "Tried to reach it 3 times today". **Allow…** saves a new version of the app that declares the site, so its next call can reach it. The version is in its [versions](building-apps.md#versions), and going back to the one before undoes it. **Revoke** on the site's row stops the app, as for any host it declares, so go back a version instead. Later versions keep the site like any host the app declares. **Ignore** puts the row away (an app keeps at most 20 of these rows, so an old ignored one can come back once all are ignored). Allow never takes a pattern, a bare `*`, an address or a name on your own network. If the app should reach sites you pick, a setting for the site is the better fix: **Change it** and ask for one.
   - The model's row has its tier (or **A specific model…**) in a menu, what it spent this month, and its own monthly cap ([Models](models.md))
 - **Agents:** a switch for each connected agent: whether it can use this app. Off keeps an agent that sees every app away from this one, and on gives it to an agent limited to some apps ([Connecting agents](agents.md#what-agents-can-do))
 - **Data:** how many rows it keeps, when it last wrote, **Export**, **Remove sample data** while some is left ([Sharing apps](sharing.md#remove-sample-data)), and **Start over** (empty it, keep the app: [Sharing apps](sharing.md#start-over))
 - **Schedules:** a switch each, **+ Add schedule**, and **Why** under a failed run, which opens to the reason, **Try again** (one run now, as the schedule runs. If it works, one paused after failing stays paused until you switch it on)
 - **Widgets:** the widgets themselves, at the size they have on Home (else their largest, and **S M L**, with **XS** for a strip, shows the others), and **Add to Home**
-- **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-tools.md#instructions))
-- **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-tools.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
+- **Instructions:** standing rules for this app's builds, removed or added in place ([Building apps](building-apps.md#instructions))
+- **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-apps.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
 - **Recent calls:** its last ten calls, each opening to the lines its code printed, as in [Activity](#activity), and **All in Activity** for the rest
 
 Under what the app is for, **Uses** names the apps it calls, **Used by** the apps that call it and **Works with** the apps it can use but doesn't need, each on a line of its own.
 
 Anything that needs you (something to allow, a failed change, a model to set up, a paused schedule, **Resume** for a suspended app) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-Type into the **Change it** box to ask for a change ([Building apps](building-tools.md#changing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building apps](building-apps.md#changing-a-tool)).
 
 **When something in an app fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 
@@ -234,15 +234,15 @@ Call logs are kept for two weeks by default (Settings › Data).
 
 A build's page lists its steps while it runs. So does the change panel while a change you asked for there builds, and the app keeps running its current version meanwhile.
 
-- **Spec agreed:** click it for the [spec](building-tools.md#asking-hewns-builder) the builder works from. **Conversation**, above the steps, has what you and the [intake](concepts.md#hewns-two-jobs) said.
+- **Spec agreed:** click it for the [spec](building-apps.md#asking-hewns-builder) the builder works from. **Conversation**, above the steps, has what you and the [intake](concepts.md#hewns-two-jobs) said.
 - **Writing code:** the builder at work, with its log below, where each check it runs on its own work shows ("Checking its work (1 of 10)", "Check: 2 problems to fix").
 - **Running tests:** how many have passed so far.
-- **Reviewing the design** and **Fixing details:** a new app's second look ([The build](building-tools.md#the-build)).
+- **Reviewing the design** and **Fixing details:** a new app's second look ([The build](building-apps.md#the-build)).
 - **Your approval:** anything new it asks for (a host, a secret, another app, a model), once it's built.
 
 ![A new app's build page, Bike Care: the builder, its model and effort, Conversation, then the steps, with Spec agreed, Writing code and Running tests done and timed, Reviewing the design running, Fixing details and Your approval to come, and the log below](images/build-second-look.png)
 
-Each step shows how long it took. You can leave: it keeps building. A failed build says why, with its log, **Ask builder to fix** and **Retry**, and a paused one has **Continue** and **Stop** ([When a build fails](building-tools.md#when-a-build-fails)).
+Each step shows how long it took. You can leave: it keeps building. A failed build says why, with its log, **Ask builder to fix** and **Retry**, and a paused one has **Continue** and **Stop** ([When a build fails](building-apps.md#when-a-build-fails)).
 
 ## Agents and Connections
 
@@ -251,8 +251,8 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Settings
 
-- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/tools.md#tool-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), and whether the sandbox is on.
-- **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-tools.md#instructions), and the Models page ([Models](models.md)).
+- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/apps.md#tool-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), and whether the sandbox is on.
+- **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-apps.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, **Data per app** (how big each app's data can get), and deleted apps ([Your data](data.md)).
 - **About:** the version, whether a newer one is out (with the command to upgrade), the docs, **Docs button** (the [**?** by the Inbox](#docs)), shortcuts, **Check for new versions**, and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).

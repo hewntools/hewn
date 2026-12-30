@@ -13,7 +13,7 @@ In Claude Code:
 ## What it adds
 
 - **Hewn's MCP server**, at the address you give when you enable the plugin. The default, `http://127.0.0.1:7717/mcp`, is a Hewn on this machine. For a Hewn on another machine, give its public URL followed by `/mcp` ([Using Hewn from anywhere](https://docs.hewn.tools/remote-access/)). Claude Code signs in with OAuth the first time, and you approve it in Hewn. See [Connecting agents](https://docs.hewn.tools/agents/).
-- **The Skill "build a Hewn app"**, which shows Claude Code how to write an app itself and hand it to Hewn to check. See [Apps an agent writes itself](https://docs.hewn.tools/building-tools/#apps-an-agent-writes-itself).
+- **The Skill "build a Hewn app"**, which shows Claude Code how to write an app itself and hand it to Hewn to check. See [Apps an agent writes itself](https://docs.hewn.tools/building-apps/#apps-an-agent-writes-itself).
 
 ## What it runs and sends
 

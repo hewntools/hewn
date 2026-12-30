@@ -145,7 +145,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
   test("another tool's screen can't ask", async () => {
     const { session } = await open("ui-counter");
     const r = await ask(session, { area: "agents", set: { approvalMode: "live" } }, "ui-counter");
-    // 400, as for any call a screen may not make (spec/tools.md).
+    // 400, as for any call a screen may not make (spec/apps.md).
     assert.equal(r.status, 400, r.body);
     assert.equal(r.json.error, "forbidden");
   });

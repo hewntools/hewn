@@ -91,13 +91,13 @@ Info › Data › **Start over** empties an app's data and keeps the app. `hewn 
 
 ## Versions and rollback
 
-Every change to an app is a new version, and your data moves forward with it. Restore an earlier version from **Versions** (Info) or `hewn rollback <id> [version]`. See [Building apps](building-tools.md#versions).
+Every change to an app is a new version, and your data moves forward with it. Restore an earlier version from **Versions** (Info) or `hewn rollback <id> [version]`. See [Building apps](building-apps.md#versions).
 
 <a id="deleted-tools"></a>
 
 ## Deleted apps
 
-Deleting an app keeps its data. In Settings › Data › Deleted apps, **Restore** brings it back, and **Delete forever…** deletes it for good. See [Building apps](building-tools.md#deleting-an-app).
+Deleting an app keeps its data. In Settings › Data › Deleted apps, **Restore** brings it back, and **Delete forever…** deletes it for good. See [Building apps](building-apps.md#deleting-an-app).
 
 ## Call logs
 
