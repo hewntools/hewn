@@ -2606,9 +2606,10 @@ try {
       // Until the new frame is in, the frame from before shows again with the same drafts, and a click there is lost
       // when the new frame replaces it. Once the frame from before is gone, the new one says who posts.
       const before = page.frames().find((f: any) => /\/tools\/hewn-feedback\//.test(f.url()));
+      if (!before) throw new Error("Hewn Feedback's frame isn't in the page before it's opened again");
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
-      if (before) await frameGone(before, "Hewn Feedback's frame from before");
+      await frameGone(before, "Hewn Feedback's frame from before");
       await fb.getByText("Posts as @ada on hewntools/hewn.", { exact: true }).waitFor();
       await fb.locator("#drafts").getByRole("button", { name: "Pin a tool to the top of Home", exact: true }).click();
       // The page asks first, on its own dialog, with the title and the whole text that goes public: Cancel posts nothing.
@@ -3318,10 +3319,11 @@ try {
     } finally {
       await ctx.close();
     }
-    // Home on the main page (where the step before leaves it) draws the tool's tile when it next asks what changed
-    // (every 3 s), and drops it the same way after the delete. Until then the tile still says "Long Host Counter",
-    // which the tools' names no longer have, so the bare-name guard would see "Host Counter" in it bare: its answers
-    // wait until the tile is gone.
+    // Home on the main page draws the tool's tile when it next asks what changed (every 3 s), and drops it the same way
+    // after the delete. Until then the tile still says "Long Host Counter", which the tools' names no longer have, so
+    // the bare-name guard would see "Host Counter" in it bare: its answers wait until the tile is gone. Home is opened
+    // here, not left to the step before.
+    await page.goto(`${web}/#/`);
     const tile = page.locator('.tile[data-id="long-host-counter"]');
     await tile.waitFor();
     holdBareGuard(30_000);
