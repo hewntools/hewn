@@ -1530,7 +1530,7 @@ export class Builds extends Domain {
     // An Allow going through decides it: a cancel or a Stop meanwhile is refused.
     this.notBeingAllowed(buildId);
     // Its code being read (one model call, up to minutes) can be stopped; the rest of validation finishes first.
-    if (build.status === "validating" && !this.reading.has(buildId)) throw new PlatformError("conflict", "the candidate is being validated; it finishes in a moment");
+    if (build.status === "validating" && !this.reading.has(buildId)) throw new PlatformError("conflict", "The checks are still running, so try again in a moment.");
     // Paused (its host kept the work for a Continue): Stop ends it, unless it was continued.
     const paused = isPaused(build);
     const continued = paused ? this.registry.retryOf(build.id) : undefined;
