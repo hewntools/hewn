@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gatePublic, RateLimiter, RULES } from "@hewntools/host-workerd/surface/public.ts";
+import { gatePublic, loggedPath, RateLimiter, RULES } from "@hewntools/host-workerd/surface/public.ts";
 
 const WEB = join(import.meta.dirname, "../packages/host-workerd/web");
 const at = (path: string, method = "GET") => new Request(`http://127.0.0.1:7718${path}`, { method, headers: { "x-forwarded-for": "192.0.2.10" } });
@@ -50,8 +50,16 @@ test("only a read of a web client file counts as one: a write, the page, the API
     ["/app.js/", "GET"],
     ["/app/home.js/x", "GET"],
     ["/api/app.js", "GET"],
+    ["/apps/x/app.js", "GET"],
     ["/tools/x/app.js", "GET"],
   ];
   for (const [path, method] of others) assert.equal(passes(limiter, path, method), false, `${method} ${path}`);
   assert.ok(passes(limiter, "/app/home.js", "HEAD"));
+});
+
+test("the public log hides a page's key: under /apps/<id>/, the old /tools/<id>/ (until 0.6.0) and a Try it's /try/", () => {
+  assert.equal(loggedPath("/apps/habits/~s3cretK3y_-/api/invoke"), "/apps/habits/~…/api/invoke");
+  assert.equal(loggedPath("/tools/habits/~s3cretK3y_-/app.js"), "/tools/habits/~…/app.js");
+  assert.equal(loggedPath("/try/b-abc123/~s3cretK3y_-/"), "/try/b-abc123/~…/");
+  assert.equal(loggedPath("/apps/habits/~s3cretK3y_-"), "/apps/habits/~…");
 });

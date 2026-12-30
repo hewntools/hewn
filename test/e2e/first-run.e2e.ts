@@ -206,13 +206,13 @@ const guarded = new WeakSet<object>();
 const guardNames = async (ctx: any) => {
   if (guarded.has(ctx)) return;
   guarded.add(ctx);
-  // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
+  // What a page may check: Hewn's own (its own address), or an Official tool's frame (/apps/<id>/…), less its own name.
   await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
     // Held first: every answer, null too, is a gesture in the frame that asked.
     await held();
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
-    const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
+    const tool = /^\/apps\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
     if (tool && !OFFICIAL.has(tool)) return null;
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
     return (await toolNames(fresh)).filter((n) => n.name !== own);
@@ -884,7 +884,7 @@ try {
     // Whatever step the steps before left it on: its progress is set here.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().locator("h1").first().waitFor();
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Choose what waits for you" }).waitFor();
@@ -979,7 +979,7 @@ try {
     await steps.locator('[data-step="publicAddress"]').getByRole("button", { name: "Set up…" }).waitFor();
     for (const done of ["builder", "agents"]) if ((await steps.locator(`[data-step="${done}"]`).count()) !== 0) throw new Error(`${done} is listed in Finish setup`);
     // What the screen hears: yes or no per step, never a value.
-    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
     // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
     // never a name); apps, the Official Apps installed or on their way, by shelf id; names, those apps as Official Apps
@@ -1293,7 +1293,7 @@ try {
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
         for (let i = 0; i < 75; i++) {
-          const f = page.frames().find((x: any) => /\/tools\/habits\//.test(x.url()));
+          const f = page.frames().find((x: any) => /\/apps\/habits\//.test(x.url()));
           if (f && (await f.evaluate(() => typeof (window as any).hewn?.canChange === "function").catch(() => false))) return f;
           await page.waitForTimeout(200);
         }
@@ -1392,7 +1392,7 @@ try {
       await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
     };
     /** What the owner's click in Get started asks (a button put in its screen), and its answer once it comes. */
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     const askFromScreen = async (change: unknown) => {
       await gs().evaluate((c: unknown) => {
         document.getElementById("allow-497")?.remove();
@@ -1545,7 +1545,7 @@ try {
   await step("Get started's rows open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; the tool hears no value (#498, #839)", async () => {
     // On Finish setup, whose In Settings list opens each row's sheet.
     await page.goto(`${web}/#/app/get-started`);
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     await getStarted().locator("h1").first().waitFor();
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
     await page.reload();
@@ -1646,7 +1646,7 @@ try {
       await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"], agentApprovalMode: "wait" });
       const start = await settingsNow();
       await page.goto(`${web}/#/app/get-started`);
-      const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
       await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
       await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
       await page.reload();
@@ -1740,7 +1740,7 @@ try {
     // Before part(1), so on Get started's last screen, yet nothing after it builds on it: once, in part 1 (the parts
     // have a time limit each).
     if (onlyPart && onlyPart !== 1) return;
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     let where: Record<string, unknown> = { mac: false, secretsKey: "libsecret", background: false, usualService: true };
     const statusUrl = (u: URL) => u.pathname === "/api/status";
     await page.context().route(
@@ -1850,7 +1850,7 @@ try {
     // The tool's own page in the frame (not its way in), looked up again for each call: a load can swap the frame.
     const inFrame = async <T,>(fn: () => T): Promise<T> => {
       for (let i = 0; ; i++) {
-        const f = page.frames().find((x: any) => /\/tools\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
+        const f = page.frames().find((x: any) => /\/apps\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
         try {
           if (!f) throw new Error("detached: no frame yet");
           return await f.evaluate(fn);
@@ -1910,7 +1910,7 @@ try {
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("The setup can't be read here.").waitFor();
-    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered");
     if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
@@ -2005,7 +2005,7 @@ try {
       // has one connected, and Finish setup has no builder sign-in row.
       await page.goto(`${web}/#/app/get-started`);
       await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
-      const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const gs = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
       const heard = await gs.evaluate(() => (window as any).hewn.setup());
       if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
       await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
@@ -2659,7 +2659,7 @@ try {
       });
       // Until the new frame is in, the frame from before shows again with the same drafts, and a click there is lost
       // when the new frame replaces it. Once the frame from before is gone, the new one says who posts.
-      const before = page.frames().find((f: any) => /\/tools\/hewn-feedback\//.test(f.url()));
+      const before = page.frames().find((f: any) => /\/apps\/hewn-feedback\//.test(f.url()));
       if (!before) throw new Error("Hewn Feedback's frame isn't in the page before it's opened again");
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
@@ -2706,7 +2706,7 @@ try {
     const next = { ...draft("000000000000000000000003", "A year of running", 3), status: "scheduled", edit_url: `${SITE}/ghost/#/editor/post/000000000000000000000003`, published_at: at(3) };
     const last = { ...draft("000000000000000000000004", "Ten small tools", -6), status: "published", published_at: at(-6) };
     const deck = { today: at(0).slice(0, 10), refreshed_at: at(0), saved: false, error: null, drafts, drafts_total: 2, last_post: last, days_since_last_post: 6, next_scheduled: next, scheduled: [next], scheduled_total: 1 };
-    await page.context().route("**/tools/ghost-deck/**/api/invoke", (route: any) => {
+    await page.context().route("**/apps/ghost-deck/**/api/invoke", (route: any) => {
       const { operation } = JSON.parse(route.request().postData() ?? "{}");
       return ["get_deck", "refresh"].includes(String(operation).split("@")[0]) ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: deck }) }) : route.continue();
     });
@@ -2731,7 +2731,7 @@ try {
       const nextLine = (await fb.locator("#next").innerText()).trim();
       if (!nextLine.startsWith("Next: “A year of running” on ") || !nextLine.endsWith(".")) throw new Error(`the next line: ${nextLine}`);
     } finally {
-      await page.context().unroute("**/tools/ghost-deck/**/api/invoke");
+      await page.context().unroute("**/apps/ghost-deck/**/api/invoke");
       await page.context().unroute(`${SITE}/**`);
       for (const id of ["ghost-deck", "ghost"]) {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
@@ -2999,7 +2999,7 @@ try {
       await app.getByRole("menuitem", { name: "Rename" }).click();
       const box = app.locator("#rename-input");
       const renames: string[] = [];
-      page.on("request", (r: any) => r.method() === "POST" && /\/tools\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
+      page.on("request", (r: any) => r.method() === "POST" && /\/apps\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
       await box.fill("Walk the dog");
       await box.press("Escape");
       await tile("Walk").waitFor();
@@ -3024,12 +3024,12 @@ try {
       await app.getByRole("button", { name: "More for Walk the dog" }).click();
       await app.getByRole("menuitem", { name: "Rename" }).click();
       await box.fill("Walk");
-      await page.route("**/tools/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
+      await page.route("**/apps/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
       await box.press("Enter");
       await app.locator(".field.rename.failed .field-error").getByText("Couldn't save.", { exact: true }).waitFor();
       await page.waitForTimeout(800);
       if (renames.length !== 1) throw new Error(`a failed save was sent ${renames.length} times`);
-      await page.unroute("**/tools/habits/*/api/invoke");
+      await page.unroute("**/apps/habits/*/api/invoke");
       await app.getByRole("button", { name: "Try again" }).click();
       await tile("Walk").waitFor();
       if ((await named()) !== "Walk,Read") throw new Error(`Try again didn't save: ${await named()}`);
@@ -3839,7 +3839,7 @@ export const operations = {
   await step("another tool's screen asking for Hewn's setup, one of its sheets or its Allow is refused, with no sheet opened (#490, #497)", async () => {
     await page.goto(`${web}/#/app/ui-counter`);
     await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
-    const frame = page.frames().find((f: any) => /\/tools\/ui-counter\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/ui-counter\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.setup())) !== "refused") throw new Error("another tool read Hewn's setup");
     // Even from the owner's click in its frame.
     await frame.evaluate(() => {
@@ -4069,11 +4069,11 @@ export const operations = {
       await page.goto(`${web}/#/app/quiet-counter`);
       await page.locator("iframe.app-frame").waitFor();
       let frame: any;
-      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/apps\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
       if (!frame) throw new Error("no frame for the tool's screen");
       await frame.waitForLoadState();
       const seen: { what: string; refresh: boolean }[] = [];
-      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|tools\/quiet-counter\/~[^/]+\/api\/session)$/;
+      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|apps\/quiet-counter\/~[^/]+\/api\/session)$/;
       const watch = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
         const what = `${r.method()} ${new URL(r.url()).pathname}`;
         if (session.test(what)) seen.push({ what, refresh: r.headers()["x-hewn-refresh"] === "1" });
@@ -4159,10 +4159,10 @@ export const operations = {
       await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
       for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
       if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/quiet-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
-      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /tools/ and
-      // /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
+      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /apps/, /tools/ until
+      // 0.6.0, and /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
       await page.waitForTimeout(3100);
-      const elsewhere = `${web}/tools/quiet-counter/auth?ticket=not-one`;
+      const elsewhere = `${web}/apps/quiet-counter/auth?ticket=not-one`;
       await frame.evaluate((u: string) => (location.href = u), elsewhere);
       await frame.waitForURL(elsewhere);
       const got = await frame.evaluate(
@@ -4174,14 +4174,14 @@ export const operations = {
           }),
       );
       if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
-      const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
+      const opened = await page.evaluate((t: string) => fetch(`/apps/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
       if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
       // Asked twice while one renewal runs (the frame reloaded meanwhile, say): both get its answer, neither waits it out.
       await page.reload();
       frame = undefined;
-      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/apps\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
       await frame.waitForLoadState();
       const slow = /\/api\/capabilities\/quiet-counter\/renew$/;
       await page.route(slow, async (route: any) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
@@ -4213,7 +4213,7 @@ export const operations = {
         });
         await old.goto(`${web}/#/app/quiet-counter`);
         let f: any;
-        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/tools\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
+        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/apps\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
         await f.waitForLoadState();
         updated = true;
         await old.evaluate(async () => {
@@ -6993,7 +6993,7 @@ export const operations = {
     });
     const toolLoader = page.locator(".drawer-main > .wait-center > .loader");
     try {
-      held = await hold(/\/tools\/ui-counter\/auth/);
+      held = await hold(/\/apps\/ui-counter\/auth/);
       await page.goto(`${web}/#/app/ui-counter`);
       await page.waitForFunction(() => (window as any).hewnLoaderSeen.length > 0);
       // Held past the 1.5 s after which the page shows the frame: the frame shows, empty, and the loader stays over it.
@@ -7039,7 +7039,7 @@ export const operations = {
         w.hewnNoReady = (e: MessageEvent) => e.data?.hewn === 1 && e.data.type === "ready" && e.stopImmediatePropagation();
         addEventListener("message", w.hewnNoReady, true);
       });
-      held = await hold(/\/tools\/ui-counter\/auth/);
+      held = await hold(/\/apps\/ui-counter\/auth/);
       await page.goto(`${web}/#/app/ui-counter`);
       await toolLoader.waitFor();
       held.go();
@@ -7051,7 +7051,7 @@ export const operations = {
       // A way in that fails answers its error and nothing more: the loader comes, then goes, and the error shows.
       await page.goto(`${web}/#/`);
       await page.locator("#app main.home").waitFor();
-      const auth = /\/tools\/ui-counter\/auth/;
+      const auth = /\/apps\/ui-counter\/auth/;
       await page.route(auth, (r: any) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "invalid or expired ticket; open it again from Hewn" }) }));
       try {
         await page.goto(`${web}/#/app/ui-counter`);

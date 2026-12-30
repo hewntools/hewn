@@ -656,9 +656,9 @@ Declare the widget operation's `outputSchema` loosely (`{ "type": "object" }`); 
 
 A tool can ship a UI for the owner: static files under `ui/`, with `ui/index.html` as the entry point and `"ui": { "available": true }` in the manifest. Plain HTML, CSS and JavaScript; no build step.
 
-**Where it runs.** The host serves it at `<host>/tools/<id>/~<key>/`, where the key is random per tool, so the address can't be guessed; other paths under `/tools/<id>/` answer `404`. Every response there carries a CSP `sandbox` without `allow-same-origin`, so the page gets an opaque origin of its own, whether it's opened as a page or framed by Hewn's web client. It can't read the web client, its cookies, or another tool's UI. It also has no browser storage: `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the tool through its operations, and view state (a tab, a filter) in memory or the URL fragment.
+**Where it runs.** The host serves it at `<host>/apps/<id>/~<key>/`, where the key is random per tool, so the address can't be guessed; other paths under `/apps/<id>/` answer `404`. Before 0.5.0 the address was `/tools/<id>/~<key>/`: a page loaded there still works through 0.5.x, and the old address is gone in 0.6.0. Every response there carries a CSP `sandbox` without `allow-same-origin`, so the page gets an opaque origin of its own, whether it's opened as a page or framed by Hewn's web client. It can't read the web client, its cookies, or another tool's UI. It also has no browser storage: `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the tool through its operations, and view state (a tab, a filter) in memory or the URL fragment.
 
-**What it may load.** The CSP allows scripts and styles from the UI's own files, `/_platform/` and inline; images from its own files, `/_platform/`, `data:` and `blob:`; network requests to its own API only. No CDNs, external fonts or outside APIs (a tool that needs one fetches it in an operation). Link your own files with relative paths (`app.js`, not `/app.js`), since the UI lives under `/tools/<id>/~<key>/`.
+**What it may load.** The CSP allows scripts and styles from the UI's own files, `/_platform/` and inline; images from its own files, `/_platform/`, `data:` and `blob:`; network requests to its own API only. No CDNs, external fonts or outside APIs (a tool that needs one fetches it in an operation). Link your own files with relative paths (`app.js`, not `/app.js`), since the UI lives under `/apps/<id>/~<key>/`.
 
 **The UI kit** at `/_platform/` (Apache-2.0, [`../packages/ui`](../packages/ui)):
 
@@ -676,7 +676,7 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` off a Mac) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
 
-**Calling operations.** The UI is just another client: it calls its own tool's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/tools/<id>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
+**Calling operations.** The UI is just another client: it calls its own tool's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/apps/<id>/~<key>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
 
 ```js
 const out = await hewn.call("record_run", { distanceKm: 5, durationSeconds: 1680 });
