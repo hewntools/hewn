@@ -562,6 +562,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .schedule-ticks { gap: 4px; }
 .schedule-ticks label { align-items: flex-start; cursor: pointer; }
 .schedule-ticks input { margin-top: 2px; flex: none; }
+.schedule-ticks label > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.schedule-ticks .sub { color: var(--text-2); }
 
 /* ---------- Design pass 2: layout for the new pieces (components are in ui.css) ---------- */
 /* Q1–Q3 Official Tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */

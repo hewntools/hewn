@@ -65,12 +65,12 @@ const builder: CapabilityBuilder = {
 };
 const BIKE = {
   kind: "draft" as const,
-  message: "One tool: rides with the weather they were ridden in, and the chain's service interval, with a reminder on Sunday evenings when it's due.",
+  message: "One app: rides with the weather they were ridden in, and the chain's service interval, with a reminder on Sunday evenings when it's due.",
   draft: {
     name: "Bike Care",
     purpose: "Log bike rides and remember when the chain needs oiling.",
     requirements:
-      "FOR\nThe owner opens it after a ride, to log it in a few seconds, and on Sunday evenings, to see whether the chain needs oiling before the week's rides.\n\nKEEPS\nEach ride: the date, how far in km, how long, and the weather it was ridden in, looked up for that hour. When the chain was last oiled, and how often it needs it (300 km unless the owner changes it).\n\nDECIDED\nThe weather comes from api.open-meteo.com, for where and when the ride was; no key. A reminder on Sunday evenings at 18:00 when the chain is due. Rides can be deleted. Left for later: more than one bike, parts other than the chain.\n\nPLATFORM\nReaches api.open-meteo.com. One weekly schedule. No model.\n\nUI INTENT\nLogging a ride must be quick: distance and time, today by default. At a glance, the km since the last oiling against the interval, as a gauge that fills towards oil it. Recent rides with their weather. Outdoors and mechanical: a bit of grease, a lot of sky.",
+      "FOR\nThe owner opens it after a ride, to log it in a few seconds, and on Sunday evenings, to see whether the chain needs oiling before the week's rides.\n\nKEEPS\nEach ride: the date, how far in km, how long, and the weather it was ridden in, looked up for that hour. When the chain was last oiled, and how often it needs it (300 km unless the owner changes it).\n\nDECIDED\nThe weather comes from api.open-meteo.com, for where and when the ride was; no secret. A reminder on Sunday evenings at 18:00 when the chain is due. Rides can be deleted. Left for later: more than one bike, parts other than the chain.\n\nPLATFORM\nReaches api.open-meteo.com. One weekly schedule. No model.\n\nUI INTENT\nLogging a ride must be quick: distance and time, today by default. At a glance, the km since the last oiling against the interval, as a gauge that fills towards oil it. Recent rides with their weather. Outdoors and mechanical: a bit of grease, a lot of sky.",
     spec: {
       operations: [
         { name: "log_ride", sideEffect: "write" as const },

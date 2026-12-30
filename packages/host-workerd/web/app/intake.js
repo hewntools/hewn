@@ -6,12 +6,12 @@ import { briefParts, changeLine } from "./brief.js";
 import { brandTile, goAfter, goWith, HEWNS_TOOLS, hues, moment, onLeave, put, rewriter, settings, stillHere, takeHanded, topBar, view } from "./frame.js";
 import { installFromFileOrLink, toolRef } from "./install.js";
 import { jobModelOf, saveBuildModel } from "./home.js";
-import { cadenceText } from "./schedules.js";
+import { cadenceText, whyText } from "./schedules.js";
 import { memoryNotice } from "./tool-actions.js";
 import { draftText, scheduleText, turnOf } from "./turns.js";
 import { sizeList, TEMPLATE_LABEL } from "./widgets.js";
 
-export { askFeedbackOnOpen, conversationThread, inThread, intakePage, intakeView, modelChip, plural };
+export { askFeedbackOnOpen, conversationThread, inThread, intakePage, intakeView, modelChip, plural, scheduleTicks };
 
 // ---------- B1 / G: the intake (a page, or a component in the change drawer) and the proposal card ----------
 
@@ -1207,10 +1207,13 @@ function newToolNote(d, readOnly = false, kept = true) {
 }
 
 
-/** Suggested schedules, ticked: leaving one ticked is the owner's approval. */
+/**
+ * Suggested schedules, ticked: leaving one ticked is the owner's approval. Each reads as the install sheet's: what runs,
+ * when under it, and the reason in a Why fold.
+ */
 function scheduleTicks(list = []) {
   const rows = list.map((x) => ({ x, box: h("input", { type: "checkbox", checked: true }) }));
-  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, `${opWords(x.operation)}, ${cadenceText(x.cadence)}`), x.why && h("span", { class: "sub" }, x.why)))));
+  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, cadenceText(x.cadence)), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, whyText(x.why)))))));
   return { el, chosen: () => rows.filter((r) => r.box.checked).map(({ x }) => ({ operation: x.operation, cadence: x.cadence })), set: (on) => rows.forEach((r) => (r.box.disabled = !on)) };
 }
 
@@ -1338,7 +1341,7 @@ function proposalCard(kind, list, ctx) {
   const details = (r) => {
     const d = r.d;
     if (kind === "widgets") return [h("div", { class: "small muted row tight" }, d.template && (TEMPLATE_LABEL[d.template] ?? d.template), sizeList(d.sizes)), d.replaces && h("div", { class: "small muted" }, `Replaces the current “${d.replaces}” widget`)];
-    if (kind === "schedules") return [h("div", { class: "small muted" }, d.why), h("div", { class: "small faint" }, "Pause or change it in Info › Schedules.")];
+    if (kind === "schedules") return [d.why && h("div", { class: "small muted" }, whyText(d.why)), h("div", { class: "small faint" }, "Pause or change it in Info › Schedules.")];
     const spec = d.spec ?? { operations: [], uses: [], hosts: [], secrets: [] };
     const on = plan ? plan.needs(d) : [];
     const existing = spec.uses.filter((u) => !on.includes(u));

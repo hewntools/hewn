@@ -12,7 +12,7 @@ import { codeBrowser } from "./files.js";
 import { reachText } from "./grants.js";
 import { afterWait, OPEN_WAIT_MS, pastDoorSave, settled } from "./install-wait.js";
 import { titleCase } from "./models.js";
-import { cadenceText } from "./schedules.js";
+import { cadenceText, whyText } from "./schedules.js";
 import { licenseWords } from "./share.js";
 import { openCapability } from "./tool-actions.js";
 
@@ -223,11 +223,6 @@ function refusal(e) {
 /** "5 operations", "1 operation". */
 const opCount = (ops) => `${ops.length} ${ops.length === 1 ? "operation" : "operations"}`;
 
-/** A reason, as a fold says it: a sentence of its own (a listing writes it as a "so …" clause), its capital and its period. */
-const asSentence = (why) => {
-  const s = why.trim().replace(/^so\s+/i, "");
-  return `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
-};
 
 /**
  * The calls to another app, under their count behind a quiet fold: one a line, each with what it does (read, write,
@@ -538,7 +533,7 @@ async function installSheet(p, opts = {}) {
             { class: "install-schedules" },
             h("div", { class: "eyebrow share-eyebrow" }, "Schedules"),
             // When each runs; the app's own reason under it, behind a Why fold, never joined to the line.
-            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, asSentence(x.why)))), x.on))),
+            h("ul", { class: "list" }, suggested.map((x) => h("li", {}, h("div", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, `${cadenceText(x.cadence)}${inZone(x.cadence)}`), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, whyText(x.why)))), x.on))),
           ),
         // The license it comes with (its LICENSE file says the rest).
         // With no license named, a LICENSE file is shown as the authors wrote it, never read for a license.
