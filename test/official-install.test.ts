@@ -13,18 +13,19 @@ const SEEDS = resolve(import.meta.dirname, "../seeds");
 
 describe("each Official App installs fresh, its page and widgets drawn in a browser", () => {
   const browser = findBrowser();
+  const skip = !browser && "no Chromium-based browser on this machine";
   let t: ReturnType<typeof setup>;
-  beforeEach(() => (t = setup(browser ? { visualCheck: chromiumCheck(browser) } : {})));
+  beforeEach(() => (t = setup({ visualCheck: chromiumCheck(browser) })));
   afterEach(() => t.cleanup());
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-    test(`${id} installs and passes its own tests`, async () => {
+    test(`${id} installs and passes its own tests`, { skip }, async () => {
       // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
       const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
       for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
       const r = await installFrom(t.platform, join(SEEDS, id));
       assert.equal(r.status, "promoted");
-      // With a browser on this machine, the page and the widgets were drawn, not skipped.
-      if (browser) assert.doesNotMatch(r.log.join("\n"), /(visual|widget) check skipped/);
+      // The page and the widgets were drawn, not skipped.
+      assert.doesNotMatch(r.log.join("\n"), /(visual|widget) check skipped/);
     });
   }
 });

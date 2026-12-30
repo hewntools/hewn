@@ -2035,6 +2035,28 @@ describe("seeds", () => {
         }
       });
 
+      test("the medium widget shows three tasks, or two under the line that says Todoist couldn't be read (#979)", async () => {
+        await connect();
+        await todayTool();
+        let fail = false;
+        const fake = fakeTodoist((method, url) => {
+          if (fail) return Response.json({ error: "Unauthorized" }, { status: 401 });
+          if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: ["a1", "a2", "a3", "a4"].map((id) => task(id, due(0))), next_cursor: null });
+          return Response.json({ results: [], next_cursor: null });
+        });
+        try {
+          await call("todoist-today", "refresh");
+          const read = await call("todoist-today", "widget_today");
+          assert.deepEqual([read.failed, read.count, read.m.length, read.mMore], [false, 4, 3, "+1 more"]);
+          fail = true;
+          await call("todoist-today", "refresh");
+          const kept = await call("todoist-today", "widget_today");
+          assert.deepEqual([kept.failed, kept.count, kept.m.length, kept.mMore, kept.l.length], [true, 4, 2, "+2 more", 4], "the line takes the third task's room in medium only");
+        } finally {
+          fake.restore();
+        }
+      });
+
       test("when Todoist can't be read, the last list stays and says why", async () => {
         await connect();
         await todayTool();
