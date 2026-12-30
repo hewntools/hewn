@@ -740,15 +740,22 @@ function terminalCommand(key, state) {
   return null;
 }
 
-/** The rows of Finish setup shown open on this visit: one done since stays, ticked. */
-const wasOpen = new Set();
+/**
+ * The rows of Finish setup once drawn open, kept in Get started's own record beside the steps (`open-<row>` in `done`): one
+ * done since is drawn ticked, after a reload too. A row never drawn open isn't shown once done.
+ */
+const OPENED = { background: "open-background", builder: "open-builder", modelKey: "open-model-key", usage: "open-usage" };
+const wasOpen = {
+  add: (row) => known && !progress.done.includes(OPENED[row]) && save({ done: [OPENED[row]] }),
+  has: (row) => progress.done.includes(OPENED[row]),
+};
 
 /** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
 const WATCH_MS = 10 * 60_000;
 
 /**
  * What's left in Settings, each row with Hewn's own sheet or page for it. On top, while they're open, the steps only a
- * terminal does, each with its command. A row done while this page shows it stays, ticked (wasOpen); one done before
+ * terminal does, each with its command. A row once drawn open stays, ticked, when it's done (wasOpen); one never open
  * isn't shown. Read again whenever this screen is shown again.
  */
 function settingsList() {

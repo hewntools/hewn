@@ -453,7 +453,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     }
   });
 
-  test("Finish setup: a row done while the page shows it stays, ticked, also after Back and Next (#981)", { skip }, async () => {
+  test("Finish setup: a row once drawn open stays, ticked, when it's done: after Back and Next, and after a reload (#981)", { skip }, async () => {
     const open_ = { ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false };
     const p = await open(open_, at("finish"), {}, DESKTOP);
     try {
@@ -469,6 +469,17 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await click(p, ".gsfoot button", "Next");
       await settle();
       assert.deepEqual((await settings(p)).slice(0, 3), ticked);
+      // Kept in Get started's own record, beside the steps.
+      const kept = await p.eval<string[]>("kept.done");
+      for (const k of ["open-background", "open-builder", "open-model-key"]) assert.ok(kept.includes(k), k);
+      // A reload (Hewn restarted after `hewn service install`): the same rows, ticked.
+      const again = await open({ ...open_, background: true, builder: true, builderSignIn: false, modelKey: true }, at("finish", kept), {}, DESKTOP);
+      try {
+        await settle();
+        assert.deepEqual((await settings(again)).slice(0, 3), ticked);
+      } finally {
+        await again.close();
+      }
     } finally {
       await p.close();
     }
