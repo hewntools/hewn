@@ -912,7 +912,7 @@ async function connectionPage(c, cap, all, agents, calls) {
     if (!stored && input.value) input.addEventListener("blur", store);
     // A suggested value still in its box, untouched, isn't something the owner typed.
     const shown = input.value;
-    unsaved.push(() => field.classList.contains("failed") || field.contains(document.activeElement) || input.value !== (stored ? saved : shown));
+    unsaved.push(() => field.classList.contains("failed") || input.value !== (stored ? saved : shown));
     return field;
   };
   const settings =
@@ -980,11 +980,12 @@ async function connectionPage(c, cap, all, agents, calls) {
   // Start), not on a timer. The page is drawn again whole, so a secret row the check marked Refused is drawn anew too.
   // Coming back is the tab shown again, or the window taking the focus again (paired from a phone while the tab stayed
   // in view).
-  // What the owner typed into a setting's box and hasn't saved stays: while a box differs from what's stored, couldn't
-  // save, or has the focus, a return draws nothing, and the next return checks again. So does an open sheet: Replace…
-  // and Allow… draw the page themselves as they close, so the page is drawn once, and after another (Sign in, Share…)
-  // the next return checks. A skipped return isn't made up for when the box is left: a draw then could take away the
-  // button the owner is clicking.
+  // What the owner typed into a setting's box and hasn't saved stays: while a box differs from what's stored or
+  // couldn't save, a return draws nothing, and the next return checks again. An open sheet holds the check too:
+  // Replace… and Allow… draw the page themselves as they close, so the page is drawn once, and after another (Sign in,
+  // Share…) the next return checks. The focus alone doesn't hold it: saved with Enter, the focus stays in the box, and
+  // a draw takes only the caret. A skipped return isn't made up for when the box is left: a draw then could take away
+  // the button the owner is clicking.
   const here = stillHere();
   const stop = () => (document.removeEventListener("visibilitychange", back), removeEventListener("focus", back));
   const waits = () => unsaved.some((u) => u()) || !!document.querySelector("dialog[open]");

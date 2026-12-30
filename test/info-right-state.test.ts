@@ -196,7 +196,7 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     assert.deepEqual(errors(), []);
   });
 
-  test("a connection that isn't working: what you typed into a setting's box and haven't saved stays when you come back, and so does an open sheet; with nothing unsaved, coming back checks again", async () => {
+  test("a connection that isn't working: what you typed into a setting's box and haven't saved stays when you come back, and so does an open sheet; with nothing unsaved, even with the focus in a box, coming back checks again", async () => {
     t.platform.setSecret(USER, "pair-connection", "API_KEY", "pair");
     const box = `document.querySelector(".form-grid input")`;
     // Opens the page and, once its check has said Not working, counts from there: the page's draws (a new Settings
@@ -242,12 +242,12 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     await page.eval(`window.dispatchEvent(new Event("focus"))`);
     await page.eval(until(`window.__draws === 1 && window.__checks === 1`, 5000));
 
-    // A box with the focus: nothing drawn under it.
+    // The focus in a box with nothing unsaved in it (saved with Enter, it stays there): a draw takes only the caret, so a
+    // return checks again.
     await fresh();
     await page.eval(`${box}.focus()`);
     await comeBack();
-    assert.deepEqual(await seen(), { draws: 0, checks: 0, value: "https://example.com", failed: false, said: null });
-    await page.eval(`${box}.blur()`);
+    assert.deepEqual(await page.eval(`[window.__draws, window.__checks]`), [1, 1]);
 
     // An open sheet: nothing is drawn under it, and it draws the page once as it closes.
     await fresh();
