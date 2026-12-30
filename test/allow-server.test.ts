@@ -50,7 +50,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
   };
   /** The screen's ask, as session.js sends it with its session (its opaque origin). */
   const ask = (session: string, change: unknown, id = GET_STARTED) =>
-    http(`/tools/${id}/~${t.platform.uiKey(id)}/api/allow`, { method: "POST", cookie: false, body: { change }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
+    http(`/apps/${id}/~${t.platform.uiKey(id)}/api/allow`, { method: "POST", cookie: false, body: { change }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
   const read = (askId: string, load: string) => http(`/api/allow/${askId}?load=${load}`, { headers: web });
   const confirm = (askId: string, load: string, agents: string[] = [], o: { cookie?: boolean; headers?: Record<string, string>; settings?: string[] } = {}) =>
     http(`/api/allow/${askId}/confirm`, { method: "POST", body: { load, agents, settings: o.settings ?? ["codeReading", "secondLook"] }, headers: { ...web, ...o.headers }, cookie: o.cookie });
@@ -173,7 +173,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     const { load } = await open();
     const renew = async (body: unknown) => (await http(`/api/capabilities/${GET_STARTED}/renew`, { method: "POST", body, headers: { ...web, "x-hewn-refresh": "1" } })).json.ticket as string;
     const exchange = async (ticket: string) =>
-      (await http(`/tools/${GET_STARTED}/~${t.platform.uiKey(GET_STARTED)}/api/session`, { method: "POST", cookie: false, body: { ticket }, headers: { "x-hewn-ui": "1", origin: "null" } })).json.session as string;
+      (await http(`/apps/${GET_STARTED}/~${t.platform.uiKey(GET_STARTED)}/api/session`, { method: "POST", cookie: false, body: { ticket }, headers: { "x-hewn-ui": "1", origin: "null" } })).json.session as string;
     const kept = await exchange(await renew({ load }));
     const asked = await ask(kept, { area: "agents", set: { codeReading: "asked" } });
     assert.equal(asked.status, 200, asked.body);
@@ -192,7 +192,7 @@ describe("Hewn's Allow, recorded and set by Hewn", () => {
     const noHeader = await http(`/api/allow/${id}/confirm`, { method: "POST", body: { load, agents: ["codex"] } });
     assert.equal(noHeader.status, 403);
     // The screen's own API has no such way: under its key, only its own calls.
-    const own = await http(`/tools/${GET_STARTED}/~${t.platform.uiKey(GET_STARTED)}/api/allow/${id}/confirm`, { method: "POST", cookie: false, body: { load }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
+    const own = await http(`/apps/${GET_STARTED}/~${t.platform.uiKey(GET_STARTED)}/api/allow/${id}/confirm`, { method: "POST", cookie: false, body: { load }, headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" } });
     assert.equal(own.status, 404);
     // And Hewn's settings and agents aren't reached with a screen's session either.
     for (const [path, body] of [["/api/settings", { codeReading: "asked" }], ["/api/agents/codex", { approvalMode: "live" }]] as const)

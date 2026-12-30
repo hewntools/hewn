@@ -432,7 +432,7 @@ describe("Try it's address", () => {
     assert.equal((await invoke(id, "wrongkeywrongkey12", session)).status, 404);
     const live = t.platform.redeemUiTicket(t.platform.createUiTicket("ui-counter"), "ui-counter")!;
     assert.equal((await invoke(id, key, live)).status, 401, "the live tool's session doesn't open a Try it");
-    assert.equal((await http(`/tools/ui-counter/~${t.platform.uiKey("ui-counter")}/api/invoke`, { method: "POST", headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1" }, body: { operation: "get" } })).status, 401, "nor a Try it's the live tool");
+    assert.equal((await http(`/apps/ui-counter/~${t.platform.uiKey("ui-counter")}/api/invoke`, { method: "POST", headers: { authorization: `Hewn ${session}`, "x-hewn-ui": "1" }, body: { operation: "get" } })).status, 401, "nor a Try it's the live tool");
   });
 
   test("ended: nothing at its address answers (its key is gone), and it can't be opened again", async () => {

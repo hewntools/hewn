@@ -827,10 +827,10 @@ describe("the owner's route decides, the page can't", () => {
   test("the page's own call runs at once; an agent's waits, and the page's session can't list or decide it; the owner's route allows it", async () => {
     const open = await http("/api/capabilities/poster/open", { method: "POST", body: {}, headers: { "x-hewn-ui": "1" } });
     const ticket = new URL(open.json.url, "http://x").searchParams.get("ticket")!;
-    const auth = await http(`/tools/poster/auth?ticket=${ticket}`, { cookie: false });
+    const auth = await http(`/apps/poster/auth?ticket=${ticket}`, { cookie: false });
     const session = /#hewn_session=([^&"]+)/.exec(auth.body)?.[1];
     assert.ok(session, auth.body);
-    const base = `/tools/poster/~${t.platform.uiKey("poster")}/`;
+    const base = `/apps/poster/~${t.platform.uiKey("poster")}/`;
     const asPage = { authorization: `Hewn ${session}`, "x-hewn-ui": "1", origin: "null" };
     const posted = await http(`${base}api/invoke`, { method: "POST", cookie: false, body: { operation: "post", input: { title: "From the page" } }, headers: asPage });
     assert.equal(posted.status, 200, posted.body);
