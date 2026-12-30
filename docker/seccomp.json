@@ -1,7 +1,7 @@
 {
 	"comment": [
 		"SPDX-License-Identifier: Apache-2.0",
-		"Derived from Docker's default seccomp profile, seccomp/default.json of the Moby project's profiles (github.com/moby/profiles) at 9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).",
+		"Derived from Docker's default seccomp profile, seccomp/default.json of the Moby project's profiles (github.com/moby/profiles) at 8c7b0d245fcc96dcb12ded02e1c2a976933cda90, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).",
 		"Changed by Hewn (scripts/seccomp-profile.ts): the two clone rules that keep new namespaces to CAP_SYS_ADMIN are removed, and the last rule allows clone, unshare, mount, umount2, pivot_root and setns, which Hewn's sandbox (bubblewrap) needs in this container. Nothing else differs."
 	],
 	"defaultAction": "SCMP_ACT_ERRNO",
