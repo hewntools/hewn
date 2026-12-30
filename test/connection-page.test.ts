@@ -243,14 +243,19 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
       await page.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
       const site = rowWith("api.example.net");
+      // The page's draws from here, a new Settings grid each, for the snapshot below.
+      await page.eval(`(() => { window.__draws = 0; let grid = null; new MutationObserver(() => { const now = document.querySelector(".form-grid"); if (now && now !== grid) (grid = now), window.__draws++; }).observe(document.body, { subtree: true, childList: true }); })()`);
 
-      // Deny: the row says so, and nothing is allowed.
+      // Deny: the row says so, and nothing is allowed. Pressed once the page is drawn: a slow first draw left no Deny to
+      // press.
+      await page.eval(until(`[...(${site})?.querySelectorAll("button") ?? []].some((b) => b.textContent === "Deny")`));
       await page.eval(press(site, "Deny"));
       await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"));
       assert.equal(await page.eval<boolean>(`!!${site}?.querySelector(".dot.warn")`), false, "a no has no dot, as on Info");
 
       // Replace… opens the key's sheet; saving a new key leaves the site as the owner left it.
+      await page.eval(`window.__beforeReplace = document.querySelector(".form-grid")`);
       await page.eval(press(rowWith("Two Sites secret"), "Replace…"));
       await page.eval(until(`document.querySelector("dialog[open] input[type=password]")`));
       await page.eval(`(() => { const i = document.querySelector("dialog[open] input[type=password]"); i.value = "good-key-2"; i.dispatchEvent(new Event("input")); [...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").click(); })()`);
@@ -259,20 +264,18 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(until(`[...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Two Sites secret saved"))`));
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       assert.equal(t.platform.readiness("two-sites").pendingGrants.join(), "host:api.example.net");
-      await page.eval(until(`${site}?.textContent.includes("Not allowed")`));
+      // The sheet draws the page again as it closes: that draw is in before Allow is pressed, so it can't land over the
+      // page Allow draws, and what's typed in it after.
+      await page.eval(until(`document.querySelector(".form-grid") !== window.__beforeReplace && ${site}?.textContent.includes("Not allowed")`));
       assert.ok(!t.platform.granted("two-sites").has("host:api.example.net"), "replacing the key allowed a site the owner said no to");
 
       // Allow, from the row. It ends by drawing the whole page again, and what's typed in a box before that draw lands
-      // is lost with the page it was typed in. The draw Replace… started can still land first, already showing the site
-      // allowed, so the box is typed in only once Allow's own draw is in: the first page drawn after its "Allowed"
-      // toast. The page shown as that toast appears is noted.
-      // This fixture has no origin, so stillHere() in info.js stops an older route's draw once Allow's starts. With an
-      // origin, connectionPage waits for its update, then draws without checking here() again.
-      await page.eval(`(() => { window.__beforeAllowed = undefined; new MutationObserver((_, o) => { if ([...document.querySelectorAll(".toast")].some((x) => x.textContent.includes("Allowed"))) (window.__beforeAllowed = document.querySelector(".form-grid")), o.disconnect(); }).observe(document.body, { subtree: true, childList: true }); })()`);
+      // is lost with the page it was typed in: the box is typed in once Allow's draw is in.
+      await page.eval(`window.__beforeAllow = document.querySelector(".form-grid")`);
       await page.eval(press(site, "Allow"));
       for (let i = 0; i < 80 && !t.platform.granted("two-sites").has("host:api.example.net"); i++) await new Promise((r) => setTimeout(r, 50));
       assert.ok(t.platform.granted("two-sites").has("host:api.example.net"));
-      await page.eval(until(`window.__beforeAllowed !== undefined && document.querySelector(".form-grid") !== window.__beforeAllowed && ${site} && !${site}.textContent.includes("Not allowed")`));
+      await page.eval(until(`document.querySelector(".form-grid") !== window.__beforeAllow && ${site} && !${site}.textContent.includes("Not allowed")`));
 
       // A setting a site is read from that names no site isn't saved: its box turns red, with Try again.
       await page.eval(until(`document.querySelector(".form-grid input")`));
@@ -288,6 +291,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
           forms: document.querySelectorAll(".form-grid").length,
           open: [...document.querySelectorAll("dialog[open]")].map((d) => d.textContent.trim().slice(0, 60)),
           toasts: [...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()),
+          head: document.querySelector(".info-head")?.innerText,
+          draws: window.__draws,
         })`).catch((x) => ({ snapshotFailed: String(x) }));
         throw new Error(`${String(e.message).split("\n")[0]}: ${JSON.stringify({ seen, stored: t.platform.registry.config("two-sites"), errors: page.errors })}`, { cause: e });
       });

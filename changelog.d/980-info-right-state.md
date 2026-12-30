@@ -1,7 +1,7 @@
 ### Changes
 
 - **A deprecated operation has a deprecated tag** on Info and on Operations. It still runs, until a later version of the app removes it. See [Info](docs/using-hewn.md#info).
-- **A connection that isn't working checks again when you come back to its page.** An address in what the check said is a link, such as the pairing link of the Telegram connection. See [A connection's page](docs/connections.md#a-connections-page).
+- **A connection that isn't working checks again when you come back to its page.** What you typed into a setting and haven't saved stays. An address in what the check said is a link, such as the pairing link of the Telegram connection. See [A connection's page](docs/connections.md#a-connections-page).
 
 ### Fixes
 
