@@ -972,12 +972,15 @@ async function connectionPage(c, cap, all, agents, calls) {
   );
   // Not working (broken, refused or expired): checked again when the owner comes back to the page (from Telegram, after
   // Start), not on a timer. The page is drawn again whole, so a secret row the check marked Refused is drawn anew too.
+  // Coming back is the tab shown again, or the window taking the focus again (paired from a phone while the tab stayed
+  // in view).
   const here = stillHere();
-  const back = () => !document.hidden && (document.removeEventListener("visibilitychange", back), here() && again());
-  onLeave(() => document.removeEventListener("visibilitychange", back));
+  const stop = () => (document.removeEventListener("visibilitychange", back), removeEventListener("focus", back));
+  const back = () => !document.hidden && (stop(), here() && again());
+  onLeave(stop);
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
-      if ((hl.status === "broken" || hl.status === "expired") && here()) document.addEventListener("visibilitychange", back);
+      if ((hl.status === "broken" || hl.status === "expired") && here()) (document.addEventListener("visibilitychange", back), addEventListener("focus", back));
       // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
       const refused = hl.status === "expired" && !signIn;
       const [dot, word] = healthWords(hl.status, { signIn }) ?? ["warn", hl.status];

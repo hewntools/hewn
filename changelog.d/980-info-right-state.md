@@ -5,5 +5,5 @@
 
 ### Fixes
 
-- **The mark on a widget opens Restore or Install it when an app the widget needs is gone.** Before, its menu offered to ask the builder for a fix.
+- **The mark on a widget opens Restore or Install it when an app the widget needs is gone.** Before, its menu offered to ask the builder for a fix. See [Using Hewn](docs/using-hewn.md#home).
 - **After Deny on Info, the Inbox count goes down at once.** Before, it could take 15 seconds.

@@ -120,6 +120,9 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     await open("#/run/running-log");
     const ops = await page.eval<[string, string[]][]>(until(tags(".side-list > button")));
     assert.deepEqual(Object.fromEntries(ops).get_summary, ["read", "deprecated"]);
+    // In the warning colour, as the owner asked; and its whole name on hover, as a long one ends in ….
+    const look = await page.eval<{ warn: boolean; title: string }>(`(() => { const b = [...document.querySelectorAll(".side-list > button")].find((x) => x.textContent.includes("get_summary")); return { warn: [...b.querySelectorAll(".pill")].find((p) => p.textContent === "deprecated").classList.contains("warn"), title: b.title }; })()`);
+    assert.deepEqual(look, { warn: true, title: "get_summary" });
     assert.deepEqual(errors(), []);
   });
 
@@ -133,6 +136,10 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     const said = await page.eval<{ text: string; glyph: boolean }>(until(`${row} && { text: ${row}.textContent, glyph: !!${row}.querySelector("svg.glyph rect") }`));
     assert.deepEqual(said, { text: "Telegram connection", glyph: true });
     assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".modal .cap-ref, dialog .cap-ref")].some((r) => r.textContent === "telegram")`), false, "never by its id");
+    // Its switch turned off, and Deny: the toast names it the same way.
+    await page.eval(`(() => { const sw = [...document.querySelectorAll(".modal li, dialog li")].find((li) => li.textContent.includes("Telegram connection")).querySelector("input.switch"); sw.click(); [...document.querySelectorAll(".modal button, dialog button")].find((b) => b.textContent === "Deny").click(); })()`);
+    const toast = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("may not"))`));
+    assert.match(toast, /^Daily Brief may not write to Telegram connection/);
     assert.deepEqual(errors(), []);
   });
 
@@ -180,7 +187,8 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     const key = rowWith("Pair Connection secret");
     await page.eval(until(`${key}?.querySelector(".sub")?.textContent === "Refused by Pair Connection"`));
     t.platform.setSecret(USER, "pair-connection", "API_KEY", "ok");
-    await page.eval(`document.dispatchEvent(new Event("visibilitychange"))`);
+    // The window taking the focus again counts as coming back (the tab may have stayed in view).
+    await page.eval(`window.dispatchEvent(new Event("focus"))`);
     await page.eval(until(`document.querySelector(".info-head").innerText.includes("Connected")`, 5000));
     const row = await page.eval<{ sub: string; primary: boolean }>(until(`${key} && { sub: ${key}.querySelector(".sub").textContent, primary: !!${key}.querySelector("button.primary") }`));
     assert.match(row.sub, /^Set /);
