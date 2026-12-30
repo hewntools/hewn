@@ -1209,11 +1209,12 @@ function newToolNote(d, readOnly = false, kept = true) {
 
 /**
  * Suggested schedules, ticked: leaving one ticked is the owner's approval. Each reads as the install sheet's: what runs,
- * when under it, and the reason in a Why fold.
+ * when under it, and the reason in a Why fold. The fold sits after the label, at its text: a click on Why leaves the tick,
+ * and the box is named by the schedule alone.
  */
 function scheduleTicks(list = []) {
   const rows = list.map((x) => ({ x, box: h("input", { type: "checkbox", checked: true }) }));
-  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, cadenceText(x.cadence)), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, whyText(x.why)))))));
+  const el = rows.length > 0 && h("div", { class: "schedule-ticks col" }, rows.map(({ x, box }) => h("div", { class: "schedule-tick" }, h("label", { class: "check small" }, box, h("span", { class: "grow" }, h("span", {}, opWords(x.operation)), h("span", { class: "sub" }, cadenceText(x.cadence)))), x.why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, whyText(x.why))))));
   return { el, chosen: () => rows.filter((r) => r.box.checked).map(({ x }) => ({ operation: x.operation, cadence: x.cadence })), set: (on) => rows.forEach((r) => (r.box.disabled = !on)) };
 }
 

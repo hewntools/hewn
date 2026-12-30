@@ -19,20 +19,36 @@ test("a proposal's suggested schedule: the operation, the cadence on a line unde
     try {
       const page = await b.page({ name: "desk", width: 1000, height: 800, mobile: false, scale: 1 });
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
-      const row = await page.eval<{ name: string; when: string; summary: string; why: string; lines: string[] }>(`import("/app/intake.js").then(({ scheduleTicks }) => {
+      const row = await page.eval<{ name: string; when: string; summary: string; why: string; lines: string[]; indent: number }>(`import("/app/intake.js").then(({ scheduleTicks }) => {
         const { el } = scheduleTicks([{ operation: "service_due", cadence: "weekly sun 18:00", why: "Sunday evening, before the week's rides" }]);
         document.body.append(el);
-        const label = el.querySelector("label");
-        const grow = label.querySelector(".grow");
-        label.querySelector("details").open = true;
-        return { name: grow.firstChild.textContent, when: grow.querySelector(".sub").textContent, summary: grow.querySelector("summary").textContent, why: grow.querySelector("details p").textContent, lines: label.innerText.split("\\n").map((l) => l.trim()).filter(Boolean) };
+        const row = el.querySelector(".schedule-tick");
+        const grow = row.querySelector("label .grow");
+        const details = row.querySelector(":scope > details");
+        details.open = true;
+        // The fold starts where the label's text does.
+        const indent = Math.round(details.querySelector("summary").getBoundingClientRect().left - grow.getBoundingClientRect().left);
+        return { name: grow.firstChild.textContent, when: grow.querySelector(".sub").textContent, summary: details.querySelector("summary").textContent, why: details.querySelector("p").textContent, lines: row.innerText.split("\\n").map((l) => l.trim()).filter(Boolean), indent };
       })`);
       assert.equal(row.name, "Service due");
       assert.match(row.when, /^Weekly on Sunday at (6:00\sPM|18:00)$/);
       assert.equal(row.summary, "Why");
       assert.equal(row.why, "Sunday evening, before the week's rides.");
       // Each on a line of its own: nothing runs into the next.
+      assert.equal(row.indent, 0, "the Why fold starts at the label's text");
       assert.deepEqual(row.lines.map((l) => l.replace(/\s/g, " ")), ["Service due", row.when.replace(/\s/g, " "), "Why", "Sunday evening, before the week's rides."]);
+      // A click on Why opens the reason and leaves the approval as it was: the fold isn't part of the box's label.
+      const after = await page.eval<{ ticked: boolean; open: boolean; name: string }>(`(() => {
+        const row = document.querySelector(".schedule-ticks > :first-child");
+        const box = row.querySelector("input[type=checkbox]");
+        const details = row.querySelector("details");
+        details.open = false;
+        details.querySelector("summary").click();
+        return { ticked: box.checked, open: details.open, name: box.labels[0].innerText.replace(/\\s+/g, " ").trim() };
+      })()`);
+      assert.equal(after.ticked, true, "a click on Why leaves the box ticked");
+      assert.equal(after.open, true, "a click on Why opens the reason");
+      assert.doesNotMatch(after.name, /Why|before the week/, "the box's name is the schedule, not its reason");
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
