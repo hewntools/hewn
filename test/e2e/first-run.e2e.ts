@@ -3241,7 +3241,7 @@ try {
       await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
       await page.goto(`${web}/#/`);
       // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
-      await page.locator('iframe[title="Today, Waiting Streaks widget"]:not([hidden])').waitFor();
+      await page.locator('.jw-own:not(.loading) > iframe[title="Today, Waiting Streaks widget"]').waitFor();
       if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
       if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
     } finally {
@@ -9265,7 +9265,7 @@ export const operations = {
           const strip = p.locator(".jw-strip");
           await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
           // The widgets beside it have drawn before a picture is taken.
-          await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
+          await p.waitForFunction(() => document.querySelectorAll(".jw-own:not(.loading) > iframe").length >= 3, null, { timeout: 20_000 });
           let own = 0;
           for (const [wide, whole] of [[0, true], [128, true], [170, false]] as const) {
             const said = await strip.evaluate((el: Element, [wide, own]: number[]) => {
@@ -9395,7 +9395,7 @@ export const operations = {
         // have asked first, as CI's Linux run showed): the drawing is waited for, not asked for the moment the mark is there.
         for (const when of ["on the page's first load", "on a load with the failure known"]) {
           await mark.waitFor({ timeout: 20_000 });
-          const shown = await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+          const shown = await tile.locator(".jw-own.stale:not(.loading) > iframe").waitFor({ timeout: 20_000 }).then(() => true, () => false);
           if (!shown) throw new Error(`the drawing isn't kept, dimmed, after a failed redraw (${when})`);
           const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
           if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
@@ -9505,17 +9505,18 @@ export const operations = {
     // drawing filled 85 % of the tile, the frame's own white around it. Playwright's WebKit has no page zoom, so the
     // drawing's check further down passes with that fault in place too: the frame's state while it loads is the guard,
     // and it holds in every browser.
-    const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
+    // The own-widget fixture under an id of its own (a deleted app's id stays taken).
+    const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-zoom-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
-    const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
+    const installed = await sv.admin("install", { name: "Zoom Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const before = await okJson("Home", ownerApi("/home"));
-    const TILE = '.tile-widget[aria-label="Notes, Own Widget widget"]';
+    const TILE = '.tile-widget[aria-label="Notes, Zoom Widget widget"]';
     try {
-      const placed = await ownerApi("/home/widgets", "POST", { id: "own-widget", widget: "notes", size: "large" });
+      const placed = await ownerApi("/home/widgets", "POST", { id: "zoom-widget", widget: "notes", size: "large" });
       if (placed.status !== 200) throw new Error(`placing Notes, large: ${placed.status}`);
       // While it loads: Hewn's script in the frame is held back, so the frame never says it's ready and the tile stays
       // as it loads. The frame is in the tile's flow neither as display: none (#983) nor beside the icon.
@@ -9594,8 +9595,8 @@ export const operations = {
         await other.close();
       }
     } finally {
-      const gone = await ownerApi("/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
-      if (gone.status !== 200) throw new Error(`deleting Own Widget: ${gone.status}`);
+      const gone = await ownerApi("/capabilities/zoom-widget", "DELETE", { confirm: "zoom-widget" });
+      if (gone.status !== 200) throw new Error(`deleting Zoom Widget: ${gone.status}`);
       await okJson("Home as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), density: before.density }));
     }
   });
