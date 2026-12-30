@@ -74,7 +74,8 @@
   <div class="tt m">
     {{#unread}}<p class="not-read">Not read yet</p><p class="hint">Set up Todoist in Connections, then open the app.</p>{{/unread}}
     {{^unread}}<div class="head"><p class="count">{{shown}}</p><p class="word">{{word}}</p>{{#overdueWord}}<span class="late">{{overdueWord}}</span>{{/overdueWord}}</div>{{/unread}}
-    {{#failed}}<p class="warn">Todoist couldn't be read, so open the app to see why.</p>{{/failed}}
+    <!-- One line, and with it two tasks in place of three (widget_today@2's m): the line takes the third one's room. -->
+    {{#failed}}<p class="warn">Todoist couldn't be read.</p>{{/failed}}
     {{#none}}<p class="calm">All done for today</p>{{/none}}
     <div class="rows">
       {{#m}}<div class="row {{p}}{{#late}} is-late{{/late}}"><span class="tick" data-run="complete@1" data-input='{"id": {{id}}}' aria-label="Tick off {{content}}"></span><p class="content">{{content}}</p><span class="when">{{#at}}<time datetime="{{at}}" data-format="time"></time>{{/at}}{{^at}}{{when}}{{/at}}</span></div>{{/m}}

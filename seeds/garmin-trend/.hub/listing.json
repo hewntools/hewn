@@ -4,7 +4,7 @@
     "Health",
     "Training"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "Days an agent saved no longer show as sample numbers",
       "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "The medium widget fits when Garmin couldn't be read, with a short line",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

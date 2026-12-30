@@ -548,6 +548,33 @@ describe("a tool's own widget: the check's sheet", () => {
     await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
+  // Garmin Trend's and Todoist Today's pages read their service as they open; the check refuses the call, and the app
+  // keeps that it couldn't be read. A new install's widgets never show that line, so the check's sheet doesn't either.
+  for (const [app, connection, widget] of [["garmin-trend", "garmin", "trend"], ["todoist-today", "todoist", "today"]])
+    test(`${app}: the widgets are filled from the sample data as it was before the page was drawn on it, whatever the page writes as it opens (#979)`, async () => {
+      const seen: VisualWidget[][] = [];
+      let opened = 0;
+      t = setup({
+        attempts: 1,
+        visualCheck: async (req) => {
+          if (req.widgets) seen.push(req.widgets);
+          else {
+            opened++;
+            await req.invoke({ operation: "refresh", operationVersion: 1, input: {} });
+          }
+          return { errors: [], screenshot: png, screenshotDark: png };
+        },
+      });
+      const seeds = join(import.meta.dirname, "..", "seeds");
+      await installFrom(t.platform, join(seeds, connection));
+      const built = await installFrom(t.platform, join(seeds, app));
+      assert.equal(opened, 2, "drawn empty and with its sample data");
+      assert.match(built.log.join("\n"), /its own widgets fill with the sample data/);
+      const drawn = seen[0].find((w) => w.name === widget)!.view as Record<string, { html: string }>;
+      assert.deepEqual(Object.keys(drawn), ["small", "medium", "large"]);
+      for (const [size, v] of Object.entries(drawn)) assert.doesNotMatch(v.html, /couldn.t be read/, size);
+    });
+
   test("a changed layout file alone is a changed widget: the sheet is drawn again; in Auto Mode it goes live without waiting, on Checking required it waits", async () => {
     let sheets = 0;
     t = setup({ attempts: 1, visualCheck: async (req) => (req.widgets && sheets++, { errors: [], screenshot: png, screenshotDark: png }) });
@@ -747,6 +774,36 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     add("running-log", "week", SM, "no runs this week", { text: "", count: 0, km: "0.0", runs: "0 runs", days: days(0).map((d) => ({ ...d, run: false, h: 0 })), last: { km: "123", pace: "12:34" } });
     const r = await sheet(widgets);
     assert.deepEqual(r.errors.filter((e) => e.includes("under the tool's icon")), []);
+  });
+
+  test("Garmin Trend's and Todoist Today's widgets fit in every size when the service couldn't be read and the sample data is kept, as Home shows them (#979)", { skip }, async () => {
+    const seeds = join(import.meta.dirname, "..", "seeds");
+    const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+    for (const app of ["garmin-trend", "todoist-today"]) {
+      const m = json(join(seeds, app, "capability.json"));
+      const connection = m.requires.capabilities[0].id as string;
+      await installFrom(t.platform, join(seeds, connection));
+      await installFrom(t.platform, join(seeds, app));
+      for (const s of json(join(seeds, connection, "capability.json")).requires.secrets) t.platform.setSecret(USER, connection, s.name, "test0secret0only");
+      t.platform.approveGrants(USER, connection);
+      t.platform.approveGrants(USER, app);
+      for (const c of json(join(seeds, app, "sample", "calls.json"))) await t.platform.invoke(USER, { capabilityId: app, operation: c.operation, input: c.input ?? {} });
+      // The service answers nothing: the app keeps its data and that it couldn't be read.
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+      try {
+        await t.platform.invoke(USER, { capabilityId: app, operation: "refresh", input: {} });
+      } finally {
+        globalThis.fetch = real;
+      }
+      const w = m.widgets[0];
+      const [operation, version] = w.operation.split("@");
+      const data = (await t.platform.invoke(USER, { capabilityId: app, operation, operationVersion: Number(version), input: {} })).result as { failed: boolean };
+      assert.equal(data.failed, true, app);
+      const read = parseLayout(readFileSync(join(seeds, app, w.layout), "utf8"), w.sizes);
+      const r = await sheet([{ name: w.name, title: w.title, sizes: w.sizes, view: ownViews(read.layout!, data, w.sizes), layout: w.layout }]);
+      assert.deepEqual(r.errors, [], app);
+    }
   });
 
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
