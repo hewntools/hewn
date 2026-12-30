@@ -3240,7 +3240,7 @@ try {
       await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
       await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
       await page.goto(`${web}/#/`);
-      // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
+      // Its own drawing shows (the frame is unseen until drawn), with no "can't be drawn" on the way.
       await page.locator('.jw-own:not(.loading) > iframe[title="Today, Waiting Streaks widget"]').waitFor();
       if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
       if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
