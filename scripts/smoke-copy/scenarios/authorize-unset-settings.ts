@@ -4,6 +4,7 @@
 // the tool stays not ready. The tool is archived afterwards.
 import { resolve } from "node:path";
 import { readTree } from "@hewntools/cli/workbench.ts";
+import { manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { Scenario } from "../scenario.ts";
 
 const ID = "smoke-upstream-counter";
@@ -12,9 +13,11 @@ const FIXTURE = resolve(import.meta.dirname, "../../../test/fixtures/ui-counter"
 /** The fixture's files as the admin install takes them (path → base64), with the manifest changed. */
 function files(): Record<string, string> {
   const tree = readTree(FIXTURE);
-  const m = JSON.parse(Buffer.from(tree["capability.json"]).toString("utf8"));
+  // app.json, or capability.json (its name before 0.5.0): written back under the same name.
+  const file = manifestPath(tree)!;
+  const m = JSON.parse(Buffer.from(tree[file]).toString("utf8"));
   Object.assign(m, { id: ID, name: "Smoke Upstream Counter", abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] });
-  tree["capability.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
+  tree[file] = new TextEncoder().encode(JSON.stringify(m, null, 2));
   return Object.fromEntries(Object.entries(tree).map(([p, b]) => [p, Buffer.from(b).toString("base64")]));
 }
 

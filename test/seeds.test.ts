@@ -46,7 +46,7 @@ describe("seeds", () => {
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());
     for (const t of shelf.tools) {
       // A connection has no screen and no data of its own: it shares without sample data, and its card shows its icon.
-      const connection = JSON.parse(text(t.files["capability.json"])).kind === "connection";
+      const connection = JSON.parse(text(t.files["app.json"])).kind === "connection";
       // Get started has none either: its data is where the owner is in it, and a sample would open it halfway through.
       // Every other one has some, offered unticked on its install sheet (#844).
       const unsampled = ["get-started"];
@@ -64,7 +64,7 @@ describe("seeds", () => {
 
   test("the Official shelf: a tool that needs one you don't have names it, on its card, its page and its install sheet, until you have it", async () => {
     // Each call with what it does and its description, from Official Apps' GitHub before you have it, from yours after.
-    const desc = (name: string, v: number) => (JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).operations as { name: string; version: number; description: string }[]).find((o) => o.name === name && o.version === v)!.description;
+    const desc = (name: string, v: number) => (JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["app.json"])).operations as { name: string; version: number; description: string }[]).find((o) => o.name === name && o.version === v)!.description;
     const GITHUB_READS = [{ kind: "read", description: desc("get_account", 1) }, { kind: "read", description: desc("list_issues", 1) }, { kind: "read", description: desc("get_issue", 2) }];
     const shelf = readShelf(SEEDS).tools;
     const card = (id: string) => t.platform.hubCards(USER, shelf).find((c) => c.id === id)!;
@@ -78,14 +78,14 @@ describe("seeds", () => {
   });
 
   test("the Official shelf: a listing's suggested schedules pass the shelf's own check", () => {
-    for (const x of readShelf(SEEDS).tools) assert.deepEqual(suggestedScheduleProblems(x.listing.schedules, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    for (const x of readShelf(SEEDS).tools) assert.deepEqual(suggestedScheduleProblems(x.listing.schedules, JSON.parse(text(x.files["app.json"]))), [], x.id);
     const aurora = readShelf(SEEDS).tools.find((x) => x.id === "aurora-watch")!;
     assert.deepEqual(aurora.listing.schedules, [{ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready when you look" }]);
     assert.doesNotMatch(aurora.listing.summary.message, /add a schedule/, "the listing no longer says to add it by hand");
   });
 
   test("the shelf's own check refuses a suggested schedule for a destructive operation, one the tool doesn't have, a connection's sign-in, one that needs input, a bad or too frequent cadence, no reason, or an operation twice", () => {
-    const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "aurora-watch", "app.json"), "utf8"));
     const s = (x: object) => ({ operation: "fetch_tonight", cadence: "daily 18:00", why: "so tonight is ready", ...x });
     const one = (x: object) => suggestedScheduleProblems([s(x)], m);
     assert.match(one({ operation: "set_place" }).join(), /set_place is destructive/);
@@ -134,7 +134,7 @@ describe("seeds", () => {
 
   test("Official Tools: every connection that asks for a secret shows it, in its listing's words, on its page and not its card; nothing else has one", () => {
     const shelf = readShelf(SEEDS).tools;
-    for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["capability.json"]))), [], x.id);
+    for (const x of shelf) assert.deepEqual(listingSecretProblems(x.listing.secret, JSON.parse(text(x.files["app.json"]))), [], x.id);
     const keyed = shelf.filter((x) => x.listing.secret).map((x) => x.id).sort();
     assert.ok(["garmin", "github", "notion", "telegram", "todoist"].every((id) => keyed.includes(id)), keyed.join());
     // Its card no longer shows it (#675): the page and the install sheet do.
@@ -146,8 +146,8 @@ describe("seeds", () => {
   });
 
   test("Official Tools' own check refuses a secret on a tool that asks for none, a connection that asks for a secret with none, and a secret with a field missing or a link that isn't https", () => {
-    const github = JSON.parse(readFileSync(join(SEEDS, "github", "capability.json"), "utf8"));
-    const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const github = JSON.parse(readFileSync(join(SEEDS, "github", "app.json"), "utf8"));
+    const habits = JSON.parse(readFileSync(join(SEEDS, "habits", "app.json"), "utf8"));
     const key = { title: "A token", kind: "Yours", can: [{ what: "Read", word: "read", tone: "yes" }], where: "https://example.com/new" };
     assert.deepEqual(listingSecretProblems(key, github), []);
     assert.match(listingSecretProblems(undefined, github).join(), /has no secret in its listing/);
@@ -163,7 +163,7 @@ describe("seeds", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-appledouble-"));
     try {
       cpSync(join(SEEDS, "running-log"), dir, { recursive: true });
-      for (const f of ["._capability.json", "migrations/._001_init.sql", ".DS_Store", "src/.DS_Store"]) writeFileSync(join(dir, f), "\u0000\u0005\u0016\u0007Mac OS X");
+      for (const f of ["._app.json", "migrations/._001_init.sql", ".DS_Store", "src/.DS_Store"]) writeFileSync(join(dir, f), "\u0000\u0005\u0016\u0007Mac OS X");
       const r = await installFrom(t.platform, dir);
       assert.equal(r.status, "promoted");
     } finally {
@@ -446,7 +446,7 @@ describe("seeds", () => {
 
   test("habits: rename keeps the check-ins; delete takes them with it; uncheck is a write, its @1 deprecated for it; the widget's done tick unchecks (#668)", async () => {
     await installFrom(t.platform, join(SEEDS, "habits"));
-    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(SEEDS, "habits", "app.json"), "utf8"));
     const op = (name: string, version: number) => m.operations.find((o: { name: string; version: number }) => o.name === name && o.version === version);
     assert.deepEqual([op("undo_check_in", 2).sideEffect, op("undo_check_in", 1).deprecated.replacement, op("rename_habit", 1).sideEffect, op("delete_habit", 1).sideEffect], ["write", "undo_check_in@2", "write", "destructive"]);
     const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
@@ -520,7 +520,7 @@ describe("seeds", () => {
     };
 
     test("a connection that reads with its token; posting is create_issue alone, hitl, with the optional GitHub secret (Post) given to it and post_access", async () => {
-      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"]));
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["app.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.github.com", "github.com"]);
       // post_access renews the GitHub secret (Post) and keeps the new one: a write, so no widget reaches it read-only and drops that.
@@ -753,10 +753,10 @@ describe("seeds", () => {
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs GITHUB_TOKEN" });
         // Where to make it is in its steps (ABI 2.9), which both setup sheets show above the paste box.
-        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].steps as { text: string; link?: string }[];
+        const asked = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["app.json"])).requires.secrets[0].steps as { text: string; link?: string }[];
         assert.equal(asked[0].link, "https://github.com/settings/personal-access-tokens/new");
         assert.match(asked.map((x) => x.text).join(" "), /Public repositories\..*Leave every permission off/);
-        const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["capability.json"])).requires.secrets[0].description;
+        const said = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "github")!.files["app.json"])).requires.secrets[0].description;
         assert.equal(said, "Made on GitHub with Public repositories and no permissions.");
         assert.equal(fake.seen.length, 0, "no token: nothing is sent");
         t.platform.setSecret(USER, "github", "GITHUB_TOKEN", TOKEN);
@@ -1140,10 +1140,10 @@ describe("seeds", () => {
 
       test("it posts through create_issue alone, a hitl write, from post_issue, a hitl write; post_access may renew the GitHub secret (Post), a write; every other GitHub operation it may call reads; the connection is optional, and the shelf's card names it", async () => {
         const shelf = readShelf(SEEDS).tools;
-        const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["capability.json"]));
-        const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["capability.json"]));
+        const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["app.json"]));
+        const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["app.json"]));
         assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1", "post_access@1", "create_issue@1"], optional: true }] });
-        for (const op of m.requires.capabilities[0].operations) {
+        for (const op of m.requires.apps[0].operations) {
           const o = gh.operations.find((x: { name: string; version: number }) => `${x.name}@${x.version}` === op);
           assert.deepEqual([o.sideEffect, !!o.hitl], op === "create_issue@1" ? ["write", true] : op === "post_access@1" ? ["write", false] : ["read", false], op);
         }
@@ -1430,7 +1430,7 @@ describe("seeds", () => {
     };
 
     test("a connection that sends to one chat: its send takes no destination, and it reaches api.telegram.org alone", () => {
-      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "telegram")!.files["capability.json"]));
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "telegram")!.files["app.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.telegram.org"]);
       const send = m.operations.find((o: { name: string }) => o.name === "send_message");
@@ -1930,7 +1930,7 @@ describe("seeds", () => {
       id, user_id: "u1", project_id: "p1", section_id: null, parent_id: null, content: `Task ${id}`, description: "", labels: ["home"], priority: 1, checked: false, is_deleted: false,
       due: { date: "2026-12-22", string: "today", lang: "en", is_recurring: false, timezone: null }, added_at: "2026-12-20T10:00:00Z", ...extra,
     });
-    const manifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "todoist")!.files["capability.json"]));
+    const manifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "todoist")!.files["app.json"]));
     const connect = async () => {
       await installFrom(t.platform, join(SEEDS, "todoist"));
       t.platform.setSecret(USER, "todoist", "TODOIST_TOKEN", TOKEN);
@@ -2064,8 +2064,8 @@ describe("seeds", () => {
         assert.deepEqual(card().missing, ["todoist"]);
         await connect();
         assert.deepEqual(card().missing, []);
-        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
-        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "todoist-today"), { id: "todoist-today", operations: ["brief_lines@1"], optional: true });
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["app.json"]));
+        assert.deepEqual(brief.requires.apps.find((c: { id: string }) => c.id === "todoist-today"), { id: "todoist-today", operations: ["brief_lines@1"], optional: true });
       });
 
       test("reads today's and overdue tasks, overdue first; a tick closes the task in Todoist; an add adds it for today; only those four calls reach Todoist", async () => {
@@ -2346,7 +2346,7 @@ describe("seeds", () => {
       return { seen, restore: () => (globalThis.fetch = real) };
     };
     const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
-    const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["capability.json"]));
+    const shelfManifest = () => JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "garmin")!.files["app.json"]));
     const NO_NIGHT = { date: null, sleep_s: null, nap_s: null, deep_s: null, light_s: null, rem_s: null, awake_s: null, score: null, start_gmt: null, end_gmt: null, start_local: null, end_local: null, avg_hr: null, avg_respiration: null, avg_stress: null, awake_count: null };
     /** Garmin's answers in the shape they came when probed, with made-up values (test/fixtures/garmin). */
     const recorded = (name: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures/garmin", name), "utf8"));
@@ -2582,10 +2582,10 @@ describe("seeds", () => {
         assert.deepEqual(card().missing, ["garmin"]);
         await connect();
         assert.deepEqual(card().missing, []);
-        const m = JSON.parse(text(shelf.find((x) => x.id === "garmin-trend")!.files["capability.json"]));
-        assert.deepEqual(m.requires.capabilities, [{ id: "garmin", operations: ["get_sleep@1", "get_steps@1", "get_recovery@1", "list_activities@1"] }]);
-        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
-        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "garmin-trend"), { id: "garmin-trend", operations: ["brief_lines@1"], optional: true });
+        const m = JSON.parse(text(shelf.find((x) => x.id === "garmin-trend")!.files["app.json"]));
+        assert.deepEqual(m.requires.apps, [{ id: "garmin", operations: ["get_sleep@1", "get_steps@1", "get_recovery@1", "list_activities@1"] }]);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["app.json"]));
+        assert.deepEqual(brief.requires.apps.find((c: { id: string }) => c.id === "garmin-trend"), { id: "garmin-trend", operations: ["brief_lines@1"], optional: true });
       });
 
       test("days the sample data saved are sample numbers; days an agent saved are not (follow-up to #834)", async () => {
@@ -2941,7 +2941,7 @@ describe("seeds", () => {
     };
 
     test("a connection that reads and writes two things: it reaches api.notion.com alone, and has nothing that deletes, archives or sets other properties", () => {
-      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"]));
+      const m = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["app.json"]));
       assert.equal(m.kind, "connection");
       assert.deepEqual(m.requires.hosts, ["api.notion.com"]);
       assert.deepEqual(m.operations.filter((o: { sideEffect: string }) => o.sideEffect !== "read").map((o: { name: string; sideEffect: string }) => `${o.name}:${o.sideEffect}`), ["mark_done:write", "mark_undone:write", "add_item:write"]);
@@ -3127,7 +3127,7 @@ describe("seeds", () => {
       };
       try {
         assert.deepEqual(await health(), { status: "needs_setup", detail: "needs NOTION_TOKEN" });
-        const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["capability.json"])).requires.secrets[0];
+        const secret = JSON.parse(text(readShelf(SEEDS).tools.find((x) => x.id === "notion")!.files["app.json"])).requires.secrets[0];
         assert.equal(secret.description, "Made in Notion from an internal connection, with each database shared with it under ••• › Connections, or as a personal secret.");
         assert.match(secret.steps.map((x: { text: string }) => x.text).join(" "), /internal connection.*••• › Connections/);
         assert.equal(fake.seen.length, 0, "no key: nothing is sent");
@@ -3182,10 +3182,10 @@ describe("seeds", () => {
         assert.deepEqual(card().missing, ["notion"]);
         await connect();
         assert.deepEqual(card().missing, []);
-        const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["capability.json"]));
-        assert.deepEqual(m.requires.capabilities, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "mark_undone@1", "add_item@1"] }]);
-        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["capability.json"]));
-        assert.deepEqual(brief.requires.capabilities.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
+        const m = JSON.parse(text(shelf.find((x) => x.id === "notion-backlog")!.files["app.json"]));
+        assert.deepEqual(m.requires.apps, [{ id: "notion", operations: ["list_databases@1", "list_items@1", "mark_done@1", "mark_undone@1", "add_item@1"] }]);
+        const brief = JSON.parse(text(shelf.find((x) => x.id === "daily-brief")!.files["app.json"]));
+        assert.deepEqual(brief.requires.apps.find((c: { id: string }) => c.id === "notion-backlog"), { id: "notion-backlog", operations: ["brief_lines@1"], optional: true });
       });
 
       test("Notion installed again after the owner deleted it: it takes its name, and Notion Backlog finds it and reaches it", async () => {

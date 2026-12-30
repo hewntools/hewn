@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
+import { manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { ShelfTool } from "@hewntools/core/bundle.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { inboxLink } from "@hewntools/host-workerd/surface/web.ts";
@@ -32,9 +33,10 @@ function later(shelf: ShelfTool[], id: string, line: string, edit: (files: Shelf
 
 /** A file's manifest changed: what a later version on the shelf would bring. */
 const withManifest = (edit: (m: any) => void) => (files: ShelfTool["files"]) => {
-  const m = JSON.parse(text(files["capability.json"]));
+  const file = manifestPath(files)!;
+  const m = JSON.parse(text(files[file]));
   edit(m);
-  return { ...files, "capability.json": bytes(JSON.stringify(m, null, 2)) };
+  return { ...files, [file]: bytes(JSON.stringify(m, null, 2)) };
 };
 
 /** The shelf as it was before: the connection without op@2, and the app calling op@1. */
@@ -42,7 +44,7 @@ const asBefore = (conn: string, app: string, op: string) => {
   const v1 = (f: ShelfTool["files"]) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, /^(src\/|tests\/cases\.json$)/.test(k) ? bytes(text(v).replaceAll(`${op}@2`, `${op}@1`)) : v]));
   return SEEDS.map((x) =>
     x.id === conn ? { ...x, files: withManifest((m) => (m.operations = m.operations.filter((o: any) => !(o.name === op && o.version === 2))))(x.files) }
-    : x.id === app ? { ...x, files: withManifest((m) => (m.requires.capabilities = m.requires.capabilities.map((c: any) => (c.id === conn ? { ...c, operations: c.operations.map((o: string) => o.replace(`${op}@2`, `${op}@1`)) } : c))))(v1(x.files)) }
+    : x.id === app ? { ...x, files: withManifest((m) => (m.requires.apps = m.requires.apps.map((c: any) => (c.id === conn ? { ...c, operations: c.operations.map((o: string) => o.replace(`${op}@2`, `${op}@1`)) } : c))))(v1(x.files)) }
     : x,
   );
 };
@@ -145,7 +147,7 @@ describe("updates from Official Tools (#472)", () => {
 
   test("an update that needs a tool you don't have says which, and Update waits until it's installed", async () => {
     const id = await install(SEEDS, "kid-quotes", "Family Quotes");
-    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
+    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), apps: [...(m.requires?.apps ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
     const [u] = t.platform.hubUpdates(USER, shelf).filter((x) => x.capabilityId === id);
     assert.deepEqual(u.missing, ["running-log"]);
     await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && e.message === "v2 of Family Quotes needs Running Log: install it first, then press Update.");

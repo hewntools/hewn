@@ -672,10 +672,10 @@ describe("sharing: a tool as a file", () => {
   test("Official Tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
       if (x.id !== "plant-log") return x;
-      const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
+      const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
       m.abi = "2.9";
-      m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] };
-      return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
+      m.requires = { ...m.requires, apps: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] };
+      return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
     });
     const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "plant-log")!;
     assert.deepEqual(card.needs.tools, ["running-log"]);
@@ -693,9 +693,9 @@ describe("sharing: a tool as a file", () => {
     const calling = (operations: string[]) =>
       readShelf(seeds).tools.map((x) => {
         if (x.id !== "plant-log") return x;
-        const m = JSON.parse(new TextDecoder().decode(x.files["capability.json"]));
-        m.requires = { ...m.requires, capabilities: [{ id: "running-log", operations }] };
-        return { ...x, files: { ...x.files, "capability.json": new TextEncoder().encode(JSON.stringify(m)) } };
+        const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
+        m.requires = { ...m.requires, apps: [{ id: "running-log", operations }] };
+        return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
       });
     const effect = async (operations: string[]) => (await t.platform.hubStage(USER, calling(operations), "plant-log")).asks.tools[0]!.effect;
     if (!(await t.platform.hubStage(USER, calling(["list_runs@1"]), "plant-log")).asks.tools[0]!.installed) await installFrom(t.platform, join(seeds, "running-log"));

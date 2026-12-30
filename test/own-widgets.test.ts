@@ -780,11 +780,11 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     const seeds = join(import.meta.dirname, "..", "seeds");
     const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
     for (const app of ["garmin-trend", "todoist-today"]) {
-      const m = json(join(seeds, app, "capability.json"));
-      const connection = m.requires.capabilities[0].id as string;
+      const m = json(join(seeds, app, "app.json"));
+      const connection = m.requires.apps[0].id as string;
       await installFrom(t.platform, join(seeds, connection));
       await installFrom(t.platform, join(seeds, app));
-      for (const s of json(join(seeds, connection, "capability.json")).requires.secrets) t.platform.setSecret(USER, connection, s.name, "test0secret0only");
+      for (const s of json(join(seeds, connection, "app.json")).requires.secrets) t.platform.setSecret(USER, connection, s.name, "test0secret0only");
       t.platform.approveGrants(USER, connection);
       t.platform.approveGrants(USER, app);
       for (const c of json(join(seeds, app, "sample", "calls.json"))) await t.platform.invoke(USER, { capabilityId: app, operation: c.operation, input: c.input ?? {} });

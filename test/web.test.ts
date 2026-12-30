@@ -474,7 +474,7 @@ describe("web client (owner surface)", () => {
           rmSync(dir, { recursive: true, force: true });
           cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
           writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
-          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "app.json"), "{ not json");
           const logged: string[] = [];
           const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
           port = (other.address() as AddressInfo).port;
@@ -1384,7 +1384,7 @@ describe("web client (owner surface)", () => {
       // A copy of Running Log of the owner's own, and Run Feeder calling it.
       const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
       cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
-      editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      editJson(join(root, "own-log", "app.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
       cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
       editJson(join(root, "own-feeder", "capability.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
       for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));

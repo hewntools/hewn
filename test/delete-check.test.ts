@@ -141,7 +141,7 @@ describe("Official Tools", () => {
       writeFileSync(join(dir, "migrations/999_fixture.sql"), "INSERT INTO habits (id, name, created_at) VALUES ('h1', 'Stretch', '2026-10-01T08:00:00Z');\nINSERT INTO check_ins (habit_id, date) VALUES ('h1', '2026-10-01');\n");
       // Its own cases: the seed's assume an empty start. The widget still needs one.
       writeFileSync(join(dir, "tests/cases.json"), JSON.stringify([{ name: "the widget", operation: "widget_today", input: {} }, { name: "undo a real check-in", operation: "undo_check_in", version: 1, input: { habitId: "h1", date: "2026-10-01" }, expect: { undone: true } }]));
-      editJson(join(dir, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "undo_check_in").sideEffect = sideEffect));
+      editJson(join(dir, "app.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "undo_check_in").sideEffect = sideEffect));
       return dir;
     };
     for (const [sideEffect, status] of [["destructive", "promoted"], ["write", "failed"]] as const) {
@@ -156,7 +156,7 @@ describe("Official Tools", () => {
         rmSync(dir, { recursive: true, force: true });
       }
     }
-    const seed = JSON.parse(readFileSync(join(import.meta.dirname, "../seeds/habits/capability.json"), "utf8"));
+    const seed = JSON.parse(readFileSync(join(import.meta.dirname, "../seeds/habits/app.json"), "utf8"));
     assert.equal(seed.operations.find((o: { name: string }) => o.name === "undo_check_in").sideEffect, "destructive", "the seed itself");
     // @2, as the seed declares it (a write): undoing the same real check-in leaves every row, so the check passes it.
     const t = setup();

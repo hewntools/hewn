@@ -96,11 +96,12 @@ const KNOWN_BREAKS: Record<string, string[]> = {
 };
 
 describe("an Official App's update keeps the operations it had", () => {
-  const manifest = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, "capability.json"), "utf8"));
+  const manifest = (s: string) => JSON.parse(readFileSync(join(ROOT, "seeds", s, "app.json"), "utf8"));
   for (const base of bases)
     test(`since ${base}`, () => {
       const breaks = seeds.flatMap((s) => {
-        const then = git("show", `${base}:seeds/${s}/capability.json`);
+        // A base from before 0.5.0 has it under its old name.
+        const then = [git("show", `${base}:seeds/${s}/app.json`), git("show", `${base}:seeds/${s}/capability.json`)].find((x) => x.ok) ?? { ok: false, out: "" };
         return then.ok ? contractBreaks(JSON.parse(then.out), manifest(s)).map((b) => `${s}: ${b}`) : [];
       }).filter((b) => !KNOWN_BREAKS[base]?.includes(b));
       assert.deepEqual(breaks, [], "keep the old version of each operation as it was, and add a new version (op@2) for the change");

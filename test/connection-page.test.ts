@@ -34,7 +34,7 @@ describe("a connection's link", () => {
     for (const dir of readdirSync(seeds)) {
       let m: CapabilityManifest;
       try {
-        m = JSON.parse(readFileSync(join(seeds, dir, "capability.json"), "utf8"));
+        m = JSON.parse(readFileSync(join(seeds, dir, "app.json"), "utf8"));
       } catch {
         continue;
       }

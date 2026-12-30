@@ -81,9 +81,9 @@ try {
     // build on that answer: of them only a widget's stay, which every widget needs, with nothing expected of it.
     const dir = join(root, "seeds", id);
     cpSync(join(SEEDS, id), dir, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     delete m.requires?.model;
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(m, null, 2));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(m, null, 2));
     const cases = join(dir, "tests/cases.json");
     if (existsSync(cases)) {
       const all = JSON.parse(readFileSync(cases, "utf8")) as { operation: string; model?: unknown; expect?: unknown }[];

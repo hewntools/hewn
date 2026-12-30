@@ -14,7 +14,7 @@ export default {
       agent = await s.copy.agent("smoke-submit-size", ["discover", "invoke", "create", "modify"]);
       const blob = Buffer.alloc(5 * 1024 * 1024 - 64, 7).toString("base64");
       // A file Hewn never keeps, so the answer is Hewn's own, fast, and nothing is built.
-      const err = await agent.tool("capabilities_check", { files: [{ path: "capability.json", content: "{}" }, { path: "assets/data.bin", content: blob, encoding: "base64" }, { path: ".npmrc", content: "x" }] }).then(
+      const err = await agent.tool("capabilities_check", { files: [{ path: "app.json", content: "{}" }, { path: "assets/data.bin", content: blob, encoding: "base64" }, { path: ".npmrc", content: "x" }] }).then(
         () => "",
         (e: Error) => e.message,
       );

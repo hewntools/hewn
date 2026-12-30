@@ -12,7 +12,7 @@ const ROOT = join(import.meta.dirname, "..");
 const APP = join(ROOT, "packages/host-workerd/web/app");
 const FILES = [...readdirSync(APP).filter((f) => f.endsWith(".js")).map((f) => join(APP, f)), join(ROOT, "packages/host-workerd/web/kit.js")];
 const shelf = JSON.parse(readFileSync(join(ROOT, "seeds/shelf.json"), "utf8")).tools as string[];
-const tools = shelf.map((id) => JSON.parse(readFileSync(join(ROOT, `seeds/${id}/capability.json`), "utf8")) as { name: string; kind?: string });
+const tools = shelf.map((id) => JSON.parse(readFileSync(join(ROOT, `seeds/${id}/app.json`), "utf8")) as { name: string; kind?: string });
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // A connection is named after its service: only "<name> connection" is the connection ("on GitHub" is the service).
 const NAME = new RegExp(`(?<![\\p{L}\\p{N}-])(${tools.map((t) => (t.kind === "connection" ? `${esc(t.name)} connection` : esc(t.name))).join("|")})(?![\\p{L}\\p{N}-])`, "u");
@@ -61,7 +61,7 @@ test("a glyph an Official tool's screen draws for another tool (window.hewnCapRe
   };
   const byName = new Map(
     shelf.map((id, i) => {
-      const m = JSON.parse(readFileSync(join(ROOT, `seeds/${id}/capability.json`), "utf8")) as { hue: number; saturation?: number };
+      const m = JSON.parse(readFileSync(join(ROOT, `seeds/${id}/app.json`), "utf8")) as { hue: number; saturation?: number };
       return [tools[i].name, { id, hue: m.hue, saturation: (m.saturation ?? 100) / 100 }];
     }),
   );

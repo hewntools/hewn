@@ -396,7 +396,7 @@ try {
     await AFTER[id]?.();
     const status = (await api(`/capabilities/${id}`)).status;
     if (!status.ready) console.log(`  ${id} isn't ready:`, JSON.stringify(status));
-    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "app.json"), "utf8"));
     // A connection has no screen: its card shows its icon.
     if (manifest.kind === "connection") continue;
     // Light, then dark: the page and the tool's frame drawn as on a system set to it (Appearance follows the system).
