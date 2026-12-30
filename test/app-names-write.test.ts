@@ -15,8 +15,9 @@ import { USER } from "@hewntools/core/auth.ts";
 import { bundleFormatOf, unpackBundle } from "@hewntools/core/bundle.ts";
 import { codeFiles } from "@hewntools/core/code.ts";
 import { isWorkspaceOnly, versionFiles } from "@hewntools/core/files.ts";
-import { toAppNames } from "@hewntools/core/manifest-names.ts";
+import { toAppNames, toOldNames } from "@hewntools/core/manifest-names.ts";
 import { candidateFiles } from "@hewntools/core/platform/submissions.ts";
+import { localWorkbench } from "@hewntools/cli/workbench.ts";
 import { answerProof, editJson, editText, FIXTURES, installFrom, installSeed, onOldNames, setup } from "./helpers.ts";
 
 const enc = new TextEncoder();
@@ -46,6 +47,36 @@ describe("toAppNames: the files moved to the app names, each name where it stand
     const base = { "capability.json": bytes('{\n  "requires": { "capabilities": [] }\n}\n'), "src/index.ts": bytes("a\n") };
     const now = { ...toAppNames(base)!, "src/index.ts": bytes("b\n") };
     assert.deepEqual(codeFiles(now, base).filter((f) => f.status !== "same").map((f) => [f.path, f.status]), [["src/index.ts", "changed"]]);
+    // And the other way: a change handed over on the old names, to an app already on the new, is compared in one shape too.
+    const oldAgain = { "capability.json": bytes('{\n  "kind": "capability",\n  "requires": { "capabilities": [] }\n}\n'), "src/index.ts": bytes("c\n") };
+    const moved = toAppNames({ ...oldAgain, "src/index.ts": bytes("b\n") })!;
+    assert.deepEqual(codeFiles(oldAgain, moved).filter((f) => f.status !== "same").map((f) => [f.path, f.status]), [["src/index.ts", "changed"]]);
+    assert.deepEqual(toOldNames(moved), { ...oldAgain, "src/index.ts": bytes("b\n") }, "toOldNames undoes toAppNames");
+    assert.equal(toOldNames(oldAgain), null, "on the old names already");
+  });
+});
+
+describe("a retry carries on from the failed build's workspace on the app names", () => {
+  test("moved over, without the files Hewn writes afresh (no rule under its old file, none since changed); one with both manifests carried as it is", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hewn-carry-names-"));
+    const wb = localWorkbench({ root, builders: {} });
+    const text = (b: string, p: string) => (existsSync(join(root, b, p)) ? readFileSync(join(root, b, p), "utf8") : undefined);
+    try {
+      const old = { "capability.json": bytes('{ "id": "x", "requires": { "capabilities": [] } }\n'), "src/half.ts": bytes("half"), "OTHER_TOOLS.md": bytes("old looks"), "owner-instructions/every-tool.md": bytes("- a rule since changed"), "owner-instructions/this-tool.md": bytes("- another") };
+      await wb.open("b-old", old);
+      assert.equal(await wb.carryOver("b-old", "b-new", { "OTHER_APPS.md": bytes("looks"), "owner-instructions/every-app.md": bytes("- the rule now") }), true);
+      assert.equal(text("b-new", "capability.json"), undefined);
+      assert.equal(text("b-new", "app.json"), '{ "id": "x", "requires": { "apps": [] } }\n');
+      assert.equal(text("b-new", "src/half.ts"), "half", "the work is kept");
+      for (const gone of ["OTHER_TOOLS.md", "owner-instructions/every-tool.md", "owner-instructions/this-tool.md"]) assert.equal(text("b-new", gone), undefined, gone);
+      assert.equal(text("b-new", "owner-instructions/every-app.md"), "- the rule now");
+      // "It has two manifests": Retry carries the work as it is, for its builder to keep one, rather than start over.
+      await wb.open("b-both", { ...old, "app.json": bytes("{}") });
+      assert.equal(await wb.carryOver("b-both", "b-both-2", {}), true);
+      assert.deepEqual([text("b-both-2", "app.json"), typeof text("b-both-2", "capability.json"), text("b-both-2", "src/half.ts")], ["{}", "string", "half"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
@@ -108,6 +139,20 @@ describe("Hewn writes the app names", () => {
     await t.platform.settle((await t.platform.create(USER, { name: "Plant log", purpose: "Log plants", requirements: "Log plants" })).buildId);
     assert.deepEqual(seen, ["app.json"]);
     assert.match(builder.replace(/\n(?:  )?/g, " "), /The manifest in this workspace is `app\.json`: change that one, and never write a `capability\.json` beside it/);
+  });
+
+  test("Ask builder to fix on a held new app an agent handed over on the old names: the fix opens on app.json alone", async () => {
+    // A warning to fix, as full-auto.test.ts gives one.
+    const v = (t.platform as any).d.validation;
+    const steps = v.validateSteps.bind(v);
+    v.validateSteps = (b: unknown, st: unknown, o: unknown, w: { check: string; message: string }[], ...rest: unknown[]) => (w.push({ check: "test", message: "a string that looks like a key" }), steps(b, st, o, w, ...rest));
+    t.queue((ws) => void (rmSync(join(ws, "app.json")), cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }), onOldNames(ws)));
+    const held = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    let seen: { manifests: string[]; carriesOn?: string } | undefined;
+    t.queue((ws, job) => void (seen = { manifests: ["app.json", "capability.json"].filter((f) => existsSync(join(ws, f))), carriesOn: job.carriesOn }));
+    await t.platform.settle((await t.platform.create(USER, { name: "UI Counter", purpose: "Count taps.", requirements: "Fix the warnings", held: held.buildId })).buildId);
+    assert.deepEqual(seen, { manifests: ["app.json"], carriesOn: "held" });
   });
 
   test("a change opens on the app names and is stored under them; the move-over alone asks for nothing, and an agent's change in Auto Mode goes live", async () => {

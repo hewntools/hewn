@@ -83,7 +83,7 @@ describe("a version with sample data", () => {
   });
 
   test("from ABI 2.9, sample data that adds rows needs sampleData", async () => {
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       delete m.sampleData;
     });
     const b = await submit();

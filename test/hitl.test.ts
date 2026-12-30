@@ -787,7 +787,7 @@ describe("hitl on Official Apps' deletes (the owner's ruling, 2026-12-28, #845)"
 
   test("each delete's @2 is hitl, with its own words, and @1 is deprecated for it; Telegram's Forget chat too", () => {
     for (const [id, op] of SIX) {
-      const m = JSON.parse(readFileSync(join(import.meta.dirname, "../seeds", id, "capability.json"), "utf8"));
+      const m = JSON.parse(readFileSync(join(import.meta.dirname, "../seeds", id, "app.json"), "utf8"));
       const [one, two] = [1, 2].map((v) => m.operations.find((o: { name: string; version: number }) => o.name === op && o.version === v));
       assert.equal(two.hitl, true, `${id} ${op}@2`);
       assert.equal(two.sideEffect, "destructive");

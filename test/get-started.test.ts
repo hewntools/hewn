@@ -231,7 +231,7 @@ describe("Get started (#478)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; ops: [string, string][]; try: { call: string } }[];
     const changes = new Function("el", `return ${/^const CHANGES = (\{[\s\S]*?\n\});$/m.exec(app)?.[1]}`)(() => null) as Record<string, [string, () => unknown][]>;
-    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/app.json`), "utf8"));
     for (const a of ready) {
       const ops = manifest(a.id).operations as { name: string; version: number; sideEffect: string }[];
       assert.equal(a.ops.length, 5, `${a.id}: five operations`);
@@ -307,7 +307,7 @@ describe("Get started (#478)", () => {
 
   test("an app Get started offers has its own glyph and hue there, as its icon.svg and manifest give them", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
-    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/app.json`), "utf8"));
     const hue = (id: string) => manifest(id).hue;
     /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
     const rows = (id: string) => {
@@ -321,7 +321,7 @@ describe("Get started (#478)", () => {
     assert.ok(ready.length > 0, "app.js has its READY list");
     for (const a of ready) {
       assert.deepEqual([a.glyph, a.hue], [rows(a.id), hue(a.id)], `${a.id}: the app's own glyph and hue`);
-      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/capability.json`), "utf8")).name, `${a.id}: its name`);
+      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/app.json`), "utf8")).name, `${a.id}: its name`);
       if ("line" in a) assert.equal(a.line, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/.hub/listing.json`), "utf8")).line, `${a.id}: the line its card has in Official Apps`);
     }
     const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };

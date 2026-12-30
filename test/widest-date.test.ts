@@ -232,13 +232,13 @@ describe("the widest date, in a real browser", () => {
   // date. Only the widget sheet is drawn: the screen's own check is another test's.
   const SEEDS = join(FIXTURES, "../../seeds");
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "app.json"), "utf8"));
     if (!manifest.widgets?.length) continue;
     test(`${id}'s widgets fit on any date`, { skip }, async () => {
       const real = chromiumCheck(browser);
       const t = setup({ attempts: 1, visualCheck: (req) => (req.widgets ? real(req) : Promise.resolve({ errors: [] })) });
       try {
-        const needs = ((manifest.requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
+        const needs = ((manifest.requires?.apps ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
         for (const d of needs) await installFrom(t.platform, join(SEEDS, d.id));
         const r = await installFrom(t.platform, join(SEEDS, id));
         assert.equal(r.status, "promoted", r.log.join("\n"));

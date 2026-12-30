@@ -4,7 +4,7 @@
     "Tasks",
     "Daily"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "The medium widget fits when Todoist couldn't be read, with a short line and two tasks under it",
       "date": "2026-12-30"
+    },
+    {
+      "version": 8,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
@@ -51,8 +56,8 @@
         "kind": "ok",
         "title": "Nothing is edited or deleted in Todoist",
         "detail": "Tasks are read, ticked off or added through the Todoist connection.",
-        "file": "capability.json",
-        "line": 17
+        "file": "app.json",
+        "line": 22
       },
       {
         "kind": "ok",

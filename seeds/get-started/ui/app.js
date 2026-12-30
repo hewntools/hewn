@@ -358,7 +358,7 @@ const menuPicture = () => {
 };
 
 /** Official Apps, with Get started's card on top and its way back (Hewn draws both). */
-const SHELF = "/#/new/tools?guide=get-started";
+const SHELF = "/#/new/apps?guide=get-started";
 
 // ---------- parts of a step ----------
 

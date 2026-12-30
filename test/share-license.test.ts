@@ -405,7 +405,7 @@ describe("the license texts and the field", () => {
     const seeds = resolve(import.meta.dirname, "../seeds");
     assert.match(readFileSync(join(seeds, "LICENSE"), "utf8"), /Apache License\s+Version 2\.0/);
     for (const id of readdirSync(seeds, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-      const m = JSON.parse(readFileSync(join(seeds, id, "capability.json"), "utf8"));
+      const m = JSON.parse(readFileSync(join(seeds, id, "app.json"), "utf8"));
       assert.equal(m.license, "Apache-2.0", id);
       assert.match(m.abi, /^2\.([7-9]|\d\d)$/, `${id}: \`license\` needs ABI 2.7 or later`);
     }

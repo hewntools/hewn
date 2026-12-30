@@ -20,10 +20,10 @@ export const operations = {
 /** The fixture's files as the admin install takes them (path → base64), with a destructive reset that takes a value. */
 function files(): Record<string, string> {
   const tree = readTree(FIXTURE);
-  const m = JSON.parse(Buffer.from(tree["capability.json"]).toString("utf8"));
+  const m = JSON.parse(Buffer.from(tree["app.json"]).toString("utf8"));
   Object.assign(m, { id: ID, name: "Smoke Set Counter" });
   m.operations.push({ name: "reset", description: "Set the count", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
-  tree["capability.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
+  tree["app.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
   tree["src/index.ts"] = new TextEncoder().encode(CODE);
   return Object.fromEntries(Object.entries(tree).map(([p, b]) => [p, Buffer.from(b).toString("base64")]));
 }

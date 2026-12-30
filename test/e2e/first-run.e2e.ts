@@ -181,7 +181,7 @@ for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.con
  */
 type Named = { name: string; kind?: string };
 const OFFICIAL = new Map(
-  (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/capability.json`), "utf8")) as Named]),
+  (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/app.json`), "utf8")) as Named]),
 );
 const bare: string[] = [];
 // Until when the guard's bindings hold their answers (holdBareGuard).
@@ -3267,7 +3267,7 @@ try {
     // Habits, asking to reach a host: installed, it waits until the owner allows that.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
     const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3300,9 +3300,9 @@ try {
     // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
     const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
-    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    editJson(join(root, "tg", "app.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
-    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    editJson(join(root, "streaks", "app.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), apps: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
     try {
       for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
         const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
@@ -10241,7 +10241,7 @@ export const operations = {
       // Hewn's Reading List (the shelf's, whose widget is its own drawing at all four sizes), with two books being read.
       const books = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-books-"));
       cpSync(join(FIX, "../../seeds/reading-list"), books, { recursive: true });
-      editJson(join(books, "capability.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
+      editJson(join(books, "app.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
       made.push("chat-books");
       const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
       rmSync(books, { recursive: true, force: true });

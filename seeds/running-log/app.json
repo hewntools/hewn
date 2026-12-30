@@ -10,7 +10,7 @@
   "ui": { "available": true },
   "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
   "requires": {
-    "capabilities": [{ "id": "garmin", "operations": ["list_activities@1"], "optional": true }]
+    "apps": [{ "id": "garmin", "operations": ["list_activities@1"], "optional": true }]
   },
   "operations": [
     {

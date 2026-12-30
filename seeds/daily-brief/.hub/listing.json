@@ -4,7 +4,7 @@
     "Messages",
     "Daily"
   ],
-  "version": 12,
+  "version": 13,
   "versions": [
     {
       "version": 1,
@@ -65,6 +65,11 @@
       "version": 12,
       "line": "On the small widget, the brief sits right under the heading",
       "date": "2026-12-28"
+    },
+    {
+      "version": 13,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "schedules": [
@@ -83,7 +88,7 @@
         "kind": "ok",
         "title": "Briefs go only to your own chat",
         "detail": "Briefs go through the Telegram connection, which sends to your own chat and takes no other.",
-        "file": "capability.json",
+        "file": "app.json",
         "line": 17
       },
       {

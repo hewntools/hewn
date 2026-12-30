@@ -1334,11 +1334,12 @@ export class Builds extends Domain {
       return true;
     }
     const held = await this.fixSource(b, activeVersion);
-    // A change opens on the app names: an app moves over by being changed (toAppNames). A new app's files are its
+    // A change opens on the app names: an app moves over by being changed (toAppNames), and so does held work a fix
+    // carries on from, a new app's too (an agent may hand one over on the old names). A new app's own files are its
     // builder's, an installed one's its source's, as they are.
     const opened = held ?? files;
     // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
-    await this.workbench.open(b.id, { ...(b.kind === "create" ? opened : (toAppNames(opened) ?? opened)), ...readFiles });
+    await this.workbench.open(b.id, { ...(b.kind === "create" && !held ? opened : (toAppNames(opened) ?? opened)), ...readFiles });
     if (held) {
       this.carriedOn.set(b.id, "held");
       await this.replaceHeld(b);

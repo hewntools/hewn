@@ -59,8 +59,8 @@ describe("a secret's setup steps", () => {
   test("every Official connection with a secret has its steps: whole sentences, links over https", () => {
     const seen: string[] = [];
     for (const d of readdirSync(SEEDS)) {
-      const f = join(SEEDS, d, "capability.json");
-      if (!existsSync(f)) continue;
+      const f = join(SEEDS, d, "app.json");
+      if (!existsSync(join(SEEDS, d, ".hub", "listing.json"))) continue;
       const m = JSON.parse(readFileSync(f, "utf8")) as CapabilityManifest;
       for (const s of m.requires?.secrets ?? []) {
         seen.push(d);
