@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Tool logs: what a tool's code printed, for the agents that may see it (capabilities_logs) and for the owner in
+// Tool logs: what a tool's code printed, for the agents that may see it (apps_logs) and for the owner in
 // Activity and on the tool's page. Stored secrets never; a read is a read of the tool, and shows in Activity.
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
@@ -220,7 +220,7 @@ describe("a tool's call log", () => {
   });
 });
 
-describe("tool logs on the real host: capabilities_logs, Activity and the tool's page", () => {
+describe("tool logs on the real host: apps_logs, Activity and the tool's page", () => {
   let h: TestHost;
   before(async () => {
     h = await startTestHost();
@@ -233,8 +233,8 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
 
   test("an agent reads what the tool printed; the owner sees the read, and each call opens to its lines", async () => {
     const agent = await h.agent("logreader", ["discover", "invoke"]);
-    await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "secret-echo", operation: "whoami", input: { leak: "log" } } });
-    const r = parse(await agent.callTool({ name: "capabilities_logs", arguments: { capabilityId: "secret-echo", n: 5 } }));
+    await agent.callTool({ name: "apps_invoke", arguments: { appId: "secret-echo", operation: "whoami", input: { leak: "log" } } });
+    const r = parse(await agent.callTool({ name: "apps_logs", arguments: { appId: "secret-echo", n: 5 } }));
     assert.equal(r.entries[0].operation, "whoami");
     assert.deepEqual(r.entries[0].lines, ["| using [secret]"]);
     assert.ok(!JSON.stringify(r).includes("TOPSECRETVALUE"));
@@ -265,8 +265,8 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "PASSWORD", value: "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----" });
     await h.sv.admin("secret", { capabilityId: "secret-lookup", name: "API_TOKEN", value: "QWERTY-0123456789" });
     const agent = await h.agent("keyreader", ["discover", "invoke"]);
-    const find = (input: Record<string, unknown>) => agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "secret-lookup", operation: "find", input } });
-    const lines = async () => parse(await agent.callTool({ name: "capabilities_logs", arguments: { capabilityId: "secret-lookup", n: 1 } })).entries[0].lines;
+    const find = (input: Record<string, unknown>) => agent.callTool({ name: "apps_invoke", arguments: { appId: "secret-lookup", operation: "find", input } });
+    const lines = async () => parse(await agent.callTool({ name: "apps_logs", arguments: { appId: "secret-lookup", n: 1 } })).entries[0].lines;
     const key = await find({ name: "one", with: "PASSWORD" });
     assert.equal(key.isError, true);
     assert.match(parse(key).message, /nothing named one \(\[secret\]\)$/);
@@ -294,7 +294,7 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
   test("in the tools' isolate: text a stored secret repeats all through is checked in time that grows with the text, and Hewn keeps answering", async () => {
     await installLookup();
     const agent = await h.agent("flooder", ["discover", "invoke"]);
-    const show = (input: Record<string, unknown>) => agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "secret-lookup", operation: "show", input } });
+    const show = (input: Record<string, unknown>) => agent.callTool({ name: "apps_invoke", arguments: { appId: "secret-lookup", operation: "show", input } });
     // The same character over and over (found at every place), or after one that isn't there (where a search that
     // compares back from the end goes nearly all the way each time): console calls, an error, a result of a million.
     const cases = [
@@ -319,7 +319,7 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
   test("in the tools' isolate: a tool's code learns nothing of its stored secrets from where its text is cut", async () => {
     await installLookup();
     const agent = await h.agent("prober", ["discover", "invoke"]);
-    const show = (input: Record<string, unknown>) => agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "secret-lookup", operation: "show", input } });
+    const show = (input: Record<string, unknown>) => agent.callTool({ name: "apps_invoke", arguments: { appId: "secret-lookup", operation: "show", input } });
     // What the platform's code in the isolate cut the probe's text at (seen through String.prototype.slice, and an error
     // whose message slices itself), with short secrets, then with a long one.
     const probe = async () => {
@@ -337,7 +337,7 @@ describe("tool logs on the real host: capabilities_logs, Activity and the tool's
     const limited = await h.agent("limited", ["discover", "invoke"]);
     await h.sv.admin("call", { method: "setCapabilityAgent", args: ["secret-echo", "limited", false] });
     for (const id of ["secret-echo", "no-such-tool"]) {
-      const r = await limited.callTool({ name: "capabilities_logs", arguments: { capabilityId: id } });
+      const r = await limited.callTool({ name: "apps_logs", arguments: { appId: id } });
       assert.equal(r.isError, true);
       assert.equal(parse(r).error, "not_found");
     }

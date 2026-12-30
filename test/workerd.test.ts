@@ -66,13 +66,13 @@ describe("workerd host (integration)", () => {
       cpSync(SEED, ws, { recursive: true });
       editJson(join(ws, "capability.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
     });
-    const opened = parse(await client.callTool({ name: "capabilities_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
+    const opened = parse(await client.callTool({ name: "apps_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
     assert.equal(opened.status, "building");
     const done = await waitApproved(client, sv, opened.buildId, 60);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    const list = parse(await client.callTool({ name: "capabilities_list", arguments: {} }));
-    assert.deepEqual(list.capabilities.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
-    const r = parse(await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "list_runs" } }));
+    const list = parse(await client.callTool({ name: "apps_list", arguments: {} }));
+    assert.deepEqual(list.apps.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
+    const r = parse(await client.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "list_runs" } }));
     assert.equal(r.result.runs.length, 1);
     await client.close();
     const bad = await fetch(`${sv.url}/mcp`, { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" });

@@ -62,7 +62,9 @@ const tapSaid = (r, words) => {
   if (e.error === "awaiting_confirmation") return "\u201c" + words + (/to get its result/.test(e.message || "") ? "\u201d waits for your OK in Hewn and runs once you allow it there." : "\u201d waits for your OK in Hewn, so allow it there and tap again.");
   return "\u201c" + words + "\u201d didn\u2019t work: " + (e.message || "no reason given.");
 };
-const showAgain = (s) => request("tools/call", { name: "widgets_show", arguments: { capabilityId: s.capabilityId, widget: s.widget, input: s.input || {}, size: s.size } });
+// A result shown before 0.5.0 (a chat's history) has only capabilityId: appId's old name.
+const appOf = (s) => s.appId || s.capabilityId;
+const showAgain = (s) => request("tools/call", { name: "widgets_show", arguments: { appId: appOf(s), widget: s.widget, input: s.input || {}, size: s.size } });
 const ownOf = (result) => {
   const o = result && result._meta && result._meta[${JSON.stringify(WIDGET_META)}];
   return o && typeof o.html === "string" && typeof o.css === "string" ? o : null;
@@ -89,7 +91,7 @@ function drawOwnView(s, view) {
   drawing.append(themed);
   drawOwn(themed, toolStyle, view);
   scopeCss(toolStyle, ".jw-own-drawing");
-  const of = s.capabilityId + "/" + s.widget;
+  const of = appOf(s) + "/" + s.widget;
   if (opened.of !== of) opened = { of, ids: new Set() };
   for (const id of [...opened.ids]) if (!reveal(drawing, id)) opened.ids.delete(id);
   own = { s, taps: Array.isArray(view.taps) ? view.taps : [], box, drawing, note, said, busy: false };
@@ -148,7 +150,7 @@ async function tapOwn(o, tap, btn) {
     btn.removeAttribute("aria-busy");
     o.busy = false;
   };
-  const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: o.s.capabilityId, operation, operationVersion: Number(version), input: tap.input || {} } });
+  const r = await request("tools/call", { name: "apps_invoke", arguments: { appId: appOf(o.s), operation, operationVersion: Number(version), input: tap.input || {} } });
   if (r && r.isError) {
     done();
     o.said.textContent = tapSaid(r, label);
@@ -191,7 +193,7 @@ function draw(result, asked) {
   setTimeout(size, 0);
 }
 new ResizeObserver(size).observe(root);
-// A button runs the capability's operation through the host (as the chat's agent, under its
+// A button runs the app's operation through the host (as the chat's agent, under its
 // grants; destructive ones wait for the owner in Hewn), then the widget is shown again, fresh.
 // What didn't work is said in a line under the card, as under a widget its tool draws: a phone has no hover for a title.
 function sayUnder(text) {
@@ -210,7 +212,7 @@ async function press(s, b, btn) {
   btn.disabled = true;
   const said = root.querySelector(":scope > .jw-own-note");
   if (said) said.hidden = true;
-  const r = await request("tools/call", { name: "capabilities_invoke", arguments: { capabilityId: s.capabilityId, operation, operationVersion: Number(version), input: b.input || {} } });
+  const r = await request("tools/call", { name: "apps_invoke", arguments: { appId: appOf(s), operation, operationVersion: Number(version), input: b.input || {} } });
   if (r && r.isError) {
     btn.disabled = false;
     btn.title = errorText(r);

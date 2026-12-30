@@ -40,7 +40,7 @@ describe("operations on the workerd host", () => {
       await new Promise(() => {}); // stuck until workerd goes away
     });
     h.queue((ws) => writeFileSync(join(ws, "migrations", "002_x.sql"), "ALTER TABLE runs ADD COLUMN x TEXT;"));
-    const opened = parse(await claude.callTool({ name: "capabilities_modify", arguments: { capabilityId: "running-log", request: "add x" } }));
+    const opened = parse(await claude.callTool({ name: "apps_modify", arguments: { appId: "running-log", request: "add x" } }));
     await inBuilder;
     await h.sv.restart();
     let builds: any[] = [];

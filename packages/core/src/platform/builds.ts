@@ -141,7 +141,7 @@ type CreateRequest = {
   RetryMarks;
 
 /**
- * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `capabilities_submit`
+ * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `apps_submit`
  * (builder "submitted"), or an install from a file, a link or Official Tools (builder "bundle", the
  * owner's). No builder runs; the files go through validation as any build's.
  */
@@ -1094,7 +1094,7 @@ export class Builds extends Domain {
     if (typeof name !== "string" || !name.trim()) throw new PlatformError("invalid_request", "capability.json needs a name");
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
-    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from capabilities_pack)` : `capability '${id}' already exists`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from apps_pack)` : `capability '${id}' already exists`);
     // A create that never promoted keeps its id for a retry; this takes it over, unless one is being built (as a create does).
     if (existing) this.oneCreateAtATime(actor, id);
     const renamed = id !== manifest.id || name !== manifest.name || entry.source;
@@ -1118,8 +1118,8 @@ export class Builds extends Domain {
    */
   private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource; after?: string }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
-    if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
-    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
+    if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch apps_pack again and make the change on that`);
+    this.noChangeOnItsWay(cap.id, "fetch apps_pack again and submit");
     const dependsOn = this.dependency(actor, o.after);
     const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}), ...(dependsOn ? { after: dependsOn } : {}) };
     const buildId = newBuildId();
@@ -1152,7 +1152,7 @@ export class Builds extends Domain {
   }
 
   /**
-   * What `capabilities_pack` hands a client: what Hewn's builder finds in its workspace besides the
+   * What `apps_pack` hands a client: what Hewn's builder finds in its workspace besides the
    * brief, the request and the owner's words. The owner's instructions (for every tool; for a change
    * the tool's own too, when the client may see it), the other tools' contracts and looks (only those
    * `visible` lets the client see) and the design system; for a change (`capabilityId`), the tool's

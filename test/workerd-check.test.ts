@@ -22,7 +22,7 @@ describe("the builder's check on the workerd host", () => {
       checks.push(await job.check!("c1"));
     });
     const claude = await h.agent("claude-code", ["discover", "invoke", "create", "modify"]);
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: "UI Counter", purpose: "count", requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: "UI Counter", purpose: "count", requirements: "test" } }));
     const done = await waitApproved(claude, h.sv, opened.buildId, 150);
     assert.equal(done.status, "promoted", JSON.stringify(done.log));
     assert.equal(checks.length, 1);
@@ -50,7 +50,7 @@ describe("a new tool's passes on the workerd host", () => {
       (ws, job) => (record(ws, job), writeFileSync(join(ws, "ui", "index.html"), readFileSync(join(ws, "ui", "index.html"), "utf8").replace("</main>", "<p>crafted</p></main>"))),
     );
     const claude = await h.agent("claude-code", ["discover", "invoke", "create", "modify"]);
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: "UI Counter", purpose: "count", requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: "UI Counter", purpose: "count", requirements: "test" } }));
     const done = await waitApproved(claude, h.sv, opened.buildId, 200);
     assert.equal(done.status, "promoted", JSON.stringify(done.log));
     assert.deepEqual(seen.map((s) => [s.attempt, s.pass ?? null]), [[1, null], [2, "critique"], [3, "craft"]]);

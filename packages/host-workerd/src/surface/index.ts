@@ -123,7 +123,7 @@ export function linkOrigin(origin: string, isPublic: boolean, publicUrl: string 
 }
 
 /**
- * A pack's download link (capabilities_pack's `download`): the token is the key, minted for one
+ * A pack's download link (apps_pack's `download`): the token is the key, minted for one
  * agent's pack inside its authenticated call, good once and for minutes. Anything else is a 404,
  * the same whether the token never was, was used, ran out or its agent lost the pack.
  */

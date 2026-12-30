@@ -42,7 +42,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
   test("widgets, schedules and a change's migration still work, each call starting the tool afresh", async () => {
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
     const before = (await h.invoke("runaway", "widget_rows")).result.value;
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, undefined, JSON.stringify(w));
     assert.equal(w.structuredContent.view.value, before);
 
@@ -119,7 +119,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Calls, widgets and schedules are refused, each saying why.
     await assert.rejects(h.invoke("runaway", "tick"), /runaway is suspended: it worked for more than 10 seconds without a pause 3 times within an hour/);
     const agent = await h.agent("codex", ["discover", "invoke"]);
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, true);
     assert.match(JSON.stringify(w), /suspended/);
     await h.sv.admin("schedules/fire", { id: s.id });

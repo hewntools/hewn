@@ -283,7 +283,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("an allow after the call stopped waiting runs it, once, with the input the owner saw; the agent's call again gets its result, and the one after asks again (#845)", async () => {
     const at = await count();
     const input = { title: "late" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input within 30 minutes of their yes to get its result, once, on the same code\. After that, a call is a new ask\. To see how it went, use capabilities_logs \(capabilityId "relay", confirmationId "[\w-]+"\)\.$/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input within 30 minutes of their yes to get its result, once, on the same code\. After that, a call is a new ask\. To see how it went, use apps_logs \(appId "relay", confirmationId "[\w-]+"\)\.$/));
     const [c] = waiting();
     const { ran } = t.platform.decideConfirmation(WEB_USER, c.id, true);
     assert.ok(ran, "the allow runs it");

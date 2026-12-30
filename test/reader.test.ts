@@ -229,7 +229,7 @@ test("on the workerd host: the setting reaches the reader, and an agent's builds
     const seed = await h.sv.admin("install", { name: "Running Log", purpose: "runs", dir: SEED, wait: true });
     assert.equal(seed.status, "promoted");
     const claude = await h.agent("claude-code", ["discover", "invoke", "create", "modify"]);
-    const submitted = parse(await claude.callTool({ name: "capabilities_submit", arguments: { files: reworded(), capabilityId: "running-log", request: "reword" } }));
+    const submitted = parse(await claude.callTool({ name: "apps_submit", arguments: { files: reworded(), appId: "running-log", request: "reword" } }));
     const waited = await waitBuild(claude, submitted.buildId, 180);
     assert.equal(waited.status, "review");
     assert.equal(reads, 1);
@@ -238,7 +238,7 @@ test("on the workerd host: the setting reaches the reader, and an agent's builds
     assert.equal(first.reading.by, "claude", "who read it: the agent the reader runs on");
     await h.sv.admin("call", { method: "rejectBuild", args: [submitted.buildId] });
     await h.sv.admin("settings", { codeReading: "asked" });
-    const asked = parse(await claude.callTool({ name: "capabilities_submit", arguments: { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, asked.") } : f)), capabilityId: "running-log", request: "reword" } }));
+    const asked = parse(await claude.callTool({ name: "apps_submit", arguments: { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, asked.") } : f)), appId: "running-log", request: "reword" } }));
     assert.equal((await waitBuild(claude, asked.buildId, 180)).status, "review");
     assert.equal(reads, 1, "When I ask: no read");
     const held = (await h.sv.admin("call", { method: "buildsInReview", args: [] })).result.find((x: { buildId: string }) => x.buildId === asked.buildId);

@@ -115,7 +115,7 @@ export interface PlatformOptions {
   hostModels?: HostModels;
   /** This Hewn's version (a shared tool's file says which Hewn made it). */
   version?: string;
-  /** `capabilities_check` calls a client may make in an hour. Default 30. */
+  /** `apps_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
   /** How much a call, or a read of a log, checks for stored secrets (invocation.ts CHECK_BUDGET unless said). */
   checkBudget?: number;
@@ -172,13 +172,13 @@ export class Platform {
   version?: string;
   /** How much a call, or a read of a log, checks for stored secrets (PlatformOptions.checkBudget). */
   checkBudget: number;
-  /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
+  /** `apps_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
   /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
   readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
   readsCode: () => boolean;
   reader?: () => string | undefined;
-  /** The most of the pack's files one `capabilities_pack` call sends, in bytes (tests make it small). */
+  /** The most of the pack's files one `apps_pack` call sends, in bytes (tests make it small). */
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
   packLinkMs = PACK_LINK_MS;

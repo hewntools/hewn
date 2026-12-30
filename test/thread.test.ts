@@ -464,7 +464,7 @@ describe("a tool's thread", () => {
     assert.ok(!kept.some((e) => e.kind === "user"), "its own conversation isn't in its last entries");
   });
 
-  test("an agent's own files (capabilities_submit) join the thread as its change, its request the card (#494)", async () => {
+  test("an agent's own files (apps_submit) join the thread as its change, its request the card (#494)", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const files = pack.files
       .filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))

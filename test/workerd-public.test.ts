@@ -66,7 +66,7 @@ describe("workerd: the public socket", () => {
     const token = await oauthToken(h.sv.url, h.sv.admin, "packer", ["discover", "create"]);
     const client = new Client({ name: "packer", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${h.sv.publicUrl}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}`, "x-forwarded-host": "hewn.example.com" } } }));
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "create" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "create" } }));
     await client.close();
     const link = new URL(pack.download.url);
     assert.equal(link.origin, "https://hewn.example.com");

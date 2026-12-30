@@ -938,7 +938,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     assert.deepEqual(key.review!.asks, { grants: [], settings: ["API_TOKEN"] });
   });
 
-  test("the agent's own code (capabilities_submit) and a widgets build go live in Auto Mode", async () => {
+  test("the agent's own code (apps_submit) and a widgets build go live in Auto Mode", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });

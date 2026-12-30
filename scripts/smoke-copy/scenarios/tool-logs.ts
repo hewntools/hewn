@@ -5,7 +5,7 @@
 import type { Scenario } from "../scenario.ts";
 
 export default {
-  name: "Tool logs: capabilities_logs, Activity and the tool's page",
+  name: "Tool logs: apps_logs, Activity and the tool's page",
   async run(s) {
     // A ready tool with a read operation that takes no input: called the way an agent would.
     const status = await s.copy.admin<{ capabilities: { id: string; ready: boolean }[] }>("status");
@@ -25,15 +25,15 @@ export default {
     let at = "";
 
     await s.step(`an agent calls ${tool} ${op}, then reads its call log`, async () => {
-      await reader.tool("capabilities_invoke", { capabilityId: tool, operation: op, input: {} });
-      const r = await reader.tool("capabilities_logs", { capabilityId: tool, n: 5 });
+      await reader.tool("apps_invoke", { appId: tool, operation: op, input: {} });
+      const r = await reader.tool("apps_logs", { appId: tool, n: 5 });
       const last = r.entries?.[0];
       if (!last || last.operation.split("@")[0] !== op || last.outcome !== "ok") throw new Error(`its last entry isn't the call: ${JSON.stringify(last)}`);
       at = last.at;
       s.log(`${tool}: ${r.entries.length} entries, the last ${last.operation} ${last.outcome} ${last.ms}ms, ${last.lines.length} line(s)`);
-      const only = await reader.tool("capabilities_logs", { capabilityId: tool, operation: op, n: 3 });
+      const only = await reader.tool("apps_logs", { appId: tool, operation: op, n: 3 });
       if (!only.entries.length || !only.entries.every((e: { operation: string }) => e.operation.split("@")[0] === op)) throw new Error(`operation didn't narrow it: ${JSON.stringify(only.entries.map((e: { operation: string }) => e.operation))}`);
-      const again = await reader.tool("capabilities_logs", { capabilityId: tool, n: 1 });
+      const again = await reader.tool("apps_logs", { appId: tool, n: 1 });
       if (again.entries.length !== 1) throw new Error("n didn't limit it");
     });
 
@@ -70,7 +70,7 @@ export default {
       const id = (await s.copy.call<{ id: string; name: string }[]>("agents")).find((a) => a.name === "Smoke log outsider")?.id;
       if (!id) throw new Error("the outsider agent isn't listed");
       await s.copy.call("setCapabilityAgent", tool, id, false);
-      const r = await other.tool("capabilities_logs", { capabilityId: tool }).then(
+      const r = await other.tool("apps_logs", { appId: tool }).then(
         () => "read",
         (e: Error) => e.message,
       );
