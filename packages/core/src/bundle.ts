@@ -9,7 +9,7 @@ import type { SampleCall } from "@hewntools/spec/cases.ts";
 import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
 import { checkCadence } from "./schedules.ts";
-import { type SidecarApp, sidecarApp } from "./old-names.ts";
+import { sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
@@ -144,6 +144,9 @@ export interface ShelfTool {
   files: Files;
   images: string[];
 }
+
+/** Which app and version a shared app file (hewn-bundle.json) holds. */
+export type SidecarApp = { id: string; version: number; hash: string };
 
 /** hewn-bundle.json: what the bundle is, never whose Hewn it came from. */
 export interface Sidecar {

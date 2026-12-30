@@ -9,6 +9,7 @@ import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents
 import { claudeCaches } from "./builders/cli.ts";
 import { builderSandboxAvailable, egressPathTooLong, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
+import { platformJsonUnderBothNames } from "./old-names.ts";
 import { onPath } from "./on-path.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
@@ -359,6 +360,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       );
     }
   }
+
+  // A setting under both its names (old-names.ts, until 0.6.0).
+  for (const c of platformJsonUnderBothNames(d.home)) add(c);
 
   // Backups
   const { dir } = backupLocation(d.home, readConfig(d.home).backupDir);

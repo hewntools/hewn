@@ -879,14 +879,14 @@ describe("web client (owner surface)", () => {
       const both = await api("/settings", { method: "PUT", body: { appDataLimitMB: 500, toolDataLimitMB: 600 } });
       assert.equal(both.status, 400);
       assert.match(both.json.message, /^The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values\. Keep appDataLimitMB: toolDataLimitMB is removed in 0\.6\.0\.$/);
-      // A platform.json written before 0.5.0 holds the old names: read as the new; one holding both, refused.
+      // A platform.json written before 0.5.0 holds the old names: read as the new; one holding both, by the old (a downgrade wrote it last).
       const file = `${t.home.root}/platform.json`;
       const kept = readFileSync(file, "utf8");
       const { appDataLimitMB: _a, appDataLimitsMB: _b, ...rest } = JSON.parse(kept);
       writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, toolDataLimitsMB: { "running-log": 12 } }));
       assert.deepEqual(((j) => [j.appDataLimitMB, j.appDataLimitsMB])((await api("/settings")).json), [120, { "running-log": 12 }]);
       writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, appDataLimitMB: 130 }));
-      assert.match((await api("/settings")).json.message, /^platform\.json has both appDataLimitMB and toolDataLimitMB/);
+      assert.equal((await api("/settings")).json.appDataLimitMB, 120);
       writeFileSync(file, kept);
       await api("/settings", { method: "PUT", body: { appDataLimitMB: 100, appDataLimitsMB: {} } });
       assert.equal((await api("/settings", { method: "PUT", body: { maxBuildAttempts: 9 } })).status, 400);

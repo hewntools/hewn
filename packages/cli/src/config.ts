@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { HOME_IDLE_MINUTES, type HomeIdleMinutes, type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { defaultPasses, type Pass, passesIn } from "@hewntools/core/passes.ts";
-import { newSettingNames, OLD_SETTING_NAMES } from "@hewntools/host-workerd/surface/old-names.ts";
+import { KEPT, newSettingNames, OLD_SETTING_NAMES } from "@hewntools/host-workerd/surface/old-names.ts";
 import type { Home } from "./home.ts";
 import { SYSTEM_FOLDERS } from "./builders/sandbox.ts";
 
@@ -79,8 +79,9 @@ const path = (home: Home) => join(home.root, "platform.json");
 function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
   const p = path(home);
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
-  // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts).
-  const out = newSettingNames(Object.fromEntries([...KEYS, ...OLD_SETTING_NAMES].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])), "platform.json") as Partial<Record<(typeof KEYS)[number], unknown>>;
+  // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts). Under both names, never
+  // refused here: every reader of the settings would stop (Hewn's start, backups); hewn doctor names it.
+  const out = newSettingNames(Object.fromEntries([...KEYS, ...OLD_SETTING_NAMES].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])), KEPT) as Partial<Record<(typeof KEYS)[number], unknown>>;
   const chosen = Array.isArray(raw.jobsChosen) ? raw.jobsChosen : [];
   // Hosted (HEWN_HOSTED): the host builds, whatever was chosen before.
   if (process.env.HEWN_BUILD_URL) for (const k of ["builder", "intake"] as const) if (out[k] !== "remote" && (!chosen.includes(k) || process.env.HEWN_HOSTED === "1")) delete out[k];

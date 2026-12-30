@@ -9,7 +9,8 @@
 import { localOf } from "../local.ts";
 import { type Agent, requireOwner } from "../auth.ts";
 import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
-import { oldSidecarKeys, type SidecarApp } from "../old-names.ts";
+import type { SidecarApp } from "../bundle.ts";
+import { oldSidecarKeys } from "../old-names.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";

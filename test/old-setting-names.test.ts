@@ -18,8 +18,8 @@ test("both names with different values: refused, naming both, unless one is the 
   // A script read the settings (both names), changed one, and sent them all back: the one it changed is taken.
   assert.deepEqual(newSettingNames({ appDataLimitMB: 100, toolDataLimitMB: 400 }, "The change", { appDataLimitMB: 100 }), { appDataLimitMB: 400 });
   assert.deepEqual(newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 100 }, "The change", { appDataLimitMB: 100 }), { appDataLimitMB: 300 });
-  // What Hewn stored under both (only a downgrade leaves that): the new name's, never a refusal.
-  assert.deepEqual(newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, KEPT), { appDataLimitMB: 300 });
+  // What Hewn stored under both (only a downgrade leaves that, the old name written last): the old name's, never a refusal.
+  assert.deepEqual(newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, KEPT), { appDataLimitMB: 400 });
 });
 
 test("answers carry both names; a write under the new name names the old one to drop", () => {
