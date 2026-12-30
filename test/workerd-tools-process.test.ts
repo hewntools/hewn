@@ -619,7 +619,7 @@ describe("which code held up the tools, on the real host", () => {
     // Waiter: calls Runaway's spin@1, and waits on it.
     const dir = mkdtempSync(join(tmpdir(), "hewn-waiter-"));
     for (const d of ["src", "tests"]) mkdirSync(join(dir, d));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ id: "waiter", name: "Waiter", purpose: "Waits on Runaway.", abi: "2.0", requires: { capabilities: [{ id: "runaway", operations: ["spin@1"] }] }, operations: [{ name: "wait", description: "wait", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ id: "waiter", name: "Waiter", purpose: "Waits on Runaway.", abi: "2.0", requires: { capabilities: [{ id: "runaway", operations: ["spin@1"] }] }, operations: [{ name: "wait", description: "wait", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
     writeFileSync(join(dir, "src", "index.ts"), `export const operations = { async "wait@1"(_: unknown, ctx: { call: (id: string, op: string, input?: unknown) => Promise<unknown> }) { await ctx.call("runaway", "spin@1", {}); return {}; } };\n`);
     writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "waits", operation: "wait", input: {}, calls: { "runaway/spin@1": {} }, expect: {} }]));
     const w = await h.sv.admin("install", { name: "Waiter", purpose: "waits", dir, wait: true });
@@ -628,7 +628,7 @@ describe("which code held up the tools, on the real host", () => {
     // Fetcher: a fetch to TEST-NET-1 (192.0.2.1, an address for documentation, routed nowhere), which hangs until aborted.
     const fdir = mkdtempSync(join(tmpdir(), "hewn-fetcher-"));
     for (const d of ["src", "tests"]) mkdirSync(join(fdir, d));
-    writeFileSync(join(fdir, "capability.json"), JSON.stringify({ id: "fetcher", name: "Fetcher", purpose: "Waits on the network.", abi: "2.0", requires: { hosts: ["192.0.2.1"] }, operations: [{ name: "get", description: "get", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
+    writeFileSync(join(fdir, "app.json"), JSON.stringify({ id: "fetcher", name: "Fetcher", purpose: "Waits on the network.", abi: "2.0", requires: { hosts: ["192.0.2.1"] }, operations: [{ name: "get", description: "get", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
     writeFileSync(join(fdir, "src", "index.ts"), `export const operations = { async "get@1"(input: { ms?: number }) { const t = Date.now(); await fetch("http://192.0.2.1/", { signal: AbortSignal.timeout(input.ms ?? 20000) }).catch(() => {}); return { ms: Date.now() - t }; } };\n`);
     writeFileSync(join(fdir, "tests", "cases.json"), JSON.stringify([{ name: "gets", operation: "get", input: { ms: 10 }, expect: { ms: "$any" } }]));
     const f = await h.sv.admin("install", { name: "Fetcher", purpose: "fetches", dir: fdir, wait: true });

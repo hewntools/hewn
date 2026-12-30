@@ -18,9 +18,9 @@ describe("deprecating and removing operations", () => {
     t.build(
       () => t.platform.modify(t.claude, { capabilityId: "running-log", request: "change" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.1"), edit(m)));
+        editJson(join(ws, "app.json"), (m) => ((m.abi = "2.1"), edit(m)));
         // A removed operation's test cases go with it.
-        const ops = new Set(JSON.parse(readFileSync(join(ws, "capability.json"), "utf8")).operations.map((o: any) => o.name));
+        const ops = new Set(JSON.parse(readFileSync(join(ws, "app.json"), "utf8")).operations.map((o: any) => o.name));
         editJson(join(ws, "tests", "cases.json"), (cs) => cs.splice(0, cs.length, ...cs.filter((c: any) => ops.has(c.operation))));
       },
     );
@@ -62,7 +62,7 @@ describe("deprecating and removing operations", () => {
   test("deprecated needs ABI 2.1; the replacement must name an operation", async () => {
     const old = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "running-log", request: "change" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (op(m, "get_summary").deprecated = {})),
+      (ws) => editJson(join(ws, "app.json"), (m) => (op(m, "get_summary").deprecated = {})),
     );
     assert.match(old.log.join("\n"), /deprecated operations needs ABI 2\.1/);
     const bad = await change((m) => (op(m, "get_summary").deprecated = { replacement: "not an op" }));

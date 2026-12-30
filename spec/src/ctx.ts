@@ -42,7 +42,7 @@ export interface Ctx {
   /** Older spelling of updateSecret. */
   update_secret(name: string, value: string): void;
   /**
-   * Calls another tool's operation ("op@N"), if `requires.capabilities` lists it and the owner granted it. A call to
+   * Calls another tool's operation ("op@N"), if `requires.apps` lists it and the owner granted it. A call to
    * one marked `optional` (ABI 2.9) that can't go through fails with an error whose `code` is an {@link OptionalCallCode},
    * and so does, in sample data, any call to another tool (`not_allowed`).
    */

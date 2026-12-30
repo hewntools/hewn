@@ -45,8 +45,8 @@ describe("share links: one version, until it expires or is revoked", () => {
     assert.equal(name, "running-log.hewn.zip");
     const { sidecar, files } = unpackBundle(bundle);
     assert.deepEqual(sidecar.app, { id: "running-log", version: 1, hash: t.platform.registry.getVersion("running-log", 1)!.contentHash });
-    // Written under its old name `tool` too, for a Hewn before 0.5.0, until 0.6.0 (#996).
-    assert.deepEqual(sidecar.tool, sidecar.app);
+    // Only under `app`: a Hewn before 0.5.0, which reads `tool`, refuses a file from 0.5.0 by its format first (#996, #997).
+    assert.ok(!("tool" in sidecar), "no `tool` written");
     assert.ok(files["sample/calls.json"] && files["src/index.ts"]);
     await t.platform.sharedBundle(token);
     assert.equal(t.platform.shareLinks(USER, "running-log")[0].downloads, 2);

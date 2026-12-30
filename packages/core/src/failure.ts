@@ -149,7 +149,7 @@ function explainLog(log: string[]): BuildFailure {
   if (/^manifest invalid/.test(msg)) return say("Its description is invalid", first(msg));
   // Both manifest files at once (manifest-names.ts; REMOVED IN 0.6.0 with the old name).
   if (/has both app\.json and capability\.json/.test(msg)) return say("It has two manifests", first(msg));
-  if (/(app|capability)\.json/.test(msg)) return say("The build produced nothing usable", first(msg));
+  if (/\b(app|capability)\.json\b/.test(msg)) return say("The build produced nothing usable", first(msg));
   if (/does not export declared operations/.test(msg)) return say("Some operations are missing", `Not implemented: ${problems(msg).join(", ")}.`);
   if (/breaking change/.test(msg)) return say("It would break existing callers", first(msg));
   // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts).

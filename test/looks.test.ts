@@ -22,7 +22,7 @@ const seedAs =
   (id: string, name: string, { hue, recorded }: { hue?: number; recorded?: string } = {}) =>
   (ws: string) => {
     cpSync(SEED, ws, { recursive: true });
-    editJson(join(ws, "capability.json"), (m) => {
+    editJson(join(ws, "app.json"), (m) => {
       Object.assign(m, { id, name });
       if (hue !== undefined) m.hue = hue;
     });
@@ -36,21 +36,21 @@ describe("the owner's other tools' looks", () => {
   beforeEach(() => (t = setup()));
   afterEach(() => t.cleanup());
 
-  test("OTHER_TOOLS.md lists each other tool with its hue and recorded look, cut short; one without a look is listed without one", async () => {
-    // What the builder finds in its workspace: BUILDER.md, BRIEF.md, and OTHER_TOOLS.md when there is one.
+  test("OTHER_APPS.md lists each other tool with its hue and recorded look, cut short; one without a look is listed without one", async () => {
+    // What the builder finds in its workspace: BUILDER.md, BRIEF.md, and OTHER_APPS.md when there is one.
     let request = "";
     let brief = "";
     let seen: string | undefined;
     const read = (ws: string) => {
       request = readFileSync(join(ws, "BUILDER.md"), "utf8");
       brief = readFileSync(join(ws, "BRIEF.md"), "utf8");
-      seen = existsSync(join(ws, "OTHER_TOOLS.md")) ? readFileSync(join(ws, "OTHER_TOOLS.md"), "utf8") : undefined;
+      seen = existsSync(join(ws, "OTHER_APPS.md")) ? readFileSync(join(ws, "OTHER_APPS.md"), "utf8") : undefined;
     };
     const otherTools = () => seen;
     const first = await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }), (ws) => (read(ws), seedAs("running-log", "Running Log", { hue: 25, recorded: JSON.stringify(look, null, 2) })(ws)));
     assert.equal(first.status, "promoted", first.log.join("\n"));
     assert.equal(otherTools(), undefined, "the first tool has no others");
-    assert.match(brief, /read `OTHER_TOOLS\.md`/, "the brief sends the builder there");
+    assert.match(brief, /read `OTHER_APPS\.md`/, "the brief sends the builder there");
     await t.build(() => t.platform.create(USER, { name: "Reading List", purpose: "books", requirements: "r" }), seedAs("reading-list", "Reading List"));
     // A connection has no UI: not among the looks, and its own build gets none.
     const conn = await t.build(() => t.platform.create(USER, { name: "Site Connection", purpose: "the site", requirements: "r", kind: "connection" }), (ws) => (read(ws), cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true })));
@@ -62,7 +62,7 @@ describe("the owner's other tools' looks", () => {
     let others = otherTools();
     assert.ok(others, "the third tool has others");
     assert.doesNotMatch(request, /other tools' looks/, "in a file of its own, not at the end of BUILDER.md, which a builder may not read that far");
-    assert.match(others, /^# The owner's other tools' looks\n/);
+    assert.match(others, /^# The owner's other apps' looks\n/);
     assert.match(others, /This one must look clearly different from each of them/);
     const quoted = others.match(/^- "Running Log" \(`running-log`\), hue 25: (.*)$/m)?.[1];
     assert.ok(quoted, others);
@@ -73,7 +73,7 @@ describe("the owner's other tools' looks", () => {
     assert.match(others, /^- "Reading List" \(`reading-list`\): no look recorded$/m, "listed without a look, and without a hue it doesn't have");
     assert.doesNotMatch(others, /site-connection|Sleep Log/, "neither the connection nor the tool being built");
     const files = Object.keys((await t.platform.loadVersion("sleep-log", sleep.resultVersion!)).files);
-    assert.ok(!files.includes("OTHER_TOOLS.md"), `never part of a version: ${files.join(", ")}`);
+    assert.ok(!files.includes("OTHER_APPS.md"), `never part of a version: ${files.join(", ")}`);
 
     // Home's hue and saturation, the owner's over the manifest's, and the name Home shows.
     t.platform.setHue(USER, "reading-list", 300);
@@ -86,7 +86,7 @@ describe("the owner's other tools' looks", () => {
     });
     others = otherTools();
     assert.ok(others);
-    assert.match(others, /This tool keeps its own look; whatever is new in it, and a new look when the request asks for one, must still look clearly different/);
+    assert.match(others, /This app keeps its own look; whatever is new in it, and a new look when the request asks for one, must still look clearly different/);
     assert.match(others, /^- "Reading List" \(`reading-list`\), hue 300, saturation 70%: no look recorded$/m);
     assert.match(others, /^- "Runs" \(`running-log`\), hue 25: \{"hue":25,"palette":\{/m);
     assert.doesNotMatch(others, /sleep-log/);

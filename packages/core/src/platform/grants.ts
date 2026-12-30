@@ -158,7 +158,7 @@ export class Grants extends Domain {
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
                 ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
-                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
+                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with apps_request_access.`,
           }),
     };
   }
@@ -647,14 +647,14 @@ export class Grants extends Domain {
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask: first read apps_logs (appId "${c.root.capabilityId}", confirmationId "${id}"), and call again only if it shows no run.`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
-  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
+  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (HITL)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (HITL)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
@@ -840,6 +840,7 @@ export const BLOCKED_SITES_KEPT = 20;
 /** The grants for another tool's operations that a manifest marks optional (ABI 2.9): it is ready without them. */
 export function optionalGrants(manifest: CapabilityManifest): Set<string> {
   // Either name: a manifest as written reaches these too (requiredApps, manifest-names.ts).
+  // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
   const grants = (optional: boolean) => requiredApps(manifest).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
   // One also declared without "optional" is needed.
   const needed = new Set(grants(false));
@@ -865,6 +866,7 @@ export function wantedGrants(manifest: CapabilityManifest): string[] {
     // An optional secret (ABI 2.9) is never asked for: the owner adds it when they choose.
     ...(req.secrets ?? []).filter((s) => !s.optional).map((s) => `secret:${s.name}`),
     ...(req.hosts ?? []).map((h) => `host:${h}`),
+    // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
     ...requiredApps(manifest).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
     ...(req.model ? [modelGrant(req.model)] : []),
   ];

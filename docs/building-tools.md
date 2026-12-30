@@ -18,16 +18,16 @@ It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Cha
 
 Three steps:
 
-1. **The pack** (`capabilities_pack`): what Hewn's builder would find in its workspace, besides your request.
+1. **The pack** (`apps_pack`): what Hewn's builder would find in its workspace, besides your request.
    - Your [instructions for building](#instructions), your other apps' contracts and looks (only apps the agent may see), and the design system.
    - For a change, the app's current files and its schedules.
    - Never your conversations in Hewn or your data.
 
    An agent with a shell downloads it as a zip (the link is made inside its signed-in call and works once, for 10 minutes). One without reads it a page at a time.
 
-2. **The check** (`capabilities_check`), as often as it likes, up to 30 an hour: the checks a build gets, with what failed and screenshots at 1280 and 390 px, light and dark. Nothing goes live. Migrations run on a copy of your data only once it submits.
+2. **The check** (`apps_check`), as often as it likes, up to 30 an hour: the checks a build gets, with what failed and screenshots at 1280 and 390 px, light and dark. Nothing goes live. Migrations run on a copy of your data only once it submits.
 
-3. **The submission** (`capabilities_submit`): a build like any other, marked "submitted by" the agent. Once it passes, your builder reads its code ([below](#what-the-code-does)), and it waits for [your approval](#your-approval).
+3. **The submission** (`apps_submit`): a build like any other, marked "submitted by" the agent. Once it passes, your builder reads its code ([below](#what-the-code-does)), and it waits for [your approval](#your-approval).
 
 ### The Skill
 
@@ -277,7 +277,7 @@ Operations are versioned too (`list_runs@1`). A breaking change adds `list_runs@
 Its name is free meanwhile: install it again, and the new one takes its name.
 
 - One installed from Official Apps is found by the apps that need it, which ask you again before they call it.
-- A folder whose `capability.json` names the deleted app's id is refused by `hewn install <dir>` until you restore it or delete it forever.
+- A folder whose `app.json` names the deleted app's id is refused by `hewn install <dir>` until you restore it or delete it forever.
 - Restore puts the deleted app back beside the new one under a free name ("Notion 2"), and the apps that call the new one stay with it.
 - While no copy is installed, an app that needs it names the copy you deleted last, with **Restore**. What you allowed for that copy counts again once it's back.
 - An app that works with it but doesn't need it (Daily Brief with Garmin Trend) says on Info that it was deleted, with **Restore**, and runs without it meanwhile. It says so only when you had allowed it to use the deleted one.

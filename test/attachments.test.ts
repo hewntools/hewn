@@ -133,7 +133,7 @@ describe("attachments: images and files the owner attaches in the intake's box",
     const a = await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r", conversation }), seed);
     const b = await t.build(() => t.platform.create(USER, { name: "Walking Log", purpose: "walks", requirements: "w", conversation }), (ws) => {
       seed(ws);
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "walking-log"), (m.name = "Walking Log")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "walking-log"), (m.name = "Walking Log")));
     });
     assert.equal(a.status, "promoted", a.log.join("\n"));
     assert.equal(b.status, "promoted", b.log.join("\n"));

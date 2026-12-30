@@ -82,7 +82,7 @@ export default {
     });
     await s.step("an agent calls it", async () => {
       const a = await s.copy.agent("smoke", ["discover", "invoke"]);
-      await a.tool("capabilities_list", {});
+      await a.tool("apps_list", {});
       await a.close();
     });
   },

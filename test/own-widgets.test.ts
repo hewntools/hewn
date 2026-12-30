@@ -40,9 +40,9 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-own-widget-"));
   cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -333,8 +333,8 @@ describe("a tool's own widget: running", () => {
     const picture = (abi: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-own-picture-"));
       cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-      writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
       // The note is the picture: only the small size shows it, and the plain words (2000 characters at most) leave it out.
       const src = join(dir, "src/index.ts");
       writeFileSync(src, readFileSync(src, "utf8").replace("`${all.length} notes, the latest: ${all[0]}`", "`${all.length} notes`").replace('latest: all[0] ?? "", notes: all.slice(0, 3).map((text) => ({ text }))', 'latest: "", image: all[0] ?? "", notes: []'));
@@ -593,7 +593,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const liveLayout = (await t.platform.pack(t.claude, { kind: "modify", capabilityId: "own-widget" })).files.find((f) => f.path === "ui/widgets/notes.html");
     assert.match(liveLayout!.content, /\.n b \{ font-size: 24px;/);
     // A change that touches no widget and no layout draws no sheet.
-    const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
+    const reworded = await change((ws) => editText(join(ws, "app.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
     assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");
@@ -980,7 +980,7 @@ describe("a tool's own widget: what an agent gets", () => {
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: "Water the fern" } });
     const client = new Client({ name: "test", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.codex}` } } }));
-    const r: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const r: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Notes\n1 notes, the latest: Water the fern");
     assert.deepEqual(r.structuredContent.view, { template: "text", text: "1 notes, the latest: Water the fern" });
@@ -988,7 +988,7 @@ describe("a tool's own widget: what an agent gets", () => {
     // Long words: the model reads all of them, the card holds what a text card may.
     const long = `A note that goes on. ${"More of it. ".repeat(60)}The end.`;
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: long } });
-    const more: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const more: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(more.content[0].text, `Notes\n2 notes, the latest: ${long}`);
     assert.equal(more.structuredContent.view.text.length, 280);
     assert.match(more.structuredContent.view.text, /^2 notes, the latest: A note that goes on\. .*…$/);

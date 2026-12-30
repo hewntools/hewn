@@ -47,7 +47,7 @@ export default {
 
     await s.step("an agent resets it three times, each with its own value: the tab's title says (3)", async () => {
       agent = await s.copy.agent("smoke-allow-all", ["discover", "invoke"]);
-      calls = [7, 8, 9].map((to) => agent!.tool("capabilities_invoke", { capabilityId: ID, operation: "reset", input: { to } }).then((r) => r.result?.count, (e: Error) => e.message));
+      calls = [7, 8, 9].map((to) => agent!.tool("apps_invoke", { appId: ID, operation: "reset", input: { to } }).then((r) => r.result?.count, (e: Error) => e.message));
       for (let i = 0; i < 40 && (await s.copy.call("confirmations")).filter((c: { capabilityId: string }) => c.capabilityId === ID).length < 3; i++) await sleep(250);
       page = await s.page("#/activity");
       await page.waitForFunction(() => /^\(\d+\) /.test(document.title), undefined, { timeout: 20_000 });

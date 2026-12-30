@@ -51,7 +51,7 @@ export function ownersWords(conversation: IntakeMessage[] | undefined): string {
   return `\n\nTHE OWNER'S OWN WORDS (their conversation with the intake, oldest first). The request above is the plan; where it is silent, vague, or differs from what the owner said, follow the owner's words, and their latest word where they changed their mind. Take their details and taste seriously.\n\n${turns}`;
 }
 
-/** What an agent might send capabilities_create: the owner's words and little else. */
+/** What an agent might send apps_create: the owner's words and little else. */
 export const thinSpec = (c: BenchCase): Spec => ({ name: c.name, purpose: c.purpose, requirements: `${c.ask}\n\nIt needs a screen for the owner. Choose the operations and the state that make it useful.` });
 
 export async function specFor(c: BenchCase, source: SpecSource, dir: string, o: { model?: string; log?: (l: string) => void } = {}): Promise<Spec> {

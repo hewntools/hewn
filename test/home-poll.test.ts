@@ -60,7 +60,7 @@ describe("Home's tool list, as an open Home polls it", () => {
     const goOn = Promise.withResolvers<void>();
     t.queue(async (ws) => {
       cpSync(SEED, ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { id: "in-flight", name: "In Flight" }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { id: "in-flight", name: "In Flight" }));
       mkdirSync(join(ws, "ui"), { recursive: true });
       writeFileSync(join(ws, "ui/icon.svg"), '<svg viewBox="0 0 5 5"><rect x="0" y="0" width="5" height="1"/></svg>');
       drawn.resolve();
@@ -138,7 +138,7 @@ describe("Home's tool list, as an open Home polls it", () => {
     const made = async (name: string, id: string, from: string, icon: boolean) => {
       const draws: Script = (ws) => {
         cpSync(from, ws, { recursive: true });
-        editJson(join(ws, "capability.json"), (m) => Object.assign(m, { id, name }, icon ? { hue: 200 } : {}));
+        editJson(join(ws, "app.json"), (m) => Object.assign(m, { id, name }, icon ? { hue: 200 } : {}));
         if (!icon) return;
         mkdirSync(join(ws, "ui"), { recursive: true });
         writeFileSync(join(ws, "ui/icon.svg"), glyph);

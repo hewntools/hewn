@@ -79,7 +79,7 @@ describe("trust on the workerd host", () => {
   test("rollback keeps data; refused when newer migrations aren't safe for older code", async () => {
     await h.invoke("running-log", "record_run", { distanceKm: 5, durationSeconds: 1500 });
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       writeFileSync(join(ws, "migrations", "002_shoe.sql"), "ALTER TABLE runs ADD COLUMN shoe TEXT;");
     });
     assert.equal((await h.sv.admin("modify", { capabilityId: "running-log", request: "v2", wait: true })).status, "promoted");
@@ -115,7 +115,7 @@ describe("trust on the workerd host", () => {
     assert.equal(out.check.blocked, null);
     const again = unpackBundle(Buffer.from(out.bundle, "base64"));
     assert.equal(again.sidecar.app.id, "shared-log");
-    assert.ok(!JSON.parse(Buffer.from(again.files["capability.json"]).toString()).source, "a shared-on file carries no source of its own");
+    assert.ok(!JSON.parse(Buffer.from(again.files["app.json"]).toString()).source, "a shared-on file carries no source of its own");
     const r = (await h.sv.admin("call", { method: "startOver", args: ["shared-log", { confirm: "shared-log" }] })).result;
     assert.match(r.backup, /^backup:start-over-\d+$/);
     assert.equal((await h.invoke("shared-log", "list_runs")).result.runs.length, 0);

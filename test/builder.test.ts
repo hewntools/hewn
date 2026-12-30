@@ -176,7 +176,7 @@ describe("platform-assigned builder", () => {
       fakeBuilder("fake", async (job) => {
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "icon.svg"), '<svg viewBox="0 0 5 5"><script>x</script><rect x="1" y="1" width="1" height="1"/></svg>');
-        writeFileSync(join(job.workspace, "capability.json"), JSON.stringify({ hue: 42, saturation: 0 }));
+        writeFileSync(join(job.workspace, "app.json"), JSON.stringify({ hue: 42, saturation: 0 }));
         await gate;
         cpSync(SEED, job.workspace, { recursive: true });
       }),
@@ -224,7 +224,7 @@ describe("platform-assigned builder", () => {
       }),
     );
     const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "record runs" })).buildId);
-    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nRequirements: record runs\n/);
+    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nThe manifest in this workspace is `app\.json`[^]*?\n\nRequirements: record runs\n/);
     assert.match(request, /\n\nNow read `BRIEF\.md`, all of it, before you write anything\.\n$/);
     assert.doesNotMatch(request, /## Implementation contract/, "the brief isn't in BUILDER.md");
     assert.match(brief, /^# How to build for Hewn\n\nThe request is in `BUILDER\.md`; this is how to build it\. Read all of it before you write anything\.\n\n## Implementation contract\n/);
@@ -276,7 +276,7 @@ describe("platform-assigned builder", () => {
     let sawManifest = false;
     useBuilder(
       fakeBuilder("fake", (job) => {
-        sawManifest = existsSync(join(job.workspace, "capability.json"));
+        sawManifest = existsSync(join(job.workspace, "app.json"));
         writeFileSync(join(job.workspace, "migrations", "002_idx.sql"), "CREATE INDEX runs_recorded ON runs (recorded_at);");
       }),
     );

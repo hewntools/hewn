@@ -26,6 +26,7 @@ export interface AbiFeature {
 }
 export const ABI_FEATURES: AbiFeature[] = [
   // "app", the default's name (2.9), is a name, not the 2.1 feature (see abiErrors).
+  // REMOVED IN 0.6.0: "app" exempt as the default's new name (manifest-names.ts).
   { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined && m.kind !== "app" },
   { name: "deprecated operations", since: "2.1", used: (m) => m.operations.some((o) => o.deprecated !== undefined) },
   { name: '"config"', since: "2.1", used: (m) => m.config !== undefined || (m.requires?.hosts ?? []).some((h) => h.startsWith("config:")) },
@@ -33,12 +34,14 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: '"widgets"', since: "2.3", used: (m) => m.widgets !== undefined },
   { name: '"saturation"', since: "2.4", used: (m) => m.saturation !== undefined },
   { name: '"source"', since: "2.5", used: (m) => m.source !== undefined },
-  { name: '"hub" and "minVersion" in requires.capabilities', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
+  { name: '"hub" and "minVersion" in requires.apps', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
   { name: '"suggested" in config', since: "2.6", used: (m) => (m.config ?? []).some((c) => c.suggested !== undefined) },
   { name: '"license"', since: "2.7", used: (m) => m.license !== undefined },
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
-  { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
+  { name: '"optional" in requires.apps', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
   { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
   { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
@@ -158,6 +161,7 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
     out.source = source;
     if (abiBelow(abiOf(out), "2.5")) out.abi = "2.5";
   } else delete out.source;
+  // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
   for (const c of requiredApps(out)) {
     delete c.hub;
     delete c.minVersion;

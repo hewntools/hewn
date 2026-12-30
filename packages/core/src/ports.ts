@@ -257,7 +257,8 @@ export interface Workbench {
   snapshot(buildId: string, to: string): Promise<void>;
   /**
    * Open a retry's workspace (`to`) from the failed build's (`from`) as it was left, with `overlay` (the
-   * request and the rest a builder reads) written over it. False when nothing of `from` is kept (its
+   * request and the rest a builder reads) written over it, on the app names (toAppNames: a workspace kept from
+   * before 0.5.0 holds capability.json; REMOVED IN 0.6.0). False when nothing of `from` is kept (its
    * workspace is gone): open it afresh instead. If `from`'s builder is still running here (stopped, not yet
    * exited), it waits for it first, bounded: the copy must not miss what it writes last.
    */

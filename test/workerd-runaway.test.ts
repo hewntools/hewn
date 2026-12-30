@@ -42,7 +42,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
   test("widgets, schedules and a change's migration still work, each call starting the tool afresh", async () => {
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
     const before = (await h.invoke("runaway", "widget_rows")).result.value;
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, undefined, JSON.stringify(w));
     assert.equal(w.structuredContent.view.value, before);
 
@@ -119,7 +119,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Calls, widgets and schedules are refused, each saying why.
     await assert.rejects(h.invoke("runaway", "tick"), /runaway is suspended: it worked for more than 10 seconds without a pause 3 times within an hour/);
     const agent = await h.agent("codex", ["discover", "invoke"]);
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, true);
     assert.match(JSON.stringify(w), /suspended/);
     await h.sv.admin("schedules/fire", { id: s.id });
@@ -176,7 +176,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
 
   /** Runaway with one operation more: its manifest entry and its code. */
   const withOp = (name: string, inputSchema: object, code: string) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
+    editJson(join(ws, "app.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
     editText(join(ws, "src", "index.ts"), (t) => t.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
   };
 
@@ -212,10 +212,10 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // A setting it declares, read before a call runs past its deadline or returns what its schema refuses: the isolate
     // says it reached (over the call's own channel), so neither is the input's. (Last: the tool now needs its setting.)
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
       withOp("waits", { type: "object" }, `async "waits@1"(_: unknown, ctx: any) { void ctx.config.SITE; await new Promise((r) => setTimeout(r, 40_000)); return {}; },`)(ws);
       withOp("titled", { type: "object" }, `"titled@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
-      editJson(join(ws, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
+      editJson(join(ws, "app.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
     });
     const reached = await h.sv.admin("modify", { capabilityId: "runaway", request: "a setting", wait: true });
     assert.equal(reached.status, "promoted", reached.log.join("\n"));

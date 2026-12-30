@@ -61,7 +61,7 @@ describe("ABI versions", () => {
     assert.deepEqual(validateManifest(manifest({ abi: "2.5", source }), "x"), []);
     assert.notDeepEqual(validateManifest(manifest({ abi: "2.5", source: { ...source, from: "somewhere" as "file" } }), "x"), []);
     const requires = { capabilities: [{ id: "sky-log", operations: ["get_night@1"], hub: "hewn/sky-log", minVersion: 2 }] };
-    assert.match(validateManifest(manifest({ abi: "2.4", requires }), "x").join(), /"hub" and "minVersion" in requires\.capabilities needs ABI 2\.5/);
+    assert.match(validateManifest(manifest({ abi: "2.4", requires }), "x").join(), /"hub" and "minVersion" in requires\.apps needs ABI 2\.5/);
     assert.deepEqual(validateManifest(manifest({ abi: "2.5", requires }), "x"), []);
   });
 
@@ -74,7 +74,7 @@ describe("ABI versions", () => {
 
   test("an optional tool needs 2.9", () => {
     const requires = { capabilities: [{ id: "reading-list", operations: ["list_books@1"], optional: true }] };
-    assert.match(validateManifest(manifest({ abi: "2.8", requires }), "x").join(), /"optional" in requires\.capabilities needs ABI 2\.9/);
+    assert.match(validateManifest(manifest({ abi: "2.8", requires }), "x").join(), /"optional" in requires\.apps needs ABI 2\.9/);
     assert.deepEqual(validateManifest(manifest({ abi: "2.9", requires }), "x"), []);
     assert.notDeepEqual(validateManifest(manifest({ abi: "2.9", requires: { capabilities: [{ ...requires.capabilities[0], optional: "yes" as unknown as boolean }] } }), "x"), []);
   });
@@ -108,9 +108,9 @@ describe("ABI on install and run", () => {
   });
 
   const editManifest = (edit: (m: Record<string, unknown>) => void) => {
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     edit(m);
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   };
 
   test("install refuses a capability that needs a newer ABI", async () => {
@@ -198,7 +198,7 @@ describe("the db facade on the Node host", () => {
     try {
       const dir = mkdtempSync(join(tmpdir(), "hewn-params-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => {
+      editJson(join(dir, "app.json"), (m) => {
         m.id = "params";
         m.name = "Params";
         m.operations.push({ name: "many", description: "many", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: { n: { type: "integer", minimum: 1, maximum: 200 } } }, outputSchema: { type: "object" } });

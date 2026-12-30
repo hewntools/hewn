@@ -55,7 +55,7 @@ describe("hewn mcp --inspect", () => {
   });
 
   test("a tool call is refused with one sentence", async () => {
-    const r = await inspect.callTool({ name: "capabilities_list", arguments: {} });
+    const r = await inspect.callTool({ name: "apps_list", arguments: {} });
     assert.equal(r.isError, true);
     assert.deepEqual(r.content, [{ type: "text", text: INSPECT_REFUSAL }]);
   });
@@ -70,7 +70,7 @@ describe("hewn mcp --inspect", () => {
       await real.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
       const owner = (await real.listTools()).tools;
       const appended = owner.filter((x) => /\n\nThe user has no apps yet\.|\n\nModels you may ask for \(model\): /.test(x.description ?? "")).map((x) => x.name);
-      assert.ok(appended.includes("capabilities_list") && appended.includes("capabilities_create"), "the real Hewn does append them");
+      assert.ok(appended.includes("apps_list") && appended.includes("apps_create"), "the real Hewn does append them");
       const stripped = owner.map((x) => ({ ...x, description: x.description!.replace("\n\nThe user has no apps yet.", "").replace(/\n\nModels you may ask for \(model\): [^\n]*$/, "") }));
       assert.deepEqual((await inspect.listTools()).tools, stripped);
     } finally {

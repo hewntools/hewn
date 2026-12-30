@@ -702,17 +702,18 @@ async function main() {
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
       const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
-      // A directory's capability.json names a deleted tool's id: how to bring it back, or to install this one beside it.
+      // A directory's manifest names a deleted tool's id: how to bring it back, or to install this one beside it.
       // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
-      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
+      // REMOVED IN 0.6.0: the manifest by the name it has (manifest-names.ts).
+      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its ${file ?? MANIFEST_FILE})`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).
       if (result.status === "promoted") {
         console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
         // A folder that still uses the names from before 0.5.0 is told so once (REMOVED IN 0.6.0, manifest-names.ts).
         const old = (result.log ?? []).find((l: string) => / old names: /.test(` ${l}`));
-        if (old) console.log(`  ${old.replace(/^.*?old names: /, "Old names: ")}`);
+        if (old) console.log(`  ${old.replace(/^.*?old names: it uses /, "This folder uses ")}`);
       }
       else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;

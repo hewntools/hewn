@@ -60,7 +60,7 @@ function toolDir(root: string): string {
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
   const insert = { rows: { type: "integer", minimum: 1 }, per: { type: "integer", minimum: 1 }, then: { type: "integer", minimum: 1 }, atomic: { type: "boolean" } };
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({ id: "bulk", name: "Bulk", purpose: "Stores rows.", description: "Stores many rows at once.", abi: "2.0", operations: [op("insert", "write", insert), op("count", "read"), op("clear", "write"), op("q", "write", { sql: { type: "string" }, values: { type: "array" } }), op("fail", "write", { text: { type: "string" } })] }, null, 2),
   );
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE rows (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, label TEXT NOT NULL);\n");
@@ -128,7 +128,7 @@ describe("a statement takes at most 100 bound parameters (workerd)", () => {
   test("Hewn's own statements stay under it: a call log read 100 at a time", async () => {
     for (let i = 0; i < 101; i++) await h.invoke("bulk", "count");
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
-    const r: any = await agent.callTool({ name: "capabilities_logs", arguments: { capabilityId: "bulk", n: 100 } });
+    const r: any = await agent.callTool({ name: "apps_logs", arguments: { appId: "bulk", n: 100 } });
     assert.equal(r.isError, undefined, JSON.stringify(r).slice(0, 500));
     const entries = parse(r).entries as { at: string }[];
     assert.equal(entries.length, 100);

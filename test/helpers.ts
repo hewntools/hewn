@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { MANIFEST_FILE, manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -91,12 +90,10 @@ export async function settled(platform: Platform, buildId: string): Promise<Buil
   return done.status === "review" ? platform.approveBuild(USER, buildId) : done;
 }
 
-/** A folder's manifest: app.json, or capability.json (its name before 0.5.0, as the fixtures keep it); app.json when neither is there. */
-export const manifestIn = (dir: string) => join(dir, manifestPath((p) => existsSync(join(dir, p)), dir) ?? MANIFEST_FILE);
-
 /** Install a capability from a directory (copy builder), as `hewn install` does. */
 export async function installFrom(platform: Platform, dir: string, name?: string) {
-  const manifest = JSON.parse(readFileSync(manifestIn(dir), "utf8"));
+  // app.json, or capability.json (its name before 0.5.0).
+  const manifest = JSON.parse(readFileSync(join(dir, existsSync(join(dir, "app.json")) ? "app.json" : "capability.json"), "utf8"));
   const started = await platform.install(USER, { name: name ?? manifest.name, purpose: manifest.purpose, builder: `copy:${dir}` });
   const result = await platform.settle(started.buildId);
   if (result.status !== "promoted") throw new Error(result.log.join("\n"));
@@ -104,6 +101,21 @@ export async function installFrom(platform: Platform, dir: string, name?: string
 }
 
 export const installSeed = (platform: Platform) => installFrom(platform, SEED);
+
+/**
+ * A folder's app put back on the names from before 0.5.0, as an app made then has them: app.json renamed to
+ * capability.json, and requires.apps to requires.capabilities. The fixtures are on the new names.
+ */
+export function onOldNames(dir: string): string {
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  if (m.requires?.apps) {
+    const { apps, ...rest } = m.requires;
+    m.requires = { ...rest, capabilities: apps };
+  }
+  writeFileSync(join(dir, "capability.json"), JSON.stringify(m, null, 2) + "\n");
+  rmSync(join(dir, "app.json"));
+  return dir;
+}
 
 /** Simulates a builder editing a workspace file. */
 export function editJson(path: string, fn: (v: any) => void) {

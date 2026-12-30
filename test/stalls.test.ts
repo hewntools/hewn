@@ -283,7 +283,7 @@ describe("stalls", () => {
   });
 
   test("a check whose code stalls says so by the rule and stops there: Hewn's tools restart once at most", async () => {
-    const files = entriesOf(join(FIXTURES, "runaway")).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"id": "runaway"', '"id": "runaway-two"') } : f.path === "tests/cases.json" ? { ...f, content: JSON.stringify([{ name: "slow", operation: "slow", input: { ms: 400 } }, { name: "tick", operation: "tick", input: { tag: "after" } }]) } : f));
+    const files = entriesOf(join(FIXTURES, "runaway")).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"id": "runaway"', '"id": "runaway-two"') } : f.path === "tests/cases.json" ? { ...f, content: JSON.stringify([{ name: "slow", operation: "slow", input: { ms: 400 } }, { name: "tick", operation: "tick", input: { tag: "after" } }]) } : f));
     const checking = t.platform.checkFiles(t.claude, { files });
     // The watchdog's word while the first case runs (on workerd the call then fails with the tools' restart).
     let row: { state: string; what: string; caller: string } | undefined;
