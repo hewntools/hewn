@@ -12,8 +12,8 @@ import { after, before, describe, test } from "node:test";
 import { openHome } from "@hewntools/cli/home.ts";
 import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
 import { startSupervisor } from "@hewntools/cli/supervisor/index.ts";
-import { runDoctor } from "@hewntools/cli/doctor.ts";
 import { readConfig } from "@hewntools/cli/config.ts";
+import { TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { freePort, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 const CLI = join(import.meta.dirname, "..", "packages", "cli", "src", "cli.ts");
@@ -327,25 +327,22 @@ describe("the data limits as a Hewn before 0.5.0 kept them, under their old name
   });
 });
 
-describe("a platform.json with a data limit under both names, with different values (#996)", () => {
-  test("Hewn starts and backs up, reads the old name's value, and hewn doctor says which line to delete", async () => {
+describe("a platform.json with a data limit under both names, with different values (#996): a hand edit", () => {
+  test("Hewn starts and backs up; its limit comes from its own settings, not from the file", async () => {
     const root = mkdtempSync(join(tmpdir(), "hewn-both-names-"));
     const backups = mkdtempSync(join(tmpdir(), "hewn-both-names-backups-"));
     writeFileSync(join(root, "platform.json"), JSON.stringify({ backupDir: backups, appDataLimitMB: 300, toolDataLimitMB: 400 }));
     let sv: Awaited<ReturnType<typeof startSupervisor>> | undefined;
     try {
       const home = openHome(root);
-      assert.equal(readConfig(home).appDataLimitMB, 400);
+      assert.equal(readConfig(home).appDataLimitMB, 400, "read, never refused");
       sv = await startSupervisor({ home, getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
       const res = await fetch(`${sv.control.url}/control/backup`, { method: "POST", headers: { "x-hewn-control": sv.control.token } });
       assert.equal(res.status, 200, await res.clone().text());
       assert.ok(readdirSync(backups).some((f) => f.endsWith(".zip")), "a backup made");
-      const checks = await runDoctor({ home, port: 1, userHome: root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }) });
-      const both = checks.filter((c) => c.name === "Settings");
-      assert.deepEqual(
-        both.map((c) => [c.state, c.detail, c.fix]),
-        [["warn", "platform.json has appDataLimitMB (300) and its old name toolDataLimitMB (400): Hewn uses 400", `in ${join(root, "platform.json")}, delete the toolDataLimitMB line, and set appDataLimitMB to the limit you want`]],
-      );
+      // The file's limits aren't read by a running Hewn: its own settings are, and here they are the defaults.
+      const set = await sv.admin("settings");
+      assert.deepEqual([set.appDataLimitMB, set.toolDataLimitMB], [TOOL_DATA_LIMIT_MB, TOOL_DATA_LIMIT_MB]);
     } finally {
       await sv?.stop();
       rmSync(root, { recursive: true, force: true });

@@ -12,12 +12,9 @@ test("an old name is read as the new one, and is gone from the result", () => {
   assert.deepEqual(newSettingNames({ appDataLimitsMB: { a: 1, b: 2 }, toolDataLimitsMB: { b: 2, a: 1 } }, "The change"), { appDataLimitsMB: { a: 1, b: 2 } }, "the same limits in another order");
 });
 
-test("both names with different values: refused, naming both, unless one is the setting as it is", () => {
-  assert.throws(() => newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, "The change"), /^Error: The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values\. Keep appDataLimitMB: toolDataLimitMB is removed in 0\.6\.0\.$/);
-  assert.throws(() => newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, "The change", { appDataLimitMB: 100 }), /has both appDataLimitMB and toolDataLimitMB/);
-  // A script read the settings (both names), changed one, and sent them all back: the one it changed is taken.
-  assert.deepEqual(newSettingNames({ appDataLimitMB: 100, toolDataLimitMB: 400 }, "The change", { appDataLimitMB: 100 }), { appDataLimitMB: 400 });
-  assert.deepEqual(newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 100 }, "The change", { appDataLimitMB: 100 }), { appDataLimitMB: 300 });
+test("both names with different values in a change: refused, naming the one to send, whatever the setting is now", () => {
+  assert.throws(() => newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, "The change"), /^Error: The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values: send appDataLimitMB alone\.$/);
+  assert.throws(() => newSettingNames({ appDataLimitsMB: { a: 1 }, toolDataLimitsMB: { a: 2 } }, "The change"), /has both appDataLimitsMB and toolDataLimitsMB/);
   // What Hewn stored under both (only a downgrade leaves that, the old name written last): the old name's, never a refusal.
   assert.deepEqual(newSettingNames({ appDataLimitMB: 300, toolDataLimitMB: 400 }, KEPT), { appDataLimitMB: 400 });
 });

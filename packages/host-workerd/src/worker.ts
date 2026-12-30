@@ -889,7 +889,7 @@ export class HewnDO extends DurableObject<Env> {
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(given: Record<string, unknown>): Settings {
     // A setting's old name works as its new one until 0.6.0 (old-names.ts).
-    const change = newSettingNames(given, "The change", this.settings() as unknown as Record<string, unknown>);
+    const change = newSettingNames(given, "The change");
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
     if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
     if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
