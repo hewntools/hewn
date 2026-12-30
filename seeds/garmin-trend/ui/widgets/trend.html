@@ -81,7 +81,8 @@
     </div>
     <div class="right">
       {{#rows}}<div class="row"><span class="name">{{label}}</span><span class="val">{{value}}</span><span class="arr {{tone}}">{{arrow}}</span></div>{{/rows}}
-      {{#failed}}<p class="warn">Garmin couldn't be read, so open the app to see why.</p>{{/failed}}
+      <!-- One line: four rows and the line fill the column below the icon's corner. -->
+      {{#failed}}<p class="warn">Garmin couldn't be read.</p>{{/failed}}
     </div>
   </div>
   {{/unread}}
