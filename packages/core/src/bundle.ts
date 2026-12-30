@@ -165,7 +165,7 @@ export interface Sidecar {
   exportedAt: string;
   /** The app and version it was exported from: becomes the installed app's `source`. */
   app: SidecarApp;
-  /** The same as `app`, for a Hewn before 0.5.0: its old name, written and read until 0.6.0 (old-names.ts). */
+  /** Its old name, in a file from a Hewn before 0.5.0: read, never written (REMOVED IN 0.6.0, old-names.ts). */
   tool?: SidecarApp;
   summary?: BundleSummary;
   /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */

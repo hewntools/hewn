@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
-import { editJson, installSeed, setup } from "./helpers.ts";
+import { editJson, installSeed, onOldNames, setup } from "./helpers.ts";
 
 /** Half the work, then a test that fails: the build fails with that work in its workspace. */
 const halfDone = (ws: string) => {
@@ -41,6 +41,18 @@ describe("a retry carries on from the failed build's workspace", () => {
       { half: true, continues: "failed" },
     ]);
     assert.match(seen[1].builder, /The previous build failed/, "BUILDER.md is the retry's: with why it failed");
+  });
+
+  test("a workspace kept from before 0.5.0 (capability.json), carried on after the update: it holds app.json alone, and the build's check passes", async () => {
+    const failed = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add a half" }), (ws) => (onOldNames(ws), halfDone(ws)));
+    assert.equal(failed.status, "failed");
+    let seen: { manifests: string[]; continues?: string } | undefined;
+    const again = await t.build(() => t.platform.retryBuild(USER, failed.buildId), (ws, job) => {
+      seen = { manifests: ["app.json", "capability.json"].filter((f) => existsSync(join(ws, f))), continues: job.carriesOn };
+      finish(ws);
+    });
+    assert.deepEqual(seen, { manifests: ["app.json"], continues: "failed" });
+    assert.equal(again.status, "promoted", again.log.join("\n"));
   });
 
   test("a change retried after another change went live starts from the new version (carrying on would undo it)", async () => {

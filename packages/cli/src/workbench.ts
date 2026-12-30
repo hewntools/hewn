@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "./scratch.ts";
-import { MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE } from "@hewntools/core/manifest-names.ts";
+import { MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE, toAppNames } from "@hewntools/core/manifest-names.ts";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
@@ -446,9 +446,10 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
    * eyes when it's confined (a link it left can't reach out), into a fresh folder only Hewn writes (writeTree keeps
    * every path inside it).
    */
-  const copyWorkspace = async (from: string, to: string, overlay: Files = {}) => {
+  const copyWorkspace = async (from: string, to: string, overlay: Files = {}, move?: (files: Files) => Files) => {
     const root = opts.confineTo?.();
-    const files = root ? await readConfined(ws(from), root) : readTree(ws(from), notChecked);
+    const read = root ? await readConfined(ws(from), root) : readTree(ws(from), notChecked);
+    const files = move ? move(read) : read;
     rmSync(ws(to), { recursive: true, force: true });
     mkdirSync(ws(to), { recursive: true });
     writeTree(ws(to), { ...files, ...overlay });
@@ -467,7 +468,9 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
     async carryOver(from, to, overlay) {
       await waitForExit(from);
       if (!existsSync(ws(from))) return false;
-      await copyWorkspace(from, to, overlay);
+      // On the app names, as a change's new workspace opens (toAppNames): a workspace kept from before 0.5.0 holds
+      // capability.json, and BUILDER.md now says app.json. REMOVED IN 0.6.0 (manifest-names.ts).
+      await copyWorkspace(from, to, overlay, (files) => toAppNames(files) ?? files);
       return true;
     },
     async writeFolder(buildId, folder, files) {

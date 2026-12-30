@@ -6,7 +6,7 @@
 - The data limit settings are `appDataLimitMB` and `appDataLimitsMB`. The old names `toolDataLimitMB` and `toolDataLimitsMB` work too. A change with both names and different values is refused. See [Your data](docs/data.md#size-limit).
 - The metrics `hewn_apps` and `hewn_apps_used` are sent, and `hewn_tools` and `hewn_tools_used` too, with the same values. See [Remote access](docs/remote-access.md#metrics-hewn_metrics_port).
 - The usage counts, sent only after your yes, call the number of apps `apps`. See [What Hewn sends](docs/what-hewn-sends.md).
-- A shared app's file says which app it is under `app`, and under `tool` too. A file shared from 0.5.0 installs on 0.5.0 and later, and a Hewn before 0.5.0 says it's from a newer Hewn. A file shared from before 0.5.0 installs here too. See [Sharing apps](docs/sharing.md).
+- A shared app's file says which app it is under `app`. A file shared from 0.5.0 installs on 0.5.0 and later, and a Hewn before 0.5.0 says it's from a newer Hewn. A file shared from before 0.5.0 installs here too. See [Sharing apps](docs/sharing.md).
 - The web client's links are `#/new/apps/<id>` and `#/activity?app=<id>`. A bookmark or an Inbox row with an old link (`#/new/tools/<id>`, `#/activity?capability=<id>`) still opens the same page.
 - The terminal's tables head the app column "app".
 - For hosts ([remote builder](docs/internal/remote-builder.md)): a build request and an app's model call carry `appId` beside `capabilityId`, the same value. Both are sent until 0.6.0, then `appId` alone.

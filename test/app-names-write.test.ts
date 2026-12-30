@@ -16,6 +16,7 @@ import { bundleFormatOf, unpackBundle } from "@hewntools/core/bundle.ts";
 import { codeFiles } from "@hewntools/core/code.ts";
 import { isWorkspaceOnly, versionFiles } from "@hewntools/core/files.ts";
 import { toAppNames } from "@hewntools/core/manifest-names.ts";
+import { candidateFiles } from "@hewntools/core/platform/submissions.ts";
 import { answerProof, editJson, editText, FIXTURES, installFrom, installSeed, onOldNames, setup } from "./helpers.ts";
 
 const enc = new TextEncoder();
@@ -53,6 +54,22 @@ describe("workspace files under their new names (OTHER_APPS.md, owner-instructio
     const names = ["OTHER_APPS.md", "OTHER_TOOLS.md", "owner-instructions/every-app.md", "owner-instructions/this-app.md", "owner-instructions/every-tool.md", "owner-instructions/this-tool.md"];
     for (const n of names) assert.ok(isWorkspaceOnly(n), n);
     assert.deepEqual(Object.keys(versionFiles(Object.fromEntries([...names, "app.json"].map((n) => [n, bytes("x")])))), ["app.json"]);
+  });
+
+  test("a submission that carries the looks file is told about it by the name it sent", () => {
+    const refusal = (...sent: string[]) => {
+      try {
+        candidateFiles(Object.fromEntries(["app.json", ...sent].map((n) => [n, bytes("x")])));
+      } catch (e) {
+        return (e as Error).message;
+      }
+      assert.fail("refused");
+    };
+    assert.match(refusal("OTHER_TOOLS.md"), /OTHER_TOOLS\.md: Hewn writes these for builders and never keeps them in a tool \(BUILDER\.md, BRIEF\.md, CONTRACTS\.md, OTHER_TOOLS\.md, PLATFORM_UI\.css/);
+    assert.doesNotMatch(refusal("OTHER_TOOLS.md"), /OTHER_APPS/);
+    assert.match(refusal("OTHER_APPS.md"), /\(BUILDER\.md, BRIEF\.md, CONTRACTS\.md, OTHER_APPS\.md, PLATFORM_UI\.css/);
+    assert.match(refusal("BUILDER.md"), /CONTRACTS\.md, OTHER_APPS\.md, PLATFORM_UI\.css/, "neither sent: the name a builder finds now");
+    assert.match(refusal("OTHER_APPS.md", "OTHER_TOOLS.md"), /CONTRACTS\.md, OTHER_APPS\.md, OTHER_TOOLS\.md, PLATFORM_UI\.css/);
   });
 });
 

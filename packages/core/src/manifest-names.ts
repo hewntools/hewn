@@ -23,7 +23,7 @@
 // - core failure.ts: the both-files title and requires.capabilities in a failure's words
 // - core widgets.ts: the default kind under its three names in widgetsBuildProblems
 // - core files.ts: OTHER_TOOLS.md in WORKSPACE_ONLY; core code.ts: namedAsFiles
-// - cli workbench.ts: "(or capability.json …)" in the copy builder; cli cli.ts: the old-names line on install and the
+// - cli workbench.ts: "(or capability.json …)" in the copy builder, toAppNames in carryOver; cli cli.ts: the old-names line on install and the
 //   manifest's name in the archived-id message; cli intake.ts: requires.capabilities in a shared file's reading and the
 //   manifest's name in the code reading's prompt
 // - host-workerd surface/ui.ts: capabilityId beside appId in a page's api/invoke

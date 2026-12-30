@@ -84,6 +84,15 @@ const RULES = {
 } as const;
 
 /**
+ * The workspace rule as said to whoever sent `sent`: the looks file by the name it was sent under, OTHER_TOOLS.md
+ * before 0.5.0 (REMOVED IN 0.6.0, manifest-names.ts), else OTHER_APPS.md.
+ */
+const workspaceRule = (sent: string[]) => {
+  const looks = ["OTHER_APPS.md", "OTHER_TOOLS.md"].filter((f) => sent.includes(f));
+  return RULES.workspace.replace("OTHER_APPS.md", (looks.length ? looks : ["OTHER_APPS.md"]).join(", "));
+};
+
+/**
  * A candidate's files, checked before anything is written: paths Hewn accepts (as a bundle's: no
  * leading /, no `..` or empty part, no backslash or control character, no two that one disk would
  * take for the same file), at most 1,000 files and 5 MB, and nothing Hewn never keeps in a version.
@@ -112,11 +121,12 @@ export function candidateFiles(files: Files): Files {
   }
   if (total > MAX_BUNDLE_BYTES) bad.push(`the files come to ${Math.round((total / MB) * 10) / 10} MB; a tool may be at most ${MAX_BUNDLE_BYTES / MB} MB`);
   if (bad.length || refused.length) {
+    const said = (rule: string) => (rule === RULES.workspace ? workspaceRule(refused.map((r) => r.path)) : rule);
     const byRule = Object.values(RULES).flatMap((rule) => {
       const named = refused.filter((r) => r.rule === rule).map((r) => r.path);
-      return named.length ? [`${named.join(", ")}: ${rule}. Leave ${named.length === 1 ? "it" : "them"} out.`] : [];
+      return named.length ? [`${named.join(", ")}: ${said(rule)}. Leave ${named.length === 1 ? "it" : "them"} out.`] : [];
     });
-    throw new PlatformError("invalid_request", `Hewn won't take these files:\n  - ${[...bad, ...byRule].join("\n  - ")}`, { refused, problems: bad });
+    throw new PlatformError("invalid_request", `Hewn won't take these files:\n  - ${[...bad, ...byRule].join("\n  - ")}`, { refused: refused.map((r) => ({ ...r, rule: said(r.rule) })), problems: bad });
   }
   return files;
 }

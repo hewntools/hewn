@@ -9,7 +9,6 @@
 import { localOf } from "../local.ts";
 import { type Agent, requireOwner } from "../auth.ts";
 import { BundleError, bundleFormatOf, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SidecarApp, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
-import { oldSidecarKeys } from "../old-names.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
@@ -1096,8 +1095,11 @@ function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { ope
   });
 }
 
-/** Which app and version a shared app file holds, as hewn-bundle.json says it: `app`, and `tool` beside it until 0.6.0. */
-const appKeys = (app: SidecarApp) => ({ app, ...oldSidecarKeys(app) });
+/**
+ * Which app and version a shared app file holds, as hewn-bundle.json says it: `app` alone. A Hewn before 0.5.0, which
+ * reads `tool`, refuses a file from 0.5.0 by its format first (bundleFormatOf), so `tool` would serve nobody.
+ */
+const appKeys = (app: SidecarApp) => ({ app });
 
 /**
  * Hewn's own reading, shipped with one of the Official Tools (where it's Hewn's to write; staged as such by
