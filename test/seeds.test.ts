@@ -41,6 +41,15 @@ describe("seeds", () => {
 
   // Each one installing fresh, with its check in a browser: official-install.test.ts.
 
+  test("no old names in an Official App: app.json alone, requires.apps, no kind \"capability\" (#997)", () => {
+    for (const t of readShelf(SEEDS).tools) {
+      assert.deepEqual(Object.keys(t.files).filter((p) => p === "app.json" || p === "capability.json"), ["app.json"], t.id);
+      const m = JSON.parse(text(t.files["app.json"]));
+      assert.ok(!("capabilities" in (m.requires ?? {})), `${t.id}: requires.capabilities`);
+      assert.notEqual(m.kind, "capability", t.id);
+    }
+  });
+
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
     assert.ok(shelf.tools.length >= 14, shelf.tools.map((t) => t.id).join());

@@ -416,3 +416,72 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
     assert.equal((await http("/api/hub-updates/kid-quotes", "POST")).status, 409);
   });
 });
+
+/**
+ * Official Tools as they were before their manifests moved to the app names (#997): capability.json, with
+ * requires.capabilities, one Official version back. The move changed nothing else in a seed.
+ */
+const beforeAppNames = (shelf: ShelfTool[], ids: string[]): ShelfTool[] =>
+  shelf.map((x) => {
+    if (!ids.includes(x.id)) return x;
+    const { "app.json": manifest, ...rest } = x.files;
+    const { requires, ...m } = JSON.parse(text(manifest));
+    const { apps, ...other } = requires ?? {};
+    const old = { ...m, ...(requires ? { requires: { ...other, ...(apps ? { capabilities: apps } : {}) } } : {}) };
+    const version = x.listing.version - 1;
+    return { ...x, listing: { ...x.listing, version, versions: x.listing.versions.filter((v) => v.version <= version) }, files: { ...rest, "capability.json": bytes(JSON.stringify(old, null, 2)) } };
+  });
+
+describe("an Official App installed before its manifest was app.json (#997)", () => {
+  let t: ReturnType<typeof setup>;
+  before(() => (t = setup()));
+  after(() => t.cleanup());
+  const old = beforeAppNames(SEEDS, ["running-log", "garmin"]);
+  const install = async (shelf: ShelfTool[], id: string, name: string) => {
+    const preview = await t.platform.hubStage(USER, shelf, id);
+    const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    return b.capabilityId;
+  };
+  const runs = async (id: string) => ((await t.platform.invoke(USER, { capabilityId: id, operation: "list_runs", input: {} })).result as { runs: unknown[] }).runs.length;
+
+  test("updates across the rename: offered, its data kept, its grants still given, stored as app.json", async () => {
+    assert.ok(old.find((x) => x.id === "running-log")!.files["capability.json"] && !old.find((x) => x.id === "running-log")!.files["app.json"], "the old shelf has the old file");
+    const garmin = await install(old, "garmin", "Garmin");
+    const id = await install(old, "running-log", "Running Log");
+    assert.ok((await t.platform.loadVersion(id, 1)).files["capability.json"], "stored under the old name, as a Hewn before 0.5.0 stored it");
+    t.platform.approveGrants(USER, id);
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its call to Garmin allowed");
+    const before = await runs(id);
+    assert.ok(before > 0, "its sample data");
+
+    const n = SEEDS.find((x) => x.id === "running-log")!.listing.version;
+    const [u] = t.platform.hubUpdates(USER, SEEDS).filter((x) => x.capabilityId === id);
+    assert.deepEqual([u.from, u.to, u.official.from, u.official.to, u.line], [1, 2, n - 1, n, "The manifest file is now named app.json"]);
+    const b = await t.platform.settle((await t.platform.hubUpdate(USER, SEEDS, id)).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 2);
+    const { files } = await t.platform.loadVersion(id, 2);
+    assert.ok(files["app.json"] && !files["capability.json"], "the new version is stored as app.json alone");
+    assert.equal(await runs(id), before, "its data stays");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "nothing asked again: the grant still counts");
+    // Garmin, a connection with no apps it calls, updates the same way.
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, SEEDS, garmin)).buildId)).status, "promoted");
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((x) => [id, garmin].includes(x.capabilityId)), [], "both at Official Apps' version now");
+  });
+
+  test("one the owner changed stays theirs: not offered, and its manifest reads as it did", async () => {
+    const id = await install(old, "running-log", "Our Runs");
+    t.platform.approveGrants(USER, id);
+    const sample = text(old.find((x) => x.id === "running-log")!.files["sample/calls.json"]);
+    const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);
+    assert.equal(changed.status, "promoted", changed.log.join("\n"));
+    const manifest = t.platform.activeManifest(id);
+    assert.deepEqual(manifest.requires?.apps, [{ id: "garmin", operations: ["list_activities@1"], optional: true }], "read under the new name");
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((u) => u.capabilityId === id), []);
+    // The owner's version is kept as it was made, under the old name, and read under the new ones.
+    const { files } = await t.platform.loadVersion(id, 2);
+    assert.ok(files["capability.json"] && !files["app.json"]);
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its grant still counts");
+  });
+});
