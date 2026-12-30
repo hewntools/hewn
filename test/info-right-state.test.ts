@@ -196,6 +196,72 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     assert.deepEqual(errors(), []);
   });
 
+  test("a connection that isn't working: what you typed into a setting's box and haven't saved stays when you come back, and so does an open sheet; with nothing unsaved, coming back checks again", async () => {
+    t.platform.setSecret(USER, "pair-connection", "API_KEY", "pair");
+    const box = `document.querySelector(".form-grid input")`;
+    // Opens the page and, once its check has said Not working, counts from there: the page's draws (a new Settings
+    // grid each) and its health checks.
+    const fresh = async () => {
+      await open("#/c/pair-connection");
+      await page.eval(until(`document.querySelector(".info-head").innerText.includes("Not working")`));
+      await page.eval(`(() => {
+        window.__draws = 0; window.__checks = 0; let grid = document.querySelector(".form-grid");
+        new MutationObserver(() => { const now = document.querySelector(".form-grid"); if (now && now !== grid) (grid = now), window.__draws++; }).observe(document.body, { subtree: true, childList: true });
+        const of = window.fetch; window.fetch = (...a) => (String(a[0]?.url ?? a[0]).includes("/health") && window.__checks++, of(...a));
+      })()`);
+    };
+    // Coming back: the window takes the focus again, and the tab is shown again.
+    const comeBack = async () => {
+      await page.eval(`(window.dispatchEvent(new Event("focus")), document.dispatchEvent(new Event("visibilitychange")))`);
+      await new Promise((r) => setTimeout(r, 800));
+    };
+    const seen = () => page.eval<{ draws: number; checks: number; value: string; failed: boolean; said: string | null }>(`({ draws: window.__draws, checks: window.__checks, value: ${box}.value, failed: ${box}.closest(".field").classList.contains("failed"), said: document.querySelector(".form-grid .field-error > span")?.textContent ?? null })`);
+
+    // Typed and not saved: kept. Typed back as it's stored, the next return checks again.
+    await fresh();
+    await page.eval(`(() => { const i = ${box}; i.value = "https://typed.example.com"; i.dispatchEvent(new Event("input")); })()`);
+    await comeBack();
+    assert.deepEqual(await seen(), { draws: 0, checks: 0, value: "https://typed.example.com", failed: false, said: null });
+    await page.eval(`(() => { const i = ${box}; i.value = "https://example.com"; i.dispatchEvent(new Event("input")); })()`);
+    await page.eval(`window.dispatchEvent(new Event("focus"))`);
+    await page.eval(until(`window.__draws === 1 && window.__checks === 1`, 5000));
+
+    // Couldn't save: the box keeps what was typed, and its line stays.
+    await fresh();
+    await page.eval(`(() => { const i = ${box}; i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`));
+    await comeBack();
+    const failed = await seen();
+    assert.equal(failed.said?.startsWith("Couldn't save"), true, String(failed.said));
+    assert.deepEqual({ ...failed, said: null }, { draws: 0, checks: 0, value: "not a site", failed: true, said: null });
+
+    // A box with the focus: nothing drawn under it.
+    await fresh();
+    await page.eval(`${box}.focus()`);
+    await comeBack();
+    assert.deepEqual(await seen(), { draws: 0, checks: 0, value: "https://example.com", failed: false, said: null });
+    await page.eval(`${box}.blur()`);
+
+    // An open sheet: nothing is drawn under it, and it draws the page once as it closes.
+    await fresh();
+    await page.eval(press(rowWith("Pair Connection secret"), "Replace…"));
+    await page.eval(until(`document.querySelector("dialog[open]")`));
+    await comeBack();
+    assert.deepEqual(await page.eval(`[window.__draws, window.__checks]`), [0, 0]);
+    await page.eval(press(`document.querySelector("dialog[open]")`, "Not now"));
+    await page.eval(until(`!document.querySelector("dialog[open]") && window.__draws === 1`, 5000));
+    await new Promise((r) => setTimeout(r, 800));
+    assert.equal(await page.eval<number>(`window.__draws`), 1);
+
+    // Nothing unsaved: coming back checks again, and the page is drawn with what the check says.
+    await fresh();
+    t.platform.setSecret(USER, "pair-connection", "API_KEY", "ok");
+    await page.eval(`window.dispatchEvent(new Event("focus"))`);
+    await page.eval(until(`document.querySelector(".info-head").innerText.includes("Connected")`, 5000));
+    assert.deepEqual(await page.eval(`[window.__draws, window.__checks]`), [1, 1]);
+    assert.deepEqual(errors(), []);
+  });
+
   test("a widget whose app it needs is gone: its mark opens the next step (Restore), and its menu offers no builder fix", async () => {
     const tile = `document.querySelector('.tile-widget[aria-label="Notes, Own Brief widget"]')`;
     const menu = `(() => { const r = ${tile}.getBoundingClientRect(); ${tile}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + 20, clientY: r.y + 20 })); })()`;
