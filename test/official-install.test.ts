@@ -18,7 +18,7 @@ describe("each Official App installs fresh, its page and widgets drawn in a brow
   beforeEach(() => (t = setup({ visualCheck: chromiumCheck(browser) })));
   afterEach(() => t.cleanup());
   const ids = readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  test("that is every Official App, each with the new names: app.json, its requires.apps (#997)", () => {
+  test("that is every Official App, each with its manifest as app.json (#997)", () => {
     assert.deepEqual(ids.toSorted(), (JSON.parse(readFileSync(join(SEEDS, "shelf.json"), "utf8")).tools as string[]).toSorted());
     assert.equal(ids.length, 22);
     for (const id of ids) assert.ok(existsSync(join(SEEDS, id, "app.json")) && !existsSync(join(SEEDS, id, "capability.json")), id);

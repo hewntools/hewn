@@ -688,7 +688,7 @@ describe("web client (owner surface)", () => {
       const code = await api("/hub/plant-log/code");
       assert.ok(code.json.files.some((f: any) => f.path === "sample/calls.json"));
       assert.ok(!code.json.files.some((f: any) => f.path.startsWith(".hub/")), "the listing never travels with the tool");
-      assert.match((await api("/hub/plant-log/code?path=capability.json")).json.text, /"id": "plant-log"/);
+      assert.match((await api("/hub/plant-log/code?path=app.json")).json.text, /"id": "plant-log"/);
       assert.equal((await api("/hub/nope/code")).status, 404);
       // Idea Tracker has three versions of most operations: its page lists the newest of each, once.
       const ideas = await api("/hub/idea-tracker");

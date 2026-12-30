@@ -41,6 +41,15 @@ describe("seeds", () => {
 
   // Each one installing fresh, with its check in a browser: official-install.test.ts.
 
+  test("Daily Brief finds its own id in its page's address: /apps/<id>/, or /tools/<id>/ through 0.5.x (#997)", () => {
+    // Its Allowed link goes to its own Info, so a Daily Brief installed under another id links to that one.
+    const app = readFileSync(join(SEEDS, "daily-brief", "ui", "app.js"), "utf8");
+    const line = /const SELF = (\/.+\/)\.exec\(location\.pathname\)\?\.\[1\] \?\? "daily-brief";/.exec(app);
+    assert.ok(line, "the line that reads it");
+    const self = (path: string) => new Function(`return ${line[1]}`)().exec(path)?.[1] ?? "daily-brief";
+    assert.deepEqual(["/apps/our-brief/", "/tools/our-brief/", "/apps/our-brief/index.html", "/", "/c/our-brief/"].map(self), ["our-brief", "our-brief", "our-brief", "daily-brief", "daily-brief"]);
+  });
+
   test("no old names in an Official App: app.json alone, requires.apps, no kind \"capability\" (#997)", () => {
     for (const t of readShelf(SEEDS).tools) {
       assert.deepEqual(Object.keys(t.files).filter((p) => p === "app.json" || p === "capability.json"), ["app.json"], t.id);
@@ -1151,7 +1160,7 @@ describe("seeds", () => {
         const shelf = readShelf(SEEDS).tools;
         const m = JSON.parse(text(shelf.find((x) => x.id === "hewn-feedback")!.files["app.json"]));
         const gh = JSON.parse(text(shelf.find((x) => x.id === "github")!.files["app.json"]));
-        assert.deepEqual(m.requires, { capabilities: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1", "post_access@1", "create_issue@1"], optional: true }] });
+        assert.deepEqual(m.requires, { apps: [{ id: "github", operations: ["get_account@1", "list_issues@1", "get_issue@1", "post_access@1", "create_issue@1"], optional: true }] });
         for (const op of m.requires.apps[0].operations) {
           const o = gh.operations.find((x: { name: string; version: number }) => `${x.name}@${x.version}` === op);
           assert.deepEqual([o.sideEffect, !!o.hitl], op === "create_issue@1" ? ["write", true] : op === "post_access@1" ? ["write", false] : ["read", false], op);

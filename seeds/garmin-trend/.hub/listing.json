@@ -62,7 +62,7 @@
         "title": "Nothing is written to Garmin",
         "detail": "Only get_sleep, get_steps, get_recovery and list_activities of the Garmin connection are called, and the connection itself only reads.",
         "file": "app.json",
-        "line": 18
+        "line": 23
       },
       {
         "kind": "ok",

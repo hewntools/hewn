@@ -57,7 +57,7 @@
         "title": "Nothing is deleted or archived in Notion",
         "detail": "An item is read, marked done or not done again, or added.",
         "file": "app.json",
-        "line": 17
+        "line": 22
       },
       {
         "kind": "ok",

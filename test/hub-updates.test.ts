@@ -9,7 +9,7 @@ import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
 import { manifestPath } from "@hewntools/core/manifest-names.ts";
@@ -419,7 +419,8 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
 
 /**
  * Official Tools as they were before their manifests moved to the app names (#997): capability.json, with
- * requires.capabilities, one Official version back. The move changed nothing else in a seed.
+ * requires.capabilities, one Official version back. For the apps it's used on here the move changed nothing else
+ * (Daily Brief's and Get started's pages changed too).
  */
 const beforeAppNames = (shelf: ShelfTool[], ids: string[]): ShelfTool[] =>
   shelf.map((x) => {
@@ -434,8 +435,8 @@ const beforeAppNames = (shelf: ShelfTool[], ids: string[]): ShelfTool[] =>
 
 describe("an Official App installed before its manifest was app.json (#997)", () => {
   let t: ReturnType<typeof setup>;
-  before(() => (t = setup()));
-  after(() => t.cleanup());
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.cleanup());
   const old = beforeAppNames(SEEDS, ["running-log", "garmin"]);
   const install = async (shelf: ShelfTool[], id: string, name: string) => {
     const preview = await t.platform.hubStage(USER, shelf, id);
@@ -450,6 +451,7 @@ describe("an Official App installed before its manifest was app.json (#997)", ()
     const garmin = await install(old, "garmin", "Garmin");
     const id = await install(old, "running-log", "Running Log");
     assert.ok((await t.platform.loadVersion(id, 1)).files["capability.json"], "stored under the old name, as a Hewn before 0.5.0 stored it");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, ["capability:garmin/list_activities@1"], "it asks to call Garmin");
     t.platform.approveGrants(USER, id);
     assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its call to Garmin allowed");
     const before = await runs(id);
@@ -471,7 +473,9 @@ describe("an Official App installed before its manifest was app.json (#997)", ()
   });
 
   test("one the owner changed stays theirs: not offered, and its manifest reads as it did", async () => {
+    await install(old, "garmin", "Garmin");
     const id = await install(old, "running-log", "Our Runs");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, ["capability:garmin/list_activities@1"]);
     t.platform.approveGrants(USER, id);
     const sample = text(old.find((x) => x.id === "running-log")!.files["sample/calls.json"]);
     const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);

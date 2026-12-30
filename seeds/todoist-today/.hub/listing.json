@@ -57,7 +57,7 @@
         "title": "Nothing is edited or deleted in Todoist",
         "detail": "Tasks are read, ticked off or added through the Todoist connection.",
         "file": "app.json",
-        "line": 17
+        "line": 22
       },
       {
         "kind": "ok",
