@@ -34,7 +34,7 @@ Since 2.9 the manifest has new names:
 - Its `kind` is `"app"` by default, `"capability"` before.
 - The schema is [`schemas/app.schema.json`](schemas/app.schema.json) and the type `AppManifest`.
 
-Hewn reads the old names through 0.5.x, and ABI 3.0 removes them. A folder with both files, or a manifest with both `requires.apps` and `requires.capabilities`, is refused. The new names need no `"abi"` of their own: a host before 2.9 reads neither, whatever the manifest declares.
+Hewn reads the old names through 0.5.x, and ABI 3.0 removes them. A folder with both files, or a manifest with both `requires.apps` and `requires.capabilities`, is refused. Unlike the other additions of an ABI version, both sets of names are read by a host of ABI 2.9 or later whatever `"abi"` the manifest declares. They are names, not features: a host before 2.9 can't read the new ones at any `"abi"`, and an app moved to them keeps the ABI it runs with, so none of 2.9's stricter rules is switched on for it.
 
 | Field | Required | Since | What |
 | --- | --- | --- | --- |

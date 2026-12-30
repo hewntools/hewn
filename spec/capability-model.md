@@ -263,7 +263,7 @@ The authorization representation may later use a relationship-based engine, but 
 
 The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing a tool](tools.md#the-manifest) explains each field.
 
-Since 2.9 the file is `app.json` (`AppManifest`, [`schemas/app.schema.json`](schemas/app.schema.json)) and `requires.capabilities` is `requires.apps`. A host reads the old names until ABI 3.0 and refuses a folder with both files or a manifest with both fields.
+Since 2.9 the file is `app.json` (`AppManifest`, [`schemas/app.schema.json`](schemas/app.schema.json)) and `requires.capabilities` is `requires.apps`. A host reads the old names until ABI 3.0 and refuses a folder with both files or a manifest with both fields. Unlike other additions, both sets of names are read by a host of ABI 2.9 or later whatever `abi` the manifest declares: they are names, not features, so an app moved to the new ones keeps the ABI it runs with and none of 2.9's stricter rules is switched on for it.
 
 ```ts
 interface CapabilityManifest {
