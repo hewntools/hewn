@@ -1,16 +1,20 @@
-# Capability Model
+<a id="capability-model"></a>
+
+# App model
 
 This document defines Hewn's domain concepts and the invariants between them. It is meant to be more stable than any database schema, repository layout or host implementation.
 
-A **Capability** is what the rest of the spec, and Hewn's interface, call a **tool**. This document keeps the formal name. For the practical side, see [Writing a tool](apps.md) and [Connecting an agent](agents.md).
+In the manifest, the API and the types, an **App** is called a **capability**. For the practical side, see [Writing an app](apps.md) and [Connecting an agent](agents.md).
 
-[ABI](README.md#versions) 2.9 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [Capability ABI](#capability-abi).
+[ABI](README.md#versions) 2.9 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [App ABI](#app-abi).
 
-## Capability
+<a id="capability"></a>
 
-A **Capability** is a stable, durable, user-owned unit of software capability.
+## App
 
-A Capability answers:
+An **App** is a stable, durable, user-owned unit of software capability.
+
+An App answers:
 
 > What durable ability does this user own?
 
@@ -23,13 +27,13 @@ Examples:
 - file converter
 - travel planner
 
-A Capability may have an optional UI, but UI is not required.
+An App may have an optional UI, but UI is not required.
 
-A Capability may be implemented using many different technologies over its lifetime without losing its identity.
+An App may be implemented using many different technologies over its lifetime without losing its identity.
 
 ### Stable properties
 
-A Capability should have at least:
+An App should have at least:
 
 - stable ID
 - name
@@ -38,7 +42,7 @@ A Capability should have at least:
 - active implementation version
 - public operation contracts
 
-In ABI 2 the manifest also carries tags, an optional UI, widgets (since 2.3) and the authority the implementation needs (`requires`). See [Capability Manifest](#capability-manifest).
+In ABI 2 the manifest also carries tags, an optional UI, widgets (since 2.3) and the authority the implementation needs (`requires`). See [App Manifest](#app-manifest).
 
 Not yet part of the model:
 
@@ -46,11 +50,13 @@ Not yet part of the model:
 - event types
 - a natural-language entry point
 
-## Capability purpose
+<a id="capability-purpose"></a>
 
-Purpose describes why the Capability exists.
+## App purpose
 
-It helps agents understand when the Capability is relevant.
+Purpose describes why the App exists.
+
+It helps agents understand when the App is relevant.
 
 Example:
 
@@ -58,9 +64,11 @@ Example:
 
 Purpose should survive implementation rewrites.
 
-## Capability Version
+<a id="capability-version"></a>
 
-A **Capability Version** is an immutable implementation version of a Capability.
+## App Version
+
+An **App Version** is an immutable implementation version of an App.
 
 Example:
 
@@ -69,7 +77,7 @@ Capability: running-log
 Implementation version: 12
 ```
 
-A Capability Version may contain:
+An App Version may contain:
 
 - source
 - manifest snapshot
@@ -86,7 +94,7 @@ Previous versions may remain available for history or rollback.
 
 ## Operation Contract
 
-An **Operation Contract** is a stable public API exposed by a Capability.
+An **Operation Contract** is a stable public API exposed by an App.
 
 Example:
 
@@ -130,17 +138,17 @@ Internal refactoring should not force callers to understand implementation versi
 
 ### Retiring an operation
 
-A contract is retired explicitly (since 2.1): first marked deprecated, with its replacement, so callers see it and move; removed only in a later version, and only once nothing the platform knows of (other Capabilities, schedules) still uses it.
+A contract is retired explicitly (since 2.1): first marked deprecated, with its replacement, so callers see it and move; removed only in a later version, and only once nothing the platform knows of (other Apps, schedules) still uses it.
 
 ## State
 
-**State** is private durable data owned by the stable Capability identity.
+**State** is private durable data owned by the stable App identity.
 
 Examples:
 
-- runs stored by a running Capability
-- books stored by a reading Capability
-- categorized transactions stored by a finance Capability
+- runs stored by a running App
+- books stored by a reading App
+- categorized transactions stored by a finance App
 
 State does not belong to:
 
@@ -151,17 +159,17 @@ State does not belong to:
 
 ### State invariant
 
-> External callers interact with state through Capability interfaces, never raw storage.
+> External callers interact with state through App interfaces, never raw storage.
 
-An Agent should not query a Capability's internal database.
+An Agent should not query an App's internal database.
 
-Another Capability should not read its files directly.
+Another App should not read its files directly.
 
 This strict encapsulation allows internal schema changes without breaking external callers.
 
 ## Artifact
 
-An **Artifact** is a durable user-owned data object that may be produced or consumed by Capabilities.
+An **Artifact** is a durable user-owned data object that may be produced or consumed by Apps.
 
 Examples:
 
@@ -172,9 +180,9 @@ Examples:
 - report
 - exported dataset
 
-Artifacts differ from private Capability state because they are intended to have an identity outside one Capability's implementation.
+Artifacts differ from private App state because they are intended to have an identity outside one App's implementation.
 
-Artifacts are not yet part of the spec. ABI 2 has no artifact type, and a Capability that handles files keeps them in its own state.
+Artifacts are not yet part of the spec. ABI 2 has no artifact type, and an App that handles files keeps them in its own state.
 
 ## Agent
 
@@ -190,12 +198,12 @@ Examples:
 
 The owner authorizes an Agent with scopes:
 
-- `discover`: list Capabilities and read their contracts
+- `discover`: list Apps and read their contracts
 - `invoke`: call operations
-- `create`: request new Capabilities
+- `create`: request new Apps
 - `modify`: request changes to existing ones
 
-The owner may narrow what an Agent asks for, and limit it to some Capabilities. Approving grants, setting secrets and configuration, enabling schedules and deleting Capabilities belong to the owner alone, whatever an Agent's scopes.
+The owner may narrow what an Agent asks for, and limit it to some Apps. Approving grants, setting secrets and configuration, enabling schedules and deleting Apps belong to the owner alone, whatever an Agent's scopes.
 
 Agents do not receive source access or raw state access. These are separate privileged concerns.
 
@@ -203,11 +211,11 @@ The agent contract (endpoint, sign-in, the tools each scope unlocks) is [Connect
 
 ## Builder
 
-A **Builder** is a replaceable mechanism that turns a requested Capability change into a candidate implementation.
+A **Builder** is a replaceable mechanism that turns a requested App change into a candidate implementation.
 
 A Builder may receive:
 
-- Capability purpose
+- App purpose
 - current manifest
 - current source
 - current version
@@ -219,7 +227,7 @@ A Builder may receive:
 A Builder should not receive:
 
 - production secrets unless explicitly required and mediated
-- unrestricted access to unrelated Capabilities
+- unrestricted access to unrelated Apps
 - authority to promote its own result
 
 ### Builder invariant
@@ -230,11 +238,11 @@ Hewn hands its builders [`builder-brief.md`](builder-brief.md) as the build cont
 
 ## Runtime
 
-A **Runtime** executes a promoted Capability implementation.
+A **Runtime** executes a promoted App implementation.
 
-ABI 2 defines one runtime profile, `isolate`: JavaScript in a V8 isolate, like a serverless worker. Other profiles (processes, containers) may be added later without changing what a Capability is.
+ABI 2 defines one runtime profile, `isolate`: JavaScript in a V8 isolate, like a serverless worker. Other profiles (processes, containers) may be added later without changing what an App is.
 
-A Runtime is not part of Capability identity.
+A Runtime is not part of App identity.
 
 ## Grant
 
@@ -243,25 +251,27 @@ A **Grant** is explicit authority allowing an actor to access a resource or perf
 Possible actors:
 
 - Agent
-- Capability
+- App
 - Builder
 - user-facing client
 
 Possible resources:
 
-- Capability
+- App
 - operation
 - Artifact
 - external account
 - external API scope
 
-In ABI 2, a Capability's grants come from its manifest's `requires`: a host it may reach, a secret it may hold, another Capability's operation it may call, and a model it may use (since 2.2). Each is approved by the owner, one by one, before the Capability is ready; another Capability's operations marked optional (since 2.9) are asked for once it is installed, and don't hold it back. An Agent's authority is its scopes.
+In ABI 2, an App's grants come from its manifest's `requires`: a host it may reach, a secret it may hold, another App's operation it may call, and a model it may use (since 2.2). Each is approved by the owner, one by one, before the App is ready; another App's operations marked optional (since 2.9) are asked for once it is installed, and don't hold it back. An Agent's authority is its scopes.
 
 The authorization representation may later use a relationship-based engine, but the conceptual model should not depend on one product.
 
-## Capability Manifest
+<a id="capability-manifest"></a>
 
-The Capability Manifest (`capability.json`) is the public machine-readable description of a Capability. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing a tool](apps.md#the-manifest) explains each field.
+## App Manifest
+
+The App Manifest (`capability.json`) is the public machine-readable description of an App. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing an app](apps.md#the-manifest) explains each field.
 
 ```ts
 interface CapabilityManifest {
@@ -329,8 +339,8 @@ interface OperationManifest {
 
 - An operation is addressed as `name@version`. Each `name@version` appears once.
 - Schemas are JSON Schema 2020-12. Inputs and outputs are validated on every call.
-- A published `name@version` doesn't break: a new version of the capability must accept every input the old one accepted and keep every output guarantee, and keep its `sideEffect`. A breaking change is a new `name@N+1` next to the old one. The checks a host applies are listed in [Writing a tool](apps.md#changing-a-published-operation).
-- A deprecated operation (since 2.1) may be removed later, once nothing the platform knows of (active capabilities, schedules) uses it.
+- A published `name@version` doesn't break: a new version of the app must accept every input the old one accepted and keep every output guarantee, and keep its `sideEffect`. A breaking change is a new `name@N+1` next to the old one. The checks a host applies are listed in [Writing an app](apps.md#changing-a-published-operation).
+- A deprecated operation (since 2.1) may be removed later, once nothing the platform knows of (active apps, schedules) uses it.
 
 ### `requires`
 
@@ -343,7 +353,7 @@ interface OperationManifest {
 
     A link shows on its words with ↗, and its host after them, whatever manifest it comes from.
   - `afterSave` (since 2.9): one sentence under the paste box, for what's left to do once the secret is saved.
-- **`capabilities`**: other capabilities' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that capability is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the capability is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how a tool catches them](apps.md)). Once that capability is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
+- **`capabilities`**: other apps' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that app is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the app is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how an app catches them](apps.md)). Once that app is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
 - **`model`** (since 2.2): a model the platform runs for it through `ctx.model.generate`. Exactly one of `tier` (`light` | `standard` | `strong` | `max`, mapped to a model by the owner) or `model` (pinned `<provider>/<model-id>`, provider `anthropic` | `openai` | `openrouter`). `input` lists what prompts carry (`text`, `image`).
 
 ```ts
@@ -354,16 +364,16 @@ interface ModelRequirement {
 }
 ```
 
-Nothing under `requires` is usable until the owner grants it; until then the capability is not ready (an `optional` capability's operations aside).
+Nothing under `requires` is usable until the owner grants it; until then the app is not ready (an `optional` app's operations aside).
 
 ### Connections (`kind: "connection"`, since 2.1)
 
-A connection wraps one external service and is the only kind that holds credentials. Other capabilities reach the service through its operations. A connection:
+A connection wraps one external service and is the only kind that holds credentials. Apps reach the service through its operations. A connection:
 
 - must have `health@1`: `read`, no required input, output `{ status: "connected" | "expired" | "broken" }`. The platform calls it to show the owner the connection's state.
 - may name the service's own site in `link` (since 2.9), an https address. Its page links to it under its name.
 - may have `connect@N`, the owner's sign-in step: `write`, output `{ status: "connected" | "needs_input" }`. `needs_input` asks for another step (`message`, `inputSchema` for the next fields, `state` sent back). Only the owner runs it; it can't be scheduled.
-- has no UI and no widgets: it serves other capabilities, and the owner sees it among their connections rather than their tools.
+- has no UI and no widgets: it serves other apps, and the owner sees it among their connections rather than their apps.
 - stays a connection: a later version can't drop `"kind": "connection"`.
 
 ### Widgets (since 2.3)
@@ -382,17 +392,19 @@ interface WidgetManifest {
 }
 ```
 
-The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing a tool](apps.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; for such a card widget, capability code ships no widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the capability's own operations as an ordinary call by whoever pressed it.
+The widget's operation must be a `read` operation. It returns a view model for one of the platform's templates (`stat`, `list`, `chart`, `progress`, `text`; see [`src/widgets.ts`](src/widgets.ts) and [Writing an app](apps.md#widgets-since-23)). The platform draws it on the owner's Home and in agent chats; for such a card widget, app code ships no widget HTML. Widget runs are read-only: writes throw, secret updates are dropped, and there is no model. A view may carry buttons, each running one of the app's own operations as an ordinary call by whoever pressed it.
 
-**A widget the capability draws** (since 2.8) declares a `layout`: a file under `ui/widgets/` with the widget's CSS and a `<template data-size="…">` for each size it offers. Its operation returns an object, and the platform fills the layout with it: `{{name}}` is a value as escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows for an empty one. The platform shows the filled markup in a sandboxed frame on an origin of its own, where only the platform's script runs: it copies an allow-list of elements and attributes, so no script the capability wrote runs in a widget, and nothing in it loads from an outside address. The object's `text` is the widget in plain words, which is what an agent's chat shows. A version whose layout is missing, lacks an offered size, puts data where it wouldn't stay text, or can't be filled by its test cases fails validation. [Writing a tool](apps.md#a-widget-the-tool-draws-since-28) has the rules in full.
+**A widget the app draws** (since 2.8) declares a `layout`: a file under `ui/widgets/` with the widget's CSS and a `<template data-size="…">` for each size it offers. Its operation returns an object, and the platform fills the layout with it: `{{name}}` is a value as escaped text, `{{#name}}…{{/name}}` repeats for a list or shows for a value that's set, `{{^name}}…{{/name}}` shows for an empty one. The platform shows the filled markup in a sandboxed frame on an origin of its own, where only the platform's script runs: it copies an allow-list of elements and attributes, so no script the app wrote runs in a widget, and nothing in it loads from an outside address. The object's `text` is the widget in plain words, which is what an agent's chat shows. A version whose layout is missing, lacks an offered size, puts data where it wouldn't stay text, or can't be filled by its test cases fails validation. [Writing an app](apps.md#a-widget-the-app-draws-since-28) has the rules in full.
 
-## Capability ABI
+<a id="capability-abi"></a>
 
-The Capability ABI is what a capability's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.9. [Writing a tool](apps.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
+## App ABI
+
+The App ABI is what an app's code and the platform agree on: the module the code exports, the `ctx` each handler receives, the environment it runs in, and the manifest format above. It is the same on every runtime and every host. The types are [`src/ctx.ts`](src/ctx.ts) (module and `ctx`), [`src/model.ts`](src/model.ts) (`ctx.model`) and [`src/abi.ts`](src/abi.ts) (the version and its history); this section summarises them for ABI 2.9. [Writing an app](apps.md) has the same contract with examples, and [`builder-brief.md`](builder-brief.md) is the version handed to builders.
 
 ### Versions
 
-A manifest's `abi` declares the lowest version the capability needs. Minor versions only add (new `ctx` members, optional manifest fields, grant kinds); anything else is a new major. A host refuses a manifest that declares a version it doesn't implement (another major, or a higher minor) or that uses a feature newer than the version it declares. `ctx.model` is given only to code whose manifest declares at least 2.2; `ctx.config` is always present, and empty unless the manifest declares `config` (which needs 2.1).
+A manifest's `abi` declares the lowest version the app needs. Minor versions only add (new `ctx` members, optional manifest fields, grant kinds); anything else is a new major. A host refuses a manifest that declares a version it doesn't implement (another major, or a higher minor) or that uses a feature newer than the version it declares. `ctx.model` is given only to code whose manifest declares at least 2.2; `ctx.config` is always present, and empty unless the manifest declares `config` (which needs 2.1).
 
 | ABI | Adds |
 | --- | --- |
@@ -452,11 +464,11 @@ interface Db {
 }
 ```
 
-- **`db`**: the capability's own private SQLite database, synchronous, and its only state. `transaction(fn)` groups writes atomically and nests. `BEGIN`/`COMMIT`/`ROLLBACK`, `SAVEPOINT`/`RELEASE` and `ATTACH` are not allowed. Its size has a limit the owner sets (on Hewn, 100 MB unless they change it): a write that needs more room fails (`SQLITE_FULL`), and so does the operation. What it deletes makes room again. One statement has at most 100 parameters (Durable Object SQL's limit, a `?N` at most `?100`; the Node host counts them in the SQL the same way): more fails, and so does the operation.
-- **`secrets`**: the granted values of `requires.secrets`, per call (connections only). What of them the platform hides: a secret of 8 characters or more, whole; in one written as a JSON object or array, each string in it of 16 characters or more, other than an email address alone (a connection string or an address with a password in it is looked for) and a field that holds something public and looks so: `scope` or `scopes` of words and addresses without digits, a `token_type` or `type` that's a word, and an `auth_uri`, `token_uri` or `auth_provider_x509_cert_url` that's a plain https address (no user, query or part of 16 characters or more). A shorter one isn't looked for. One in a result withholds it, and in an error or a log line it reads `[secret]`, in what this capability's calls give back and in what the calls of every capability in a call chain that may reach it give back: as it is, and as JSON writes it once or twice (in a string, and in JSON inside one). One nested deeper, or changed (reversed, say), isn't found.
-- **`updateSecret(name, value)`**: stores a new value for a declared secret, e.g. a refreshed token. Updates are kept only when the operation succeeds and its result isn't withheld, all or none; what it wrote to `db` stays. A value over 64 KB (65,536 characters) fails the call, saying so, and so does one that takes the capability's stored secrets past 256 KB in all, or past 16 values to hide (those it hides, as above), every stored value counting, one a version no longer declares included. Secrets stored before these limits keep working, stay hidden as any other, and may be updated to no more than they were.
+- **`db`**: the app's own private SQLite database, synchronous, and its only state. `transaction(fn)` groups writes atomically and nests. `BEGIN`/`COMMIT`/`ROLLBACK`, `SAVEPOINT`/`RELEASE` and `ATTACH` are not allowed. Its size has a limit the owner sets (on Hewn, 100 MB unless they change it): a write that needs more room fails (`SQLITE_FULL`), and so does the operation. What it deletes makes room again. One statement has at most 100 parameters (Durable Object SQL's limit, a `?N` at most `?100`; the Node host counts them in the SQL the same way): more fails, and so does the operation.
+- **`secrets`**: the granted values of `requires.secrets`, per call (connections only). What of them the platform hides: a secret of 8 characters or more, whole; in one written as a JSON object or array, each string in it of 16 characters or more, other than an email address alone (a connection string or an address with a password in it is looked for) and a field that holds something public and looks so: `scope` or `scopes` of words and addresses without digits, a `token_type` or `type` that's a word, and an `auth_uri`, `token_uri` or `auth_provider_x509_cert_url` that's a plain https address (no user, query or part of 16 characters or more). A shorter one isn't looked for. One in a result withholds it, and in an error or a log line it reads `[secret]`, in what this app's calls give back and in what the calls of every app in a call chain that may reach it give back: as it is, and as JSON writes it once or twice (in a string, and in JSON inside one). One nested deeper, or changed (reversed, say), isn't found.
+- **`updateSecret(name, value)`**: stores a new value for a declared secret, e.g. a refreshed token. Updates are kept only when the operation succeeds and its result isn't withheld, all or none; what it wrote to `db` stays. A value over 64 KB (65,536 characters) fails the call, saying so, and so does one that takes the app's stored secrets past 256 KB in all, or past 16 values to hide (those it hides, as above), every stored value counting, one a version no longer declares included. Secrets stored before these limits keep working, stay hidden as any other, and may be updated to no more than they were.
 - **`config`**: the owner's values for the manifest's `config`.
-- **`call(id, "op@N", input)`**: calls another capability's operation, which must be declared in `requires.capabilities` and granted. The callee validates the input as usual. Calls nest at most three capabilities deep, and cycles are refused.
+- **`call(id, "op@N", input)`**: calls another app's operation, which must be declared in `requires.capabilities` and granted. The callee validates the input as usual. Calls nest at most three apps deep, and cycles are refused.
 - **`caller`**: who made this call (e.g. `{ kind: "capability", id: "reading-stats" }`). For provenance, not authorization.
 - **`model.generate(req)`** (since 2.2): present only when the manifest declares ABI 2.2 or later and `requires.model`, the grant is given, and the call isn't a widget's.
 - **`timeZone`, `locale`** (since 2.9): what the owner set (time zone, and how dates are written), on every call, always valid: a bad setting falls back to `"UTC"` and `"en-US"`. "Today" is counted in `timeZone`, not in the runtime's clock.
@@ -487,15 +499,15 @@ Images: at most 20 per request, 5 MB and 8000 px a side each. Text: at most 400 
 - Code runs as JavaScript in an isolate (V8, like a Cloudflare Worker), not as a Node.js process. Standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, …) and Node built-ins that need no host (`node:crypto`, `node:buffer`, `node:util`, …) are available.
 - `fetch` reaches only the hosts in `requires.hosts` that the owner approved; anything else gets a `403` response.
 - No filesystem (`node:fs` sees an empty, throwaway disk), child processes, raw sockets or environment variables.
-- `console.log` (and `warn`/`error`) are the capability's logs, which the owner sees: up to 200 lines per call, 500 characters each. One call of `console.log` is kept up to 8,192 characters, and what a call prints up to 256 KB in all. One over 24,576 characters, or an error that long, is cut there, and its end goes where part of a stored secret could be: as much as the longest stored secret of the capabilities in the call chain takes, and all of it when that's over 16 KB (an error then reads only `…`). Hewn checks what a call gives back for the stored secrets of the capabilities its chain may reach up to a limit per call, set by the length of the text and how many capabilities' secrets it's checked for, whatever they are, and until the chain's deadline; past either, text reads `[hidden: too much to check]`, and a result is withheld.
+- `console.log` (and `warn`/`error`) are the app's logs, which the owner sees: up to 200 lines per call, 500 characters each. One call of `console.log` is kept up to 8,192 characters, and what a call prints up to 256 KB in all. One over 24,576 characters, or an error that long, is cut there, and its end goes where part of a stored secret could be: as much as the longest stored secret of the apps in the call chain takes, and all of it when that's over 16 KB (an error then reads only `…`). Hewn checks what a call gives back for the stored secrets of the apps its chain may reach up to a limit per call, set by the length of the text and how many apps' secrets it's checked for, whatever they are, and until the chain's deadline; past either, text reads `[hidden: too much to check]`, and a result is withheld.
 
 ### Calls
 
 - The input is validated against the operation's `inputSchema` before the handler runs, and the output against `outputSchema` after it returns.
 - A call chain (a call and every `ctx.call` it makes) has 30 seconds. Time spent waiting on `ctx.model` is added back, up to 120 seconds per chain. A widget's run has 15 seconds. Past it the call's code is stopped, and so is anything a call leaves pending when it returns.
-- A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`). Code that never yields holds up every tool, so the host restarts them; the call fails, and a build that does it fails naming the operation.
+- A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`). Code that never yields holds up every app, so the host restarts them; the call fails, and a build that does it fails naming the operation.
 - An agent's call to a `destructive` operation runs only once the owner confirms it.
-- A `hitl` operation (since 2.9, a write or destructive operation with `"hitl": true`) acts in the owner's name. It runs at once only when the owner started the chain (Hewn's Run, the CLI, or the tool's own page, as its first call), and so does every call inside it. Every other call of one waits for the owner to confirm it, each time. A `hitl` call the owner allowed runs the `hitl` calls inside it on that yes; two `hitl` calls side by side under a call that isn't `hitl`, in a chain the owner didn't start, are asked for one by one. A destructive `hitl` operation waits by this rule alone, once. It can't be scheduled.
+- A `hitl` operation (since 2.9, a write or destructive operation with `"hitl": true`) acts in the owner's name. It runs at once only when the owner started the chain (Hewn's Run, the CLI, or the app's own page, as its first call), and so does every call inside it. Every other call of one waits for the owner to confirm it, each time. A `hitl` call the owner allowed runs the `hitl` calls inside it on that yes; two `hitl` calls side by side under a call that isn't `hitl`, in a chain the owner didn't start, are asked for one by one. A destructive `hitl` operation waits by this rule alone, once. It can't be scheduled.
 - **Read-only runs** (since 2.3): a widget's operation runs read-only. `ctx.db` refuses any statement that would write before it runs, secret updates are dropped, `ctx.call` reaches read operations only, and there is no `ctx.model`.
 
 ### State
@@ -504,19 +516,21 @@ The database schema is `migrations/NNN_name.sql`, applied in order, each atomica
 
 ## Discovery
 
-Capability discovery operates on deterministic manifest metadata. Agents see a catalog of the Capabilities visible to them (name, id, purpose, operations, widgets, readiness), and may filter by:
+App discovery operates on deterministic manifest metadata. Agents see a catalog of the Apps visible to them (name, id, purpose, operations, widgets, readiness), and may filter by:
 
 - ID or name
 - operation
 - tag
 
-Semantic discovery may later rank Capabilities using purpose and descriptive metadata.
+Semantic discovery may later rank Apps using purpose and descriptive metadata.
 
 Semantic discovery should be additive.
 
-## Capability-to-Capability composition
+<a id="capability-to-capability-composition"></a>
 
-A Capability may invoke another Capability only through the platform and through the callee's public interface.
+## App-to-App composition
+
+An App may invoke another App only through the platform and through the callee's public interface.
 
 Example:
 
@@ -532,25 +546,25 @@ Platform
 Capability B
 ```
 
-Capability A must not receive direct database or filesystem access to Capability B.
+App A must not receive direct database or filesystem access to App B.
 
 ## Connection
 
-A **Connection** (since 2.1) is a Capability that wraps one external service (GitHub, Notion, a self-hosted server)
+A **Connection** (since 2.1) is written like an App (the same manifest, ABI and checks). It wraps one external service (GitHub, Notion, a self-hosted server)
 and exposes that service's API as generic operations. It is not a new entity: it has operations,
-grants, versions and rollback like any Capability.
+grants, versions and rollback like any App.
 
-- **Only connections hold credentials.** Other Capabilities reach a credentialed service only
+- **Only connections hold credentials.** Apps reach a credentialed service only
   through a connection's operations, under the usual per-operation grants. What may be done is
   expressed by which operations exist: a blog connection without `publish` can't publish.
 - Credentials live in the platform's secret store, never in state; refreshed tokens go back there.
 - Non-secret settings (a site URL) are config, not secrets.
 - Each connection reports its health, and may have an owner-only sign-in step for a login (a username and password, and a code if the service sends one). There is no OAuth for services yet: one that only lets apps in through its own "Allow access" page can't be connected.
-- Use-case logic (a weekly review) belongs in the Capabilities that use the connection.
+- Use-case logic (a weekly review) belongs in the Apps that use the connection.
 
 ## Natural-language invocation
 
-Natural-language invocation is not part of ABI 2. A future version may let a Capability expose an optional natural-language interface.
+Natural-language invocation is not part of ABI 2. A future version may let an App expose an optional natural-language interface.
 
 Example conceptual envelope:
 
@@ -592,39 +606,51 @@ invoice_overdue
 artifact_created
 ```
 
-Events may eventually support subscriptions and reactive Capabilities.
+Events may eventually support subscriptions and reactive Apps.
 
 ## Invariants
 
 The following should be treated as architectural invariants unless explicitly reconsidered:
 
-### Capability identity != implementation version
+<a id="capability-identity--implementation-version"></a>
 
-A Capability survives implementation replacement.
+### App identity != implementation version
 
-### Capability state != implementation
+An App survives implementation replacement.
+
+<a id="capability-state--implementation"></a>
+
+### App state != implementation
 
 State remains attached to the durable identity.
 
-### Capability != UI
+<a id="capability--ui"></a>
+
+### App != UI
 
 UI is optional.
 
-### Capability != runtime
+<a id="capability--runtime"></a>
 
-A Capability may move between runtimes.
+### App != runtime
 
-### Capability != builder
+An App may move between runtimes.
 
-A different Builder can modify the same Capability.
+<a id="capability--builder"></a>
+
+### App != builder
+
+A different Builder can modify the same App.
 
 ### Agent != platform
 
 Agents are clients.
 
-### Agent != Capability owner
+<a id="agent--capability-owner"></a>
 
-The user owns the Capability.
+### Agent != App owner
+
+The user owns the App.
 
 ### Internal state is private
 
@@ -642,7 +668,9 @@ Candidate implementations pass through platform validation and promotion.
 
 Authority is delegated, never self-created.
 
-### Capability composition uses public interfaces
+<a id="capability-composition-uses-public-interfaces"></a>
+
+### App composition uses public interfaces
 
 No hidden shared database coupling.
 

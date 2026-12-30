@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
+import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, OLD_PAGE_NAMES, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
 import { hewnDocs, sourceAsset } from "@hewntools/cli/assets.ts";
 import { intakePrompt, looksLikeQuestion, parseIntake, SCHEMA } from "@hewntools/cli/intake.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
@@ -25,9 +25,9 @@ const PAGES: DocPage[] = [
 ];
 
 describe("docs: the pages", () => {
-  test("DOC_PAGES is every page of docs/ and spec/ (not docs/internal/); the CLI serves them and nothing else there", async () => {
+  test("DOC_PAGES is every page of docs/ and spec/ (not docs/internal/, nor the short files at the old names); the CLI serves them and nothing else there", async () => {
     const md = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`);
-    assert.deepEqual([...DOC_PAGES].sort(), [...md("docs"), ...md("spec")].sort());
+    assert.deepEqual([...DOC_PAGES].sort(), [...md("docs"), ...md("spec")].filter((p) => !(p in OLD_PAGE_NAMES)).sort());
     const pages = await hewnDocs();
     assert.deepEqual(pages.map((p) => p.name), DOC_PAGES);
     assert.equal(pages[0].text, readFileSync(join(ROOT, "docs", "README.md"), "utf8"));
@@ -182,6 +182,13 @@ describe("docs: hewn_docs", () => {
       assert.match(found, /--- docs\/concepts\.md#grants \(Concepts › Grants\) ---\n## Grants\n/);
       const page = text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/agents.md#scopes-and-mcp-tools" } }));
       assert.match(page, /^spec\/agents\.md#scopes-and-mcp-tools\n\n## Scopes and MCP tools\n[^]*\| `hewn_docs` \| Read Hewn's docs \| yes \| yes \| yes \| yes \| yes \| `readOnlyHint` \|/);
+      // A page's name before 0.5.0 still reads it through 0.5.x, and a renamed heading's old anchor its section (removed in 0.6.0).
+      for (const [old, now] of Object.entries(OLD_PAGE_NAMES)) {
+        assert.ok(DOC_PAGES.includes(now), now);
+        for (const name of [old, old.split("/").pop()!.replace(/\.md$/, "")]) assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: name } })), new RegExp(`^${now.replace(/[./]/g, "\\$&")}\n`), name);
+      }
+      assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/tools.md#tool-uis" } })), /^spec\/apps\.md#app-uis\n\n<?[^]*## App UIs\n/);
+      assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: "capability-model#capability-abi" } })), /^spec\/app-model\.md#app-abi\n/);
       const missing = await agent.callTool({ name: "hewn_docs", arguments: { page: "nope" } });
       assert.equal(missing.isError, true);
       assert.match(text(missing), /"error": "not_found"/);

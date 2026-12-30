@@ -31,14 +31,14 @@ export const operations = {
 
 - `ctx.db` is the app's own SQLite database. It's synchronous. Use `ctx.db.transaction(fn)` to group writes.
 - `ctx.secrets`, `ctx.call(id, "op@1", input)` (another capability) and `fetch` are available, but only for what the manifest declares under `requires` and you've granted.
-- An app isn't ready until every other app it names is installed and allowed. One it names as `"optional": true` (ABI 2.9) it works with but doesn't need: it's ready without it, its calls to it fail until you install and allow it, and you're asked for that once you install it. See [An app it can do without](../spec/apps.md#a-tool-it-can-do-without-since-29).
+- An app isn't ready until every other app it names is installed and allowed. One it names as `"optional": true` (ABI 2.9) it works with but doesn't need: it's ready without it, its calls to it fail until you install and allow it, and you're asked for that once you install it. See [An app it can do without](../spec/apps.md#an-app-it-can-do-without-since-29).
 - Input and output are validated against each operation's JSON Schemas.
 
 ## Widgets
 
 A widget shows the app's data on Home and in agents' chats. The manifest declares it, with a read operation behind it. There are two kinds:
 
-- **A widget the app draws** (ABI 2.8), what a builder makes unless you ask for a plain card: the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. It's filled with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows on Home in the app's own look. A part of it can take a tap: run one of the app's operations (`data-run`), open the app's page at a place (`data-open`), or show a hidden part (`data-show`). [Taps](../spec/apps.md#a-widget-the-tool-draws-since-28) has the three kinds.
+- **A widget the app draws** (ABI 2.8), what a builder makes unless you ask for a plain card: the manifest names a layout, `ui/widgets/NAME.html`, with the widget's CSS and a `<template data-size="…">` for each size it offers. It's filled with what the operation returns (`{{title}}`, `{{#books}}…{{/books}}`) and shows on Home in the app's own look. A part of it can take a tap: run one of the app's operations (`data-run`), open the app's page at a place (`data-open`), or show a hidden part (`data-show`). [Taps](../spec/apps.md#a-widget-the-app-draws-since-28) has the three kinds.
 - **A card widget**, for a plain card: the operation returns a view for one of five templates (a number, a list, a chart, progress, text), and the card is drawn from it.
 
 No script an app wrote runs in a widget. An app's drawing shows in a frame where only Hewn's own script runs: values from the data go in as text, and a script, a handler, a link, or an image, font or style sheet from an outside address is left out. Since 2.9, a picture the app stored can show, as a `data:` image in an `<img>` (PNG, JPEG, WebP, GIF or SVG, up to 96 KB a size). [Writing an app](../spec/apps.md#widgets-since-23) has the rules.
@@ -66,7 +66,7 @@ Whether content is cut off or scrolls, whether a tap target is big enough, and w
 
 Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Where there's none, the build's log says the widget check was skipped, and only four of these are checked: a value from the data that could become markup, a tap's operation and input, a tap that opens the page of an app that has none, and the tap targets that would take no tap (more than 24 at a size, a place that isn't one, or a part whose id the data left empty). The frame on Home still leaves out what Hewn leaves out.
 
-[What validation holds it to](../spec/apps.md#a-widget-the-tool-draws-since-28) has each of these, and what the check can't see.
+[What validation holds it to](../spec/apps.md#a-widget-the-app-draws-since-28) has each of these, and what the check can't see.
 
 <a id="rules-hewn-enforces"></a>
 
@@ -106,4 +106,4 @@ From a checkout of the repo: `hewn install seeds/habits`.
 
 ## Reference
 
-The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [app-model.md](../spec/app-model.md#capability-manifest). Hewn implements ABI 2.9. A capability declares the lowest version it needs in `"abi"`. Minor versions only add, so a capability built for 2.0 keeps running.
+The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [app-model.md](../spec/app-model.md#app-manifest). Hewn implements ABI 2.9. A capability declares the lowest version it needs in `"abi"`. Minor versions only add, so a capability built for 2.0 keeps running.

@@ -32,7 +32,7 @@ bundles candidates, runs the intake, connects local agents, backups, tunnels
 hewn CLI ── the admin channel (as the owner) or the supervisor's control channel
 ```
 
-A [capability](../../spec/app-model.md#capability) is called a tool in everything the owner sees; the code, the API and these notes say capability.
+A [capability](../../spec/app-model.md#app) is called a tool in everything the owner sees; the code, the API and these notes say capability.
 
 ## Packages
 
@@ -251,7 +251,7 @@ An allow that comes after an agent's hitl call stopped waiting runs the agent's 
 
 ## The capability runtime
 
-Each promoted version is one ESM bundle run in a V8 isolate against the ABI ([Capability ABI](../../spec/app-model.md#capability-abi)). `runtime` has one profile, `isolate`.
+Each promoted version is one ESM bundle run in a V8 isolate against the ABI ([Capability ABI](../../spec/app-model.md#app-abi)). `runtime` has one profile, `isolate`.
 
 - **State:** `ctx.db` is the CapabilityHost's private SQLite, synchronous. Migrations are tracked in `_hewn_migrations` in that database.
 - **Size:** each state (live or scratch) may grow to the owner's limit (`toolDataLimitMB`, 100 MB; `toolDataLimitsMB` per capability; 0 while the disk is nearly full), as SQLite's `max_page_count`. SQLite refuses a write that needs a page past it with `SQLITE_FULL`, which rolls back that turn's writes; the host turns it into "<name>'s data is at its N MB limit". Capability code can't run that pragma (workerd's SQL authorizer), and workerd offers it only as `sql.setMaxPageCountForTest` under its `experimental` flag, so capability isolates run with that flag and `capability-guard.ts` (`hewn-guard.js`, evaluated before the capability's bundle) sets the limit in the facet's constructor and takes that method, what else the flag adds to storage, and `ctx.facets`, out of reach. The limit is part of the isolate's Worker Loader key (`hewn-limit.js`), so a new limit restarts the facet. That method is workerd's own and may change, so `package.json` (and the published package) pins workerd exactly: a newer one comes with a Hewn release that the tests ran on.
@@ -274,7 +274,7 @@ A capability is ready when every grant its manifest asks for is approved and eve
 
 A widget is a read operation whose output is a view model for one of five templates (`core/widgets.ts`: `stat`, `list`, `chart`, `progress`, `text`), declared in the manifest ([Widgets](../../spec/apps.md#widgets-since-23)). `Platform.widget` runs it read-only: `ctx.db` refuses writing statements before they run, secret updates are dropped, every call down the chain is limited to read operations, and there is no model. Views are checked against their template and cached per widget and input (`widget_cache`).
 
-A widget the tool draws (ABI 2.8, [the spec](../../spec/apps.md#a-widget-the-tool-draws-since-28)) has a `layout` instead: a file in `ui/widgets/` with the widget's CSS and a template for each size. Its operation returns data, not a view:
+A widget the tool draws (ABI 2.8, [the spec](../../spec/apps.md#a-widget-the-app-draws-since-28)) has a `layout` instead: a file in `ui/widgets/` with the widget's CSS and a template for each size. Its operation returns data, not a view:
 
 - **Reading the layout** (`core/widgets.ts`, `readLayouts` → `parseLayout`): each template is read the way a browser reads markup (`placementErrors`), and refused unless every `{{…}}` stands where data stays text whatever the data is: a value in the text or in a quoted attribute value, a section closing where it opened. Validation runs this with the manifest's rules, and the run path reads the active version's layout the same way, once for a version: what it read is kept with the version's files (`layoutsRead` in `platform/widgets.ts`), so a redraw and `widgets_show` don't read the file again. The file is read in one pass, whatever it holds (`blocksOf`).
 - **Filling** (`ownViews` → `fillLayout`): Hewn fills each offered size in its own process, every value escaped, a value in a `style` attribute only when it is a number. The work is bounded whatever the data: 24 KB of markup a size, and since 2.9 96 KB of images besides (`OWN_IMAGES_MAX`: a `data:` image the frame shows, filled into an `<img>`'s `src`, `DATA_IMAGE`; a book cover is about 32 KB), `FILL_STEPS` steps, sections `SECTIONS_DEEP` deep. What is cached and sent to Home is `{ html, css, text }` per size (`OwnWidgetOutput`), with the tap targets, and with the owner's `timeZone` and `locale` where the markup has a `<time>`, so Home and an agent's chat write its dates again.
