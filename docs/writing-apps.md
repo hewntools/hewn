@@ -7,7 +7,7 @@ Usually an agent writes your apps ([Building apps](building-apps.md)). This page
 ## Layout
 
 ```
-capability.json      the manifest: id, name, purpose, hue, operations, requires, ui
+app.json             the manifest: id, name, purpose, hue, operations, requires, ui
 src/index.ts         the implementation (bundled with its npm dependencies)
 package.json         optional: npm dependencies (registry versions only; must run in a Workers-like isolate)
 migrations/NNN_*.sql the database schema (SQLite), append-only

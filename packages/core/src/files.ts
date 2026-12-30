@@ -11,8 +11,12 @@ export const bytes = (s: string) => utf8(s);
 export const ARTEFACTS = new Set([".venv", "__pycache__", "node_modules", ".DS_Store", ".pytest_cache"]);
 /** The workspace folder with each other capability's contract in full: a dot-folder, which no version can hold. */
 export const CONTRACTS_DIR = ".hewn-contracts";
-/** Workspace-only files (the build's request and brief, the design system, the other tools' looks and contracts, the owner's words) that never become part of a version. */
-export const WORKSPACE_ONLY = new Set(["BUILDER.md", "BRIEF.md", "PLATFORM_UI.css", "OTHER_TOOLS.md", "CONTRACTS.md", "OWNERS_WORDS.md", "THREAD.md"]);
+/**
+ * Workspace-only files (the build's request and brief, the design system, the other apps' looks and contracts, the
+ * owner's words) that never become part of a version. OTHER_TOOLS.md is OTHER_APPS.md's name before 0.5.0: a builder
+ * or a host still on it may send it back through 0.5.x (REMOVED IN 0.6.0, with manifest-names.ts).
+ */
+export const WORKSPACE_ONLY = new Set(["BUILDER.md", "BRIEF.md", "PLATFORM_UI.css", "OTHER_APPS.md", "OTHER_TOOLS.md", "CONTRACTS.md", "OWNERS_WORDS.md", "THREAD.md"]);
 /** Workspace-only directories: what the owner attached for the builder to look at, and its UI's screenshots. */
 /** Where Hewn writes the owner's instructions for a builder (`ownerInstructionFiles`), and puts them in a client's pack. */
 export const OWNER_INSTRUCTIONS_DIR = "owner-instructions";

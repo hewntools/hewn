@@ -161,7 +161,7 @@ describe("Ghost connection (#685)", () => {
     mkdirSync(join(tool, "src"));
     mkdirSync(join(tool, "tests"));
     const obj = { type: "object", additionalProperties: false, properties: {} };
-    writeFileSync(join(tool, "capability.json"), JSON.stringify({
+    writeFileSync(join(tool, "app.json"), JSON.stringify({
       id: "post-counter", name: "Post Counter", purpose: "Test: counts the site's drafts through Ghost.", abi: "2.8",
       requires: { capabilities: [{ id: "ghost", operations: ["list_posts@1"] }] },
       operations: [{ name: "drafts", description: "Count drafts", version: 1, sideEffect: "read", inputSchema: obj, outputSchema: { type: "object", required: ["total"], properties: { total: { type: "integer" } } } }],

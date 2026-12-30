@@ -11,7 +11,7 @@ import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 function counterWithReset(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-reset-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.operations.push({ name: "reset", description: "Set the count back to 0", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
   });
   writeFileSync(
@@ -151,7 +151,7 @@ function counterProxy(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-proxy-"));
   const op = { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } };
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({
       id: "counter-proxy", name: "Counter Proxy", purpose: "Test: reaches a destructive op through a write op.", abi: "2.0",
       requires: { capabilities: [{ id: "ui-counter", operations: ["reset@1"] }] },

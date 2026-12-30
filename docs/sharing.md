@@ -4,7 +4,7 @@ An app you made can travel as a file or a link: you share it, someone installs i
 
 ## What travels and what never does
 
-A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-apps.md#versions)'s files as they are: its manifest (`capability.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file, `hewn-bundle.json`, that says which app and version it is: under `app`, and under `tool` too until 0.6.0, for a Hewn before 0.5.0. It also adds the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
+A shared app is one file, `<tool>.hewn.zip` (a link serves the same file), with one [version](building-apps.md#versions)'s files, on the [manifest's names](../spec/apps.md#the-manifest) since 0.5.0: its manifest (`app.json`), code (`src/`), tests, database migrations, pages (`ui/`) and **sample data** (`sample/calls.json`). Hewn adds one small file, `hewn-bundle.json`, that says which app and version it is, under `app`. A Hewn before 0.5.0 says a file shared from 0.5.0 is from a newer Hewn. It also adds the [license](#license) you pick: its name in the manifest and a `LICENSE` file.
 
 **Hewn never puts in it** your data, secrets, settings, conversations with the builder, logs, or anything that says whose Hewn it came from. The code is what your builder wrote, though, and a value can end up in it (a secret pasted into a request, an address in a test), so Share… checks it first.
 

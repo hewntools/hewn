@@ -34,7 +34,7 @@ const frame = (t: ReturnType<typeof setup>, id: string): Agent => t.platform.uiA
 function poster(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.id = "poster";
     m.name = "Poster";
     m.abi = "2.9";
@@ -69,7 +69,7 @@ function relay(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-relay-"));
   const input = obj({ title: { type: "string" } }, ["title"]);
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({
       id: "relay", name: "Relay", purpose: "Test: reaches a hitl operation of another tool.", abi: "2.9",
       requires: { capabilities: [{ id: "poster", operations: ["post@1", "reset@1", "get@1"] }] },
@@ -140,7 +140,7 @@ function hop(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-hop-"));
   const input = obj({ title: { type: "string" } }, ["title"]);
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({
       id: "hop", name: "Hop", purpose: "Test: a hitl operation reaching a hitl operation through a write.", abi: "2.9",
       requires: { capabilities: [{ id: "relay", operations: ["write_post@1"] }] },
@@ -654,8 +654,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
     // Another version to go live while A waits, loading as the same code (a version's code covers its manifest, so a
     // real one with the same code can't be built here).
     t.queue((ws: string) => {
-      const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
-      writeFileSync(join(ws, "capability.json"), JSON.stringify({ ...m, purpose: `${m.purpose} Same code.` }));
+      const m = JSON.parse(readFileSync(join(ws, "app.json"), "utf8"));
+      writeFileSync(join(ws, "app.json"), JSON.stringify({ ...m, purpose: `${m.purpose} Same code.` }));
     });
     assert.equal((await t.platform.settle((await t.platform.modify(USER, { capabilityId: "poster", request: "same code" })).buildId)).status, "promoted");
     const same = t.platform.registry.getCapability("poster")!.activeVersion!;
@@ -964,7 +964,7 @@ describe("hitl in the manifest", () => {
 function twoSecrets(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-two-secrets-"));
   cpSync(join(FIXTURES, "secret-echo"), dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.abi = "2.9";
     m.requires.secrets.push({ name: "EXTRA", label: "Secret for posting", description: "For extra", optional: true, signIn: true, operations: ["extra@1", "connect@1"] });
     m.operations.push(
@@ -1057,7 +1057,7 @@ describe("changing a hitl or a second secret", () => {
     rmSync(dir, { recursive: true, force: true });
   });
   const change = async (edit: (m: any) => void) => {
-    t.queue((ws) => editJson(join(ws, "capability.json"), edit));
+    t.queue((ws) => editJson(join(ws, "app.json"), edit));
     return t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "change" })).buildId);
   };
 

@@ -271,7 +271,7 @@ The authorization representation may later use a relationship-based engine, but 
 
 ## App Manifest
 
-The App Manifest (`capability.json`) is the public machine-readable description of an App. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/capability.schema.json`](schemas/capability.schema.json); this section summarises them for ABI 2.9, and [Writing an app](apps.md#the-manifest) explains each field.
+The App Manifest (`app.json`) is the public machine-readable description of an App. A host validates it before any version is installed or promoted. The types are [`src/manifest.ts`](src/manifest.ts) and the JSON Schema is [`schemas/app.schema.json`](schemas/app.schema.json); this section summarises them for ABI 2.9, and [Writing an app](apps.md#the-manifest) explains each field.
 
 Since 2.9 the file is `app.json` (`AppManifest`, [`schemas/app.schema.json`](schemas/app.schema.json)) and `requires.capabilities` is `requires.apps`. A host reads the old names until ABI 3.0 and refuses a folder with both files or a manifest with both fields. Unlike other additions, both sets of names are read by a host of ABI 2.9 or later whatever `abi` the manifest declares: they are names, not features, so an app moved to the new ones keeps the ABI it runs with and none of 2.9's stricter rules is switched on for it.
 
@@ -284,8 +284,8 @@ interface CapabilityManifest {
 
   /** Lowest ABI (major.minor) the capability needs. Missing means "2.0". See Capability ABI. */
   abi?: string;
-  /** Since 2.1. Default "capability". */
-  kind?: "app" | "capability" | "connection"; // "app" since 2.9, "capability" before
+  /** Since 2.1. Default "app" ("capability" before 2.9). */
+  kind?: "app" | "capability" | "connection";
   /** Runtime profile. Default and only value "isolate". */
   runtime?: "isolate";
 
@@ -416,11 +416,11 @@ A manifest's `abi` declares the lowest version the app needs. Minor versions onl
 | 2.2 | `requires.model` and `ctx.model.generate` |
 | 2.3 | `widgets` (and read-only runs) |
 | 2.4 | `saturation` |
-| 2.5 | `source`, `requires.capabilities[]` `hub` and `minVersion`, `sample/calls.json` |
+| 2.5 | `source`, `requires.apps[]` `hub` and `minVersion`, `sample/calls.json` |
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` |
 | 2.8 | a widget's `layout`, and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link`, `sampleData`, `ctx.sample`, `ctx.timeZone` and `ctx.locale`, a widget layout's `<time datetime data-format>`, app names: `app.json`, `requires.apps` and `kind` `"app"` (`capability.json`, `requires.capabilities` and `"capability"` before, read through Hewn 0.5.x) |
+| 2.9 | `requires.apps[]` `optional`, `requires.secrets[]` `steps` and `afterSave`, `link`, `sampleData`, `ctx.sample`, `ctx.timeZone` and `ctx.locale`, a widget layout's `<time datetime data-format>`, app names: `app.json`, `requires.apps` and `kind` `"app"` (`capability.json`, `requires.capabilities` and `"capability"` before, read through Hewn 0.5.x) |
 
 A manifest without `abi` is 2.0.
 
@@ -471,7 +471,7 @@ interface Db {
 - **`secrets`**: the granted values of `requires.secrets`, per call (connections only). What of them the platform hides: a secret of 8 characters or more, whole; in one written as a JSON object or array, each string in it of 16 characters or more, other than an email address alone (a connection string or an address with a password in it is looked for) and a field that holds something public and looks so: `scope` or `scopes` of words and addresses without digits, a `token_type` or `type` that's a word, and an `auth_uri`, `token_uri` or `auth_provider_x509_cert_url` that's a plain https address (no user, query or part of 16 characters or more). A shorter one isn't looked for. One in a result withholds it, and in an error or a log line it reads `[secret]`, in what this app's calls give back and in what the calls of every app in a call chain that may reach it give back: as it is, and as JSON writes it once or twice (in a string, and in JSON inside one). One nested deeper, or changed (reversed, say), isn't found.
 - **`updateSecret(name, value)`**: stores a new value for a declared secret, e.g. a refreshed token. Updates are kept only when the operation succeeds and its result isn't withheld, all or none; what it wrote to `db` stays. A value over 64 KB (65,536 characters) fails the call, saying so, and so does one that takes the app's stored secrets past 256 KB in all, or past 16 values to hide (those it hides, as above), every stored value counting, one a version no longer declares included. Secrets stored before these limits keep working, stay hidden as any other, and may be updated to no more than they were.
 - **`config`**: the owner's values for the manifest's `config`.
-- **`call(id, "op@N", input)`**: calls another app's operation, which must be declared in `requires.capabilities` and granted. The callee validates the input as usual. Calls nest at most three apps deep, and cycles are refused.
+- **`call(id, "op@N", input)`**: calls another app's operation, which must be declared in `requires.apps` and granted. The callee validates the input as usual. Calls nest at most three apps deep, and cycles are refused.
 - **`caller`**: who made this call (e.g. `{ kind: "capability", id: "reading-stats" }`). For provenance, not authorization. Another app's call has `kind` `"capability"` through ABI 2.x and `"app"` from ABI 3.0.
 - **`model.generate(req)`** (since 2.2): present only when the manifest declares ABI 2.2 or later and `requires.model`, the grant is given, and the call isn't a widget's.
 - **`timeZone`, `locale`** (since 2.9): what the owner set (time zone, and how dates are written), on every call, always valid: a bad setting falls back to `"UTC"` and `"en-US"`. "Today" is counted in `timeZone`, not in the runtime's clock.

@@ -93,7 +93,7 @@ describe("web client (owner surface)", () => {
         job.onActivity?.("→ Write src/index.ts");
         cpSync(SEED, job.workspace, { recursive: true });
         // An agent's new tool (held for the owner): the seed under its own id.
-        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "capability.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
+        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "app.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
       },
     };
     platform = platformWith(t.home, () => builder);
@@ -581,7 +581,7 @@ describe("web client (owner surface)", () => {
       assert.deepEqual(read.json.summary.findings.map((f: any) => f.kind), ["warn", "ok"], "checked again here: warnings first");
       const asked = intakeCalls.at(-1)!;
       assert.equal(asked.mode, "summarize");
-      assert.equal(asked.bundle!.files[0].path, "capability.json", "the manifest first");
+      assert.equal(asked.bundle!.files[0].path, "app.json", "the manifest first");
       assert.match(asked.bundle!.files.find((f) => f.path === "src/index.ts")!.text, /^ {3}1\| /, "lines numbered");
       assert.equal((await api(`/bundles/${staged.json.token}`)).json.summaryBy, "yours");
       assert.deepEqual(read.json.unread, asked.bundle!.cut, "what it didn't read, for the sheet");
@@ -1319,7 +1319,7 @@ describe("web client (owner surface)", () => {
         const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
         try {
           cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-          editJson(join(dir, "capability.json"), (m) => {
+          editJson(join(dir, "app.json"), (m) => {
             m.id = id;
             m.name = name;
             if (label) m.abi = "2.9";
@@ -1386,7 +1386,7 @@ describe("web client (owner surface)", () => {
       cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
       editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
       cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
-      editJson(join(root, "own-feeder", "capability.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
+      editJson(join(root, "own-feeder", "app.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
       for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
       try {
         await installFrom(platform, join(root, "own-log"));
@@ -1408,11 +1408,11 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
       try {
         cpSync(resolve(FIX, "run-feeder"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => {
+        editJson(join(dir, "app.json"), (m) => {
           m.id = "optional-feeder";
           m.name = "Optional Feeder";
           m.abi = "2.9";
-          m.requires.capabilities.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
+          m.requires.apps.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
         });
         await installFrom(platform, dir);
         const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
@@ -1424,10 +1424,10 @@ describe("web client (owner surface)", () => {
         assert.equal(platform.authorization("optional-feeder").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, true);
 
         // The same operation also named without "optional": it's needed, so nothing calls it optional.
-        editJson(join(dir, "capability.json"), (m) => {
+        editJson(join(dir, "app.json"), (m) => {
           m.id = "both-ways";
           m.name = "Both Ways";
-          m.requires.capabilities.push({ id: "ui-counter", operations: ["get@1"] });
+          m.requires.apps.push({ id: "ui-counter", operations: ["get@1"] });
         });
         await installFrom(platform, dir);
         assert.equal(platform.authorization("both-ways").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, undefined);
@@ -1441,7 +1441,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
       try {
         cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, apps: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
         const st = platform.readiness("maybe-model");
@@ -1452,7 +1452,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "Needs a model"]);
 
         // Left: the optional ask and a setting. The setting, by name.
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.capabilities }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { apps: m.requires.apps }, config: [{ name: "GREETING", description: "What it says first" }] }));
         await installFrom(platform, dir);
         assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
 
@@ -1471,7 +1471,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-ran-out-"));
       try {
         cpSync(resolve(FIX, "login-connection"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
         await installFrom(platform, dir);
         platform.approveGrants(USER, "ran-out-login");
         platform.setSecret(USER, "ran-out-login", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
@@ -1488,7 +1488,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-unwell-"));
       try {
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
         const src = join(dir, "src", "index.ts");
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "connected" }`, `{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`));
         const cases = join(dir, "tests", "cases.json");
@@ -1504,7 +1504,7 @@ describe("web client (owner surface)", () => {
         // A secret the service turned down, saying nothing more: Refused, in red, as its page says it.
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`, `{ status: "expired" }`));
         writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "broken"`, `"status": "expired"`));
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
         await installFrom(platform, dir);
         await api("/capabilities/refused-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
         await api("/capabilities/refused-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
@@ -1512,7 +1512,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual(refused.map((n: any) => [n.detail, n.severity, n.action]), [["Refused", "danger", "Open Connections"]]);
         // What the service said, when it said something: in red too.
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the secret." }`));
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
         await installFrom(platform, dir);
         await api("/capabilities/refused-said/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
         await api("/capabilities/refused-said/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
@@ -1530,7 +1530,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-key-"));
       try {
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-key");
         // Its key allowed, but not given yet: what's left is the key and the optional ask.
@@ -1552,7 +1552,7 @@ describe("web client (owner surface)", () => {
       try {
         // A connection that needs a model: its model row gives way to its set-up, so the optional ask takes the row.
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-unready");
         for (const grant of platform.readiness("maybe-unready").pendingGrants.filter((g) => !g.startsWith("capability:"))) await api("/capabilities/maybe-unready/grants/approve", { method: "POST", body: { grant } });

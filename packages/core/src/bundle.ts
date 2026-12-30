@@ -13,7 +13,14 @@ import { sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
-export const BUNDLE_FORMAT = 1;
+/**
+ * The newest bundle format this Hewn reads. 2: the app's manifest is app.json (Hewn 0.5.0). A Hewn before 0.5.0 reads
+ * the format before it looks for capability.json, so a file of 2 gets "shared from a newer Hewn" there, and the way to
+ * upgrade, not "This zip has no capability.json.".
+ */
+export const BUNDLE_FORMAT = 2;
+/** The format a bundle of `files` is written with: 2 with app.json, 1 with capability.json (REMOVED IN 0.6.0, with manifest-names.ts: 2 always). */
+export const bundleFormatOf = (files: Files) => (Object.hasOwn(files, MANIFEST_FILE) ? 2 : 1);
 /** A bundle (zipped) may be at most this big. */
 export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 export const SIDECAR = "hewn-bundle.json";
@@ -158,7 +165,7 @@ export interface Sidecar {
   exportedAt: string;
   /** The app and version it was exported from: becomes the installed app's `source`. */
   app: SidecarApp;
-  /** The same as `app`, for a Hewn before 0.5.0: its old name, written and read (old-names.ts). REMOVED IN 0.6.0. */
+  /** Its old name, in a file from a Hewn before 0.5.0: read, never written (REMOVED IN 0.6.0, old-names.ts). */
   tool?: SidecarApp;
   summary?: BundleSummary;
   /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
@@ -464,7 +471,7 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
   if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
-  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts).
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts; REMOVED IN 0.6.0).
   return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 

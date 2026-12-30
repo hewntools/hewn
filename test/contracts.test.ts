@@ -31,7 +31,7 @@ const runningLog =
   ({ pad = 0 } = {}) =>
   (ws: string) => {
     cpSync(SEED, ws, { recursive: true });
-    editJson(join(ws, "capability.json"), (m) => {
+    editJson(join(ws, "app.json"), (m) => {
       if (pad) m.operations[0].inputSchema.description = `HUGE${"x".repeat(pad)}`;
       m.operations.push({ name: "list_runs", version: 2, description: "Runs, newest first.", sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } });
     });
@@ -44,7 +44,7 @@ const runReport = (ws: string) => {
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   writeFileSync(
-    join(ws, "capability.json"),
+    join(ws, "app.json"),
     JSON.stringify({
       id: "run-report",
       name: "Run Report",
@@ -139,7 +139,7 @@ describe("the owner's other capabilities' contracts", () => {
     const fields = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`field_${i}`, { type: "string", description: `the field number ${i}` }]));
     const log = await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }), (ws) => {
       runningLog()(ws);
-      editJson(join(ws, "capability.json"), (m) => {
+      editJson(join(ws, "app.json"), (m) => {
         m.operations[0].inputSchema.description = words(800);
         for (let i = 0; i < 150; i++) m.operations.push({ name: `extra_${i}`, version: 1, description: `Extra ${i}.`, sideEffect: "read", inputSchema: { type: "object", properties: fields }, outputSchema: { type: "object" } });
       });

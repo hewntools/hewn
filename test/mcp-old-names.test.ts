@@ -27,7 +27,7 @@ function ownWords(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-own-words-"));
   cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
   const obj = { type: "object", required: ["capabilityId"], additionalProperties: false, properties: { capabilityId: { type: "string" } } };
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.id = "own-words";
     m.name = "Own Words";
     m.operations.push({ name: "lookup", description: "Look one up", version: 1, sideEffect: "read", inputSchema: obj, outputSchema: { type: "object" } });
@@ -148,7 +148,7 @@ describe("old names over MCP", () => {
     assert.equal(pack.capabilityId, "running-log");
     assert.match(pack.next, /capabilities_check with capabilityId .* capabilities_submit with capabilityId/, pack.next);
     assert.doesNotMatch(pack.next, /apps_|appId/, "the next step in the old words");
-    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     await call("capabilities_check", { files, capabilityId: "running-log", screenshots: false });
     const submitted = await call("capabilities_submit", { files, capabilityId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
     assert.equal(submitted.capabilityId, "running-log");

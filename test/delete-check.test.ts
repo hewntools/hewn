@@ -14,7 +14,7 @@ import { startTestHost } from "./workerd-helpers.ts";
 /** Running Log with one more operation, `name`, whose code is `body` (a statement list on `db`). */
 function withOperation(dir: string, name: string, sideEffect: string, body: string, cases: unknown[], sample?: unknown[]) {
   cpSync(SEED, dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.operations.push({ name, description: "Test", version: 1, sideEffect, inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object" } });
   });
   appendFileSync(join(dir, "src/index.ts"), `\n(operations as Record<string, unknown>)["${name}@1"] = (input: unknown, { db }: { db: DatabaseSync }) => { ${body}; return {}; };\n`);

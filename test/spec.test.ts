@@ -26,10 +26,11 @@ test("spec/schemas/*.json are generated from spec/src/schemas.ts (npm run spec:s
 test("every seed and fixture tool matches the published schemas", () => {
   const manifest = compileSchema(SCHEMA_FILES["capability.schema.json"]);
   const cases = compileSchema(SCHEMA_FILES["cases.schema.json"]);
-  const tools = [join(ROOT, "seeds"), join(ROOT, "test", "fixtures")].flatMap((d) => readdirSync(d).map((t) => join(d, t))).filter((d) => existsSync(join(d, "capability.json")));
+  const tools = [join(ROOT, "seeds"), join(ROOT, "test", "fixtures")].flatMap((d) => readdirSync(d).map((t) => join(d, t))).filter((d) => existsSync(join(d, "app.json")) || existsSync(join(d, "capability.json")));
   assert.ok(tools.length >= 5);
   for (const dir of tools) {
-    assert.ok(manifest(JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"))), `${dir}/capability.json: ${schemaErrors(manifest).join("; ")}`);
+    const file = existsSync(join(dir, "app.json")) ? "app.json" : "capability.json";
+    assert.ok(manifest(JSON.parse(readFileSync(join(dir, file), "utf8"))), `${dir}/${file}: ${schemaErrors(manifest).join("; ")}`);
     if (existsSync(join(dir, "tests", "cases.json"))) assert.ok(cases(JSON.parse(readFileSync(join(dir, "tests", "cases.json"), "utf8"))), `${dir}/tests/cases.json: ${schemaErrors(cases).join("; ")}`);
   }
 });

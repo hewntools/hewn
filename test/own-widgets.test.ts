@@ -40,9 +40,9 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-own-widget-"));
   cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -333,8 +333,8 @@ describe("a tool's own widget: running", () => {
     const picture = (abi: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-own-picture-"));
       cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-      writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
       // The note is the picture: only the small size shows it, and the plain words (2000 characters at most) leave it out.
       const src = join(dir, "src/index.ts");
       writeFileSync(src, readFileSync(src, "utf8").replace("`${all.length} notes, the latest: ${all[0]}`", "`${all.length} notes`").replace('latest: all[0] ?? "", notes: all.slice(0, 3).map((text) => ({ text }))', 'latest: "", image: all[0] ?? "", notes: []'));
@@ -593,7 +593,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const liveLayout = (await t.platform.pack(t.claude, { kind: "modify", capabilityId: "own-widget" })).files.find((f) => f.path === "ui/widgets/notes.html");
     assert.match(liveLayout!.content, /\.n b \{ font-size: 24px;/);
     // A change that touches no widget and no layout draws no sheet.
-    const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
+    const reworded = await change((ws) => editText(join(ws, "app.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
     assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");

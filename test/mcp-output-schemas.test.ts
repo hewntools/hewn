@@ -59,7 +59,7 @@ test("each one's results match it, as structured content and the same as text", 
     assert.ok((await call("inbox_list", {})).total >= 1, "the schedule proposed waits");
 
     const pack = await call("apps_pack", { kind: "modify", appId: "running-log" });
-    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     await call("apps_check", { files, appId: "running-log" });
     const submitted = await call("apps_submit", { files, appId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
     assert.equal((await call("builds_wait", { buildId: submitted.buildId, timeoutSeconds: 60 })).status, "review");
@@ -108,7 +108,7 @@ test("the check's report is in its structured content too, in the same words, on
     // Its data makes "Not in a check" (the upgrade dry run on a copy of it) part of the report.
     await c.callTool({ name: "apps_invoke", arguments: { appId: "ui-counter", operation: "increment", input: {} } });
     const pack = (await c.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } })).structuredContent as { files: { path: string }[] };
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     const check = async (files: unknown[]) => {
       const r = await c.callTool({ name: "apps_check", arguments: { files, appId: "ui-counter" } });
       const s = r.structuredContent as { passed: boolean; report: string };
@@ -122,7 +122,7 @@ test("the check's report is in its structured content too, in the same words, on
     assert.match(passed.report, /at 1280 and 390 px wide, light and dark: [\s\S]*Open every one and fix what looks broken/);
     assert.match(passed.report, /Not in a check: the upgrade dry run/);
 
-    const broken = files.map((f: any) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"version": 1\b/, '"version": "1"') } : f));
+    const broken = files.map((f: any) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"version": 1\b/, '"version": "1"') } : f));
     const failed = await check(broken);
     assert.equal(failed.passed, false);
     assert.match(failed.report, /^FAIL: \d+ problems?\. Fix (it|them), then check again\./);

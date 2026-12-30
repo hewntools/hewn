@@ -37,7 +37,7 @@ describe("the Skill: build a Hewn app", () => {
     // Every placeholder of the brief's filled in; a widget layout's own {{name}} stays, as the brief teaches it.
     assert.deepEqual(s.match(/\{\{[A-Z_]+\}\}/g), null, "a placeholder left in the Skill");
     assert.ok(s.includes("{{#name}}…{{/name}}"), "a layout's sections");
-    for (const file of ["CONTRACTS.md", "OTHER_TOOLS.md", "PLATFORM_UI.css", ".hewn-contracts/"]) assert.ok(s.includes(file), file);
+    for (const file of ["CONTRACTS.md", "OTHER_APPS.md", "PLATFORM_UI.css", ".hewn-contracts/"]) assert.ok(s.includes(file), file);
     assert.ok(s.includes(`this Hewn implements ${ABI}`), "the ABI filled in");
     // Everything else is the brief's own: the contract, the tests, the UI brief, the looks to avoid.
     for (const heading of brief().match(/^#{2,3} .+$/gm)!.filter((h) => !/Check your work/.test(h))) assert.ok(s.includes(heading), heading);

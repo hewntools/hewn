@@ -99,7 +99,7 @@ describe("a tool's own widget in an agent's chat", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-card-sizes-"));
     try {
       cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-      const file = join(dir, "capability.json");
+      const file = join(dir, "app.json");
       const m = JSON.parse(readFileSync(file, "utf8"));
       m.widgets[0].sizes = ["small", "large"];
       writeFileSync(file, JSON.stringify(m));

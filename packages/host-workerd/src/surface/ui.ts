@@ -191,7 +191,9 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       const body = await readJson(req);
       host.log(`${agent.id} (user) invoke ${body.operation} ${JSON.stringify(body.input ?? {})}`);
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
-      return api(200, out);
+      // appId, the app's id (0.5.0), beside capabilityId, its name before: that one goes in 0.6.0 (manifest-names.ts).
+      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts).
+      return api(200, { appId: out.capabilityId, ...out });
     } catch (e) {
       const code = (e as { code?: string }).code;
       return api(code === "not_ready" ? 409 : 400, errorBody(e));

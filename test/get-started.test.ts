@@ -165,7 +165,7 @@ describe("Get started (#478)", () => {
     // A tool of the owner's own (not from Official Tools) that took Get started's id.
     const dir = mkdtempSync(join(tmpdir(), "own-get-started-"));
     cpSync(resolve(import.meta.dirname, "fixtures/running-log"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
     const own = await t.platform.settle((await t.platform.install(USER, { name: "Get started", purpose: "My own list of first steps.", builder: `copy:${dir}` })).buildId);
     assert.equal(own.status, "promoted", own.log.join("\n"));
     assert.equal(own.capabilityId, GET_STARTED);

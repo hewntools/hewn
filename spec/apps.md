@@ -13,7 +13,7 @@ Everything here is [ABI](README.md#versions) 2.9. Anything added after 2.0 is ma
 An app is a directory:
 
 ```
-capability.json        the manifest: what the tool is and what it offers
+app.json               the manifest: what the tool is and what it offers
 src/index.ts           the implementation (TypeScript or JavaScript; the entry point the host bundles)
 package.json           optional: npm dependencies (registry versions only), bundled with the code
 migrations/NNN_*.sql   the database schema, append-only
@@ -28,7 +28,7 @@ A card widget has no file of its own: it is declared in the manifest and backed 
 
 ## The manifest
 
-`capability.json` is the app's public, machine-readable description. The host validates it before it installs or promotes any version. Its full shape is [`schemas/capability.schema.json`](schemas/capability.schema.json) and the `CapabilityManifest` type in [`src/manifest.ts`](src/manifest.ts).
+`app.json` is the app's public, machine-readable description. The host validates it before it installs or promotes any version. Its full shape is [`schemas/app.schema.json`](schemas/app.schema.json) and the `AppManifest` type in [`src/manifest.ts`](src/manifest.ts) (`capability.schema.json` and `CapabilityManifest` before 2.9).
 
 Since 2.9 the manifest has new names:
 - The file is `app.json`, `capability.json` before.
@@ -45,7 +45,7 @@ Hewn reads the old names through 0.5.x, and ABI 3.0 removes them. A folder with 
 | `purpose` | yes | 2.0 | Why it exists, in a sentence or two. Agents use it to decide when the app is relevant. |
 | `description` | no | 2.0 | Longer description. |
 | `abi` | no | 2.0 | Lowest ABI it needs, `major.minor`. Missing means `"2.0"`. |
-| `kind` | no | 2.1 | `"capability"` (default; `"app"` since 2.9) or `"connection"`. See [Connections](#connections-since-21). |
+| `kind` | no | 2.1 | `"app"` (the default; `"capability"` before 2.9) or `"connection"`. See [Connections](#connections-since-21). |
 | `config` | no | 2.1 | Non-secret settings the owner fills in: `[{ name, description, suggested? }]` (`suggested` since 2.6). See [Config](#config-since-21). |
 | `runtime` | no | 2.0 | Leave it out. The only profile is `"isolate"`. |
 | `hue` | no | 2.0 | Tile colour for the icon: an OKLCH hue, integer 0–359. |
@@ -80,11 +80,11 @@ The `abi` field says which version of the contract the app is written against. A
 | 2.2 | `requires.model`, `ctx.model.generate` |
 | 2.3 | `widgets`, and the view models widget operations return |
 | 2.4 | `saturation` |
-| 2.5 | `source`, `requires.capabilities[]` `hub` and `minVersion` (both the host's to write), `sample/calls.json` |
+| 2.5 | `source`, `requires.apps[]` `hub` and `minVersion` (both the host's to write), `sample/calls.json` |
 | 2.6 | `config[].suggested` |
 | 2.7 | `license` (the host's to write, when the owner shares the app) |
 | 2.8 | A widget's `layout` (a [widget the app draws](#a-widget-the-app-draws-since-28)), and the widget size `strip` |
-| 2.9 | `requires.capabilities[]` `optional`: [another app it works with but doesn't need](#an-app-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm`; app names: `app.json`, `requires.apps` and `kind` `"app"` (`capability.json`, `requires.capabilities` and `"capability"` before, read through Hewn 0.5.x) |
+| 2.9 | `requires.apps[]` `optional`: [another app it works with but doesn't need](#an-app-it-can-do-without-since-29); `requires.secrets[]` `steps` and `afterSave`: [how to get the secret](#a-secrets-setup-steps-since-29); `ctx.timeZone` and `ctx.locale`: [the owner's time zone and language](#ctx); a widget's `<time datetime data-format>`: [dates in a widget](#dates-in-a-widget-since-29); `sampleData` and `ctx.sample`: [sample data the owner can remove](#removing-sample-data-since-29); `requires.secrets[]` `label`, `optional`, `operations` and `signIn`, the step suggestion `sign_in_code` and the sign-in step's `code` and `link`: [a second secret](#a-second-secret-since-29); an operation's `hitl` and `confirm`; app names: `app.json`, `requires.apps` and `kind` `"app"` (`capability.json`, `requires.capabilities` and `"capability"` before, read through Hewn 0.5.x) |
 
 Declare the lowest version whose features you use. The history is also in [`src/abi.ts`](src/abi.ts) (`ABI_HISTORY`).
 
@@ -136,7 +136,7 @@ A connection stays a connection: a new version can't drop `"kind": "connection"`
 
 ### Retiring an operation (since 2.1)
 
-To retire `name@N`, first mark it `deprecated` with its replacement. It keeps working, and callers see the notice: an agent's result carries a `deprecated` message. A later version may remove it, and the host allows that only if the active version already marks it deprecated and nothing it knows of still uses it (another app's `requires.capabilities`, or a schedule).
+To retire `name@N`, first mark it `deprecated` with its replacement. It keeps working, and callers see the notice: an agent's result carries a `deprecated` message. A later version may remove it, and the host allows that only if the active version already marks it deprecated and nothing it knows of still uses it (another app's `requires.apps`, or a schedule).
 
 ## The module
 
@@ -177,7 +177,7 @@ Each handler gets `(input, ctx)`. The types are [`src/ctx.ts`](src/ctx.ts); `CTX
 - **`db`:** synchronous (no `await`): `exec(sql)`, `prepare(sql)` with `run(...params)` (returns `{ changes, lastInsertRowid }`), `all(...params)` and `get(...params)`, and `transaction(fn)`, which runs `fn` atomically and nests. Use `transaction` to group writes: `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE` and `ATTACH` statements are not allowed in app code. One statement binds at most 100 values (`?` parameters; a `?N` at most `?100`), a long `IN (?, …)` built from a list in the input included: save many rows with one prepared statement run once per row, or in chunks under the limit, inside one `transaction`, so the save is all or nothing (outside one, a call that fails keeps what it wrote before). The database is the app's only state. The schema comes from [migrations](#migrations).
 - **`secrets`:** only names the manifest declares, only once the owner has granted them and given values. A missing value is simply absent. A secret that names its `operations` (since 2.9) is given only to those and the sign-in step.
 - **`updateSecret(name, value)`:** for a refreshed token or similar. Updates are kept only if the call succeeds, only for declared names the operation is given, and are dropped in a widget's run.
-- **`call(appId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.capabilities` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [An app it can do without](#an-app-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 apps deep, and a cycle (an app reached twice on one path) is refused.
+- **`call(appId, "op@N", input)`:** returns the callee's output. The operation must be listed in `requires.apps` and granted by the owner; otherwise the call fails with `forbidden` (with `not_allowed` for one marked `optional`, see [An app it can do without](#an-app-it-can-do-without-since-29), and in [sample data](#sample-data-since-25)). The callee validates the input as for any caller. Calls nest at most 3 apps deep, and a cycle (an app reached twice on one path) is refused.
 - **`sample` (since 2.9):** `true` on the calls a sample replay makes, and absent on every other call. Only the host sets it. See [Removing sample data](#removing-sample-data-since-29).
 - **`caller`:** `{ kind, id }`, for example `{ kind: "agent", id: "claude-code" }`, `{ kind: "capability", id: "weekly-review" }`, `{ kind: "ui", id: "ui:running-log" }`. Use it for provenance (a `source` column), not for authorization: the host has already authorized the call. Another app's call has `kind` `"capability"` through ABI 2.x, beside the app names of 2.9, and `"app"` from ABI 3.0.
 - **`config`:** always present; empty when the manifest declares no config.
@@ -268,7 +268,7 @@ A host validates a new version, then promotes it. Hewn does this, in order:
 1. The manifest is valid.
 2. The code bundles, loads, and exports every declared operation.
 3. Every operation contract is compatible with the active version (see [Changing a published operation](#changing-a-published-operation)).
-4. Every operation in `requires.capabilities` exists.
+4. Every operation in `requires.apps` exists.
 5. Migrations are append-only and non-destructive.
 6. All test cases pass. Every widget's operation needs a case, and its output must be a view a template can draw, or (since 2.8) data that fills the widget's layout. Since 2.5: if there's `sample/calls.json`, it replays in order on a fresh database, every call without an error. In both (since Hewn 0.4.11), an operation not declared `destructive` that leaves a table with fewer rows (or drops it) and adds none to it fails (`set_place leaves nights with fewer rows and adds none: declare it destructive`).
 7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Since Hewn 0.5.0 the widgets below are filled from the sample data as it was before that page was drawn, so what the page writes as it opens (for example, that a refused read failed) doesn't change what they show. Changed card widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the app has a UI: the owner sees that sheet beside the UI's screenshot. A widget the app draws (since 2.8) is on that sheet too, in the frame it has on Home, when its manifest entry or its layout file changed; [what validation holds it to](#a-widget-the-app-draws-since-28) is with its rules.
@@ -286,7 +286,7 @@ Nothing in `requires` is usable until the owner grants it. Until every grant is 
 | --- | --- | --- |
 | `requires.hosts: ["api.example.com"]` | network access to that host (`config:NAME`: the host in that config value) | 2.0 (`config:` since 2.1) |
 | `requires.secrets: [{ name, description }]` | the secret, and gives its value (or signs in, see `connect`) | 2.0 (only connections, which arrived in 2.1, may declare them) |
-| `requires.capabilities: [{ id, operations: ["op@N"] }]` | each listed operation of the other app, one by one | 2.0 (`optional` since 2.9) |
+| `requires.apps: [{ id, operations: ["op@N"] }]` | each listed operation of the other app, one by one | 2.0 (`optional` since 2.9) |
 | `requires.model: { tier }` or `{ model }` | spending from the model budget | 2.2 |
 
 A new version that asks for more needs a fresh approval for the new items; what was approved before stays approved. Agents can't approve anything; they can only file a request (`apps_request_access`). Ask for as little as you can, and prefer other apps' read operations.
@@ -298,7 +298,7 @@ A new version that asks for more needs a fresh approval for the new items; what 
 Use another app's operations instead of keeping a copy of its data: a weekly review reads runs from the running log rather than keeping its own table.
 
 ```json
-"requires": { "capabilities": [{ "id": "running-log", "operations": ["list_runs@1"] }] }
+"requires": { "apps": [{ "id": "running-log", "operations": ["list_runs@1"] }] }
 ```
 
 ```ts
@@ -317,7 +317,7 @@ When the other app only adds something (a weekly review that also shows your rea
 
 ```json
 "abi": "2.9",
-"requires": { "capabilities": [{ "id": "reading-list", "operations": ["list_books@1"], "optional": true }] }
+"requires": { "apps": [{ "id": "reading-list", "operations": ["list_books@1"], "optional": true }] }
 ```
 
 - The app is ready without it, and a version that names it passes validation whether it is installed or not.
@@ -690,7 +690,7 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **Light and dark.** In Hewn's web client, the page can follow the owner's appearance. On System, that's the browser's `prefers-color-scheme`. When they pick Light or Dark, `session.js` sets `data-theme="light"` or `"dark"` and `color-scheme` on the page's `<html>` before any style loads (a sandboxed frame can't see the choice otherwise), changes them when they switch, and takes them off on System. The page follows if it links `ui.css`, which reads `data-theme`, or reads `data-theme` or `color-scheme` itself. For colours of your own, use `light-dark(<light>, <dark>)`: it follows `color-scheme`, which `ui.css` also sets for System (without `ui.css`, declare `:root { color-scheme: light dark }`). A plain `@media (prefers-color-scheme: dark)` follows only the browser's, as does a page opened on its own, outside the web client. A `data-theme` the page puts on its `<html>` itself stays: `session.js` neither replaces nor removes it, so a deliberately dark app stays dark.
 
-**Links.** A link to another site opens in a new tab. A link to one of Hewn's own pages (the web client: `/#/c/<id>` for an app's Info, `/#/activity` …) opens in the web client, in its tab or a new one as the link asks (`target="_blank"`, or a modifier key), signed in (since Hewn 0.4.12). It can open a page, never put words in the owner's box (`m`) or send anything (`send`): those are dropped.
+**Links.** A link to another site opens in a new tab. A link to one of Hewn's own pages (the web client: `/#/c/<id>` for an app's Info, `/#/new/apps/<id>` for an Official App's page, `/#/activity?app=<id>` for an app's activity …) opens in the web client, in its tab or a new one as the link asks (`target="_blank"`, or a modifier key), signed in (since Hewn 0.4.12). It can open a page, never put words in the owner's box (`m`) or send anything (`send`): those are dropped. Before 0.5.0 two of these were `/#/new/tools/<id>` and `/#/activity?capability=<id>`: those open the same pages until 0.6.0.
 
 **⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` off a Mac) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
 
@@ -699,12 +699,12 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 ```js
 const out = await hewn.call("record_run", { distanceKm: 5, durationSeconds: 1680 });
 if (out.error) showError(out.message);   // { error, message, details }
-else render(out.result);                 // { capabilityId, operation, result }
+else render(out.result);                 // { appId, operation, result }
 ```
 
 | Request | What |
 | --- | --- |
-| `POST api/invoke` `{ operation, input?, operationVersion? }` | Calls an operation. Without `operationVersion`, the highest version. `200` with `{ capabilityId, operation, result }` (plus `deprecated` when it is); `400` with `{ error, message, details }`; `409` when the app isn't ready. |
+| `POST api/invoke` `{ operation, input?, operationVersion? }` | Calls an operation. Without `operationVersion`, the highest version. `200` with `{ appId, operation, result }` (plus `deprecated` when it is; `capabilityId`, the same id under its name before 2.9, until 3.0); `400` with `{ error, message, details }`; `409` when the app isn't ready. |
 | `GET api/manifest` | The manifest, with readiness as `status`. |
 
 `hewn.manifest()` fetches the manifest, and `hewn.embedded` is `true` when the page is framed by the web client.
@@ -748,7 +748,7 @@ The UI acts for the owner, with authority limited to its own app (`caller` is `{
 
 A complete app, adapted from [`../seeds/running-log`](../seeds/running-log). It uses only ABI 2.0. Two more examples: [`reading-list`](../seeds/reading-list) (ABI 2.8: a widget the app draws, and a `destructive` operation) and [`habits`](../seeds/habits) (ABI 2.8: a widget the app draws, whose tick runs a write operation with `data-run`). For a card widget and its buttons, see [Views](#views).
 
-`capability.json`:
+`app.json`:
 
 ```json
 {

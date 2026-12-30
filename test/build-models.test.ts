@@ -225,7 +225,7 @@ describe("models for builds", () => {
     // The seed, as the capability this build creates.
     const write = (job: BuildJob) => {
       cpSync(SEED, job.workspace, { recursive: true });
-      const path = join(job.workspace, "capability.json");
+      const path = join(job.workspace, "app.json");
       writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId }));
     };
     use(recorder("fake", (job) => new Promise<void>((ok) => gates.push(() => (write(job), ok())))), { maxRunningBuilds: 1 });
@@ -523,7 +523,7 @@ describe("web: models for building", () => {
     const builder = recorder("claude", (job) => {
       if (pause !== undefined) throw Object.assign(new Error(pause), { paused: true });
       cpSync(SEED, job.workspace, { recursive: true });
-      const path = join(job.workspace, "capability.json");
+      const path = join(job.workspace, "app.json");
       writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId }));
     });
     platform = platformWith(t.home, () => builder);

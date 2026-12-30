@@ -19,9 +19,9 @@ describe("two quick changes to one tool at once", () => {
     // A tool with a widget that also declares a model tier (which its code doesn't call): every kind of quick change applies.
     dir = mkdtempSync(join(tmpdir(), "hewn-quick-"));
     cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     m.requires = { model: { tier: "light" } };
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(m));
     await installFrom(t.platform, dir);
     t.platform.approveGrants(USER, "widget-counter");
     t.platform.noteBlockedSite("widget-counter", "a.example.com");
@@ -134,8 +134,8 @@ describe("two quick changes to one tool at once", () => {
     try {
       cpSync(dir, plain, { recursive: true });
       // A second widget on the same operation: its test still runs once "count" is gone.
-      const pm = JSON.parse(readFileSync(join(plain, "capability.json"), "utf8"));
-      writeFileSync(join(plain, "capability.json"), JSON.stringify({ ...pm, id: "plain-counter", name: "Plain Counter", widgets: [...pm.widgets, { ...pm.widgets[0], name: "total", title: "Total" }] }));
+      const pm = JSON.parse(readFileSync(join(plain, "app.json"), "utf8"));
+      writeFileSync(join(plain, "app.json"), JSON.stringify({ ...pm, id: "plain-counter", name: "Plain Counter", widgets: [...pm.widgets, { ...pm.widgets[0], name: "total", title: "Total" }] }));
       const other = (await installFrom(t.platform, plain, "Plain Counter")).capabilityId;
       t.platform.approveGrants(USER, other);
       t.platform.placeWidget(USER, { id: other, widget: "count", size: "small" });

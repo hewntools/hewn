@@ -10,7 +10,7 @@ import { agentHand, byOwner } from "./hands.ts";
 import { deadlineOf } from "../deadline.ts";
 import { fuzz } from "../fuzz.ts";
 import { bytes, contentHash, encodeVersion, text, versionFiles } from "../files.ts";
-import { MANIFEST_FILE, manifestPath, normaliseManifest, OLD_MANIFEST_FILE, oldNamesNote } from "../manifest-names.ts";
+import { MANIFEST_FILE, manifestPath, normaliseManifest, OLD_MANIFEST_FILE, oldNamesNote, writtenManifest } from "../manifest-names.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, contractBreaks, isConnection, type JSONSchema, type OperationManifest, opKey, schemaErrors, secretFor, signInSecrets, sourceWords, stampSource, type ToolSource, validateManifest, widgetOf } from "../manifest.ts";
 import { type Layout, markupFromData, type OwnWidgetOutput, ownViews, readLayouts, tapsPast, viewErrors, widgetsBuildProblems } from "../widgets.ts";
 import { inspectRequest, type ModelHandler, structured } from "../models.ts";
@@ -162,6 +162,7 @@ export class Validation extends Domain {
     } catch (e) {
       return fail((e as Error).message);
     }
+    // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
     if (!file) return fail(`${MANIFEST_FILE} missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let manifest: CapabilityManifest;
     try {
@@ -277,7 +278,7 @@ export class Validation extends Domain {
     const hiddenCallee = (callee: string) => hidden(this.d.grants.answerFor(id, callee));
     const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offersTo(id, callee, op);
     const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
-    if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
+    if (badDeps.length) softFail("requires.apps references unavailable operations", badDeps);
     if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hiddenCallee(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
@@ -1141,7 +1142,9 @@ export class Validation extends Domain {
     const installed = installedFrom(build);
     try {
       this.registry.transaction(() => {
-        this.registry.insertVersion({ capabilityId: id, version: next, manifest, contentHash: code.hash, buildId: build.id, ownerOk });
+        // Stored as the app's files have it (either name, REMOVED IN 0.6.0 with manifest-names.ts), so a Hewn from before
+        // 0.5.0 reading the same database finds its callees; read in one shape (registry toVersion).
+        this.registry.insertVersion({ capabilityId: id, version: next, manifest: writtenManifest(files).manifest, contentHash: code.hash, buildId: build.id, ownerOk });
         this.registry.promote({ id, name: manifest.name, purpose: manifest.purpose, version: next });
         // Installed from a file (or updated from Official Tools): where it came from becomes the record every later
         // version is stamped from.
@@ -1323,7 +1326,7 @@ export class Validation extends Domain {
       const mock: CallHandler = async (call) => {
         const key = `${call.capabilityId}/${call.operation}`;
         if (!declared.some((d) => d.id === call.capabilityId && d.operations.includes(call.operation))) {
-          throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.capabilities`);
+          throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.apps`);
         }
         const answers = this.d.grants.answerFor(manifest.id, call.capabilityId);
         if (widget && this.registry.getCapability(answers)?.activeVersion) {

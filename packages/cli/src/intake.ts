@@ -234,7 +234,7 @@ export function summaryPrompt(req: IntakeRequest): string {
   const words = (v: unknown) => listOf(v).map(quoted).filter(Boolean);
   const hosts = words(needs.hosts);
   const model = needs.model && typeof needs.model === "object" ? needs.model : null;
-  // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts).
+  // requires.capabilities: the old name, and capability.json named as the manifest below (REMOVED IN 0.6.0, manifest-names.ts).
   const tools = listOf(needs.apps ?? needs.capabilities).filter((c) => quoted(c?.id)).map((c) => `${quoted(c.id)} (${words(c.operations).join(", ")})`);
   const secrets = words(listOf(needs.secrets).map((x) => x?.name));
   const asks = [
@@ -273,7 +273,7 @@ Left out or shortened (too long to include, or not text): ${cut.join(", ")}${b.c
 ` : ""}${b.files.some((f) => f.path === "package.json") ? `
 Its npm dependencies (package.json) aren't here: you read only its own code. If it depends on packages, say in a finding that their code wasn't read.
 ` : ""}
-Its files, capability.json (the manifest) first: each starts with a line "=== ${fence} <path>", every line of it is numbered, and the last file ends with "=== ${fence} end".
+Its files, ${b.files.some((f) => f.path === "capability.json") ? "capability.json" : "app.json"} (the manifest) first: each starts with a line "=== ${fence} <path>", every line of it is numbered, and the last file ends with "=== ${fence} end".
 ${[...said, ...b.files].map((f) => `=== ${fence} ${plain(f.path, 200)}\n${f.text}`).join("\n\n")}
 === ${fence} end
 `;
