@@ -576,6 +576,7 @@ export class Sharing extends Domain {
   private async shareFiles(capabilityId: string, version: number): Promise<Files> {
     const v = await this.loadVersion(capabilityId, version);
     // A shared file holds the app names (toAppNames): Hewn before 0.5.0 can't install it, as it can't run ABI 2.9.
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
     const files = toAppNames(v.files) ?? v.files;
     const { path, manifest } = writtenManifest(files);
     if (!manifest.source) return { ...files };

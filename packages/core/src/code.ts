@@ -11,6 +11,7 @@ import type { Files } from "./ports.ts";
  * moved over the same way, so the person sees their change in app.json, not a new file beside a removed one. REMOVED IN
  * 0.6.0 (manifest-names.ts).
  */
+// REMOVED IN 0.6.0: this function and its calls (manifest-names.ts).
 export function namedAsFiles(files: Files, base: Files | null): Files | null {
   if (!base) return base;
   try {

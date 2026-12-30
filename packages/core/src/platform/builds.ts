@@ -544,6 +544,7 @@ export class Builds extends Domain {
     let saturation: number | null = null;
     try {
       // app.json, or capability.json (its name before 0.5.0): a builder may write either.
+      // REMOVED IN 0.6.0: the OLD_MANIFEST_FILE fallback (manifest-names.ts).
       const m = JSON.parse(text((await file(MANIFEST_FILE).catch(() => undefined)) ?? (await file(OLD_MANIFEST_FILE))));
       if (Number.isInteger(m.hue) && m.hue >= 0 && m.hue <= 359) hue = m.hue;
       if (Number.isInteger(m.saturation) && m.saturation >= 0 && m.saturation <= MAX_SATURATION) saturation = m.saturation;
@@ -598,6 +599,7 @@ export class Builds extends Domain {
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
       // On the app names first (an app moves over by being changed: toAppNames), then changed as written.
+      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
       const files = toAppNames(base.files) ?? base.files;
       const { path, manifest } = writtenManifest(files);
       edit(manifest);
@@ -649,6 +651,7 @@ export class Builds extends Domain {
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
       // On the app names (toAppNames), as every change is.
+      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
       await this.workbench.open(buildId, { ...(toAppNames(base.files) ?? base.files), ...changes });
     } catch (e) {
       if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
@@ -1172,6 +1175,7 @@ export class Builds extends Domain {
     const cap = capabilityId ? this.registry.getCapability(capabilityId) : undefined;
     const live = cap?.activeVersion ? versionFiles((await this.loadVersion(cap.id, cap.activeVersion, { keep: false })).files) : {};
     // On the app names, as a change Hewn's builder makes opens (toAppNames): the client's change moves it over.
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
     const base = toAppNames(live) ?? live;
     const connection = cap?.activeVersion ? isConnection(this.activeManifest(cap.id)) : false;
     const exclude = capabilityId ?? "";
@@ -1333,6 +1337,7 @@ export class Builds extends Domain {
     // A change opens on the app names: an app moves over by being changed (toAppNames). A new app's files are its
     // builder's, an installed one's its source's, as they are.
     const opened = held ?? files;
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
     await this.workbench.open(b.id, { ...(b.kind === "create" ? opened : (toAppNames(opened) ?? opened)), ...readFiles });
     if (held) {
       this.carriedOn.set(b.id, "held");
@@ -2293,6 +2298,7 @@ export class Builds extends Domain {
         step("reading the code (usually under a minute)");
         const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
         // Against the base as the files are named (namedAsFiles): a change that moved the app to the app names changed only what it changed.
+        // REMOVED IN 0.6.0: namedAsFiles (code.ts).
         const changed = candidate.base ? changedPaths(namedAsFiles(candidate.files, candidate.base.files)!, candidate.files) : undefined;
         // What an agent handed over, and what it says it is (a build Hewn's builder made has no such words of an agent's).
         const submitted = build.builder === "submitted" ? { submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } } : {};
@@ -2843,6 +2849,7 @@ export class Builds extends Domain {
  */
 function manifestIn(files: Files): { path: string; manifest: Partial<CapabilityManifest> } {
   const path = manifestPath(files, "The app");
+  // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
   if (!path) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
   try {
     const m = JSON.parse(text(files[path]));
@@ -3443,6 +3450,7 @@ const READ_BRIEF =
   "**Read `BRIEF.md` in your workspace, all of it, before you write anything** (in parts, if your reader cuts it short): it is the implementation contract, how to build for Hewn. This file is the request.";
 const READ_BRIEF_NOW = "Now read `BRIEF.md`, all of it, before you write anything.";
 /** BUILDER.md's line on the workspace's manifest: app.json, never a second one under its old name (manifest-names.ts). */
+// REMOVED IN 0.6.0: "never write a capability.json beside it" (manifest-names.ts).
 const MANIFEST_NOTE = "The manifest in this workspace is `app.json`: change that one, and never write a `capability.json` beside it (its name before Hewn 0.5.0): a workspace with both fails.";
 
 /**

@@ -135,6 +135,7 @@ export const copyBuilder = (from: string): CapabilityBuilder => ({
   name: `copy:${from}`,
   build: async (job) => {
     // app.json, or capability.json (its name before 0.5.0); both is refused, saying so.
+    // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
     if (!manifestPath((p) => existsSync(join(from, p)), from)) throw Object.assign(new Error(`${from} has no ${MANIFEST_FILE} (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`), { unavailable: true });
     // Keep BUILDER.md and BRIEF.md; replace everything else with the source.
     for (const e of readdirSync(job.workspace)) if (e !== "BUILDER.md" && e !== "BRIEF.md") rmSync(join(job.workspace, e), { recursive: true, force: true });

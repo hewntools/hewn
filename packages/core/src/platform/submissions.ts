@@ -315,6 +315,7 @@ export class Submissions extends Domain {
   /** A new tool's id, from its app.json (or capability.json, its name before 0.5.0): one that names a tool already here is a change, not a new tool. */
   private newToolId(files: Files): string {
     const file = manifestPath(files, "The app");
+    // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
     if (!file) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let id: unknown;
     try {

@@ -840,6 +840,7 @@ export const BLOCKED_SITES_KEPT = 20;
 /** The grants for another tool's operations that a manifest marks optional (ABI 2.9): it is ready without them. */
 export function optionalGrants(manifest: CapabilityManifest): Set<string> {
   // Either name: a manifest as written reaches these too (requiredApps, manifest-names.ts).
+  // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
   const grants = (optional: boolean) => requiredApps(manifest).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
   // One also declared without "optional" is needed.
   const needed = new Set(grants(false));
@@ -865,6 +866,7 @@ export function wantedGrants(manifest: CapabilityManifest): string[] {
     // An optional secret (ABI 2.9) is never asked for: the owner adds it when they choose.
     ...(req.secrets ?? []).filter((s) => !s.optional).map((s) => `secret:${s.name}`),
     ...(req.hosts ?? []).map((h) => `host:${h}`),
+    // REMOVED IN 0.6.0: requiredApps: requires.apps alone, then (manifest-names.ts).
     ...requiredApps(manifest).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
     ...(req.model ? [modelGrant(req.model)] : []),
   ];

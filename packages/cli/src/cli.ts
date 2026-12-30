@@ -705,6 +705,7 @@ async function main() {
       // A directory's manifest names a deleted tool's id: how to bring it back, or to install this one beside it.
       // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
+      // REMOVED IN 0.6.0: the manifest by the name it has (manifest-names.ts).
       if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its ${file ?? MANIFEST_FILE})`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).
