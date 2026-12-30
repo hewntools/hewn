@@ -552,7 +552,7 @@ App A must not receive direct database or filesystem access to App B.
 
 A **Connection** (since 2.1) is written like an App (the same manifest, ABI and checks). It wraps one external service (GitHub, Notion, a self-hosted server)
 and exposes that service's API as generic operations. It is not a new entity: it has operations,
-grants, versions and rollback like any App.
+grants, versions and rollback like an App.
 
 - **Only connections hold credentials.** Apps reach a credentialed service only
   through a connection's operations, under the usual per-operation grants. What may be done is
