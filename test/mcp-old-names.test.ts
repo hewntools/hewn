@@ -4,7 +4,9 @@
 // goes in 0.6.0, the list showing only the new names unless its switch says both, and the new names in the new words.
 // REMOVED IN 0.6.0, with spec/src/agents-old.ts.
 import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Validator } from "@cfworker/json-schema";
@@ -15,7 +17,33 @@ import { AGENT_TOOLS, SCOPES } from "@hewntools/spec/agents.ts";
 import { OLD_AGENT_TOOL_NAMES, OLD_AGENT_TOOLS, OLD_TOOL_NOTE_FIELD, oldToolNote } from "@hewntools/spec/agents-old.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
+import { editJson, FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
+
+/**
+ * widget-counter as "Own Words": an app whose own input field is named capabilityId and whose output and thrown error
+ * carry a grant's words. What it says is its own, and no tool's words are put on it.
+ */
+function ownWords(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-own-words-"));
+  cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
+  const obj = { type: "object", required: ["capabilityId"], additionalProperties: false, properties: { capabilityId: { type: "string" } } };
+  editJson(join(dir, "capability.json"), (m) => {
+    m.id = "own-words";
+    m.name = "Own Words";
+    m.operations.push({ name: "lookup", description: "Look one up", version: 1, sideEffect: "read", inputSchema: obj, outputSchema: { type: "object" } });
+  });
+  editJson(join(dir, "tests", "cases.json"), (cases) => {
+    cases.push({ name: "lookup", operation: "lookup", input: { capabilityId: "a" }, expect: { capabilityId: "a", grant: "capability:running-log/record_run@1" } });
+  });
+  const index = join(dir, "src", "index.ts");
+  const lookup = `  "lookup@1": (input: { capabilityId: string }) => {
+    if (input.capabilityId === "fail") throw new Error("no capabilityId fail: it needs capability:running-log/record_run@1");
+    return { capabilityId: input.capabilityId, grant: "capability:running-log/record_run@1" };
+  },
+`;
+  writeFileSync(index, readFileSync(index, "utf8").replace("export const operations = {\n", `export const operations = {\n${lookup}`));
+  return dir;
+}
 
 const OLD = Object.keys(OLD_AGENT_TOOL_NAMES);
 
@@ -60,10 +88,12 @@ describe("old names over MCP", () => {
     return client;
   };
 
+  const own = ownWords();
   before(async () => {
     await installSeed(t.platform);
     await installFrom(t.platform, join(FIXTURES, "run-feeder"));
     await installFrom(t.platform, join(FIXTURES, "widget-counter"));
+    await installFrom(t.platform, own);
     server = await serve(t.platform, t.home);
     c = await connect();
   });
@@ -71,6 +101,7 @@ describe("old names over MCP", () => {
     await c.close();
     await new Promise((r) => server.close(r));
     t.cleanup();
+    rmSync(own, { recursive: true, force: true });
   });
 
   test("tools/list shows the apps_* names and no old one", async () => {
@@ -101,7 +132,7 @@ describe("old names over MCP", () => {
     };
 
     const list = await call("capabilities_list", {});
-    assert.deepEqual(list.capabilities.map((x: { id: string }) => x.id).sort(), ["run-feeder", "running-log", "widget-counter"]);
+    assert.deepEqual(list.capabilities.map((x: { id: string }) => x.id).sort(), ["own-words", "run-feeder", "running-log", "widget-counter"]);
     assert.ok(!("apps" in list));
     const got = await call("capabilities_get", { capabilityId: "run-feeder" });
     assert.deepEqual(got.requires.capabilities, [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }]);
@@ -115,6 +146,8 @@ describe("old names over MCP", () => {
 
     const pack = await call("capabilities_pack", { kind: "modify", capabilityId: "running-log" });
     assert.equal(pack.capabilityId, "running-log");
+    assert.match(pack.next, /capabilities_check with capabilityId .* capabilities_submit with capabilityId/, pack.next);
+    assert.doesNotMatch(pack.next, /apps_|appId/, "the next step in the old words");
     const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     await call("capabilities_check", { files, capabilityId: "running-log", screenshots: false });
     const submitted = await call("capabilities_submit", { files, capabilityId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
@@ -145,6 +178,14 @@ describe("old names over MCP", () => {
     const err = JSON.parse(r.content[0].text);
     assert.equal(err.error, "not_found");
     assert.equal(err[OLD_TOOL_NOTE_FIELD], oldToolNote("capabilities_get"));
+    // appId is the new tool's word: refused, never ignored (a pack given it would treat the files as a new app).
+    for (const name of ["capabilities_get", "capabilities_pack"]) {
+      const given: any = await c.callTool({ name, arguments: { appId: "running-log", ...(name === "capabilities_pack" ? { kind: "modify" } : {}) } });
+      assert.equal(given.isError, true, name);
+      const e = JSON.parse(given.content[0].text);
+      assert.equal(e.message, `${name} takes capabilityId: appId belongs to ${OLD_AGENT_TOOL_NAMES[name]}`);
+      assert.equal(e[OLD_TOOL_NOTE_FIELD], oldToolNote(name));
+    }
     const reader = await connect(["discover"]);
     try {
       const refused: any = await reader.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "get_summary" } });
@@ -217,12 +258,41 @@ describe("old names over MCP", () => {
     assert.match(parse(both).message, /appId and capabilityId name different apps/);
     const same = await c.callTool({ name: "schedules_list", arguments: { appId: "running-log", capabilityId: "running-log" } });
     assert.ok(!same.isError);
+    for (const [name, args] of [
+      ["widgets_show", { widget: "count" }],
+      ["schedules_propose", { operation: "get_summary", cadence: "daily 08:00" }],
+    ] as const) {
+      const two: any = await c.callTool({ name, arguments: { appId: "widget-counter", capabilityId: "running-log", ...args } });
+      assert.equal(two.isError, true, name);
+      assert.match(parse(two).message, /appId and capabilityId name different apps: send appId alone/, name);
+    }
     for (const id of [{ appId: "widget-counter" }, { capabilityId: "widget-counter" }]) {
       const shown: any = await c.callTool({ name: "widgets_show", arguments: { ...id, widget: "count" } });
       assert.ok(!shown.isError, shown.content[0].text);
       assert.equal(shown.structuredContent.appId, "widget-counter");
       assert.equal(shown.structuredContent.capabilityId, "widget-counter");
     }
+  });
+
+  test("an app's own words are never put in a tool's: its input, its output, its errors, a schedule's input", async () => {
+    const parse = (r: any) => JSON.parse(r.content[0].text);
+    const grant = "capability:running-log/record_run@1";
+    const invoke = (input: Record<string, unknown>) => c.callTool({ name: "apps_invoke", arguments: { appId: "own-words", operation: "lookup", input } });
+    const ran = parse(await invoke({ capabilityId: grant }));
+    assert.deepEqual(ran.result, { capabilityId: grant, grant }, "the output as the app gave it");
+    const missing: any = await invoke({});
+    assert.equal(missing.isError, true);
+    const m = parse(missing);
+    assert.equal(m.error, "invalid_input");
+    assert.match(m.message, /\(missing capabilityId\)$/, "the app's own field, by its own name");
+    assert.ok(JSON.stringify(m.details).includes('"capabilityId\\"'), JSON.stringify(m.details));
+    const failed = parse(await invoke({ capabilityId: "fail" }));
+    assert.equal(failed.error, "operation_failed");
+    assert.match(failed.message, /no capabilityId fail: it needs capability:running-log\/record_run@1/, failed.message);
+    const proposed = parse(await c.callTool({ name: "schedules_propose", arguments: { appId: "own-words", operation: "lookup", input: { capabilityId: grant }, cadence: "daily 09:00" } }));
+    assert.deepEqual(proposed.input, { capabilityId: grant }, JSON.stringify(proposed));
+    const listed = parse(await c.callTool({ name: "schedules_list", arguments: { appId: "own-words" } }));
+    assert.ok(listed.some((x: { input?: unknown }) => JSON.stringify(x.input) === JSON.stringify({ capabilityId: grant })), JSON.stringify(listed));
   });
 
   test("the switch lists both: each old name after its new one, in the old words", async () => {

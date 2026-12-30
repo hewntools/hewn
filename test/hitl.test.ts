@@ -13,6 +13,10 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { suggestionProblem } from "@hewntools/core/bundle.ts";
+import { createMcpServer } from "@hewntools/host-workerd/mcp.ts";
 import { confirmWords, contractBreaks, validateManifest } from "@hewntools/core/manifest.ts";
 import { editJson, FIXTURES, installFrom, serve, setup } from "./helpers.ts";
 
@@ -208,6 +212,36 @@ describe("hitl: only the owner's own start runs it at once", () => {
     clear();
   });
 
+  test("over MCP, an old tool name holds a HITL call exactly as its new one: capabilities_invoke (until 0.6.0) and apps_invoke", async () => {
+    clear();
+    const at = await count();
+    const server = createMcpServer(t.platform, () => t.claude, () => {});
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "agent", version: "0" });
+    await server.connect(b);
+    await client.connect(a);
+    try {
+      const held = async (name: string, args: Record<string, unknown>) => {
+        const r: any = await client.callTool({ name, arguments: { ...args, operation: "post", input: { title: name } } });
+        assert.equal(r.isError, true, name);
+        const err = JSON.parse(r.content[0].text);
+        assert.equal(err.error, "awaiting_confirmation", name);
+        assert.match(err.message, /acting in the owner's name \(HITL\)/, name);
+        return err;
+      };
+      const now = await held("apps_invoke", { appId: "poster" });
+      assert.match(now.message, /read apps_logs \(appId "poster", confirmationId/);
+      const old = await held("capabilities_invoke", { capabilityId: "poster" });
+      assert.match(old.message, /read capabilities_logs \(capabilityId "poster", confirmationId/, "an old name reads its own words");
+      assert.match(old.toolRenamed, /capabilities_invoke is removed in Hewn 0\.6\.0/);
+      assert.equal(await count(), at, "neither ran");
+      assert.deepEqual(waiting().map((c) => [c.agentId, c.capabilityId, c.operation, c.hitl]), [[t.claude.id, "poster", "post@1", true], [t.claude.id, "poster", "post@1", true]], "each waits for the owner the same way");
+    } finally {
+      await client.close();
+      clear();
+    }
+  });
+
   test("input that can't run fails at once, before the owner is asked: no sheet for a call a yes can't run", async () => {
     const at = await count();
     const before = waiting().length;
@@ -218,6 +252,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
   });
 
   test("a schedule can't run a hitl, and a hitl its operation reaches waits", async () => {
+    const m = { operations: [{ name: "post", version: 1, sideEffect: "write", hitl: true }] } as Parameters<typeof suggestionProblem>[1];
+    assert.equal(suggestionProblem({ operation: "post", cadence: "daily 09:00", reason: "r" }, m), "post acts in the owner's name (HITL): only read and write operations can be scheduled");
     assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /HITL/));
     assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /HITL/));
     const s = t.platform.createSchedule(USER, { capabilityId: "relay", operation: "write_post", input: { title: "scheduled" }, cadence: "daily 09:00" });

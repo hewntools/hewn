@@ -408,7 +408,7 @@ export class Widgets extends Domain {
     const op = this.activeManifest(entry.id).operations.find((o) => o.name === name && o.version === Number(v));
     if (!op) throw new PlatformError("not_found", `${entry.id} has no ${button.operation}`);
     // A hitl operation runs at once only when the owner starts it (Run, the CLI, the page of the tool): never from a widget.
-    if (actsInOwnersName(this.activeManifest(entry.id), op)) throw new PlatformError("forbidden", `${button.operation} acts in the owner's name (hitl): open ${entry.title ?? entry.widget} to run it`);
+    if (actsInOwnersName(this.activeManifest(entry.id), op)) throw new PlatformError("forbidden", `${button.operation} acts in the owner's name (HITL): open ${entry.title ?? entry.widget} to run it`);
     if (op.sideEffect === "destructive" && !confirmed) return { confirm: true };
     await this.platform.invoke(owner, { capabilityId: entry.id, operation: name, operationVersion: Number(v), input: button.input ?? {} });
     return this.refreshHomeWidget(owner, key);

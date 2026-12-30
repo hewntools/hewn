@@ -183,12 +183,14 @@ function withAppId<T>(r: T, keep = false): T {
 const GRANT_WORDS = /grants$|^(userAction|instructions|log|message)$/i;
 /** capability:<id>/<op> as an agent reads it: app:<id>/<op>. */
 const appGrant = (s: string) => s.replace(/\bcapability:(?=[\w.-]+\/)/g, "app:");
+/** The person's or the app's own data in a result: an operation's output, and the input a schedule runs with. */
+const OWN_DATA = new Set(["result", "input"]);
 /**
  * A result (or a refusal's details) with every grant in an agent's words, however deep: a readiness, a build's review
- * (asks, changes, allow), a log line. Never inside an operation's own output (`result`): that is the app's data.
+ * (asks, changes, allow), a log line. Never inside the person's or the app's own data (OWN_DATA).
  */
 function appGrantWords<T>(v: T, key?: string): T {
-  if (key === "result") return v;
+  if (key !== undefined && OWN_DATA.has(key)) return v;
   if (typeof v === "string") return (key && GRANT_WORDS.test(key) ? appGrant(v) : v) as T;
   if (Array.isArray(v)) return v.map((x) => appGrantWords(x, key)) as T;
   if (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, appGrantWords(x, k)])) as T;
@@ -228,6 +230,14 @@ function agentResult(tool: string, r: any): any {
   return appGrantWords(out);
 }
 
+/**
+ * The refusals whose message and details carry what an app wrote or asks for (its thrown error, its own input's fields
+ * and output): they are never put in other words, since a field of the app's may well be named capabilityId.
+ */
+const APPS_OWN_WORDS = new Set(["operation_failed", "invalid_input", "invalid_output"]);
+/** Whether a refusal is Hewn's own words, about the call, which an agent reads in its tool's words. */
+const hewnRefusal = (e: PlatformError) => !(e instanceof AgentRefusal) && !APPS_OWN_WORDS.has(e.code);
+
 /** A refusal in an agent's words: the platform's message names the id and the grants in the platform's words. */
 const agentMessage = (tool: string, message: string) => (inAppWords(tool) ? appGrant(tool.startsWith("apps_") ? message.replace(/\bcapabilityId\b/g, "appId") : message) : message);
 
@@ -238,8 +248,22 @@ const agentMessage = (tool: string, message: string) => (inAppWords(tool) ? appG
 /** An old name's result in the old words, where the platform hands out the new ones too (a manifest's). */
 function oldResult(tool: string, r: any): any {
   if (tool === "apps_get") return manifestWords(r, "old");
+  if (tool === "apps_pack" && r && typeof r.next === "string") return { ...r, next: oldWords(r.next) };
   if (tool === "apps_list") return { ...r, capabilities: r.capabilities.map((x: unknown) => manifestWords(x, "old")), connections: r.connections.map((x: unknown) => manifestWords(x, "old")) };
   return r;
+}
+
+/** Hewn's own words, in a pack's next step or a refusal, as an old name says them: capabilities_*, capabilityId. */
+const NEW_NAMES = new RegExp(`\\b(${Object.values(OLD_AGENT_TOOL_NAMES).join("|")})\\b`, "g");
+function oldWords(s: string): string {
+  const back = Object.fromEntries(Object.entries(OLD_AGENT_TOOL_NAMES).map(([o, n]) => [n, o]));
+  return s.replace(NEW_NAMES, (n) => back[n] ?? n).replace(/\bappId\b/g, "capabilityId");
+}
+
+/** An old name's arguments: capabilityId, as before. appId is the new tool's word, so it is refused, never ignored. */
+function oldArgs(old: string, a: Record<string, any>): Record<string, any> {
+  if (a.appId !== undefined) throw new AgentRefusal("invalid_request", `${old} takes capabilityId: appId belongs to ${OLD_AGENT_TOOL_NAMES[old]}`);
+  return a;
 }
 
 /** Whether tools/list shows the old names too. The owner's switch: by default only the apps_* names are listed. */
@@ -429,9 +453,9 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
           ? undefined
           : (message: string) =>
               void extra
-                .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message } })
+                .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message: !renamed && inAppWords(tool.name) ? appGrant(message) : message } })
                 .catch(() => {});
-      const raw = await tool.handler(renamed ? args : platformArgs(tool.name, args), { progress, signal: extra.signal });
+      const raw = await tool.handler(renamed ? oldArgs(name, args) : platformArgs(tool.name, args), { progress, signal: extra.signal });
       let result = renamed ? oldResult(tool.name, raw) : agentResult(tool.name, raw);
       if (tool.format) return renamed ? withOldNote(tool.format(result), name) : tool.format(result);
       if (renamed && result && typeof result === "object" && !Array.isArray(result)) result = { ...result, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) };
@@ -440,7 +464,11 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
     } catch (e) {
       const err =
         e instanceof PlatformError
-          ? { error: e.code, message: tool && !renamed && !(e instanceof AgentRefusal) ? agentMessage(tool.name, e.message) : e.message, details: tool && !renamed && inAppWords(tool.name) ? appGrantWords(e.details) : e.details }
+          ? {
+              error: e.code,
+              message: !tool || !hewnRefusal(e) ? e.message : renamed ? oldWords(e.message) : agentMessage(tool.name, e.message),
+              details: tool && !renamed && hewnRefusal(e) && inAppWords(tool.name) ? appGrantWords(e.details) : e.details,
+            }
           : { error: "internal", message: (e as Error).message };
       log(`  -> ${err.error}: ${err.message}`);
       return { isError: true, content: [{ type: "text", text: JSON.stringify(renamed ? { ...err, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) } : err, null, 2) }] };
