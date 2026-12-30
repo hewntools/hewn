@@ -12,7 +12,7 @@ import { keySheet, PROVIDERS } from "./models.js";
 export { addressSheet, backupFolderSheet, modelKeySheet, passkeySheet };
 
 /**
- * The public address: set from a terminal on the machine (only a terminal can), so the sheet shows the command; once
+ * The public address: set from a terminal on the machine (only possible from a terminal), so the sheet shows the command; once
  * set, the DNS record and the reverse proxy to finish it. `remote` is /remote.
  */
 function addressSheet(remote) {
@@ -30,7 +30,7 @@ function addressSheet(remote) {
             h("div", { class: "small" }, "3. Sign in on your phone or laptop with a link from the server, then add a passkey there:"),
             commandBlock(`${CLI} open --print`),
           ]
-        : [h("div", { class: "small" }, "Give Hewn an address you own, on the machine it runs on (only a terminal can):"), commandBlock(`${CLI} url https://hewn.example.com`), h("div", { class: "small faint" }, "It then prints the DNS record and the reverse proxy setup.")],
+        : [h("div", { class: "small" }, "Give Hewn an address you own, on the machine it runs on (only possible from a terminal):"), commandBlock(`${CLI} url https://hewn.example.com`), h("div", { class: "small faint" }, "It then prints the DNS record and the reverse proxy setup.")],
       sheetActions(h("button", { class: "primary", onclick: () => close() }, "Done")),
     ],
   });

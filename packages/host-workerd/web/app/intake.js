@@ -856,12 +856,12 @@ function modelChip() {
     return ctx;
   };
   const labelOf = (cat, id) => cat?.models.find((m) => m.id === (id ?? "default"))?.label ?? id ?? "Default";
-  // "Claude Code with Fable" and "at high effort": who builds, on what, how hard, as Settings › AI says it.
+  // "Claude Code - Fable" and "at high effort": who builds, on what, how hard, as Settings › AI says it.
   const paint = () => {
     const m = jobModelOf(ctx.s, "builder");
     const model = m.model ? labelOf(ctx.bCat, m.model) : null;
     // Hosted builds on one builder: its name goes without saying.
-    name.textContent = ctx.s.builder !== "remote" ? `${builderLabel(ctx.s.builder)} with ${model ?? "the default model"}` : (model ?? "Default model");
+    name.textContent = ctx.s.builder !== "remote" ? `${builderLabel(ctx.s.builder)} - ${model ?? "Default"}` : (model ?? "Default model");
     effortEl.textContent = m.effort ? `at ${m.effort} effort` : "";
   };
   load().then(paint).catch(() => (chip.hidden = true));

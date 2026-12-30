@@ -607,10 +607,10 @@ async function confirmationSheet(c) {
         // What ran: the call allowed, or the agent's call it was in, when the run didn't reach it.
         const ran = r.ran.call && (r.ran.call.capabilityId !== c.capabilityId || r.ran.call.operation !== c.operation) ? r.ran.call : null;
         const ranCap = ran ? (all.get(ran.capabilityId) ?? { id: ran.capabilityId, name: ran.capabilityId }) : cap;
-        toast([opWords((ran?.operation ?? c.operation).split("@")[0]), " in ", capRef(ranCap, ran?.capabilityId ?? c.capabilityId), " ran"]);
+        toast([opWords((ran?.operation ?? c.operation).split("@")[0]), " in ", capRef(ranCap, ran?.capabilityId ?? c.capabilityId), " is done"]);
       }
     } else {
-      // The call named as the "ran" toast names it: "Claude Code may run Increment in ◎ Hitl Counter now".
+      // The call named as the "is done" toast names it: "Claude Code may run Increment in ◎ Hitl Counter now".
       const call = [opWords(op), " in ", capRef(cap, c.capabilityId)];
       toast(approve ? (asker ? [`${who} may run `, ...call, " now"] : [...call, " runs now"]) : ["Stopped ", ...call]);
     }
