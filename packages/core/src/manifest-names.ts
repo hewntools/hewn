@@ -176,8 +176,22 @@ function jsonTokens(src: string): { keys: Map<string, [number, number]>; values:
  * REMOVED IN 0.6.0, when 0.6.0's upgrade step moves what is left.
  */
 export function toAppNames(files: Record<string, Uint8Array>): Record<string, Uint8Array> | null {
+  return renamed(files, "app");
+}
+
+/**
+ * The inverse of toAppNames, for showing only: files on the app names as a manifest under the names from before 0.5.0
+ * would have them, so a change handed over on the old names is compared with a base on the new in one shape
+ * (namedAsFiles). Null when there's nothing to rename. REMOVED IN 0.6.0.
+ */
+export function toOldNames(files: Record<string, Uint8Array>): Record<string, Uint8Array> | null {
+  return renamed(files, "old");
+}
+
+function renamed(files: Record<string, Uint8Array>, to: "app" | "old"): Record<string, Uint8Array> | null {
   const path = manifestPath(files);
   if (!path) return null;
+  const [file, fromKey, toKey, fromKind, toKind] = to === "app" ? [MANIFEST_FILE, "capabilities", "apps", "capability", "app"] : [OLD_MANIFEST_FILE, "apps", "capabilities", "app", "capability"];
   let src = decoder.decode(files[path]);
   let m: AppManifest | undefined;
   try {
@@ -190,13 +204,29 @@ export function toAppNames(files: Record<string, Uint8Array>): Record<string, Ui
     const { keys, values } = jsonTokens(src);
     // From the end, so a replacement doesn't move the others.
     const edits: [number, number, string][] = [];
-    const req = m.requires;
-    if (req && typeof req === "object" && "capabilities" in req && !("apps" in req) && keys.has("requires.capabilities")) edits.push([...keys.get("requires.capabilities")!, '"apps"']);
-    if (m.kind === "capability" && values.has("kind")) edits.push([...values.get("kind")!, '"app"']);
-    for (const [from, to, by] of edits.sort((a, b) => b[0] - a[0])) src = src.slice(0, from) + by + src.slice(to);
+    const req = m.requires as Record<string, unknown> | undefined;
+    if (req && typeof req === "object" && fromKey in req && !(toKey in req) && keys.has(`requires.${fromKey}`)) edits.push([...keys.get(`requires.${fromKey}`)!, `"${toKey}"`]);
+    if (m.kind === fromKind && values.has("kind")) edits.push([...values.get("kind")!, `"${toKind}"`]);
+    for (const [from, end, by] of edits.sort((a, b) => b[0] - a[0])) src = src.slice(0, from) + by + src.slice(end);
     changed = edits.length > 0;
   }
-  if (path === MANIFEST_FILE && !changed) return null;
+  if (path === file && !changed) return null;
   const { [path]: _, ...rest } = files;
-  return { ...rest, [MANIFEST_FILE]: changed ? new TextEncoder().encode(src) : files[path] };
+  return { ...rest, [file]: changed ? new TextEncoder().encode(src) : files[path] };
+}
+
+/**
+ * A retry's workspace, carried on from the failed build's (Workbench.carryOver), on the app names: toAppNames, and
+ * without the files Hewn writes for builders that the retry writes afresh, so no rule the owner since changed, and no
+ * file under its name before 0.5.0 (OTHER_TOOLS.md, owner-instructions/every-tool.md), is left beside the new ones. A
+ * workspace with both manifests is carried as it is, the rest of its work kept: its builder is told to keep one
+ * (BOTH_FILES). REMOVED IN 0.6.0 for the names; the rule files stay dropped.
+ */
+export function carriedOnAppNames(files: Record<string, Uint8Array>): Record<string, Uint8Array> {
+  const kept = Object.fromEntries(Object.entries(files).filter(([path]) => path !== "OTHER_TOOLS.md" && !path.startsWith("owner-instructions/")));
+  try {
+    return toAppNames(kept) ?? kept;
+  } catch {
+    return kept;
+  }
 }

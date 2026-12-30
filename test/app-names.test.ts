@@ -49,6 +49,7 @@ describe("the manifest's names", () => {
     assert.deepEqual(read.requires, { hosts: ["a.example"], apps: calls });
     assert.equal(normaliseManifest(manifest({ kind: "capability" })).kind, "capability", "kind as written: what's handed out has it as the app has it");
     assert.equal(normaliseManifest(manifest({ kind: "app" })).kind, "app");
+    assert.equal(normaliseManifest(manifest({ kind: "connection" })).kind, "connection");
     assert.ok("capabilities" in old.requires!, "the manifest as written is left as it was");
     const now = manifest({ requires: { apps: calls } });
     assert.equal(normaliseManifest(now), now);

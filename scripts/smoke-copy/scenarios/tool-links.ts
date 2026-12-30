@@ -3,11 +3,10 @@
 // the session cookie back: the tool's frame counts as another site) and then landed on Home. Now the web client opens
 // it, in its tab or a new one as the link asks, signed in, and never writes or sends in the owner's box. What the owner
 // would try: a tool with such links, each one clicked. (A small tool with the links is installed on the copy.)
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { Scenario } from "../scenario.ts";
 
 const ID = "smoke-links";
@@ -20,8 +19,7 @@ export default {
       const dir = mkdtempSync(join(tmpdir(), "hewn-smoke-links-"));
       try {
         cpSync(fileURLToPath(new URL("../../../test/fixtures/ui-counter", import.meta.url)), dir, { recursive: true });
-        // app.json, or capability.json (its name before 0.5.0, as the fixture keeps it).
-        const manifest = join(dir, manifestPath((p) => existsSync(join(dir, p)))!);
+        const manifest = join(dir, "app.json");
         writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), id: ID, name: "Smoke Links" }, null, 2));
         writeFileSync(
           join(dir, "ui", "index.html"),

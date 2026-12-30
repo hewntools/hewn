@@ -4,7 +4,6 @@
 // A counter with a destructive reset is installed on the copy for it, and archived afterwards.
 import { resolve } from "node:path";
 import { readTree } from "@hewntools/cli/workbench.ts";
-import { manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { Agent } from "../client.ts";
 import type { Scenario } from "../scenario.ts";
 
@@ -21,12 +20,10 @@ export const operations = {
 /** The fixture's files as the admin install takes them (path → base64), with a destructive reset that takes a value. */
 function files(): Record<string, string> {
   const tree = readTree(FIXTURE);
-  // app.json, or capability.json (its name before 0.5.0): written back under the same name.
-  const file = manifestPath(tree)!;
-  const m = JSON.parse(Buffer.from(tree[file]).toString("utf8"));
+  const m = JSON.parse(Buffer.from(tree["app.json"]).toString("utf8"));
   Object.assign(m, { id: ID, name: "Smoke Set Counter" });
   m.operations.push({ name: "reset", description: "Set the count", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
-  tree[file] = new TextEncoder().encode(JSON.stringify(m, null, 2));
+  tree["app.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
   tree["src/index.ts"] = new TextEncoder().encode(CODE);
   return Object.fromEntries(Object.entries(tree).map(([p, b]) => [p, Buffer.from(b).toString("base64")]));
 }
