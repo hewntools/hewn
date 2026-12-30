@@ -25,7 +25,7 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
     // A deleted app's operation (`missing`) keeps its own verb, as it asks once that app is back; "Use" is for one Hewn can't tell.
     const verb = i.sideEffect === "read" ? "Read" : i.sideEffect === "destructive" ? "Change" : i.sideEffect === "missing" ? "Use" : "Write to";
     // `refOf`: how the app is named when it isn't installed ("Telegram connection", #653).
-    return h("span", { class: "row tight wrap" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
+    return h("span", { class: "row tight wrap grant-ref" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
   if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
