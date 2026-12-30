@@ -83,7 +83,7 @@ hewn data limit 250             every app's limit, in MB
 hewn data limit <id> 1000       one app's own (default: back to every app's)
 ```
 
-In the settings API (`PUT /api/settings`), the limits are `appDataLimitMB` and `appDataLimitsMB` (`{ "plant-log": 1000 }`). Their old names, `toolDataLimitMB` and `toolDataLimitsMB`, work too until 0.6.0. A change that gives one limit under both names, with different values, takes the one that differs from the limit as it is. If neither is the limit as it is, the change is refused. A `platform.json` that holds both, with different values, is read by the old name (only a Hewn before 0.5.0 writes it after 0.5.0 has), and `hewn doctor` says which line to delete.
+In the settings API (`PUT /api/settings`), the limits are `appDataLimitMB` and `appDataLimitsMB` (`{ "plant-log": 1000 }`). Their old names, `toolDataLimitMB` and `toolDataLimitsMB`, work too until 0.6.0. A change that gives one limit under both names, with different values, is refused: send the new name alone.
 
 When the disk with the Hewn home is nearly full (less than 1 GB free, or a tenth of a small disk), no app can add data: a call that would fails with "Plant Log can't save more: the disk with Hewn's data has less than 1 GB free." Reading still works, and Hewn keeps running. Free some space and apps can save again within seconds.
 
