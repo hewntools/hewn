@@ -132,7 +132,7 @@ describe("the owner's stored keys", () => {
   };
   const fixture = (name: string) => resolve(import.meta.dirname, "fixtures", name);
   /** A fixture's files as a new tool under another id and name. */
-  const renamed = (name: string, id: string, title: string) => entriesOf(fixture(name)).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace(`"${name}"`, `"${id}"`).replace(/"name": "[^"]*"/, `"name": "${title}"`) } : f));
+  const renamed = (name: string, id: string, title: string) => entriesOf(fixture(name)).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace(`"${name}"`, `"${id}"`).replace(/"name": "[^"]*"/, `"name": "${title}"`) } : f));
   /** A version of the tool the agent wrote: its submission, allowed by the owner. */
   const agentsVersion = async (capabilityId: string, dir = SEED) => {
     const held = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: [...entriesOf(dir), { path: "tests/notes.txt", content: "a note\n" }], capabilityId, request: "a note" })).buildId);
@@ -229,7 +229,7 @@ describe("the owner's stored keys", () => {
     assert.throws(() => t.platform.acknowledgeKeyLock(t.claude, "claude-code"), (e: { code?: string }) => e.code === "forbidden");
     t.platform.acknowledgeKeyLock(USER, "claude-code");
     assert.deepEqual(t.platform.keyLocks(USER), {});
-    const again = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: entriesOf(SEED).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("durable", "lasting") } : f)), capabilityId: "running-log", request: "again" })).buildId);
+    const again = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: entriesOf(SEED).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("durable", "lasting") } : f)), capabilityId: "running-log", request: "again" })).buildId);
     assert.equal(again.status, "review", again.log.join("\n"));
     // The owner's own build with one in it: failed, nobody locked.
     t.queue((ws: string) => writeFileSync(join(ws, "tests", "notes.txt"), `password: ${STORED}\n`));
@@ -239,7 +239,7 @@ describe("the owner's stored keys", () => {
   });
 
   test("builds already in flight when the lock comes: of several submissions at once, one at most finds the key; the rest meet the lock", async () => {
-    const counter = (n: number) => entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"ui-counter"', `"keyed-${n}"`).replace("UI Counter", `Keyed ${n}`) } : f)).concat([{ path: "tests/notes.txt", content: `password: ${STORED}\n` }]);
+    const counter = (n: number) => entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"ui-counter"', `"keyed-${n}"`).replace("UI Counter", `Keyed ${n}`) } : f)).concat([{ path: "tests/notes.txt", content: `password: ${STORED}\n` }]);
     const started = await Promise.all([1, 2, 3, 4].map((n) => t.platform.submitFiles(t.claude, { files: counter(n), request: "a counter" })));
     const ended = await Promise.all(started.map((b) => t.platform.settle(b.buildId)));
     const views = ended.map((b) => JSON.stringify(t.platform.getBuild(t.claude, b.buildId)));
@@ -505,7 +505,7 @@ describe("the owner's stored keys", () => {
 
   test("an agent starts at most so many builds and submissions an hour", async () => {
     t.platform.buildsPerHour = 2;
-    const other = () => entriesOf(SEED).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("durable", `lasting ${Math.random()}`) } : f));
+    const other = () => entriesOf(SEED).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("durable", `lasting ${Math.random()}`) } : f));
     for (let i = 0; i < 2; i++) {
       const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: other(), capabilityId: "running-log", request: "x" })).buildId);
       if (b.status === "review") await t.platform.rejectBuild(USER, b.buildId);

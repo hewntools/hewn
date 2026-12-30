@@ -102,6 +102,21 @@ export async function installFrom(platform: Platform, dir: string, name?: string
 
 export const installSeed = (platform: Platform) => installFrom(platform, SEED);
 
+/**
+ * A folder's app put back on the names from before 0.5.0, as an app made then has them: app.json renamed to
+ * capability.json, and requires.apps to requires.capabilities. The fixtures are on the new names.
+ */
+export function onOldNames(dir: string): string {
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  if (m.requires?.apps) {
+    const { apps, ...rest } = m.requires;
+    m.requires = { ...rest, capabilities: apps };
+  }
+  writeFileSync(join(dir, "capability.json"), JSON.stringify(m, null, 2) + "\n");
+  rmSync(join(dir, "app.json"));
+  return dir;
+}
+
 /** Simulates a builder editing a workspace file. */
 export function editJson(path: string, fn: (v: any) => void) {
   const v = JSON.parse(readFileSync(path, "utf8"));

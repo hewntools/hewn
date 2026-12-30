@@ -40,9 +40,9 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-own-widget-"));
   cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -333,8 +333,8 @@ describe("a tool's own widget: running", () => {
     const picture = (abi: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-own-picture-"));
       cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-      writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
       // The note is the picture: only the small size shows it, and the plain words (2000 characters at most) leave it out.
       const src = join(dir, "src/index.ts");
       writeFileSync(src, readFileSync(src, "utf8").replace("`${all.length} notes, the latest: ${all[0]}`", "`${all.length} notes`").replace('latest: all[0] ?? "", notes: all.slice(0, 3).map((text) => ({ text }))', 'latest: "", image: all[0] ?? "", notes: []'));

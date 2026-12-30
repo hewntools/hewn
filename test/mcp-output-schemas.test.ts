@@ -122,7 +122,7 @@ test("the check's report is in its structured content too, in the same words, on
     assert.match(passed.report, /at 1280 and 390 px wide, light and dark: [\s\S]*Open every one and fix what looks broken/);
     assert.match(passed.report, /Not in a check: the upgrade dry run/);
 
-    const broken = files.map((f: any) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"version": 1\b/, '"version": "1"') } : f));
+    const broken = files.map((f: any) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"version": 1\b/, '"version": "1"') } : f));
     const failed = await check(broken);
     assert.equal(failed.passed, false);
     assert.match(failed.report, /^FAIL: \d+ problems?\. Fix (it|them), then check again\./);

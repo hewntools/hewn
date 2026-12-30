@@ -99,7 +99,7 @@ function toolDir(root: string, id: string, name: string, cases: unknown[]): stri
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
   const blobs = { kb: { type: "integer", minimum: 1 }, rows: { type: "integer", minimum: 1 } };
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({ id, name, purpose: "Stores blobs.", description: "Stores blobs of random bytes.", abi: "2.0", operations: [op("add", "write", blobs), op("count", "read"), op("clear", "write"), op("escape", "write", { mb: { type: "integer" } })] }, null, 2),
   );
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE blobs (id INTEGER PRIMARY KEY, data BLOB NOT NULL);\n");
@@ -205,9 +205,9 @@ describe("each tool's data has a size limit (workerd)", () => {
     // A tool of its own: a file SQLite never grew past the limit (it can't set a limit below a file's size).
     const dir = toolDir(dirs, "doubler", "Doubler", [{ name: "count", operation: "count", input: {}, expect: { rows: 0 } }]);
     // And one more operation: many tiny rows (16 bytes each), so the keys' snapshot is about as big as the data.
-    const manifest = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     manifest.operations.push(op("tiny", "write", { rows: { type: "integer", minimum: 1 } }));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(manifest));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(manifest));
     writeFileSync(join(dir, "src", "index.ts"), FILLER.replace("export const operations = {", `export const operations = {\n  "tiny@1"(input: { rows: number }, { db }: { db: Db }) {\n    const insert = db.prepare("INSERT INTO blobs (data) VALUES (randomblob(16))");\n    for (let i = 0; i < input.rows; i++) insert.run();\n    return count(db);\n  },`));
     assert.equal((await h.sv.admin("install", { name: "Doubler", purpose: "blobs", dir, wait: true })).status, "promoted");
     const rows = () => h.invoke("doubler", "count").then((r) => r.result as { rows: number; bytes: number });

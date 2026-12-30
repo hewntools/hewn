@@ -468,7 +468,7 @@ describe("a tool's thread", () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const files = pack.files
       .filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
-      .map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
+      .map((f) => (f.path === "app.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
     const sent = await t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "reword the purpose", baseVersion: pack.baseVersion });
     await t.platform.settle(sent.buildId).catch(() => {});
     const th = await thread();

@@ -15,7 +15,7 @@ import { widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { readable } from "@hewntools/core/platform/sharing.ts";
 import { MANIFEST_SCHEMA, OLD_MANIFEST_SCHEMA, SCHEMA_FILES } from "@hewntools/spec/schemas.ts";
-import { FIXTURES, installSeed, setup } from "./helpers.ts";
+import { FIXTURES, installSeed, onOldNames, setup } from "./helpers.ts";
 
 const code = (c: string, msg?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!msg || msg.test(e.message));
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -34,7 +34,7 @@ describe("the manifest's names", () => {
     assert.deepEqual(validateManifest(manifest({ kind: "app", requires: { apps: calls } }), "x"), [], "at 2.0 too: the default kind's name isn't 2.1's kind");
     assert.deepEqual(validateManifest(manifest({ abi: "2.1", kind: "capability", requires: { capabilities: calls } }), "x"), []);
     // A feature in either list is a feature: "optional" needs 2.9 under both names.
-    assert.match(validateManifest(manifest({ abi: "2.8", requires: { apps: [{ ...calls[0], optional: true }] } }), "x").join(), /"optional" in requires\.capabilities needs ABI 2\.9/);
+    assert.match(validateManifest(manifest({ abi: "2.8", requires: { apps: [{ ...calls[0], optional: true }] } }), "x").join(), /"optional" in requires\.apps needs ABI 2\.9/);
   });
 
   test("a manifest with both fields is refused, naming both; one with neither is as before", () => {
@@ -112,12 +112,11 @@ describe("the manifest's names", () => {
 function feeder(names: "new" | "old" | "both"): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-app-names-"));
   cpSync(join(FIXTURES, "run-feeder"), dir, { recursive: true });
-  if (names === "old") return dir;
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  if (names === "old") return onOldNames(dir);
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   m.kind = "app";
-  m.requires = { apps: m.requires.capabilities };
   writeFileSync(join(dir, "app.json"), JSON.stringify(m, null, 2));
-  if (names === "new") rmSync(join(dir, "capability.json"));
+  if (names === "both") writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, kind: undefined, requires: { capabilities: m.requires.apps } }, null, 2));
   return dir;
 }
 

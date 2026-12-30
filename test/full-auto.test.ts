@@ -52,7 +52,7 @@ function posterDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
   addHitl(dir);
-  editJson(join(dir, "capability.json"), (m) => ((m.id = "poster"), (m.name = "Poster")));
+  editJson(join(dir, "app.json"), (m) => ((m.id = "poster"), (m.name = "Poster")));
   return dir;
 }
 /** A change that adds nothing: a clearer description. */
@@ -262,7 +262,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, posterDir());
     mode(t.claude, "live");
-    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }])));
+    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }])));
     // Asking to use it: new access, and the hitl reason too.
     const asked = await modify(t.claude, uses);
     assert.equal(asked.status, "review", asked.log.join("\n"));
@@ -278,10 +278,10 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (hitl)")), reworded.log.join("\n"));
     await t.platform.rejectBuild(USER, reworded.buildId);
     // Asking for get@1 too: still allowed to use post@1, so it still waits.
-    const plain = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["post@1", "get@1"] }])));
+    const plain = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["post@1", "get@1"] }])));
     assert.equal(plain.review?.hitl, "uses", "still allowed to use post@1");
     await t.platform.rejectBuild(USER, plain.buildId);
-    const away = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["get@1"] }])));
+    const away = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["get@1"] }])));
     assert.equal(away.status, "promoted", away.log.join("\n"));
     const after = await modify(t.claude, reword);
     assert.equal(after.status, "promoted", `only get@1 now: ${after.log.join("\n")}`);
@@ -293,7 +293,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     // Poster stands in for the Official "hub-poster", as an Official app installed under another id does.
     t.platform.registry.setSource("poster", { from: "hub", id: "hub-poster", name: "Poster", version: 1, hash: "x" } as never);
     mode(t.claude, "live");
-    const asked = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "hub-poster", operations: ["post@1"] }]))));
+    const asked = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "hub-poster", operations: ["post@1"] }]))));
     assert.equal(asked.status, "review", asked.log.join("\n"));
     assert.equal(asked.review!.hitl, "uses");
   });
@@ -305,7 +305,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     // An agent that sees Running Log alone, not Poster.
     const narrow = store.authenticate(store.issue(store.approveDirect("narrow-agent", ["discover", "invoke", "create", "modify"], ["running-log"])).access_token)!;
     mode(narrow, "live");
-    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }])));
+    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }])));
     // Asked for and said no to: Running Log asks for post@1 and holds no grant to it.
     const asked = await modify(t.claude, uses);
     assert.equal((await t.platform.approveBuild(WEB_USER, asked.buildId, { declined: ["capability:poster/post@1"] })).status, "promoted");
@@ -371,7 +371,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     await installFrom(t.platform, posterDir());
     mode(t.claude, "live");
     assert.equal((await modify(t.claude, reword)).status, "promoted");
-    const own = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "poster", operations: ["post@1"] }]))));
+    const own = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }]))));
     assert.equal(own.status, "review", own.log.join("\n"));
     assert.equal(own.review!.whole, "uses");
   });
@@ -382,7 +382,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
     rmSync(join(dir, "sample"), { recursive: true, force: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "counter-n", name: "Counter N", abi: "2.9" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "counter-n", name: "Counter N", abi: "2.9" }));
     await installFrom(t.platform, dir);
     const store = t.platform.agentStore;
     // An agent that sees Counter N alone, not Poster; its version goes live unreviewed.
@@ -390,7 +390,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     mode(narrow, "live");
     assert.equal((await modify(narrow, reword, "counter-n")).status, "promoted");
     // It names Poster's post@1 as optional, and asks for a host: held for the host, a diff with nothing read.
-    const held = await modify(narrow, (ws) => (asking({ hosts: ["api.example.com"] })(ws), editJson(join(ws, "app.json"), (m) => (m.requires.capabilities = [{ id: "poster", operations: ["post@1"], optional: true }]))), "counter-n");
+    const held = await modify(narrow, (ws) => (asking({ hosts: ["api.example.com"] })(ws), editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["post@1"], optional: true }]))), "counter-n");
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.deepEqual([held.review!.whole, held.review!.asks?.grants], [undefined, ["host:api.example.com"]]);
     assert.deepEqual(held.review!.newOperations, [], "a diff: no operation is new");
@@ -441,7 +441,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     // An agent's version the owner approved on review, then its change in Auto Mode that adds one: a normal review.
     const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => ((m.id = "counter-b"), (m.name = "Counter B")));
+    editJson(join(dir, "app.json"), (m) => ((m.id = "counter-b"), (m.name = "Counter B")));
     await installFrom(t.platform, dir);
     const fresh = "counter-b";
     const reviewed = await modify(t.claude, reword, fresh);
@@ -881,7 +881,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     // At 2.9 sample data that adds rows needs sampleData (#667): this change has none, as it isn't about sample data.
     const optional = (...tools: [string, string][]) => (ws: string) => {
       rmSync(join(ws, "sample"), { recursive: true, force: true });
-      editJson(join(ws, "app.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.capabilities = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
+      editJson(join(ws, "app.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.apps = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
     };
     // Not installed: nothing to ask for yet, so it goes live without the owner (it's asked for once that tool is there).
     const before = active()!;
@@ -902,7 +902,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     mode(t.claude, "live");
-    const another = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "ui-counter", operations: ["get@1"] }]))));
+    const another = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "ui-counter", operations: ["get@1"] }]))));
     assert.equal(another.status, "review", another.log.join("\n"));
     assert.deepEqual(another.review!.asks, { grants: ["capability:ui-counter/get@1"], settings: [] });
     await t.platform.rejectBuild(USER, another.buildId);
@@ -944,7 +944,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const files = pack.files
       .filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
-      .map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
+      .map((f) => (f.path === "app.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
     const sent = await t.platform.settle((await t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "reword", baseVersion: 1 })).buildId);
     assert.equal(sent.status, "promoted", sent.log.join("\n"));
     assert.equal(active(), 2);

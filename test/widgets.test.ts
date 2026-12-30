@@ -28,9 +28,9 @@ const manifest = (extra: Record<string, unknown> = {}, widget: Record<string, un
 function fixtureCopy(edit: (m: Record<string, any>, dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-widget-"));
   cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(m, dir);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

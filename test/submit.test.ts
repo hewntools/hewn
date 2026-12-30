@@ -33,7 +33,7 @@ const edit = (files: FileEntry[], path: string, change: (s: string) => string): 
   const had = files.some((f) => f.path === path);
   return had ? files.map((f) => (f.path === path ? { ...f, content: change(f.content) } : f)) : [...files, { path, content: change("") }];
 };
-const reworded = (files: FileEntry[]) => edit(files, "capability.json", (s) => JSON.stringify({ ...JSON.parse(s), purpose: "Maintain a durable personal running history (reworded)." }, null, 2));
+const reworded = (files: FileEntry[]) => edit(files, "app.json", (s) => JSON.stringify({ ...JSON.parse(s), purpose: "Maintain a durable personal running history (reworded)." }, null, 2));
 
 describe("the pack: what a client builds from", () => {
   let t: ReturnType<typeof setup>;
@@ -54,7 +54,7 @@ describe("the pack: what a client builds from", () => {
     assert.deepEqual(pack.files.slice(0, 2).map((f) => f.path), ["CONTRACTS.md", "OTHER_APPS.md"], "read first");
     assert.ok(paths.includes("PLATFORM_UI.css"), paths.join(", "));
     assert.ok(!paths.some((p) => p.startsWith(".hewn-contracts/")), "a tool's full contract: capabilities_get");
-    for (const p of ["BUILDER.md", "OWNERS_WORDS.md", "BRIEF.md", "AGENTS.md", "capability.json"]) assert.ok(!paths.includes(p), p);
+    for (const p of ["BUILDER.md", "OWNERS_WORDS.md", "BRIEF.md", "AGENTS.md", "app.json"]) assert.ok(!paths.includes(p), p);
     assert.match(pack.next, /capabilities_check/);
     assert.match(pack.download!.path, new RegExp(`^${PACK_PATH.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}[A-Za-z0-9_-]{43}$`));
     const zip = readZip((await download(pack))!);
@@ -66,7 +66,7 @@ describe("the pack: what a client builds from", () => {
     t.platform.createSchedule(USER, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 07:00" });
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const paths = allPaths(pack);
-    for (const p of ["capability.json", "src/index.ts", "tests/cases.json", "sample/calls.json", "migrations/001_init.sql", "CONTRACTS.md"]) assert.ok(paths.includes(p), `${p} in ${paths.join(", ")}`);
+    for (const p of ["app.json", "src/index.ts", "tests/cases.json", "sample/calls.json", "migrations/001_init.sql", "CONTRACTS.md"]) assert.ok(paths.includes(p), `${p} in ${paths.join(", ")}`);
     assert.equal(pack.baseVersion, 1);
     assert.deepEqual(pack.schedules?.map((s) => [s.operation, s.cadence]), [["get_summary@1", "daily 07:00"]]);
     const zip = readZip((await download(pack))!);
@@ -149,7 +149,7 @@ describe("the pack: what a client builds from", () => {
 
 describe("a client's files: what Hewn takes", () => {
   test("a file Hewn never keeps is refused, naming each path and its rule", () => {
-    const files = { "capability.json": bytes("{}"), "CLAUDE.md": bytes("x"), ".claude/settings.json": bytes("{}"), "CONTRACTS.md": bytes("x"), "screenshots/desktop-light.png": bytes("x"), "node_modules/a/index.js": bytes("x") };
+    const files = { "app.json": bytes("{}"), "CLAUDE.md": bytes("x"), ".claude/settings.json": bytes("{}"), "CONTRACTS.md": bytes("x"), "screenshots/desktop-light.png": bytes("x"), "node_modules/a/index.js": bytes("x") };
     assert.throws(
       () => candidateFiles(files),
       (e: unknown) => {
@@ -177,7 +177,7 @@ describe("check: validation on request, promoting nothing", () => {
     await installSeed(t.platform);
   });
   afterEach(() => t.cleanup());
-  const counter = () => entriesOf(join(FIXTURES, "ui-counter")).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"ui-counter"', '"my-counter"').replace("UI Counter", "My Counter") } : f));
+  const counter = () => entriesOf(join(FIXTURES, "ui-counter")).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"ui-counter"', '"my-counter"').replace("UI Counter", "My Counter") } : f));
 
   test("a passing new tool: PASS, the four renders as images (a long page's further part named, left out), nothing installed; screenshots: \"all\" adds it, false leaves them all out", async () => {
     const r = await t.platform.checkFiles(t.claude, { files: counter() });
@@ -204,7 +204,7 @@ describe("check: validation on request, promoting nothing", () => {
     const r = await t.platform.checkFiles(t.claude, { files: broken, capabilityId: "running-log" });
     assert.equal(r.passed, false);
     assert.ok(r.failures.some((f) => /test cases failed/.test(f)), r.text);
-    const breaking = edit(base, "capability.json", (s) => JSON.stringify({ ...JSON.parse(s), operations: JSON.parse(s).operations.filter((o: { name: string }) => o.name !== "list_runs") }));
+    const breaking = edit(base, "app.json", (s) => JSON.stringify({ ...JSON.parse(s), operations: JSON.parse(s).operations.filter((o: { name: string }) => o.name !== "list_runs") }));
     const b = await t.platform.checkFiles(t.claude, { files: breaking, capabilityId: "running-log" });
     assert.ok(b.failures.some((f) => /breaking change/.test(f)), b.text);
     assert.equal(t.platform.registry.getCapability("running-log")!.activeVersion, 1, "nothing changed");
@@ -341,7 +341,7 @@ describe("submit: the same gate as any build", () => {
 
   test("files that fail validation fail once, saying why: a submission, an install from a file, one from a folder", async () => {
     // A build may try 3 times here; with no builder to change the files, the same files would fail the same way.
-    const broken = (id: string) => edit(counter(), "tests/cases.json", () => "[]").map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"ui-counter"', `"${id}"`) } : f));
+    const broken = (id: string) => edit(counter(), "tests/cases.json", () => "[]").map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"ui-counter"', `"${id}"`) } : f));
     const once = (b: BuildView, builder: string) => {
       assert.equal(b.builder, builder);
       assert.equal(b.status, "failed", builder);

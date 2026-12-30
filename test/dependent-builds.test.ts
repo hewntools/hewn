@@ -231,7 +231,7 @@ describe("dependent builds", () => {
       (ws) => {
         const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
-        m.requires.capabilities[0].operations.push("pages@1");
+        m.requires.apps[0].operations.push("pages@1");
         writeFileSync(p, JSON.stringify(m));
       },
     );

@@ -176,7 +176,7 @@ describe("platform-assigned builder", () => {
       fakeBuilder("fake", async (job) => {
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "icon.svg"), '<svg viewBox="0 0 5 5"><script>x</script><rect x="1" y="1" width="1" height="1"/></svg>');
-        writeFileSync(join(job.workspace, "capability.json"), JSON.stringify({ hue: 42, saturation: 0 }));
+        writeFileSync(join(job.workspace, "app.json"), JSON.stringify({ hue: 42, saturation: 0 }));
         await gate;
         cpSync(SEED, job.workspace, { recursive: true });
       }),
@@ -276,7 +276,7 @@ describe("platform-assigned builder", () => {
     let sawManifest = false;
     useBuilder(
       fakeBuilder("fake", (job) => {
-        sawManifest = existsSync(join(job.workspace, "capability.json"));
+        sawManifest = existsSync(join(job.workspace, "app.json"));
         writeFileSync(join(job.workspace, "migrations", "002_idx.sql"), "CREATE INDEX runs_recorded ON runs (recorded_at);");
       }),
     );

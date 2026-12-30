@@ -21,7 +21,7 @@ function entriesOf(dir: string, rel = ""): FileEntry[] {
     return statSync(join(dir, path)).isDirectory() ? entriesOf(dir, path) : [{ path, content: readFileSync(join(dir, path), "utf8") }];
   });
 }
-const reworded = () => entriesOf(SEED).map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded." }, null, 2) } : f));
+const reworded = () => entriesOf(SEED).map((f) => (f.path === "app.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded." }, null, 2) } : f));
 
 const READING: BundleSummary = {
   message: "It keeps your runs and adds them up.",
@@ -117,7 +117,7 @@ describe("the reader on a submission", () => {
   test("the reader is told who wrote it, what it says, and for a change which files differ", async () => {
     const asked = await withReader(READING);
     await submit();
-    assert.deepEqual(asked[0].submitted, { by: "claude-code", says: "reword", changed: ["capability.json"] });
+    assert.deepEqual(asked[0].submitted, { by: "claude-code", says: "reword", changed: ["app.json"] });
   });
 
   test("the same files are read once; an agent gets at most READS_PER_HOUR reads, then the code isn't read", async () => {
@@ -129,11 +129,11 @@ describe("the reader on a submission", () => {
     assert.equal((t.platform.buildContext(USER, again.buildId).reading as { summary: BundleSummary }).summary.message, READING.message);
     await t.platform.rejectBuild(USER, again.buildId);
     for (let i = 1; i < READS_PER_HOUR; i++) {
-      const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", `Runs, reworded ${i}.`) } : f)), capabilityId: "running-log", request: "reword" })).buildId);
+      const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("Runs, reworded.", `Runs, reworded ${i}.`) } : f)), capabilityId: "running-log", request: "reword" })).buildId);
       await t.platform.rejectBuild(USER, b.buildId);
     }
     assert.equal(asked.length, READS_PER_HOUR);
-    const over = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, once more.") } : f)), capabilityId: "running-log", request: "reword" })).buildId);
+    const over = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, once more.") } : f)), capabilityId: "running-log", request: "reword" })).buildId);
     assert.equal(over.status, "review");
     assert.equal(asked.length, READS_PER_HOUR, "no model call past the cap");
     assert.match((t.platform.buildContext(USER, over.buildId).reading as { unread: string }).unread, new RegExp(`more than ${READS_PER_HOUR} tools to read this hour`));
@@ -194,7 +194,7 @@ describe("the reader on a submission", () => {
     assert.match((t.platform.buildContext(USER, slow.buildId).reading as { unread: string }).unread, /^the read didn't finish: it took longer than/);
     await t.platform.rejectBuild(USER, slow.buildId);
     t.platform.readMs = 60_000;
-    const started = await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, cancelled.") } : f)), capabilityId: "running-log", request: "reword" });
+    const started = await t.platform.submitFiles(t.claude, { files: reworded().map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, cancelled.") } : f)), capabilityId: "running-log", request: "reword" });
     for (let i = 0; i < 200 && !t.platform.getBuild(USER, started.buildId).log.some((l) => l.endsWith("reading the code (usually under a minute)")); i++) await new Promise((r) => setTimeout(r, 25));
     t.platform.cancelBuild(t.claude, started.buildId);
     const ended = await t.platform.settle(started.buildId);
@@ -238,7 +238,7 @@ test("on the workerd host: the setting reaches the reader, and an agent's builds
     assert.equal(first.reading.by, "claude", "who read it: the agent the reader runs on");
     await h.sv.admin("call", { method: "rejectBuild", args: [submitted.buildId] });
     await h.sv.admin("settings", { codeReading: "asked" });
-    const asked = parse(await claude.callTool({ name: "capabilities_submit", arguments: { files: reworded().map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, asked.") } : f)), capabilityId: "running-log", request: "reword" } }));
+    const asked = parse(await claude.callTool({ name: "capabilities_submit", arguments: { files: reworded().map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("Runs, reworded.", "Runs, asked.") } : f)), capabilityId: "running-log", request: "reword" } }));
     assert.equal((await waitBuild(claude, asked.buildId, 180)).status, "review");
     assert.equal(reads, 1, "When I ask: no read");
     const held = (await h.sv.admin("call", { method: "buildsInReview", args: [] })).result.find((x: { buildId: string }) => x.buildId === asked.buildId);

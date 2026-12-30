@@ -69,7 +69,7 @@ describe("remote builder and intake", () => {
         { model: "claude-fable-5-5" },
         { heartbeat: true },
         { charge: { amount: 12, unit: "points" } },
-        { files: { "BUILDER.md": b64("brief"), "src/index.ts": b64("export const operations = {};"), "capability.json": b64("{}") } },
+        { files: { "BUILDER.md": b64("brief"), "src/index.ts": b64("export const operations = {};"), "app.json": b64("{}") } },
         { done: true },
       ]);
     const dir = workspace();
@@ -95,7 +95,7 @@ describe("remote builder and intake", () => {
     assert.deepEqual(j.models, ["claude-fable-5-5"]);
     assert.deepEqual(charges, [{ amount: 12, unit: "points" }]);
     assert.equal(readFileSync(join(dir, "src", "index.ts"), "utf8"), "export const operations = {};");
-    assert.ok(existsSync(join(dir, "capability.json")));
+    assert.ok(existsSync(join(dir, "app.json")));
     assert.ok(!existsSync(join(dir, "old.txt")), "files it didn't return are gone");
     assert.match(readFileSync(j.logPath, "utf8"), /Test Cloud[\s\S]*→ Write src\/index.ts/);
     rmSync(dir, { recursive: true, force: true });

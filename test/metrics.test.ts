@@ -91,7 +91,7 @@ describe("metrics", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-metrics-"));
     try {
       cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (c) => {
+      editJson(join(dir, "app.json"), (c) => {
         c.id = "zz-secret-tool";
         c.name = "Zz Secret Tool";
         c.widgets[0].name = "zz_secret_widget";

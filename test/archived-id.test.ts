@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A deleted tool (kept with its data) keeps its id, not its name: a new tool of its name takes the next free id. A new
-// tool on its id (a directory's capability.json, an agent's files) is a conflict, from the core, said two ways. An agent
+// tool on its id (a directory's app.json, an agent's files) is a conflict, from the core, said two ways. An agent
 // is told to use another id or ask the owner; `hewn install` names the commands.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -40,7 +40,7 @@ test("the core: a deleted tool's name is free, its id isn't: a new one of its na
     assert.deepEqual([failed.status, failed.capabilityId], ["failed", "second-log-2"]);
     const retried = await t.platform.settle((await t.platform.create(t.claude, { name: "Second Log", purpose: "x", requirements: "x" })).buildId);
     assert.equal(retried.capabilityId, "second-log-2");
-    // On its id (a directory's capability.json, or an agent's files: submit.test.ts): refused, naming it.
+    // On its id (a directory's app.json, or an agent's files: submit.test.ts): refused, naming it.
     const refused = (e: unknown) =>
       e instanceof PlatformError &&
       e.code === "conflict" &&
@@ -65,7 +65,7 @@ test("the core: a deleted tool's name is free, its id isn't: a new one of its na
   }
 });
 
-test("hewn install on a deleted tool's id names the commands: restore or purge, or another id in its capability.json", async () => {
+test("hewn install on a deleted tool's id names the commands: restore or purge, or another id in its app.json", async () => {
   const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-archived-"));
   const server = createServer((req, res) => {

@@ -115,7 +115,7 @@ describe("trust on the workerd host", () => {
     assert.equal(out.check.blocked, null);
     const again = unpackBundle(Buffer.from(out.bundle, "base64"));
     assert.equal(again.sidecar.tool.id, "shared-log");
-    assert.ok(!JSON.parse(Buffer.from(again.files["capability.json"]).toString()).source, "a shared-on file carries no source of its own");
+    assert.ok(!JSON.parse(Buffer.from(again.files["app.json"]).toString()).source, "a shared-on file carries no source of its own");
     const r = (await h.sv.admin("call", { method: "startOver", args: ["shared-log", { confirm: "shared-log" }] })).result;
     assert.match(r.backup, /^backup:start-over-\d+$/);
     assert.equal((await h.invoke("shared-log", "list_runs")).result.runs.length, 0);

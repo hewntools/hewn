@@ -3,7 +3,7 @@
 // file's status and lines +n −n, and one file's text with its git-style hunks. Pure: any files.
 import { diffLines, diffStats, type Hunk, splitLines, toHunks } from "./diff.ts";
 import { PlatformError } from "./errors.ts";
-import { MANIFEST_FILE, OLD_MANIFEST_FILE, toAppNames } from "./manifest-names.ts";
+import { toAppNames } from "./manifest-names.ts";
 import type { Files } from "./ports.ts";
 
 /**
@@ -12,8 +12,13 @@ import type { Files } from "./ports.ts";
  * 0.6.0 (manifest-names.ts).
  */
 function namedAsFiles(files: Files, base: Files | null): Files | null {
-  if (!base || !Object.hasOwn(files, MANIFEST_FILE) || Object.hasOwn(files, OLD_MANIFEST_FILE) || !Object.hasOwn(base, OLD_MANIFEST_FILE) || Object.hasOwn(base, MANIFEST_FILE)) return base;
-  return toAppNames(base) ?? base;
+  if (!base) return base;
+  try {
+    // Only for files on the app names, against a base that isn't (a version rolled back to is shown as it is).
+    return toAppNames(files) === null ? (toAppNames(base) ?? base) : base;
+  } catch {
+    return base; // Both manifest files on one side: shown as they are.
+  }
 }
 
 export interface CodeFile {

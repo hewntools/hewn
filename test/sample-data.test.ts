@@ -83,7 +83,7 @@ describe("a version with sample data", () => {
   });
 
   test("from ABI 2.9, sample data that adds rows needs sampleData", async () => {
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       delete m.sampleData;
     });
     const b = await submit();
@@ -95,7 +95,7 @@ describe("a version with sample data", () => {
     // UI Counter's migration writes its one row; its sample data adds three to it, and no row.
     const counter = mkdtempSync(join(tmpdir(), "hewn-sample-counter-"));
     cpSync(join(FIXTURES, "ui-counter"), counter, { recursive: true });
-    editJson(join(counter, "capability.json"), (m) => {
+    editJson(join(counter, "app.json"), (m) => {
       m.abi = "2.9";
     });
     const b = await t.platform.settle((await t.platform.submit(USER, { files: filesOf(counter), builder: "submitted", request: "UI Counter" })).buildId);

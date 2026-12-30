@@ -166,22 +166,24 @@ function jsonTokens(src: string): { keys: Map<string, [number, number]>; values:
 }
 
 /**
- * An app's files moved to the names of 0.5.0: capability.json renamed to app.json, and in it `requires.capabilities`
- * renamed to `requires.apps` and the kind "capability" to "app", each where it stands, so the file's other text, its
- * key order and its lines don't change. Null when there's nothing to move (app.json already, or no manifest); a
- * PlatformError when both files are there (manifestPath). Hewn moves an app over by using it: when a change's workspace
- * opens, and when it packs or shares an app. The Official Apps were moved by it too. REMOVED IN 0.6.0, when 0.6.0's
- * upgrade step moves what is left.
+ * An app's files moved to the names of 0.5.0: capability.json renamed to app.json, and in the manifest (under either
+ * name) `requires.capabilities` renamed to `requires.apps` and the kind "capability" to "app", each where it stands, so
+ * the file's other text, its key order and its lines don't change. Null when there's nothing to move (on the new names
+ * already, or no manifest); a PlatformError when both files are there (manifestPath). Hewn moves an app over by using
+ * it: when a change's workspace opens, and when it packs or shares an app. The Official Apps were moved by it too.
+ * REMOVED IN 0.6.0, when 0.6.0's upgrade step moves what is left.
  */
 export function toAppNames(files: Record<string, Uint8Array>): Record<string, Uint8Array> | null {
-  if (manifestPath(files) !== OLD_MANIFEST_FILE) return null;
-  let src = decoder.decode(files[OLD_MANIFEST_FILE]);
+  const path = manifestPath(files);
+  if (!path) return null;
+  let src = decoder.decode(files[path]);
   let m: AppManifest | undefined;
   try {
     m = JSON.parse(src);
   } catch {
     m = undefined; // Not JSON: renamed as it is, and validation says what's wrong with it.
   }
+  let changed = false;
   if (m && typeof m === "object") {
     const { keys, values } = jsonTokens(src);
     // From the end, so a replacement doesn't move the others.
@@ -190,7 +192,9 @@ export function toAppNames(files: Record<string, Uint8Array>): Record<string, Ui
     if (req && typeof req === "object" && "capabilities" in req && !("apps" in req) && keys.has("requires.capabilities")) edits.push([...keys.get("requires.capabilities")!, '"apps"']);
     if (m.kind === "capability" && values.has("kind")) edits.push([...values.get("kind")!, '"app"']);
     for (const [from, to, by] of edits.sort((a, b) => b[0] - a[0])) src = src.slice(0, from) + by + src.slice(to);
+    changed = edits.length > 0;
   }
-  const { [OLD_MANIFEST_FILE]: _, ...rest } = files;
-  return { ...rest, [MANIFEST_FILE]: new TextEncoder().encode(src) };
+  if (path === MANIFEST_FILE && !changed) return null;
+  const { [path]: _, ...rest } = files;
+  return { ...rest, [MANIFEST_FILE]: changed ? new TextEncoder().encode(src) : files[path] };
 }

@@ -153,7 +153,7 @@ describe("Hewn's no-loss check", () => {
     // Running Log whose list_runs also says each run's id.
     const dir = mkdtempSync(join(tmpdir(), "hewn-run-ids-"));
     cpSync(FIXTURES + "/running-log", dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => ((m.id = "run-ids"), (m.name = "Run Ids")));
+    editJson(join(dir, "app.json"), (m) => ((m.id = "run-ids"), (m.name = "Run Ids")));
     editText(join(dir, "src", "index.ts"), (s) => s.replace("runId: r.id,", "runId: r.id,\n        id: r.id,"));
     await installFrom(t.platform, dir);
     rmSync(dir, { recursive: true, force: true });

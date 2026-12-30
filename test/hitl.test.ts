@@ -30,7 +30,7 @@ const frame = (t: ReturnType<typeof setup>, id: string): Agent => t.platform.uiA
 function poster(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
   cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.id = "poster";
     m.name = "Poster";
     m.abi = "2.9";
@@ -65,7 +65,7 @@ function relay(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-relay-"));
   const input = obj({ title: { type: "string" } }, ["title"]);
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({
       id: "relay", name: "Relay", purpose: "Test: reaches a hitl operation of another tool.", abi: "2.9",
       requires: { capabilities: [{ id: "poster", operations: ["post@1", "reset@1", "get@1"] }] },
@@ -136,7 +136,7 @@ function hop(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-hop-"));
   const input = obj({ title: { type: "string" } }, ["title"]);
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({
       id: "hop", name: "Hop", purpose: "Test: a hitl operation reaching a hitl operation through a write.", abi: "2.9",
       requires: { capabilities: [{ id: "relay", operations: ["write_post@1"] }] },
@@ -928,7 +928,7 @@ describe("hitl in the manifest", () => {
 function twoSecrets(): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-two-secrets-"));
   cpSync(join(FIXTURES, "secret-echo"), dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.abi = "2.9";
     m.requires.secrets.push({ name: "EXTRA", label: "Secret for posting", description: "For extra", optional: true, signIn: true, operations: ["extra@1", "connect@1"] });
     m.operations.push(

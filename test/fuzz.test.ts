@@ -388,7 +388,7 @@ describe("the schema fuzz in validation", () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const edited = files.map((f) => {
-      if (f.path === "capability.json") {
+      if (f.path === "app.json") {
         const m = JSON.parse(f.content);
         m.operations.push(op("tag_run", "write", { type: "object", properties: { note: { type: ["string", "null"] } } }));
         return { ...f, content: JSON.stringify(m) };

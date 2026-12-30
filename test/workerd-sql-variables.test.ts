@@ -60,7 +60,7 @@ function toolDir(root: string): string {
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
   const insert = { rows: { type: "integer", minimum: 1 }, per: { type: "integer", minimum: 1 }, then: { type: "integer", minimum: 1 }, atomic: { type: "boolean" } };
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({ id: "bulk", name: "Bulk", purpose: "Stores rows.", description: "Stores many rows at once.", abi: "2.0", operations: [op("insert", "write", insert), op("count", "read"), op("clear", "write"), op("q", "write", { sql: { type: "string" }, values: { type: "array" } }), op("fail", "write", { text: { type: "string" } })] }, null, 2),
   );
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE rows (id INTEGER PRIMARY KEY, n INTEGER NOT NULL, label TEXT NOT NULL);\n");

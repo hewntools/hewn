@@ -58,9 +58,9 @@ const small = (html: string) => parseLayout(`<template data-size="small">${html}
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-widget-taps-"));
   cpSync(FIXTURE, dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 const layoutIn = (dir: string, fn: (s: string) => string) => editText(join(dir, "ui/widgets/list.html"), fn);

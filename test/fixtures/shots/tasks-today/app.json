@@ -5,7 +5,7 @@
   "abi": "2.1",
   "hue": 350,
   "requires": {
-    "capabilities": [{ "id": "todo-service", "operations": ["list_tasks@1", "complete_task@1"] }]
+    "apps": [{ "id": "todo-service", "operations": ["list_tasks@1", "complete_task@1"] }]
   },
   "operations": [
     {

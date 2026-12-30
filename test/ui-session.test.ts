@@ -86,7 +86,7 @@ describe("an open page whose session ran out gets a new one from the web client"
     // A counter whose `wait` takes a moment: a call that's still running when its session runs out.
     const dir = mkdtempSync(join(tmpdir(), "hewn-slow-counter-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       m.id = "slow-counter";
       m.name = "Slow Counter";
       m.operations.push({ ...structuredClone(m.operations[1]), name: "wait", description: "The count, after a moment" });

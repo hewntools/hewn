@@ -14,7 +14,7 @@ import { startTestHost } from "./workerd-helpers.ts";
 /** Running Log with one more operation, `name`, whose code is `body` (a statement list on `db`). */
 function withOperation(dir: string, name: string, sideEffect: string, body: string, cases: unknown[], sample?: unknown[]) {
   cpSync(SEED, dir, { recursive: true });
-  editJson(join(dir, "capability.json"), (m) => {
+  editJson(join(dir, "app.json"), (m) => {
     m.operations.push({ name, description: "Test", version: 1, sideEffect, inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object" } });
   });
   appendFileSync(join(dir, "src/index.ts"), `\n(operations as Record<string, unknown>)["${name}@1"] = (input: unknown, { db }: { db: DatabaseSync }) => { ${body}; return {}; };\n`);
@@ -141,7 +141,7 @@ describe("Official Tools", () => {
       writeFileSync(join(dir, "migrations/999_fixture.sql"), "INSERT INTO habits (id, name, created_at) VALUES ('h1', 'Stretch', '2026-10-01T08:00:00Z');\nINSERT INTO check_ins (habit_id, date) VALUES ('h1', '2026-10-01');\n");
       // Its own cases: the seed's assume an empty start. The widget still needs one.
       writeFileSync(join(dir, "tests/cases.json"), JSON.stringify([{ name: "the widget", operation: "widget_today", input: {} }, { name: "undo a real check-in", operation: "undo_check_in", version: 1, input: { habitId: "h1", date: "2026-10-01" }, expect: { undone: true } }]));
-      editJson(join(dir, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "undo_check_in").sideEffect = sideEffect));
+      editJson(join(dir, "app.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "undo_check_in").sideEffect = sideEffect));
       return dir;
     };
     for (const [sideEffect, status] of [["destructive", "promoted"], ["write", "failed"]] as const) {

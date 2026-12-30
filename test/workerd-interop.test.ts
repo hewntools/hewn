@@ -11,7 +11,7 @@ import { parse, signedIn, startTestHost, type TestHost, waitApproved, waitBuild 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
 
 function writeCapability(ws: string, m: Record<string, unknown>, ts: string, cases: unknown[]) {
-  for (const f of ["src", "tests", "migrations", "capability.json"]) rmSync(join(ws, f), { recursive: true, force: true });
+  for (const f of ["src", "tests", "migrations", "app.json"]) rmSync(join(ws, f), { recursive: true, force: true });
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   writeFileSync(join(ws, "app.json"), JSON.stringify({ abi: "2.0", ...m }, null, 2));
@@ -212,7 +212,7 @@ describe("composition on the workerd host", () => {
     const deep = await call(codex, "relay-a", "relay", { path: ["relay-b", "relay-c", "relay-d"] });
     assert.match(deep.error.message, /call depth exceeds 3/);
 
-    h.queue((ws) => editJson(join(ws, "app.json"), (m) => m.requires.capabilities.push({ id: "relay-a", operations: ["relay@1"] })));
+    h.queue((ws) => editJson(join(ws, "app.json"), (m) => m.requires.apps.push({ id: "relay-a", operations: ["relay@1"] })));
     const cyc = await h.sv.admin("modify", { capabilityId: "relay-c", request: "cycle", wait: true });
     assert.equal(cyc.status, "promoted", cyc.log.join("\n"));
     await h.sv.admin("approve", { capabilityId: "relay-c" });

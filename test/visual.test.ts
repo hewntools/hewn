@@ -429,7 +429,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     const files: Record<string, Uint8Array> = {};
     const dir = join(FIX, "ui-counter");
     for (const f of readdirSync(dir, { recursive: true }) as string[]) if (statSync(join(dir, f)).isFile()) files[f] = readFileSync(join(dir, f));
-    files["capability.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")), name: "Tap Counter" }));
+    files["app.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "app.json"), "utf8")), name: "Tap Counter" }));
     files["sample/calls.json"] = Buffer.from(taps(2));
     const build = { ...platform.registry.getBuild(createdBy)!, id: "eyes-check", kind: "modify" as const, baseVersion: 1, dependsOn: null };
     await platform.workbench.open(build.id, files);
@@ -465,7 +465,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     assert.equal(platform.registry.latestVersionNumber("ui-counter"), 1);
     assert.equal(platform.registry.getCapability("ui-counter")?.name, "UI Counter");
     assert.deepEqual((await platform.invoke(USER, { capabilityId: "ui-counter", operation: "get", input: {} })).result, { count: 1 });
-    assert.ok(await platform.workbench.file(build.id, "capability.json"), "the workspace is still there");
+    assert.ok(await platform.workbench.file(build.id, "app.json"), "the workspace is still there");
     assert.equal(screenshot(build.id).toString(), "png 2", "the build page shows it");
 
     // Another check of the build (a later pass) draws over the build page's screenshot; promoting this candidate puts its own back.
@@ -645,7 +645,7 @@ describe("visual validation: widgets", () => {
         cpSync(join(FIX, "widget-counter"), job.workspace, { recursive: true });
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "index.html"), "<!doctype html><main>Taps</main>");
-        editJson(join(job.workspace, "capability.json"), (m) => (m.ui = { available: true }));
+        editJson(join(job.workspace, "app.json"), (m) => (m.ui = { available: true }));
         mkdirSync(join(job.workspace, "sample"), { recursive: true });
         writeFileSync(join(job.workspace, "sample", "calls.json"), taps(2));
       },

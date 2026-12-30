@@ -108,9 +108,9 @@ describe("ABI on install and run", () => {
   });
 
   const editManifest = (edit: (m: Record<string, unknown>) => void) => {
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     edit(m);
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   };
 
   test("install refuses a capability that needs a newer ABI", async () => {
@@ -198,7 +198,7 @@ describe("the db facade on the Node host", () => {
     try {
       const dir = mkdtempSync(join(tmpdir(), "hewn-params-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => {
+      editJson(join(dir, "app.json"), (m) => {
         m.id = "params";
         m.name = "Params";
         m.operations.push({ name: "many", description: "many", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: { n: { type: "integer", minimum: 1, maximum: 200 } } }, outputSchema: { type: "object" } });

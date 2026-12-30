@@ -70,9 +70,9 @@ const builder: CapabilityBuilder = {
     await hold;
     // A widgets build adds none here: its page shows the widgets the tool has.
     if (job.kind === "widgets") return;
-    const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "capability.json"), "utf8")).ui : undefined;
+    const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "app.json"), "utf8")).ui : undefined;
     cpSync(SEED, job.workspace, { recursive: true });
-    editJson(join(job.workspace, "capability.json"), (m) => {
+    editJson(join(job.workspace, "app.json"), (m) => {
       if (ui) m.ui = ui;
       m.id = job.capabilityId;
       m.name = job.capabilityId.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
@@ -3211,7 +3211,7 @@ try {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "host-counter", name: "Host Counter", requires: { hosts: ["api.example.com"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "host-counter", name: "Host Counter", requires: { hosts: ["api.example.com"] } }));
     const installed = await sv.admin("install", { name: "Host Counter", purpose: "Counts, and may reach a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3241,7 +3241,7 @@ try {
     // Habits, asking to reach a host: installed, it waits until the owner allows that.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
     const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3274,9 +3274,9 @@ try {
     // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
     const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
-    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    editJson(join(root, "tg", "app.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
-    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    editJson(join(root, "streaks", "app.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
     try {
       for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
         const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
@@ -3330,7 +3330,7 @@ try {
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "long-host-counter", name: "Long Host Counter", requires: { hosts: ["services.swpc.noaa.gov", "api.met.no"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "long-host-counter", name: "Long Host Counter", requires: { hosts: ["services.swpc.noaa.gov", "api.met.no"] } }));
     const installed = await sv.admin("install", { name: "Long Host Counter", purpose: "Counts, and may reach two hosts", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3461,8 +3461,8 @@ try {
       if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
       // A file picked from the list, far above the code, brings its code into view.
       await sheet.evaluate((d: Element) => (d.scrollTop = 0));
-      await sheet.locator(".code-files > button", { hasText: "capability.json" }).tap();
-      await sheet.locator(".code-head", { hasText: "capability.json" }).waitFor();
+      await sheet.locator(".code-files > button", { hasText: "app.json" }).tap();
+      await sheet.locator(".code-head", { hasText: "app.json" }).waitFor();
       await p.waitForTimeout(700);
       const inView = await sheet.evaluate((d: Element) => {
         const [box, pane] = [d.getBoundingClientRect(), d.querySelector(".code-pane")!.getBoundingClientRect()];
@@ -3485,7 +3485,7 @@ try {
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-suggested-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "repo-counter", name: "Repo Counter", abi: "2.6", config: [{ name: "REPO", description: "The repository, owner/name", suggested: "hewntools/hewn" }, { name: "REVIEWER", description: "Who reviews" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "repo-counter", name: "Repo Counter", abi: "2.6", config: [{ name: "REPO", description: "The repository, owner/name", suggested: "hewntools/hewn" }, { name: "REVIEWER", description: "Who reviews" }] }));
     const installed = await sv.admin("install", { name: "Repo Counter", purpose: "Counts, for a repository", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3518,7 +3518,7 @@ try {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
       cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name, abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name, abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] }));
       const installed = await sv.admin("install", { name, purpose: "Counts, for an upstream", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3714,7 +3714,7 @@ try {
     // A counter with a destructive reset, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => m.operations.push({ name: "reset", description: "Back to 0", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } }));
+    editJson(join(dir, "app.json"), (m) => m.operations.push({ name: "reset", description: "Back to 0", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } }));
     writeFileSync(join(dir, "src", "index.ts"), `const count = (db: any) => db.prepare("SELECT n FROM counter WHERE id = 1").get().n;
 export const operations = {
   "increment@1": (_: unknown, { db }: any) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),
@@ -3767,7 +3767,7 @@ export const operations = {
     // A counter whose destructive reset takes a value, so each call is its own.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-to-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "set-counter", name: "Set Counter" });
       m.operations.push({ name: "reset", description: "Set the count", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
     });
@@ -3814,7 +3814,7 @@ export const operations = {
     const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
     const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -4061,7 +4061,7 @@ export const operations = {
     // session that ran out.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-quiet-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
+    editJson(join(dir, "app.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
     writeFileSync(join(dir, "ui", "index.html"), readFileSync(join(dir, "ui", "index.html"), "utf8").replace('call("get").then(show);', ""));
     const installed = await sv.admin("install", { name: "Quiet Counter", purpose: "Counts", dir, wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -4366,7 +4366,7 @@ export const operations = {
     // A tool to take away again, shown on Home.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-late-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
     const added = await sv.admin("install", { name: "Late Counter", purpose: "Leaves late", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (added.status !== "promoted") throw new Error(added.log?.join("\n"));
@@ -4623,7 +4623,7 @@ export const operations = {
       // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
       const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
       cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
-      editJson(join(danger, "capability.json"), (m) => {
+      editJson(join(danger, "app.json"), (m) => {
         m.id = "danger-counter";
         m.name = "Danger Counter";
         m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive";
@@ -4893,7 +4893,7 @@ export const operations = {
     // A tool whose own tests fail: installed from a directory, it fails on its own (no builder to ask).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-broken-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "broken-counter", name: "Broken Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "broken-counter", name: "Broken Counter" }));
     writeFileSync(join(dir, "tests/cases.json"), JSON.stringify([{ name: "never", operation: "get", input: {}, expect: { count: 99 } }]));
     const b = await sv.admin("install", { name: "Broken Counter", purpose: "Counts, wrongly", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
@@ -4989,7 +4989,7 @@ export const operations = {
   await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 18 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet and on a widgets build's page; with every tool hidden, a widget made larger in Edit Home gets its columns (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Size Counter", purpose: "Sizes", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5207,7 +5207,7 @@ export const operations = {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "A–Z", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5438,7 +5438,7 @@ export const operations = {
   await step("Edit Home's Spacing: Between until another is picked, roomier than Home was (a two-line name ends 16 px or more above the next row); Spacious (0.4.16's grid), Between and Compact change Home's columns at once, a widget's edges stay on the icons' at each, Esc shuts the row and not Edit Home, Done saves the pick and Home keeps it; the add sheet has a tool's widgets one under another, with one size picked among all of them", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-spacing-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "spacing-counter", name: "Spacing Counter", widgets: [...m.widgets, { ...m.widgets[0], name: "again", title: "Count again" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "spacing-counter", name: "Spacing Counter", widgets: [...m.widgets, { ...m.widgets[0], name: "again", title: "Count again" }] }));
     const installed = await sv.admin("install", { name: "Spacing Counter", purpose: "Spacing", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5621,7 +5621,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
     const installed = await sv.admin("install", { name: "Touch Counter", purpose: "Touch", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5899,7 +5899,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Edit Counter", purpose: "Edit Home", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6242,7 +6242,7 @@ export const operations = {
     for (const [id, name] of [["smoke-counter", "Smoke Counter"], ["smoke-planner", "Smoke Planner"]]) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-smoke-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name, widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "large"] })) }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name, widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "large"] })) }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6389,7 +6389,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-one-size-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "one-size-counter", name: "One Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["medium"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "one-size-counter", name: "One Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["medium"] })) }));
     const installed = await sv.admin("install", { name: "One Size Counter", purpose: "A widget with one size", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6472,7 +6472,7 @@ export const operations = {
     for (const [id, name] of TOOLS) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round 2", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6667,7 +6667,7 @@ export const operations = {
     for (const [id, name] of TOOLS) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shut-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round 3", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6770,7 +6770,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shapes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "shape-counter", name: "Shape Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "shape-counter", name: "Shape Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Shape Counter", purpose: "Sizes as shapes", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6833,7 +6833,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "own-counter", name: "Own Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "own-counter", name: "Own Counter" }));
     const installed = await sv.admin("install", { name: "Own Counter", purpose: "A widget of its own", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -7171,7 +7171,7 @@ export const operations = {
     install: async (id: string, name: string, fixture = "widget-counter") => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-folder-"));
       cpSync(join(FIX, fixture), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Folders", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -8196,7 +8196,7 @@ export const operations = {
     // The own-widget fixture under an id of its own (a deleted tool's id stays taken).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-kept-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "kept-widget", name: "Kept Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "kept-widget", name: "Kept Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Kept Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -8893,7 +8893,7 @@ export const operations = {
   await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
     const installed = await sv.admin("install", { name: "Back Counter", purpose: "Show on Home", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -9095,7 +9095,7 @@ export const operations = {
     const hostileView = ownViews(parseLayout(readFileSync(join(FIX, "own-widget/ui/widgets/hostile.html"), "utf8"), ["small"]).layout!, { latest: `<img src=x onerror="window.pwned = 5"><b data-run="add@1">tap</b>` }, ["small"]).small!;
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    editJson(join(ownDir, "app.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -9528,7 +9528,7 @@ export const operations = {
     // The own-widget fixture under an id of its own (a deleted app's id stays taken).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-zoom-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Zoom Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -9626,7 +9626,7 @@ export const operations = {
     // taken. Its card widget can't refresh once a note named "!fail" is on it (the end of the step).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-redraw-offer-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "offer-widget", name: "Offer Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "offer-widget", name: "Offer Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const src = join(ownDir, "src", "index.ts");
     const failing = readFileSync(src, "utf8").replace('"widget_count@1": (_: unknown, { db }: Ctx) => ({', '"widget_count@1": (_: unknown, { db }: Ctx) => (notes(db)[0] === "!fail" ? (() => { throw new Error("the count can\'t be read"); })() : {');
@@ -9981,7 +9981,7 @@ export const operations = {
       // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
       const dir = join(root, "tile-taps");
       cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-      writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
+      writeFileSync(join(dir, "app.json"), readFileSync(join(dir, "app.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
       // The copy's list can't refresh once an item named "!fail" is on it (the end of the step).
       const src = join(dir, "src", "index.ts");
       const failing = readFileSync(src, "utf8").replace("    const all = items(db);\n    const left", `    const all = items(db);\n    if (all.some((i) => i.name === "!fail")) throw new Error("the list can't be read");\n    const left`);
@@ -9993,7 +9993,7 @@ export const operations = {
       // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
       const counterDir = join(root, "tile-counter");
       cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
-      writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
+      writeFileSync(join(counterDir, "app.json"), readFileSync(join(counterDir, "app.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
       made.push("tile-counter");
       const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
       if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
@@ -10001,7 +10001,7 @@ export const operations = {
       // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
       const brokenDir = join(root, "tile-broken");
       cpSync(dir, brokenDir, { recursive: true });
-      writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
+      writeFileSync(join(brokenDir, "app.json"), readFileSync(join(brokenDir, "app.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
       made.push("tile-broken");
       const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
       if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
@@ -10199,7 +10199,7 @@ export const operations = {
     try {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-taps-"));
       cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
       made.push("chat-taps");
       const installed = await sv.admin("install", { name: "Chat Taps", purpose: "Taps in a chat", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
@@ -10215,7 +10215,7 @@ export const operations = {
       // Hewn's Reading List (the shelf's, whose widget is its own drawing at all four sizes), with two books being read.
       const books = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-books-"));
       cpSync(join(FIX, "../../seeds/reading-list"), books, { recursive: true });
-      editJson(join(books, "capability.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
+      editJson(join(books, "app.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
       made.push("chat-books");
       const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
       rmSync(books, { recursive: true, force: true });
@@ -10230,7 +10230,7 @@ export const operations = {
       // A tool with a card widget, to see one draw under the page's policy.
       const cards = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-count-"));
       cpSync(join(FIX, "widget-counter"), cards, { recursive: true });
-      editJson(join(cards, "capability.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
+      editJson(join(cards, "app.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
       made.push("chat-count");
       const counted = await sv.admin("install", { name: "Chat Count", purpose: "A card in a chat", dir: cards, wait: true });
       rmSync(cards, { recursive: true, force: true });
@@ -10632,7 +10632,7 @@ export const operations = {
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
       Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
     });
@@ -10707,7 +10707,7 @@ export const operations = {
   await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#845)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-review-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "hitl-review", name: "Hitl Review", abi: "2.9" });
       Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
     });
@@ -10727,7 +10727,7 @@ export const operations = {
       const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-review" } }));
       const files = pack.files
         .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-        .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+        .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
       const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
       const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
       if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
@@ -10760,17 +10760,17 @@ export const operations = {
     // Running Log under another id, so the scripted builder's change (the seed's files) is the owner's too.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-whole-review-"));
     cpSync(SEED, dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
     const installed = await sv.admin("install", { name: "Whole Review", purpose: "Runs, reviewed whole", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     // share_run@1, a write that acts in the owner's name (ABI 2.9; its tests read only, and it keeps no sample data).
     const toHitl = (files: Map<string, string>) => {
-      const m = JSON.parse(files.get("capability.json")!);
+      const m = JSON.parse(files.get("app.json")!);
       m.abi = "2.9";
       const record = m.operations.find((o: { name: string }) => o.name === "record_run");
       m.operations.push({ ...structuredClone(record), name: "share_run", description: "Share a run", hitl: true });
-      files.set("capability.json", JSON.stringify(m, null, 2));
+      files.set("app.json", JSON.stringify(m, null, 2));
       files.set("src/index.ts", files.get("src/index.ts")!.replace('  "list_runs@1"', '  "share_run@1"(input: never, ctx: never) {\n    return (operations as any)["record_run@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
       files.set("tests/cases.json", JSON.stringify([{ name: "list", operation: "list_runs", input: {}, expect: { runs: "$any" } }]));
       for (const p of [...files.keys()]) if (p.startsWith("sample/")) files.delete(p);
@@ -10806,7 +10806,7 @@ export const operations = {
     const line = /^All of\s*(WR)?\s*Whole Review waits for you because it gets HITL after an agent changed it without your review\.$/;
     try {
       // An agent's version goes live without the owner's review.
-      const first = await submit("Reword its purpose", (f) => f.set("capability.json", f.get("capability.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
+      const first = await submit("Reword its purpose", (f) => f.set("app.json", f.get("app.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
       if (first.status !== "promoted") throw new Error(`not live: ${first.status} ${first.log?.join("\n") ?? ""}`);
       // Its change that gives it HITL: all of it waits, the card a change's with the one line why.
       const held = await submit("Ask before recording a run", toHitl);
@@ -10822,7 +10822,7 @@ export const operations = {
       if (rejected !== 200) throw new Error(`reject: ${rejected}`);
       // The owner's own change that gives it HITL waits the same way, and says the owner asked.
       editNext = (ws) => {
-        const paths = ["capability.json", "src/index.ts", "tests/cases.json"];
+        const paths = ["app.json", "src/index.ts", "tests/cases.json"];
         const files = new Map<string, string>(paths.map((p) => [p, readFileSync(join(ws, p), "utf8")]));
         toHitl(files);
         for (const p of paths) writeFileSync(join(ws, p), files.get(p)!);
@@ -11392,7 +11392,7 @@ export const operations = {
   await step("a link in a tool's own screen to one of Hewn's pages opens it signed in, here or in a new tab as it asks, and never sends for the owner (#114)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-links-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "link-counter", name: "Link Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "link-counter", name: "Link Counter" }));
     writeFileSync(
       join(dir, "ui", "index.html"),
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Links</title><link rel="stylesheet" href="/_platform/ui.css"></head>
@@ -11465,7 +11465,7 @@ export const operations = {
       // A tool with a screen that a change (the seed, renamed) keeps working.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-tab-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
       mkdirSync(join(dir, "ui"));
       writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Notes</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Notes</h1><textarea id="note"></textarea></main></body></html>`);
       const installed = await sv.admin("install", { name: "Tab Notes", purpose: "Notes with a screen", dir, wait: true });
@@ -11739,7 +11739,7 @@ export const operations = {
       // A tool with a screen (Reload there reloads the screen, not the page): the seed, with one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-screen-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "screen-log", name: "Screen Log", ui: { available: true } }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "screen-log", name: "Screen Log", ui: { available: true } }));
       mkdirSync(join(dir, "ui"));
       writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runs</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Runs</h1><p>Your runs.</p></main></body></html>`);
       const installed = await sv.admin("install", { name: "Screen Log", purpose: "A log with a screen", dir, wait: true });
@@ -11880,7 +11880,7 @@ export const operations = {
       // Once Weather is built, the change chat says so, and offers no second one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-weather-"));
       cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
       const installed = await sv.admin("install", { name: "Weather", purpose: "Today's forecast", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -12077,7 +12077,7 @@ export const operations = {
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
-        if (f.path !== "capability.json") return f;
+        if (f.path !== "app.json") return f;
         const m = JSON.parse(f.content);
         m.requires = { ...(m.requires ?? {}), hosts: ["api.example.com"] };
         m.config = [{ name: "CITY", description: "Your city" }];
@@ -12134,7 +12134,7 @@ export const operations = {
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
-        if (f.path !== "capability.json") return f;
+        if (f.path !== "app.json") return f;
         const m = JSON.parse(f.content);
         m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: other.id, operations: [other.operations[0]], optional: true }] };
         m.abi = "2.9";
@@ -12164,7 +12164,7 @@ export const operations = {
     if (!other) throw new Error("no other tool installed to name");
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-optional-model-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
     const installed = await sv.admin("install", { name: "Maybe Counter", purpose: "Counts, with another tool when it's there", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -12227,7 +12227,7 @@ export const operations = {
     const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, once more"') } : f));
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, once more"') } : f));
     const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose once more", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -12367,7 +12367,7 @@ export const operations = {
     const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, to try"') } : f));
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, to try"') } : f));
     const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose, to try", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));

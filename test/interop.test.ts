@@ -12,7 +12,7 @@ const obj = (properties: Record<string, unknown> = {}, required: string[] = []) 
 
 /** Write a capability workspace: manifest + implementation + test cases. */
 function writeCapability(ws: string, m: Record<string, unknown>, impl: { ts: string }, cases: unknown[]) {
-  for (const f of ["src", "tests", "migrations", "capability.json"]) rmSync(join(ws, f), { recursive: true, force: true });
+  for (const f of ["src", "tests", "migrations", "app.json"]) rmSync(join(ws, f), { recursive: true, force: true });
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   mkdirSync(join(ws, "migrations"), { recursive: true });
@@ -234,7 +234,7 @@ describe("capability ↔ capability interop", () => {
     // cycle: let relay-c call relay-a
     const cyc = await t.build(
       () => t.platform.modify(USER, { capabilityId: "relay-c", request: "cycle" }),
-      (ws) => editJson(join(ws, "app.json"), (m) => m.requires.capabilities.push({ id: "relay-a", operations: ["relay@1"] })),
+      (ws) => editJson(join(ws, "app.json"), (m) => m.requires.apps.push({ id: "relay-a", operations: ["relay@1"] })),
     );
     assert.equal(cyc.status, "promoted", cyc.log.join("\n"));
     t.platform.approveGrants(USER, "relay-c");
@@ -402,9 +402,9 @@ describe("capability ↔ capability interop", () => {
     // The change asks for reading-list (which it can't see), and for another operation of it, as required.
     const asking = (optional: boolean) =>
       base.map((f) => {
-        if (f.path !== "capability.json") return f;
+        if (f.path !== "app.json") return f;
         const m = JSON.parse(f.content);
-        m.requires.capabilities = [m.requires.capabilities[0], { id: "reading-list", operations: ["list_books@1", "add_book@1"], ...(optional ? { optional } : {}) }];
+        m.requires.apps = [m.requires.apps[0], { id: "reading-list", operations: ["list_books@1", "add_book@1"], ...(optional ? { optional } : {}) }];
         return { ...f, content: JSON.stringify(m, null, 2) };
       });
     const told = async () => {

@@ -48,9 +48,9 @@ function fakeNet(o: { delayMs?: number; hang?: boolean; status?: number; keyStat
 function fixtureCopy(name: string, edit: (m: Record<string, any>, dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), `hewn-${name}-`));
   cpSync(join(FIXTURES, name), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(m, dir);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
