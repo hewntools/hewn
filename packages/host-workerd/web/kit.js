@@ -696,11 +696,19 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
         },
       }, "Restore")
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
+/** An Official App's icon from its card (`p.icon`: its hue, saturation and glyph cells), as Official Apps draw it. */
+export function bundleTile(p, size = 48) {
+  const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
+  if (!p.icon?.glyph?.length) return appIcon(cap, { size });
+  return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
+}
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {
-  // The icon is the app's own: a deleted one's glyph, else its initial ("T"). The words say what it is.
-  const icon = (t.deleted && deletedApp(t.answeredBy ?? t.id)) || { id: t.id, name: t.name };
-  const ref = h("span", { class: "cap-ref" }, appIcon(icon, { size }), h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
+  // The icon is the app's own: a deleted one's glyph, an Official one's from Official Apps (`icon`), else its initial
+  // ("T"). The words say what it is.
+  const deleted = t.deleted && deletedApp(t.answeredBy ?? t.id);
+  const tile = deleted ? appIcon(deleted, { size }) : t.icon ? bundleTile(t, size) : appIcon({ id: t.id, name: t.name }, { size });
+  const ref = h("span", { class: "cap-ref" }, tile, h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
   return after ? keepWith(ref, after) : ref;
 };
 /**

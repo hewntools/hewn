@@ -5,7 +5,7 @@ import { healthWords } from "./accounts.js";
 import { byDay } from "./activity.js";
 import { agentTile, catalogOf } from "./agents.js";
 import { retryable } from "./build.js";
-import { backBar, go, goAfter, hues, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { backBar, go, goAfter, hues, onLeave, put, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
 import { keySheet } from "./connect-service.js";
 import { grantsSheet, grantText, kindPill, opSummary, reachText, secretLabel, settingExample, siteWords, settingLabel, signInDialog, signInNames, TIERS } from "./grants.js";
 import { offerUpdatesAgain, updatesSheet, updateTool } from "./hub.js";
@@ -17,6 +17,7 @@ import { addScheduleSheet, scheduleRow } from "./schedules.js";
 import { changeHref, download, fixSuspended, inlineRename, openCapability, openChange, resumeSuspended, suspendedText, toolActions } from "./tool-actions.js";
 import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
+import { pollInbox } from "./inbox.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
 import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from "./widgets.js";
@@ -115,8 +116,8 @@ function startOverDialog(c, hasSample) {
           // The sample data that stopped is the builder's to fix: the toast says what happened, and the operation and its error
           // go into the Change box when the owner asks (the steward on round 2). No backup named: nothing shows or restores it.
           const failed = r.sample?.failed;
-          if (failed) toast(`${c.name} started over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => openChange(c, { m: `The sample data stopped at ${failed.operation}:\n${failed.error}\n\nFix it so the sample data goes in.` })], ms: 10_000 });
-          else toast(r.sample ? `${c.name} started over with the sample data.` : `${c.name} started over.`);
+          if (failed) toast(`You started ${c.name} over without the sample data.`, { dot: "warn", action: ["Ask builder to fix", () => openChange(c, { m: `The sample data stopped at ${failed.operation}:\n${failed.error}\n\nFix it so the sample data goes in.` })], ms: 10_000 });
+          else toast(r.sample ? `You started ${c.name} over with the sample data.` : `You started ${c.name} over.`);
           close(true);
         } catch (e) {
           go.disabled = false;
@@ -200,7 +201,7 @@ async function infoPage(id, { at = null } = {}) {
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
   // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
-  const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
+  const uses = [...new Set((cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id))];
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
@@ -229,11 +230,13 @@ async function infoPage(id, { at = null } = {}) {
   const denied = (i) => declined.has(i.grant);
   const missingConfig = config.filter((x) => x.value === null);
 
-  const refresh = () => (invalidateCaps(), again());
+  // The Inbox counts what still waits: told at once, not on its next poll.
+  const refresh = () => (invalidateCaps(), pollInbox(), again());
   const authorize = async (i) => {
     try {
       await api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } });
       invalidateCaps();
+      pollInbox();
       const now = await api(`/capabilities/${enc(id)}`);
       toast(now.status.ready ? [capRef(cap, cap.id), " is ready"] : "Allowed");
       again();
@@ -272,7 +275,7 @@ async function infoPage(id, { at = null } = {}) {
     const i = shownPending[0];
     // One sentence that wraps as a whole ("Wants to read ◎ Habits (optional)."): what it does is on its row under Allowed.
     // On a phone, Deny and Allow go below.
-    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
+    notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true, refOf: depRef }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
     const n = shownNeeded.length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
@@ -349,7 +352,7 @@ async function infoPage(id, { at = null } = {}) {
 
   // The first few operations; the rest behind Show all, so a big tool still fits on one page.
   // Each with its kind and its HITL tag, as on the Operations page and a connection's Info (C10).
-  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
+  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl, { deprecated: !!op.deprecated }), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
   let allOps = false;
   const opList = h("ul", { class: "list" });
   const drawOps = () =>
@@ -401,7 +404,7 @@ async function infoPage(id, { at = null } = {}) {
       toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, { dot: "", undo: () => {
           // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
           const again = routeAgain({ once: true });
-          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
+          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), pollInbox(), again()), fail);
         },
       });
       refresh();
@@ -676,7 +679,6 @@ async function infoPage(id, { at = null } = {}) {
   // Every section, empty or not, each with its way to add one.
   const columns = h("div", { class: "info-sections" }, h("div", { class: "info-col" }, operations, allowed, agentsSection(c, agents, 2), dataSection), h("div", { class: "info-col" }, widgetSection, schedules, instructions, versions, recentCalls(id, calls.items, all, 7)));
 
-  const connected = [...new Set([...uses, ...usedBy])];
   view(
     backBar("Home", "#/", toolActions(c, { rename: () => inlineRename(c, name), extra: shareButton(c) })),
     sandboxNotice(),
@@ -692,8 +694,10 @@ async function infoPage(id, { at = null } = {}) {
           { class: "grow col" },
           h("h1", { class: "title-xl" }, name),
           h("div", { class: "muted row tight wrap" }, richText(cap.purpose, all, id)),
-          // The apps it's joined to, each on a line of its own under the purpose (no dot between, #653).
-          connected.length > 0 && h("div", { class: "muted row tight wrap" }, uses.length ? "Uses" : "Used by", connected.map((x) => depRef(x))),
+          // The apps it's joined to under the purpose, each kind on a line of its own (no dot between, #653): what it uses,
+          // then what uses it.
+          uses.length > 0 && h("div", { class: "muted row tight wrap" }, "Uses", uses.map((x) => depRef(x))),
+          usedBy.length > 0 && h("div", { class: "muted row tight wrap" }, "Used by", usedBy.map((x) => depRef(x))),
           worksWith.length > 0 && h("div", { class: "muted row tight wrap" }, "Works with", worksWith.map((x) => toolRef(x, shelfNames))),
         ),
         h("button", { class: "lg", onclick: () => openCapability(c).catch(fail) }, "Open"),
@@ -785,7 +789,8 @@ async function connectionPage(c, cap, all, agents, calls) {
   // connection did before (none marked): then its sign-in is one row under Settings.
   const fills = signInNames(cap);
   const signIn = fills.size > 0 && !(cap.requires?.secrets ?? []).some((s) => s.signIn);
-  const refresh = () => (invalidateCaps(), again());
+  // The Inbox counts what still waits: told at once, not on its next poll.
+  const refresh = () => (invalidateCaps(), pollInbox(), again());
   const healthLine = h("div", { class: "muted row tight" }, skeleton("40%"));
   const items = cap.authorization?.items ?? [];
   const missingSecrets = new Set(cap.status.missingSecrets ?? []);
@@ -822,8 +827,8 @@ async function connectionPage(c, cap, all, agents, calls) {
     // setting is.
     const blocks = marks(s);
     // Stored but not allowed (revoked, or set without an allow): "Not allowed", with Allow, as a site said no to is, with
-    // no dot.
-    const revoked = !i.approved && i.set;
+    // no dot. An optional one has no allow to give (it's never asked for): set, it's in use.
+    const revoked = !i.approved && i.set && !i.optional;
     const sub = h("span", { class: blocks ? "sub warn-text" : "sub" }, revoked ? "Not allowed" : own ? (missing ? "Not signed in" : "Signed in") : missing ? "Not set yet" : signIn ? "From the sign-in" : i.setAt ? `Set ${dayWords(i.setAt)}` : "Set");
     const btn = revoked
       ? h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")
@@ -948,7 +953,7 @@ async function connectionPage(c, cap, all, agents, calls) {
               "ul",
               { class: "list" },
               // The health check is the line under its name, said once there (#673), so it isn't listed here too.
-              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
+              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl, { deprecated: !!op.deprecated }), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
             ),
             { order: 1 },
           ),
@@ -965,8 +970,17 @@ async function connectionPage(c, cap, all, agents, calls) {
       ),
     ),
   );
+  // Not working (broken, refused or expired): checked again when the owner comes back to the page (from Telegram, after
+  // Start), not on a timer. The page is drawn again whole, so a secret row the check marked Refused is drawn anew too.
+  // Coming back is the tab shown again, or the window taking the focus again (paired from a phone while the tab stayed
+  // in view).
+  const here = stillHere();
+  const stop = () => (document.removeEventListener("visibilitychange", back), removeEventListener("focus", back));
+  const back = () => !document.hidden && (stop(), here() && again());
+  onLeave(stop);
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
+      if ((hl.status === "broken" || hl.status === "expired") && here()) (document.addEventListener("visibilitychange", back), addEventListener("focus", back));
       // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
       const refused = hl.status === "expired" && !signIn;
       const [dot, word] = healthWords(hl.status, { signIn }) ?? ["warn", hl.status];
@@ -977,7 +991,7 @@ async function connectionPage(c, cap, all, agents, calls) {
       // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
       // who refused it, and Replace… is its main button (#674).
       if (refused) {
-        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
+        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";
@@ -998,8 +1012,15 @@ async function connectionPage(c, cap, all, agents, calls) {
           healthLine,
           ok
             ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
-            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
         );
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
 }
+
+/**
+ * A health line's words with each web address in them a link, as written ("t.me/hewn_bot?start=K3X9" opens Telegram), so
+ * the owner can act on it there. Only an address with a path, and always https. A full stop or comma after it stays text.
+ */
+const withLinks = (text) =>
+  text.split(/((?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]*[^\s.,;:!?)])/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: /^https:\/\//i.test(part) ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));

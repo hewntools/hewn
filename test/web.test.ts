@@ -1330,9 +1330,18 @@ describe("web client (owner surface)", () => {
         assert.equal(icon.status, 200, icon.body);
         assert.equal(icon.headers["content-type"], "image/svg+xml");
         await platform.purge(USER, "telegram", "telegram");
-        const official = [{ id: "telegram", name: "Telegram", official: true, connection: true }];
+        // Drawn as Official Apps draw it: its glyph in its colours, not a letter (#980).
+        const card = (await api("/hub")).json.tools.find((c: any) => c.id === "telegram");
+        assert.ok(card.icon.glyph?.length, JSON.stringify(card.icon));
+        const official = [{ id: "telegram", name: "Telegram", official: true, icon: card.icon, connection: true }];
         assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");
         assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, official);
+        // The Inbox names it the same way, never by its id: its name in the words, and its name and icon to draw.
+        const ask = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "daily-brief");
+        assert.equal(ask?.about?.capabilityId, "telegram", JSON.stringify(ask));
+        assert.match(ask.detail, /\bTelegram\b/);
+        assert.doesNotMatch(ask.detail, /\btelegram\b/);
+        assert.deepEqual([ask.about.name, ask.about.icon, ask.about.connection], ["Telegram", card.icon, true]);
         // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
         const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
         assert.equal(preview.status, 409, JSON.stringify(preview.json));
