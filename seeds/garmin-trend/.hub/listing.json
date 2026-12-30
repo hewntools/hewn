@@ -4,7 +4,7 @@
     "Health",
     "Training"
   ],
-  "version": 8,
+  "version": 9,
   "versions": [
     {
       "version": 1,
@@ -45,6 +45,11 @@
       "version": 8,
       "line": "The medium widget fits when Garmin couldn't be read, with a short line",
       "date": "2026-12-30"
+    },
+    {
+      "version": 9,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
@@ -56,7 +61,7 @@
         "kind": "ok",
         "title": "Nothing is written to Garmin",
         "detail": "Only get_sleep, get_steps, get_recovery and list_activities of the Garmin connection are called, and the connection itself only reads.",
-        "file": "capability.json",
+        "file": "app.json",
         "line": 18
       },
       {

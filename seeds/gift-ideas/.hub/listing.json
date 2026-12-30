@@ -3,7 +3,7 @@
   "tags": [
     "Family"
   ],
-  "version": 9,
+  "version": 10,
   "versions": [
     {
       "version": 1,
@@ -49,6 +49,11 @@
       "version": 9,
       "line": "A delete an agent asks for waits for you each time",
       "date": "2026-12-28"
+    },
+    {
+      "version": 10,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

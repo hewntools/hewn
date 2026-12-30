@@ -4,7 +4,7 @@
     "Outdoors",
     "Sky"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -39,6 +39,11 @@
     {
       "version": 7,
       "line": "The curtains slope down into the top right corner on nights they run tall, with no dark square beside the icon",
+      "date": "2026-12-30"
+    },
+    {
+      "version": 8,
+      "line": "The manifest file is now named app.json",
       "date": "2026-12-30"
     }
   ],

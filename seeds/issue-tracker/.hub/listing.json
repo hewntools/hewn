@@ -4,7 +4,7 @@
     "Code",
     "Work"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "Info says what Remove sample data would take away in plain words",
       "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
@@ -56,7 +61,7 @@
         "kind": "ok",
         "title": "Nothing is written to GitHub",
         "detail": "Issues are listed and read through the GitHub connection, which has no operation that writes.",
-        "file": "capability.json",
+        "file": "app.json",
         "line": 17
       },
       {

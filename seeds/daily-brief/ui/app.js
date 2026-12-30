@@ -141,8 +141,9 @@
   }
 
   // ---------- What goes in ----------
-  // Daily Brief's own id, as installed (its Info is where the apps it reads are allowed).
-  const SELF = /^\/tools\/([a-z0-9][a-z0-9-]*)\//.exec(location.pathname)?.[1] ?? "daily-brief";
+  // Daily Brief's own id, as installed (its Info is where the apps it reads are allowed). Its page is at /apps/<id>/,
+  // or /tools/<id>/ (its address before Hewn 0.5.0, still served through 0.5.x).
+  const SELF = /^\/(?:apps|tools)\/([a-z0-9][a-z0-9-]*)\//.exec(location.pathname)?.[1] ?? "daily-brief";
   // Tools that were in Hewn before 0.5, when brief_lines@1 came: one of those may be too old to give lines.
   const BEFORE_05 = new Set(["habits"]);
   /**
@@ -159,7 +160,7 @@
     // Brief to read it (Allowed to, in Daily Brief's Info). The heading above names the app, so "this app" is right under it.
     // Each link carries its place: that app's page in Official Apps, and Allowed to on Daily Brief's own Info.
     const shelf = el("a", "", "Official Apps");
-    shelf.href = `/#/new/tools/${encodeURIComponent(tool.id)}`;
+    shelf.href = `/#/new/apps/${encodeURIComponent(tool.id)}`;
     const allow = el("a", "", "allow Daily Brief to read it");
     allow.href = `/#/c/${encodeURIComponent(SELF)}?at=allowed`;
     p.append(`${BEFORE_05.has(tool.id) ? "Install or update" : "Install"} this app from `, shelf, ", then ", allow, ".");

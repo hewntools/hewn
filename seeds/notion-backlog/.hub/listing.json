@@ -4,7 +4,7 @@
     "Tasks",
     "Notes"
   ],
-  "version": 7,
+  "version": 8,
   "versions": [
     {
       "version": 1,
@@ -40,6 +40,11 @@
       "version": 7,
       "line": "The sample shows no failed read before Notion is set up",
       "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
@@ -51,7 +56,7 @@
         "kind": "ok",
         "title": "Nothing is deleted or archived in Notion",
         "detail": "An item is read, marked done or not done again, or added.",
-        "file": "capability.json",
+        "file": "app.json",
         "line": 17
       },
       {

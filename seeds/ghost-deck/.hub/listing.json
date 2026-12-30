@@ -4,7 +4,7 @@
     "Writing",
     "Daily"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -35,6 +35,11 @@
       "version": 6,
       "line": "The loader in Refresh draws the H upright",
       "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
@@ -46,7 +51,7 @@
         "kind": "ok",
         "title": "Nothing is written to Ghost",
         "detail": "Posts are only listed, through the Ghost connection, and each draft opens in the Ghost editor to be finished there.",
-        "file": "capability.json",
+        "file": "app.json",
         "line": 22
       },
       {
