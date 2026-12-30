@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Platform: the one object every surface calls. A facade: each method hands its call to one of the
 // domains in ./platform/ (builds, models, grants …; context.ts says what they share).
+import { withOldNames } from "./manifest-names.ts";
 import { AgentStore, type AgentDetails, type ApprovalMode, type PendingRequest } from "./agents.ts";
 import type { Agent, Scope } from "./auth.ts";
 import type { Cells } from "./glyph.ts";
@@ -275,7 +276,8 @@ export class Platform {
   get(agent: Agent, capabilityId: string): CapabilityManifest & { status: Readiness } { return this.d.discovery.get(agent, capabilityId); }
   // The lookups every domain shares (platform/context.ts).
   loadVersion(capabilityId: string, version: number): Promise<LoadedVersion> { return this.d.discovery.loadVersion(capabilityId, version); }
-  activeManifest(capabilityId: string): CapabilityManifest { return this.d.discovery.activeManifest(capabilityId); }
+  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0).
+  activeManifest(capabilityId: string): CapabilityManifest { return withOldNames(this.d.discovery.activeManifest(capabilityId)); }
 
   // ---------- owner presentation (platform/presentation.ts) ----------
 

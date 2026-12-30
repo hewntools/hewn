@@ -234,7 +234,8 @@ export function summaryPrompt(req: IntakeRequest): string {
   const words = (v: unknown) => listOf(v).map(quoted).filter(Boolean);
   const hosts = words(needs.hosts);
   const model = needs.model && typeof needs.model === "object" ? needs.model : null;
-  const tools = listOf(needs.capabilities).filter((c) => quoted(c?.id)).map((c) => `${quoted(c.id)} (${words(c.operations).join(", ")})`);
+  // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts).
+  const tools = listOf(needs.apps ?? needs.capabilities).filter((c) => quoted(c?.id)).map((c) => `${quoted(c.id)} (${words(c.operations).join(", ")})`);
   const secrets = words(listOf(needs.secrets).map((x) => x?.name));
   const asks = [
     hosts.length ? `hosts: ${hosts.join(", ")}` : "",

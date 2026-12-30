@@ -3,6 +3,7 @@
 // hewn-bundle.json. Our own store-only zip (no compression, CRC32): bundles are small, and the
 // core runs where node:zlib doesn't. Also the scan run before a tool is shared: personal data,
 // key-shaped strings and the owner's own settings warn, the owner's own stored keys block.
+import { MANIFEST_FILE, MANIFEST_FILES, OLD_MANIFEST_FILE } from "./manifest-names.ts";
 import { SAMPLE_SCHEMA } from "@hewntools/spec/schemas.ts";
 import type { SampleCall } from "@hewntools/spec/cases.ts";
 import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
@@ -451,7 +452,11 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   }
   if (typeof sidecar?.format !== "number") throw new BundleError(`${SIDECAR} has no format.`);
   if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This app was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
-  if (!files["capability.json"]) throw new BundleError("This zip has no capability.json.");
+  // app.json, or capability.json (its name before 0.5.0; see manifest-names.ts): one of them, never both (that check
+  // REMOVED IN 0.6.0). Said to whoever installs it, who can't change the file: whoever shared it can.
+  const named = MANIFEST_FILES.filter((f) => files[f]);
+  if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
+  if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
   return { files, sidecar };
 }

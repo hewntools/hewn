@@ -958,7 +958,7 @@ describe("a tool's own widget: the frame it is shown in", () => {
 
   test("the web client may frame that page and nothing else new", async () => {
     const csp = (await get("/")).headers.get("content-security-policy") ?? "";
-    assert.match(csp, new RegExp(`frame-src ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
+    assert.match(csp, new RegExp(`frame-src ${web}/apps/ ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
     assert.match(csp, /script-src 'self';/);
   });
 });

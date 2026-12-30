@@ -179,7 +179,7 @@ export class Invocation extends Domain {
       // The owner's zone and language (ABI 2.9), whoever calls: a bad stored value is never the call's failure.
       local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
     };
-    const declaredCalls = manifest.requires?.capabilities ?? [];
+    const declaredCalls = manifest.requires?.apps ?? [];
     // A destructive call further down the chain waiting for the owner: reported as such to whoever
     // started the chain, not as this operation's failure.
     let held: PlatformError | undefined;
@@ -534,7 +534,7 @@ export class Invocation extends Domain {
   private reachedFrom(capabilityId: string): Set<string> {
     const reached = new Set([capabilityId]);
     for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
-      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.apps ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
     }
     return reached;
   }

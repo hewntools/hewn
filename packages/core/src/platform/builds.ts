@@ -9,6 +9,7 @@ import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
 import { bytes, contentHash, CONTRACTS_DIR, decodeVersion, text, versionFiles } from "../files.ts";
 import { cellsFromSvg, glyphSvg } from "../glyph.ts";
 import { type BundleSummary, readSummary } from "../bundle.ts";
+import { grantAsKept, MANIFEST_FILE, manifestOf, manifestPath, OLD_MANIFEST_FILE, writtenManifest } from "../manifest-names.ts";
 import { ABI, callableOperations, type CapabilityManifest, DEFAULT_ABI, isConnection, newestByName, offeredOperations, type OperationManifest, opKey, SIDE_EFFECTS, stampSource, type ToolSource } from "../manifest.ts";
 import { saneCharge } from "../models.ts";
 import { EFFORT, MODEL_NAME } from "../build-models.ts";
@@ -539,7 +540,8 @@ export class Builds extends Domain {
     let hue: number | null = null;
     let saturation: number | null = null;
     try {
-      const m = JSON.parse(text(await file("capability.json")));
+      // app.json, or capability.json (its name before 0.5.0): a builder may write either.
+      const m = JSON.parse(text((await file(MANIFEST_FILE).catch(() => undefined)) ?? (await file(OLD_MANIFEST_FILE))));
       if (Number.isInteger(m.hue) && m.hue >= 0 && m.hue <= 359) hue = m.hue;
       if (Number.isInteger(m.saturation) && m.saturation >= 0 && m.saturation <= MAX_SATURATION) saturation = m.saturation;
     } catch {
@@ -592,9 +594,10 @@ export class Builds extends Domain {
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
-      const manifest = JSON.parse(text(base.files["capability.json"])) as CapabilityManifest;
+      // Changed as written: the file keeps its name, and its fields theirs.
+      const { path, manifest } = writtenManifest(base.files);
       edit(manifest);
-      await this.workbench.open(buildId, { ...base.files, "capability.json": bytes(JSON.stringify(manifest, null, 2) + "\n") });
+      await this.workbench.open(buildId, { ...base.files, [path]: bytes(JSON.stringify(manifest, null, 2) + "\n") });
     } catch (e) {
       // Stopped meanwhile: it stays cancelled, as the owner left it. Either way its half-opened workspace goes: a
       // build with no builder is never retried.
@@ -1086,19 +1089,19 @@ export class Builds extends Domain {
     const submittedBy = entry.builder === "submitted" ? (entry.submittedBy ?? actor.id) : undefined;
     if (change) return this.submitChange(actor, entry.capabilityId!, files, { request, builder: entry.builder, submittedBy, baseVersion: entry.baseVersion, source: entry.source, after: entry.after });
 
-    const manifest = manifestIn(files);
+    const { path: manifestFile, manifest } = manifestIn(files);
     const id = entry.id ?? manifest.id;
-    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", `capability.json's id: lowercase letters, digits and dashes${typeof manifest.name === "string" && slugify(manifest.name) ? ` ("${slugify(manifest.name)}", from its name)` : ""}`);
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", `${manifestFile}'s id: lowercase letters, digits and dashes${typeof manifest.name === "string" && slugify(manifest.name) ? ` ("${slugify(manifest.name)}", from its name)` : ""}`);
     if (RESERVED_IDS.has(id)) throw new PlatformError("invalid_request", `'${id}' is reserved; choose another id`);
     const name = entry.name ?? manifest.name;
-    if (typeof name !== "string" || !name.trim()) throw new PlatformError("invalid_request", "capability.json needs a name");
+    if (typeof name !== "string" || !name.trim()) throw new PlatformError("invalid_request", `${manifestFile} needs a name`);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
     if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from apps_pack)` : `capability '${id}' already exists`);
     // A create that never promoted keeps its id for a retry; this takes it over, unless one is being built (as a create does).
     if (existing) this.oneCreateAtATime(actor, id);
     const renamed = id !== manifest.id || name !== manifest.name || entry.source;
-    const seed = renamed ? { ...files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifest, id, name } as CapabilityManifest, entry.source ?? null), null, 2) + "\n") } : files;
+    const seed = renamed ? { ...files, [manifestFile]: bytes(JSON.stringify(stampSource({ ...manifest, id, name } as CapabilityManifest, entry.source ?? null), null, 2) + "\n") } : files;
     const req: CreateRequest = {
       name,
       purpose: typeof manifest.purpose === "string" ? manifest.purpose : "",
@@ -2306,7 +2309,7 @@ export class Builds extends Domain {
     if (running) return running;
     const read = (async () => {
       const { files } = live === null ? await this.loadCandidate(b.review!.contentHash) : await this.loadVersion(b.capabilityId, live, { keep: false });
-      const reading = await this.readCode(JSON.parse(text(files["capability.json"])) as CapabilityManifest, files, { asked: true });
+      const reading = await this.readCode(manifestOf(files), files, { asked: true });
       const before = this.registry.buildContext(b.id)?.reading;
       if (!("summary" in reading) && before && "summary" in before) return before;
       this.registry.setBuildContext(b.id, { reading });
@@ -2429,12 +2432,13 @@ export class Builds extends Domain {
     const settings = given(values.settings, (v) => v.trim());
     const keys = given(values.keys, (v) => v.trim());
     // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
-    const declined = new Set(Array.isArray(values.declined) ? values.declined.filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
+    // An app: grant is kept as capability: through 0.5.x (grantAsKept, manifest-names.ts; REMOVED IN 0.6.0).
+    const declined = new Set(Array.isArray(values.declined) ? values.declined.map((g) => (typeof g === "string" ? grantAsKept(g) : g)).filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
     let hosts = new Set<string>();
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
       if (missing.length) throw new PlatformError("invalid_request", `fill in ${missing.join(", ")} to allow it: it goes live with ${missing.length === 1 ? "it" : "them"} set, or not at all`);
-      hosts = new Set((JSON.parse(text((await this.loadCandidate(review.contentHash)).files["capability.json"])) as CapabilityManifest).requires?.hosts ?? []);
+      hosts = new Set(manifestOf((await this.loadCandidate(review.contentHash)).files).requires?.hosts ?? []);
       for (const s of need.settings) {
         const v = settings[s.name];
         if (v.length > 2000) throw new PlatformError("invalid_request", `${s.name} must be 1–2000 characters`);
@@ -2449,7 +2453,7 @@ export class Builds extends Domain {
       const moved = build.baseVersion === null ? !cap || !!cap.activeVersion || !!cap.archivedAt : !cap?.activeVersion || !!cap.archivedAt || cap.activeVersion !== build.baseVersion;
       if (moved) throw new Error("the capability changed since this build was checked; retry it to build on the current version");
       const v = await this.loadCandidate(review.contentHash);
-      const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
+      const manifest = manifestOf(v.files);
       step(`approved by ${owner.id}`);
       // One Allow, one step: the keys go to the store first (put back as they were if nothing goes live: only what this
       // Allow stored), and the grants the card named and the settings go live in the same transaction as the version.
@@ -2621,7 +2625,7 @@ export class Builds extends Domain {
    * with the operations the tool calls on each today (an older version than the newest, perhaps).
    */
   private callees(exclude: string, visible: (id: string) => boolean = () => true): Callee[] {
-    const own = this.registry.getCapability(exclude)?.activeVersion ? (this.activeManifest(exclude).requires?.capabilities ?? []) : [];
+    const own = this.registry.getCapability(exclude)?.activeVersion ? (this.activeManifest(exclude).requires?.apps ?? []) : [];
     return this.registry
       .listActiveCapabilities()
       .filter((c) => c.id !== exclude && visible(c.id))
@@ -2819,16 +2823,20 @@ export class Builds extends Domain {
   }
 }
 
-/** A candidate's capability.json, as far as a submission needs it before validation reads it whole. */
-function manifestIn(files: Files): Partial<CapabilityManifest> {
-  if (!files["capability.json"]) throw new PlatformError("invalid_request", "capability.json is missing");
+/**
+ * A candidate's manifest as written (app.json, or capability.json, its name before 0.5.0), as far as a submission needs
+ * it before validation reads it whole, and its file's name.
+ */
+function manifestIn(files: Files): { path: string; manifest: Partial<CapabilityManifest> } {
+  const path = manifestPath(files, "The app");
+  if (!path) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
   try {
-    const m = JSON.parse(text(files["capability.json"]));
-    if (m && typeof m === "object" && !Array.isArray(m)) return m;
+    const m = JSON.parse(text(files[path]));
+    if (m && typeof m === "object" && !Array.isArray(m)) return { path, manifest: m };
   } catch {
     // said below
   }
-  throw new PlatformError("invalid_request", "capability.json isn't a JSON object");
+  throw new PlatformError("invalid_request", `${path} isn't a JSON object`);
 }
 
 export const slugify = (s: string) =>

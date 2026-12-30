@@ -83,7 +83,7 @@ await step("tap UI Counter → opens embedded in Hewn, own origin, signed in", a
   await frame.locator("#inc").click();
   await frame.locator("#n", { hasText: String(before + 1) }).waitFor();
   const src = await page.locator("iframe.app-frame").getAttribute("src");
-  if (!/^http:\/\/hewn\.localhost:\d+\/tools\/ui-counter\//.test(src)) throw new Error(`frame src ${src}`);
+  if (!/^http:\/\/hewn\.localhost:\d+\/apps\/ui-counter\//.test(src)) throw new Error(`frame src ${src}`);
   if (!page.url().includes("hewn.localhost")) throw new Error("left Hewn");
   await page.screenshot({ path: `/tmp/e2e-${which}-ui.png` });
 });
