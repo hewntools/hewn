@@ -19,7 +19,7 @@ export default {
       const dir = mkdtempSync(join(tmpdir(), "hewn-smoke-links-"));
       try {
         cpSync(fileURLToPath(new URL("../../../test/fixtures/ui-counter", import.meta.url)), dir, { recursive: true });
-        const manifest = join(dir, "capability.json");
+        const manifest = join(dir, "app.json");
         writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), id: ID, name: "Smoke Links" }, null, 2));
         writeFileSync(
           join(dir, "ui", "index.html"),
