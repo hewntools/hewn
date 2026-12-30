@@ -268,7 +268,7 @@ function settingRow(x, onInput) {
  * for, with `m` (/models) its tier's cost; `tierSelect`: the model row's control instead of a switch. `allOptional`:
  * every other app's operation on the sheet is optional, which one line under the rows says instead of each row.
  */
-function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false }) {
+function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, keyField = () => null, keyMissing = () => true, model = null, m = null, tierSelect = null, modelSwitch = false, tool = "", secrets = [], allOptional = false, signIn = false, refOf }) {
   const secretName = i.kind === "secret" ? i.grant.slice(7) : null;
   const field = secretName ? keyField(secretName) : null;
   const withSteps = !!(field && i.steps?.length && keyMissing(secretName));
@@ -285,7 +285,7 @@ function grantRow(i, { all, picks, declined = new Set(), onChange = () => {}, ke
   }
   return {
     pill: kindPill(i),
-    main: grantText(i, all, { tool, secrets }),
+    main: grantText(i, all, { tool, secrets, refOf }),
     // An optional tool's operation (one it works with but doesn't need) says so, as the install sheet does, unless
     // every one on the sheet is (one line under the rows says it then).
     // A secret with its own steps says nothing more above them: the steps are how to make it. They show while it's
@@ -333,6 +333,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const id = enc(capId);
   const [cap, all] = await Promise.all([api(`/capabilities/${id}`), caps()]);
   const c = all.get(capId) ?? { id: capId, name: cap.name };
+  // An app it asks to use that isn't installed: by its glyph and name from Official Apps or the deleted apps (#653), never
+  // its id, in its row and in the toast that says what was allowed.
+  const notThere = (x) => !all.has(x) && (cap.status.notInstalled ?? []).find((n) => (n.id === x || n.answeredBy === x) && n.name);
+  const refOf = (x) => (notThere(x) ? dependencyRef(notThere(x), 20) : capRef(all.get(x), x));
   const items = cap.authorization?.items ?? [];
   // A secret its sign-in step fills comes by signing in (after authorizing), not by pasting; the rest are pasted here.
   // An optional one (ABI 2.9) is nothing to set up: it's added on the connection's page.
@@ -420,7 +424,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // Inline, the app with its glyph keeping the full stop beside it when the sentence ends there.
           const verb = one?.sideEffect === "read" ? "read" : one?.sideEffect === "destructive" ? "change" : "write to";
           const ends = saidNo && !wontRun.length;
-          const target = one?.kind === "capability" && capRef(all.get(one.target), one.target);
+          const target = one?.kind === "capability" && refOf(one.target);
           const noTo = target ? [capRef(c, c.id), ` may not ${verb} `, ends ? keepWith(target, ".") : target] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
           const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
@@ -451,7 +455,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       // Every other app's operation asked for here is optional: one line under the rows says so, not "Optional: " on each.
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
-      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn });
+      const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn, refOf });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
       check();

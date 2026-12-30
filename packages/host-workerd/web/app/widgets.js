@@ -439,6 +439,9 @@ function widgetTile(e, c, hooks) {
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(/^ui#(.+)$/.exec(e.open ?? "")?.[1]);
+  // An app it needs is gone (deleted, or not installed): the next step is to restore or install it, as its Allow sheet
+  // offers, not a change from the builder.
+  const needsApp = () => !c.ready && ["install", "restore"].includes(notReadyLine(c.notReady, c).act);
   const named = tileOpener(el, open);
   named(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
@@ -448,7 +451,7 @@ function widgetTile(e, c, hooks) {
   const menu = () => {
     const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), hooks.resized?.(s)), el.focus()), { menu: true });
     const moved = hooks.moves?.();
-    const more = [!e.own && [["Redraw in ", capRef(c, c.id, { size: 16 }), "'s own look…"], redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
+    const more = [!e.own && [["Redraw in ", capRef(c, c.id, { size: 16 }), "'s own look…"], redrawOwn, { icon: "polish" }], e.error && !needsApp() && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
       ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", hooks.remove, { danger: true, icon: "remove" }]]
       : [
@@ -476,8 +479,9 @@ function widgetTile(e, c, hooks) {
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  // The note is the tooltip's two lines as they are, not their text run together.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: [...markTip.childNodes].map((n) => n.cloneNode(true)) }, ...menu()], { title: title() })));
+  // The note is the tooltip's two lines as they are, not their text run together. An app it needs that's gone: the mark
+  // opens the sheet with Restore or Install it, the next step.
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), needsApp() ? openCapability(c).catch(fail) : menuFrom(tileMark, [{ note: [...markTip.childNodes].map((n) => n.cloneNode(true)) }, ...menu()], { title: title() })));
   draw().then(mark);
   /**
    * Home drawn again (a layout saved, Done, a build ended): the same tile stays, where it stands, with what Home has now

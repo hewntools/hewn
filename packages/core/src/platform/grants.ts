@@ -40,10 +40,10 @@ export interface Readiness {
    * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
    * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
    * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
-   * `official` (it's in Official Apps, to install from there), and the name and kind from there. `answeredBy`: the deleted
-   * copy that answered under another id ("telegram-2"), the one to name and restore. Missing when there are none.
+   * `official` (it's in Official Apps, to install from there), and the name, kind and `icon` from there. `answeredBy`: the
+   * deleted copy that answered under another id ("telegram-2"), the one to name and restore. Missing when there are none.
    */
-  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; answeredBy?: string }[];
+  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; icon?: { hue: number | null; saturation: number | null; glyph: [number, number][] | null }; answeredBy?: string }[];
   /**
    * The tools it works with but doesn't need (optional) that were deleted while it was allowed to call them, as
    * `notInstalled` names them: the deleted copy that answers (`answeredBy`), restored the same way. One it was never
