@@ -14,7 +14,7 @@ import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { Registry, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { nodeSql } from "@hewntools/test-host/sql.ts";
-import { cmpVersion, releaseNotice, USAGE_ASKED } from "@hewntools/host-workerd/surface/web.ts";
+import { cmpVersion, GET_STARTED_ROW, releaseNotice, USAGE_ASKED } from "@hewntools/host-workerd/surface/web.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
@@ -225,16 +225,17 @@ describe("the Inbox's notice after an upgrade", () => {
     }
   });
 
-  test("the notice comes last among the items: after what needs the owner, quiet", async () => {
+  test("the quiet rows come last among the items, after what needs the owner: the notice, then Get started's row on a Hewn updated from before 0.5.0", async () => {
     await installSeed(t.platform);
     t.platform.registry.setKv(TOLD, "0.4.12");
     const store = t.platform.agentStore;
     const reg = store.register({ client_name: "Probe Agent", redirect_uris: ["http://127.0.0.1:1/cb"], token_endpoint_auth_method: "none" }) as { client_id: string };
     store.startAuthorization({ client_id: reg.client_id, response_type: "code", code_challenge: "x".repeat(43), code_challenge_method: "S256", scope: "discover invoke" }, { via: "local", issuer: "https://j" });
-    const all = await needs();
-    assert.ok(all.length >= 2, JSON.stringify(all.map((n) => n.kind)));
-    assert.equal(all.at(-1)!.kind, "release", JSON.stringify(all.map((n) => n.kind)));
-    assert.ok(all.some((n) => n.kind === "agent"));
+    const kinds = (await needs()).map((n) => n.kind);
+    const quiet = kinds.findIndex((k) => k === "release" || k === "get-started");
+    assert.ok(kinds.includes("agent"), JSON.stringify(kinds));
+    // Updated from 0.4.12, across 0.5.0: the notice and Get started's row, in that order, and nothing after them.
+    assert.deepEqual(kinds.slice(quiet), ["release", "get-started"], JSON.stringify(kinds));
   });
   // In the web client: the badge counts it until the open Inbox has shown it; closing that Inbox is the owner told.
   const browser = process.platform === "darwin" ? findBrowser() : undefined;
@@ -244,6 +245,8 @@ describe("the Inbox's notice after an upgrade", () => {
       t.platform.registry.setKv(TOLD, "0.4.12");
       // The badge counts this notice alone: no builder whose sign-in this machine's Claude Code could make a notice too.
       writeConfig(t.home, { builder: "codex", intake: "codex" });
+      // Nor Get started's row, which an update from 0.4.12 across 0.5.0 brings: it counts on the badge too.
+      t.platform.registry.setKv(GET_STARTED_ROW, false);
       const b = await launchBrowser(browser!);
       try {
         const page = await b.page(screen);
