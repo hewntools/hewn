@@ -1093,7 +1093,7 @@ function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { ope
   });
 }
 
-/** Which app and version a shared app file holds, as hewn-bundle.json says it: `app`, and `tool` beside it until 0.6.0. */
+/** Which app and version a shared app file holds, as hewn-bundle.json says it: `app`, and `tool` beside it (REMOVED IN 0.6.0). */
 const appKeys = (app: SidecarApp) => ({ app, ...oldSidecarKeys(app) });
 
 /**

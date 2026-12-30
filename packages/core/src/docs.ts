@@ -121,7 +121,7 @@ export function docSections(page: DocPage): DocSection[] {
 
 /**
  * The pages' names before 0.5.0, and the page each is now: `hewn_docs` still finds a page by its old name through
- * 0.5.x (a short file at each old path points on, for links on GitHub). Removed in 0.6.0, with those files.
+ * 0.5.x (a short file at each old path points on, for links on GitHub). REMOVED IN 0.6.0, with those files.
  */
 export const OLD_PAGE_NAMES: Readonly<Record<string, string>> = {
   "docs/building-tools.md": "docs/building-apps.md",

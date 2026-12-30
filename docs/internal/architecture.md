@@ -57,6 +57,11 @@ The manifest's names (0.5.0): an app's manifest is `app.json` with `requires.app
 - What's handed out (`Platform.activeManifest`, `Discovery.get`, Try it) carries `requires.capabilities` beside `requires.apps` (`withOldNames`).
 - Everything there, and each line elsewhere marked "REMOVED IN 0.6.0", goes with 0.6.0.
 
+What goes in 0.6.0 is found by searching the code for "REMOVED IN 0.6.0": every place that exists only for a name or address from before 0.5.0 says so in a comment.
+- Whole files that go: `packages/core/src/old-names.ts`, `packages/cli/src/old-names.ts`, `packages/host-workerd/src/surface/old-names.ts`, `packages/host-workerd/web/app/old-links.js`, `spec/src/agents-old.ts` and `packages/core/src/manifest-names.ts` (its header lists the lines elsewhere that go with it).
+- Blocks that go: the OLD NAMES block in `packages/host-workerd/src/mcp.ts`, `OLD_UI_PREFIX` in `packages/host-workerd/src/surface/site.ts` with `APP` in `packages/ui/src/session.js`, and `OLD_PAGE_NAMES` in `packages/core/src/docs.ts` with the short files at the docs' old names.
+- Tests that cover an old name say "until 0.6.0" and fail once it goes.
+
 | Port | What | workerd host | test host |
 | --- | --- | --- | --- |
 | `Sql` | the owner's database, synchronous | DO `storage.sql` | `node:sqlite` |

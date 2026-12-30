@@ -36,7 +36,7 @@ export interface Settings {
   buildPasses: Pass[];
   /**
    * How big each app's data may grow, in MB (each of its states: its data, and the copies Hewn makes to test a build or
-   * before an upgrade). `toolDataLimitMB` before 0.5.0, still read until 0.6.0 (old-names.ts).
+   * before an upgrade). `toolDataLimitMB` before 0.5.0, still read (old-names.ts): REMOVED IN 0.6.0.
    */
   appDataLimitMB: number;
   /** One app's own limit instead, in MB, by app id: `{ "plant-log": 500 }`. `toolDataLimitsMB` before 0.5.0. */

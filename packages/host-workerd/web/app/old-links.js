@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The web client's addresses from before tools were called apps (hewn #996): an old link, in a bookmark or in an Inbox
-// row made before 0.5.0, opens the page it opened before, under its new address. Removed in 0.6.0. No DOM here: the
+// row made before 0.5.0, opens the page it opened before, under its new address. REMOVED IN 0.6.0. No DOM here: the
 // tests read it.
 
 /**

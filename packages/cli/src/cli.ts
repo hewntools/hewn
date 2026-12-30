@@ -1255,7 +1255,7 @@ const perM = (p?: { input: number; output: number }) => (p ? `${usd(p.input * 1e
 async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>) {
   const [sub, a, b, x] = positional();
   const PROVIDERS = ["anthropic", "openai", "openrouter"];
-  // `key` is the old name, kept working until 0.6.0 and left out of the help (#507).
+  // `key` is the old name, kept working and left out of the help (#507). REMOVED IN 0.6.0.
   if (sub === "secret" || sub === "key") {
     if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models secret anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
     if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} secret removed`));

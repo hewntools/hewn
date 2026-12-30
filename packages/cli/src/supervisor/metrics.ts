@@ -63,7 +63,7 @@ export function prometheusText(s: Snapshot, appVersion: string, idle?: IdleStatu
   // A metric with an old name is sent under both, the same rows (old-names.ts).
   const metric: typeof one = (name, help, type, rows) => {
     one(name, help, type, rows);
-    const old = oldMetricName(name);
+    const old = oldMetricName(name); // REMOVED IN 0.6.0 (old-names.ts), with the line below
     if (old) one(old, `${help} (the old name of ${name}, removed in 0.6.0)`, type, rows);
   };
   const calls = (window: string, c: Snapshot["calls24h"]) =>

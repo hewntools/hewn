@@ -227,7 +227,7 @@ const MAX_FEEDBACK_NOTE = 1000;
 export interface BuildReportRow {
   buildId: string;
   appId: string;
-  /** The same as `appId`: its old name, removed in 0.6.0 (old-names.ts). */
+  /** The same as `appId`: its old name (old-names.ts). REMOVED IN 0.6.0. */
   capabilityId: string;
   kind: BuildKind;
   status: BuildRow["status"];

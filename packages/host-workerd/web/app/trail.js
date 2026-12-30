@@ -60,7 +60,7 @@ export function tabTrail(storeOf) {
   const read = () => {
     try {
       const t = JSON.parse(store()?.getItem(KEY) ?? "[]");
-      // A page kept before 0.5.0 may be under an old address (old-links.js, until 0.6.0).
+      // A page kept before 0.5.0 may be under an old address (old-links.js, REMOVED IN 0.6.0).
       return Array.isArray(t) ? t.filter((x) => typeof x?.page === "string" && typeof x?.hash === "string").map(newTrailEntry) : [];
     } catch {
       return [];

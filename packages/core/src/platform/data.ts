@@ -23,7 +23,7 @@ const WRITE_LOOKBACK = 500;
 /** `hewn export`, and Export data: the app's data, and which app and version it came from. */
 export interface ExportedData {
   app: string;
-  /** The same as `app`: its old name, removed in 0.6.0 (old-names.ts). */
+  /** The same as `app`: its old name (old-names.ts). REMOVED IN 0.6.0. */
   capability: string;
   version: number;
   exportedAt: string;

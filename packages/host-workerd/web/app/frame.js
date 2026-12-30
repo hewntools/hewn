@@ -150,7 +150,7 @@ let visits = 0;
 let shown = location.hash;
 const moved = () => (visits++, (shown = location.hash));
 /**
- * An old address (old-links.js, until 0.6.0) put right in place, before anything reads it: the router, the trail and
+ * An old address (old-links.js, REMOVED IN 0.6.0) put right in place, before anything reads it: the router, the trail and
  * Back see only the new one, and the browser's history keeps no step through the old.
  */
 const newAddressInPlace = () => {

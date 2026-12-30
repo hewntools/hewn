@@ -170,7 +170,7 @@ async function shareLink(platform: Platform, host: SurfaceHost, req: Request, ur
   }
 }
 
-/** A browser on a site: a capability UI under /apps/<id>/ (or the old /tools/<id>/ until 0.6.0), a held build's Try it under /try/<build>/, else the web client. */
+/** A browser on a site: a capability UI under /apps/<id>/ (or the old /tools/<id>/, REMOVED IN 0.6.0), a held build's Try it under /try/<build>/, else the web client. */
 function browser(platform: Platform, host: SurfaceHost, site: Site, req: Request, url: URL): Promise<Response> {
   const t = tryPath(url.pathname);
   if (t) return handleTry(platform, host, site, t.buildId, t.path, req);

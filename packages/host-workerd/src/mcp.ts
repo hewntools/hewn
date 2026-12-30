@@ -315,7 +315,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const own = isOwnOutput(r.view) ? (viewFor(r.view, size) as OwnWidgetView) : undefined;
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
-        // appId, with capabilityId (its old name) beside it through 0.5.x.
+        // appId, with capabilityId (its old name) beside it: REMOVED IN 0.6.0.
         const shown = { ...withAppId(r, true), view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
         if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}), ...(own.locale ? { locale: own.locale } : {}) } });
         return shown;
@@ -440,7 +440,7 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args = {} } = req.params;
     const who = agent();
-    // An old name (capabilities_*, until 0.6.0) runs its new tool, in the old words.
+    // An old name (capabilities_*) runs its new tool, in the old words. REMOVED IN 0.6.0.
     const renamed = newToolName(name);
     log(`[${new Date().toISOString()}] ${who.id} ${name}${renamed ? ` (old name of ${renamed})` : ""} ${logArgs(args)}`);
     const tool = toolsFor(platform, who, opts.docs, opts.origin, opts.inbox).find((t) => t.name === (renamed ?? name));

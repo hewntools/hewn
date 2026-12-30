@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The names from before tools were called apps (hewn #996), kept beside the new ones through 0.5.x. Removed in 0.6.0:
+// The names from before tools were called apps (hewn #996), kept beside the new ones through 0.5.x. REMOVED IN 0.6.0:
 // everything here exists only for an old name, so 0.6.0 deletes this file and follows what then fails to compile.
 import { PlatformError } from "@hewntools/core/errors.ts";
 
