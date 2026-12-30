@@ -49,11 +49,11 @@ body > .wallpaper { position: fixed; }
 .pill .cap-ref { font-weight: inherit; }
 /* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
 .cap-ref-with { white-space: nowrap; }
-/* What an app is allowed to, in its sheet ("Write to ◎ Telegram connection"): the name runs on after the verb and wraps
-   like words, as in a notice, not as a block of its own. */
-.allowed-sheet .grow > .row.tight.wrap { display: block; }
-.allowed-sheet .grow > .row.tight.wrap .cap-ref { display: inline; }
-.allowed-sheet .grow > .row.tight.wrap .cap-ref > span:last-child { white-space: normal; }
+/* What an app is allowed to, or asks for, in its sheet ("Write to ◎ Telegram connection"): the name runs on after the
+   verb and wraps like words, as in a notice, not as a block of its own that a phone cuts under the switch. */
+:is(.allowed-sheet, .request-rows) .grow > .row.tight.wrap { display: block; }
+:is(.allowed-sheet, .request-rows) .grow > .row.tight.wrap .cap-ref { display: inline; }
+:is(.allowed-sheet, .request-rows) .grow > .row.tight.wrap .cap-ref > span:last-child { white-space: normal; }
 /* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
 :is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */
