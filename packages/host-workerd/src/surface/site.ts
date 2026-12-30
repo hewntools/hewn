@@ -28,7 +28,8 @@ export const UI_PREFIX = "/apps";
 /**
  * The address app pages had before 0.5.0. It is still served, whole, through 0.5.x, so a page loaded under it before an
  * upgrade keeps its files, its session and its calls. Hewn never hands it out. Removed in 0.6.0: delete this, and
- * UI_PREFIXES is UI_PREFIX alone.
+ * UI_PREFIXES is UI_PREFIX alone; in packages/ui/src/session.js, APP becomes "apps" too, or the shim still takes a page
+ * under /tools/ for an app page.
  */
 const OLD_UI_PREFIX = "/tools";
 /** Every prefix an app page is served under. A page keeps the prefix it was loaded under (its own CSP names it). */
