@@ -477,15 +477,18 @@ describe("an Official App installed before its manifest was app.json (#997)", ()
     const id = await install(old, "running-log", "Our Runs");
     assert.deepEqual(t.platform.readiness(id).pendingGrants, ["capability:garmin/list_activities@1"]);
     t.platform.approveGrants(USER, id);
+    const before = t.platform.activeManifest(id);
+    assert.deepEqual(before.requires?.apps, [{ id: "garmin", operations: ["list_activities@1"], optional: true }], "read under the new name");
     const sample = text(old.find((x) => x.id === "running-log")!.files["sample/calls.json"]);
     const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
-    const manifest = t.platform.activeManifest(id);
-    assert.deepEqual(manifest.requires?.apps, [{ id: "garmin", operations: ["list_activities@1"], optional: true }], "read under the new name");
     assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((u) => u.capabilityId === id), []);
-    // The owner's version is kept as it was made, under the old name, and read under the new ones.
+    // The owner's change moved it to the new names (a change's workspace does), and its manifest reads as it did.
+    assert.ok((await t.platform.loadVersion(id, 1)).files["capability.json"], "the version it came as is kept as it was");
     const { files } = await t.platform.loadVersion(id, 2);
-    assert.ok(files["capability.json"] && !files["app.json"]);
+    assert.ok(files["app.json"] && !files["capability.json"]);
+    const after = t.platform.activeManifest(id);
+    assert.deepEqual([after.requires, after.operations, after.name], [before.requires, before.operations, before.name]);
     assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its grant still counts");
   });
 });
