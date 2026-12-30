@@ -893,9 +893,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     let saving = null;
     const store = () => (saving ??= save().finally(() => (saving = null)));
     const save = async () => {
-      if (input.value === saved && stored) return;
+      // What's stored, typed back after a failed save: nothing to save, and nothing failed.
       field.classList.remove("failed");
       field.querySelector(".field-error")?.remove();
+      if (input.value === saved && stored) return;
       try {
         await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
         saved = input.value;

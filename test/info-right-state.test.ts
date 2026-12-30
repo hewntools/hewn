@@ -234,6 +234,13 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     const failed = await seen();
     assert.equal(failed.said?.startsWith("Couldn't save"), true, String(failed.said));
     assert.deepEqual({ ...failed, said: null }, { draws: 0, checks: 0, value: "not a site", failed: true, said: null });
+    // Typed back as it's stored: nothing to save, and nothing failed. Before, the line stayed and Try again did nothing.
+    // The next return checks again.
+    await page.eval(`(() => { const i = ${box}; i.value = "https://example.com"; i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`!document.querySelector(".form-grid .field.failed, .form-grid .field-error")`, 5000));
+    assert.deepEqual(await seen(), { draws: 0, checks: 0, value: "https://example.com", failed: false, said: null });
+    await page.eval(`window.dispatchEvent(new Event("focus"))`);
+    await page.eval(until(`window.__draws === 1 && window.__checks === 1`, 5000));
 
     // A box with the focus: nothing drawn under it.
     await fresh();
