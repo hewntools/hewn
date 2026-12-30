@@ -855,7 +855,8 @@ describe("web client (owner surface)", () => {
 
     test("settings: read and write platform.json, validated; no discovery option", async () => {
       const s = (await api("/settings")).json;
-      assert.deepEqual(Object.keys(s).sort(), ["buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB", "usageAsked"]);
+      // toolDataLimitMB: appDataLimitMB's old name, answered beside it until 0.6.0 (#996).
+      assert.deepEqual(Object.keys(s).sort(), ["appDataLimitMB", "buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB", "usageAsked"]);
       assert.deepEqual(s.buildPasses, ["critique", "craft"]);
       assert.equal((await api("/settings", { method: "PUT", body: { buildPasses: ["polish"] } })).status, 400);
       assert.deepEqual((await api("/settings", { method: "PUT", body: { buildPasses: ["craft"] } })).json.buildPasses, ["craft"]);
@@ -864,12 +865,30 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: -1 } })).status, 400);
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: 0 } })).json.logRetentionDays, 0);
       await api("/settings", { method: "PUT", body: { logRetentionDays: 14 } });
-      assert.equal(s.toolDataLimitMB, 100);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitMB: 0 } })).status, 400);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitsMB: { "Not an id": 5 } } })).status, 400);
-      const limits = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 250, toolDataLimitsMB: { "running-log": 20 } } })).json;
-      assert.deepEqual([limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }]);
-      await api("/settings", { method: "PUT", body: { toolDataLimitMB: 100, toolDataLimitsMB: {} } });
+      assert.deepEqual([s.appDataLimitMB, s.toolDataLimitMB], [100, 100]);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 0 } })).status, 400);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitsMB: { "Not an id": 5 } } })).status, 400);
+      const limits = (await api("/settings", { method: "PUT", body: { appDataLimitMB: 250, appDataLimitsMB: { "running-log": 20 } } })).json;
+      assert.deepEqual([limits.appDataLimitMB, limits.appDataLimitsMB, limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }, 250, { "running-log": 20 }]);
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.toolDataLimitMB])(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8"))), [250, undefined], "kept under the new name only");
+      // The old names until 0.6.0 (#996): a change under one is kept under the new name; both with different values are refused.
+      const old = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 300, toolDataLimitsMB: { "running-log": 30 } } })).json;
+      assert.deepEqual([old.appDataLimitMB, old.appDataLimitsMB], [300, { "running-log": 30 }]);
+      // A script that read them (both names) and changed one: the one changed is taken.
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 300, toolDataLimitMB: 350 } })).json.appDataLimitMB, 350);
+      const both = await api("/settings", { method: "PUT", body: { appDataLimitMB: 500, toolDataLimitMB: 600 } });
+      assert.equal(both.status, 400);
+      assert.match(both.json.message, /^The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values\. Keep appDataLimitMB: toolDataLimitMB is removed in 0\.6\.0\.$/);
+      // A platform.json written before 0.5.0 holds the old names: read as the new; one holding both, by the old (a downgrade wrote it last).
+      const file = `${t.home.root}/platform.json`;
+      const kept = readFileSync(file, "utf8");
+      const { appDataLimitMB: _a, appDataLimitsMB: _b, ...rest } = JSON.parse(kept);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, toolDataLimitsMB: { "running-log": 12 } }));
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.appDataLimitsMB])((await api("/settings")).json), [120, { "running-log": 12 }]);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, appDataLimitMB: 130 }));
+      assert.equal((await api("/settings")).json.appDataLimitMB, 120);
+      writeFileSync(file, kept);
+      await api("/settings", { method: "PUT", body: { appDataLimitMB: 100, appDataLimitsMB: {} } });
       assert.equal((await api("/settings", { method: "PUT", body: { maxBuildAttempts: 9 } })).status, 400);
       const next = (await api("/settings", { method: "PUT", body: { maxBuildAttempts: 2, discovery: "tools" } })).json;
       assert.equal(next.maxBuildAttempts, 2);
@@ -1598,7 +1617,7 @@ describe("web client (owner surface)", () => {
 
     test("Install from a file: staged, installed; Activity says \"Installed from a file\" and Info where it came from", async () => {
       const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
-      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 4, hash: "d".repeat(64) } });
+      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 4, hash: "d".repeat(64) } });
       const preview = (await api("/bundles", { method: "POST", body: { data: Buffer.from(zip).toString("base64") } })).json;
       assert.equal(preview.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       const started = (await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Shared Log", sample: true } })).json;

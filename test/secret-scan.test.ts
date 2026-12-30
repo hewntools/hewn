@@ -584,7 +584,7 @@ describe("the owner's stored keys", () => {
 
   test("a tool installed from a file: the owner's builder's check on it is blind to the owner's keys", async () => {
     const files = Object.fromEntries(entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => [f.path, bytes(f.content)]));
-    const zip = packBundle(files, { format: 1, hewn: "t", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "ui-counter", version: 1, hash: "d".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "t", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "ui-counter", version: 1, hash: "d".repeat(64) } });
     const staged = await t.platform.stageBundle(USER, zip);
     const installed = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Counter" })).buildId);
     assert.equal(installed.status, "promoted", installed.log.join("\n"));

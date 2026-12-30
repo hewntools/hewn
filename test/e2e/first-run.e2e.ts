@@ -1155,7 +1155,7 @@ try {
       await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
-      await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
+      await page.waitForURL(/#\/new\/apps\?guide=get-started$/);
       const card = page.getByRole("region", { name: "Get started" });
       if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: every Official App but Get started itself (it's the card), the apps first, then the connections
@@ -1206,11 +1206,11 @@ try {
           await fetch("/api/capabilities/telegram/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
         });
       }
-      await page.goto(`${web}/#/new/tools?guide=get-started`);
+      await page.goto(`${web}/#/new/apps?guide=get-started`);
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
-      await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      await page.waitForURL(/#\/new\/apps\/idea-tracker\?guide=get-started$/);
       // Get started's step past its door lands 1.5 s late here, as on a slow Hewn: Back to Get started waits for it, so
       // Get started never opens at its door after the app went live (the install opens its build's page at once, B5).
       const slowSave = async (route: any) => {
@@ -1991,7 +1991,7 @@ try {
       const told = page.waitForRequest((q: any) => q.method() === "POST" && q.url().endsWith("/api/inbox/get-started"));
       await row.click();
       await told;
-      await page.waitForURL(/#\/new\/tools\/get-started$/);
+      await page.waitForURL(/#\/new\/apps\/get-started$/);
       const sheet = page.locator("dialog[open]", { hasText: "Install Get started" });
       await sheet.waitFor();
       await page.screenshot({ path: shot("update-notice-install") });
@@ -2028,7 +2028,7 @@ try {
   part(1);
 
   await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first says so, and its button goes to that one's page", async () => {
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     const card = (name: string) => page.locator(".hub-card", { hasText: name });
     const install = card("Plant Log").getByRole("button", { name: "Install Plant Log" });
@@ -2045,7 +2045,7 @@ try {
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
-    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
+    if (!/#\/new\/apps$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
     // Installed (the starter's Reading List): no Install, and no Open either.
@@ -2065,7 +2065,7 @@ try {
     await page.screenshot({ path: shot("hub-card-first") });
     const goTo = (where: any) => where.getByRole("link", { name: "Go to GitHub connection" });
     const atGitHub = async (from: string) => {
-      await page.waitForURL(/#\/new\/tools\/github$/);
+      await page.waitForURL(/#\/new\/apps\/github$/);
       await page.waitForTimeout(300);
       if (await page.locator("dialog[open]").count()) throw new Error(`Go to GitHub connection on ${from} opened a sheet`);
     };
@@ -2073,7 +2073,7 @@ try {
     await atGitHub("the card");
     // Its own page says it the same way, with the name plain, and its primary is the same Go to GitHub connection in place
     // of an Install that's off.
-    await page.goto(`${web}/#/new/tools/issue-tracker`);
+    await page.goto(`${web}/#/new/apps/issue-tracker`);
     const first = page.locator(".install-first");
     await first.waitFor();
     if ((await first.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
@@ -2084,7 +2084,7 @@ try {
     await atGitHub("Issue Tracker's page");
     // Its install sheet (reached from a file or a link that needs GitHub, opened here as the web client opens it): the same
     // line, and its primary goes to GitHub's page, closing the sheet.
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.evaluate(async () => {
       const kit = await import("/kit.js" as string);
@@ -2097,12 +2097,12 @@ try {
     await goTo(itsSheet).click();
     await itsSheet.waitFor({ state: "detached" });
     await atGitHub("Issue Tracker's install sheet");
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.
     await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("");
     await card("Plant Log").click();
-    await page.waitForURL(/#\/new\/tools\/plant-log$/);
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
   });
 
   await step("Official Tools' pictures come in the page's theme: dark on a dark page, the switch followed while it's open; the owner's Light in Settings over a dark system", async () => {
@@ -2110,7 +2110,7 @@ try {
     const shows = (name: string) => page.waitForFunction((n: string) => /\/image\/([a-z-]+)\?/.exec(document.querySelector<HTMLImageElement>(".hub-card img")?.getAttribute("src") ?? "")?.[1] === n, name);
     try {
       await page.emulateMedia({ colorScheme: "light" });
-      await page.goto(`${web}/#/new/tools`);
+      await page.goto(`${web}/#/new/apps`);
       await picture().waitFor();
       await shows("screen");
       // The system turns dark with the page open: the picture follows, and it loads.
@@ -2122,7 +2122,7 @@ try {
       });
       // A tool's page, and its picture larger: dark too.
       await page.locator(".hub-card", { hasText: "Plant Log" }).click();
-      await page.waitForURL(/#\/new\/tools\/plant-log$/);
+      await page.waitForURL(/#\/new\/apps\/plant-log$/);
       const own = page.locator(".hub-shot-btn.screen img");
       if (!/\/image\/screen-dark\?/.test((await own.getAttribute("src")) ?? "")) throw new Error(`the tool's page shows ${await own.getAttribute("src")}`);
       await page.locator(".hub-shot-btn.screen").click();
@@ -2133,7 +2133,7 @@ try {
       // The owner's Light over the dark system: light pictures.
       await page.goto(`${web}/#/settings/general`);
       await page.locator(".setting", { hasText: "Appearance" }).getByRole("button", { name: "Light" }).click();
-      await page.goto(`${web}/#/new/tools`);
+      await page.goto(`${web}/#/new/apps`);
       await picture().waitFor();
       await shows("screen");
     } finally {
@@ -2151,7 +2151,7 @@ try {
     await page.getByText("That page doesn't exist.").waitFor();
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("Official Apps", { exact: true }).click();
-    await page.waitForURL(/#\/new\/tools$/);
+    await page.waitForURL(/#\/new\/apps$/);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.locator(".hub-card", { hasText: "Plant Log" }).waitFor();
     const cards = await page.locator(".hub-card").count();
@@ -2160,7 +2160,7 @@ try {
     await page.locator(".hub-card", { hasText: "Reading List" }).getByText("Installed").waitFor();
     await page.screenshot({ path: shot("hub") });
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
-    await page.waitForURL(/#\/new\/tools\/plant-log$/);
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
     // What it keeps sits behind the fold, closed until it's opened.
     await page.locator(".hub-what").getByText("Data", { exact: true }).click();
@@ -2180,7 +2180,7 @@ try {
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
-    await page.goto(`${web}/#/new/tools/reading-list`);
+    await page.goto(`${web}/#/new/apps/reading-list`);
     await page.locator(".info-head").getByRole("button", { name: "Install a copy" }).waitFor();
     await page.locator(".info-head").getByRole("button", { name: "Open", exact: true }).waitFor();
     // ⌘K: "log" names Official Tools (Plant Log, Running Log) and finds Activity by its words; yours first, Official Tools last.
@@ -2212,8 +2212,34 @@ try {
     await page.keyboard.press("Escape");
   });
 
+  await step("an old link from before 0.5.0 opens the page it opened (#996): Official Apps, an app there, an app's Activity; the address becomes the new one, and Back doesn't step through the old", async () => {
+    // A bookmark, opened in a new load of the web client (the first route), and as a hash in a loaded one.
+    await page.evaluate(() => history.replaceState(null, "", "#/new/tools/plant-log"));
+    await page.reload();
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
+    await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    await page.goto(`${web}/#/new/tools?guide=get-started`);
+    await page.waitForURL(/#\/new\/apps\?guide=get-started$/);
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
+    await page.goto(`${web}/#/activity?capability=reading-list&view=calls`);
+    await page.waitForURL(/#\/activity\?app=reading-list&view=calls$/);
+    await page.locator(".chip.selected", { hasText: "Reading List" }).waitFor();
+    // A link followed in the page, as an Inbox row's is: the same, and Back returns to Activity, not to the old address.
+    await page.evaluate(() => (location.hash = "#/new/tools/plant-log?install=1"));
+    await page.waitForURL(/#\/new\/apps\/plant-log\?install=1$/);
+    await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    if (await sheet.count()) {
+      await sheet.getByRole("button", { name: "Cancel" }).click();
+      await sheet.waitFor({ state: "detached" });
+    }
+    await page.goBack();
+    await page.waitForURL(/#\/activity\?app=reading-list&view=calls$/);
+    await page.locator(".chip.selected", { hasText: "Reading List" }).waitFor();
+  });
+
   await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
     // install sheet and its page.
@@ -2222,7 +2248,7 @@ try {
     await card.waitFor();
     const said = (await card.innerText()).replace(/\s+/g, " ");
     if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
-    await page.goto(`${web}/#/new/tools/github`);
+    await page.goto(`${web}/#/new/apps/github`);
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
@@ -2241,11 +2267,11 @@ try {
         try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
-          await p.goto(`${web}/#/new/tools`);
+          await p.goto(`${web}/#/new/apps`);
           await p.getByRole("searchbox", { name: "Search Official Apps" }).fill("GitHub");
           await p.locator(".hub-card", { hasText: "GitHub" }).first().evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
-          await p.goto(`${web}/#/new/tools/github`);
+          await p.goto(`${web}/#/new/apps/github`);
           await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
           await p.screenshot({ path: shot(`secret-page-${form}-${scheme}`) });
         } finally {
@@ -2262,7 +2288,7 @@ try {
         await ctx.addCookies(await page.context().cookies());
         const phone = await ctx.newPage();
         for (const id of ["idea-tracker", "plant-log", "github"]) {
-          await phone.goto(`${web}/#/new/tools/${id}`);
+          await phone.goto(`${web}/#/new/apps/${id}`);
           await phone.locator(".hub-cols .list > li").first().waitFor();
           const m = await phone.evaluate(() => ({
             inner: innerWidth,
@@ -2429,7 +2455,7 @@ try {
 
   await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with its time in Hewn's zone; installed, it's under Info › Schedules with its switch (#471)", async () => {
     const open = async (p: any) => {
-      await p.goto(`${web}/#/new/tools/aurora-watch`);
+      await p.goto(`${web}/#/new/apps/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
@@ -2551,7 +2577,7 @@ try {
   });
 
   await step("Hewn Feedback from Official Tools installs without GitHub, empty without its sample data, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
-    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.goto(`${web}/#/new/apps/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
     // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. Sample drafts are offered, off until
@@ -2745,7 +2771,7 @@ try {
   await step("a tool with only an optional ask opens its sheet as the install ends: Not now opens the tool, the ask waits in the Inbox, and the sheet doesn't open again on its build's page (#656); Hewn Feedback reads GitHub again once allowed", async () => {
     // GitHub, for Hewn Feedback to ask for: a tool it works with but doesn't need.
     const install = async (id: string, name: string) => {
-      await page.goto(`${web}/#/new/tools/${id}`);
+      await page.goto(`${web}/#/new/apps/${id}`);
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       await page.locator("dialog[open]", { hasText: `Install ${name}` }).getByRole("button", { name: "Install", exact: true }).click();
       await page.waitForURL(/#\/b\//);
@@ -2791,7 +2817,7 @@ try {
   });
 
   await step("an install's ready page ends with its widgets as the picker of Add to Home: each once, at every size, Medium picked; Add to Home adds the size picked, and the widget then says On Home with the ring on that size, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676, #846)", async () => {
-    await page.goto(`${web}/#/new/tools/habits`);
+    await page.goto(`${web}/#/new/apps/habits`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2852,7 +2878,7 @@ try {
   });
 
   await step("a connection from Official Tools ends on its build page as a tool does: its sheet opens, with its key; Not now leaves a card that says in one line what it still needs, and Set up… opens the sheet again (#658)", async () => {
-    await page.goto(`${web}/#/new/tools/github`);
+    await page.goto(`${web}/#/new/apps/github`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2877,7 +2903,7 @@ try {
   });
 
   await step("Telegram's Allow sheet shows its secret's steps: each link on its words with its host after them, a bot username to copy, \"Paste the token here.\", the box named for the app, and what's left after Save (#732)", async () => {
-    await page.goto(`${web}/#/new/tools/telegram`);
+    await page.goto(`${web}/#/new/apps/telegram`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Telegram" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2907,7 +2933,7 @@ try {
 
   await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's makes a fork with its own number (v1) and a Forked tag (#731); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await askHewn("get", "/api/hub/habits")).json()).version}`;
-    await page.goto(`${web}/#/new/tools/habits`);
+    await page.goto(`${web}/#/new/apps/habits`);
     const head = page.locator(".info-head");
     await head.locator(".pill.ver", { hasText: official }).waitFor();
     // The shelf page's versions, newest first.
@@ -3109,7 +3135,7 @@ try {
 
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write until it's posted and your issues on hewntools/hewn are kept in the app.";
-    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.goto(`${web}/#/new/apps/hewn-feedback`);
     const what = page.locator(".hub-what");
     const fold = what.locator("details", { has: page.getByText("Data", { exact: true }) });
     await fold.waitFor();
@@ -3405,7 +3431,7 @@ try {
         throw new Error("☰ tapped again left its menu open");
       });
       // The upload area: its second line ran past both edges of it.
-      await p.goto(`${web}/#/new/tools`);
+      await p.goto(`${web}/#/new/apps`);
       const cards = p.locator("a.hub-card-link");
       await cards.nth(6).waitFor();
       await p.locator(".hub-head").getByRole("button").last().tap();
@@ -3423,12 +3449,12 @@ try {
       const listY = await p.evaluate(() => scrollY);
       if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
       // The same page with a new query is no new page: it stays where it was scrolled.
-      await p.evaluate(() => (location.hash = "#/new/tools?keep=1"));
+      await p.evaluate(() => (location.hash = "#/new/apps?keep=1"));
       await p.waitForTimeout(600);
       const keptY = await p.evaluate(() => scrollY);
       if (Math.abs(keptY - listY) > 2) throw new Error(`a new query on the same page moved it from ${listY} to ${keptY} px`);
       await far.tap();
-      await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
+      await p.waitForURL(/#\/new\/apps\/[a-z-]+/);
       const head = p.locator(".hub-page > .info-head");
       await head.waitFor();
       await p.waitForTimeout(300);
@@ -3597,11 +3623,11 @@ try {
     await page.waitForURL(/#\/$/);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
     // From Official Tools to a tool's Info: Back goes to Official Tools, as Back.
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Versions" }).waitFor();
     await back(page).filter({ hasText: /^‹ Back$/ }).click();
-    await page.waitForURL(/#\/new\/tools$/);
+    await page.waitForURL(/#\/new\/apps$/);
     // Opened from a link in a tab of its own, with nothing before it: a version page goes to its tool's Info.
     const ctx = await browser.newContext();
     try {
@@ -3932,7 +3958,7 @@ export const operations = {
     // An MIT LICENSE, with no license in the manifest: all rights reserved, by design, and the file goes along as it came.
     const mit = "MIT License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n";
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])), LICENSE: Buffer.from(mit) };
-    const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const changed = await sv.admin("modify", { capabilityId: "shared-log", request: "a second version", wait: true });
@@ -7102,7 +7128,7 @@ export const operations = {
     }
 
     // A button that waits: Install, its request held and then failed.
-    await page.goto(`${web}/#/new/tools/plant-log`);
+    await page.goto(`${web}/#/new/apps/plant-log`);
     await page.locator(".info-head").getByRole("button", { name: /^Install( a copy)?$/ }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     const install = sheet.locator(".actions button.primary");
@@ -8673,7 +8699,7 @@ export const operations = {
         for (const { box, px } of found) (px < 16 ? small : seen).push(`${where}: ${box} ${px}px`);
       };
       // Each page with the box it is known by, waited for: the rest it shows are read with it.
-      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/tools", "input[type=search]"], ["#/settings/general", "select"]]) {
+      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/apps", "input[type=search]"], ["#/settings/general", "select"]]) {
         await p.goto(`${web}/${route}`);
         await p.locator(box).first().waitFor();
         await p.waitForTimeout(300);

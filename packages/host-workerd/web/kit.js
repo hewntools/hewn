@@ -695,7 +695,7 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
             .finally(settle);
         },
       }, "Restore")
-    : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/tools/${enc(line.id)}`)) }, "Install it");
+    : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/apps/${enc(line.id)}`)) }, "Install it");
 /** An Official App's icon from its card (`p.icon`: its hue, saturation and glyph cells), as Official Apps draw it. */
 export function bundleTile(p, size = 48) {
   const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };

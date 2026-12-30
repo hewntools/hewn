@@ -25,7 +25,8 @@ import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, S
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, hostName, isLoopbackName, McpSessions } from "./surface/index.ts";
 import { defaultPasses } from "@hewntools/core/passes.ts";
-import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
+import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, appDataLimitMB } from "./surface/host.ts";
+import { KEPT, newSettingNames, oldNamesOf, withOldSettingNames } from "./surface/old-names.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
 import { installGetStarted } from "./surface/get-started.ts";
@@ -607,7 +608,7 @@ export class ToolCalls extends WorkerEntrypoint<Env> {
 
 // ---------- HewnDO: the owner's platform ----------
 
-const DEFAULT_SETTINGS: Settings = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), toolDataLimitMB: TOOL_DATA_LIMIT_MB };
+const DEFAULT_SETTINGS: Settings = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), appDataLimitMB: TOOL_DATA_LIMIT_MB };
 
 const MB = 1024 * 1024;
 /** "100 MB", "2 GB". */
@@ -790,7 +791,7 @@ export class HewnDO extends DurableObject<Env> {
 
   /** How big a capability's states may grow, in bytes: its limit, or 0 while the disk is nearly full. */
   private dataLimit(capabilityId: string): number {
-    return this.diskLow ? 0 : toolDataLimitMB(this.settings(), capabilityId) * MB;
+    return this.diskLow ? 0 : appDataLimitMB(this.settings(), capabilityId) * MB;
   }
 
   /** The hosts the tool's calls run with (as invocation resolves them), when `code` is its active version. */
@@ -858,7 +859,10 @@ export class HewnDO extends DurableObject<Env> {
   private settings(): Settings {
     // A host that runs the builder and intake makes them the default.
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(this.env.REMOTE_JOBS === "1" ? { builder: "remote", intake: "remote" } : {}) };
-    for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) out[r.key] = JSON.parse(r.value);
+    const kept: Record<string, unknown> = {};
+    for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) kept[r.key] = JSON.parse(r.value);
+    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts).
+    Object.assign(out, newSettingNames(kept, KEPT));
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
     if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });
     return out as unknown as Settings;
@@ -883,15 +887,19 @@ export class HewnDO extends DurableObject<Env> {
   }
 
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
-  private writeSettings(change: Record<string, unknown>): Settings {
+  private writeSettings(given: Record<string, unknown>): Settings {
+    // A setting's old name works as its new one until 0.6.0 (old-names.ts).
+    const change = newSettingNames(given, "The change", this.settings() as unknown as Record<string, unknown>);
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
     if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
     if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "appDataLimitMB", "appDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
+    // Kept under the new name only from now on.
+    for (const old of oldNamesOf(Object.keys(change))) this.sql.prepare("DELETE FROM settings WHERE key = ?").run(old);
     return next;
   }
 
@@ -1157,7 +1165,7 @@ export class HewnDO extends DurableObject<Env> {
           await this.platform.purge(USER, body.capabilityId, body.confirm);
           return Response.json({ ok: true });
         case "/_admin/settings":
-          return Response.json(request.method === "POST" ? this.writeSettings(body) : this.settings());
+          return Response.json(withOldSettingNames(request.method === "POST" ? this.writeSettings(body) : this.settings()));
         // The daily usage report's counts (docs/what-hewn-sends.md), for the supervisor that sends it: only after the
         // owner's yes, and never on a hosted Hewn.
         case "/_admin/usage":

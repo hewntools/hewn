@@ -9,6 +9,7 @@ import type { SampleCall } from "@hewntools/spec/cases.ts";
 import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
 import { checkCadence } from "./schedules.ts";
+import { sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
@@ -144,6 +145,9 @@ export interface ShelfTool {
   images: string[];
 }
 
+/** Which app and version a shared app file (hewn-bundle.json) holds. */
+export type SidecarApp = { id: string; version: number; hash: string };
+
 /** hewn-bundle.json: what the bundle is, never whose Hewn it came from. */
 export interface Sidecar {
   format: number;
@@ -152,8 +156,10 @@ export interface Sidecar {
   /** The manifest's ABI. */
   abi: string;
   exportedAt: string;
-  /** The tool and version it was exported from: becomes the installed tool's `source`. */
-  tool: { id: string; version: number; hash: string };
+  /** The app and version it was exported from: becomes the installed app's `source`. */
+  app: SidecarApp;
+  /** The same as `app`, for a Hewn before 0.5.0: its old name, written and read until 0.6.0 (old-names.ts). */
+  tool?: SidecarApp;
   summary?: BundleSummary;
   /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
@@ -458,7 +464,8 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
   if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
-  return { files, sidecar };
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts).
+  return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 
 // ---------- the scan before sharing ----------

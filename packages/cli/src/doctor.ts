@@ -9,6 +9,7 @@ import { CLI_AGENTS, type CliAgentName, isCliAgent } from "./builders/cli-agents
 import { claudeCaches } from "./builders/cli.ts";
 import { builderSandboxAvailable, egressPathTooLong, probeBuilderSandbox } from "./builders/sandbox.ts";
 import { readConfig } from "./config.ts";
+import { platformJsonUnderBothNames } from "./old-names.ts";
 import { onPath } from "./on-path.ts";
 import type { Home } from "./home.ts";
 import { busFix } from "./service.ts";
@@ -61,7 +62,7 @@ export interface DoctorDeps {
   /** Hewn answering on its port. */
   health?: () => Promise<boolean>;
   /** The running supervisor's status (hewn serve), if any. */
-  control?: () => Promise<{ restarts: number; toolsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null }; portTaken?: string | null } | undefined>;
+  control?: () => Promise<{ restarts: number; appsRestarts?: number; keySource: KeySource; sandbox: boolean; secrets?: { folder: string; startError: { message: string } | null }; portTaken?: string | null } | undefined>;
   /** The pid in supervisor.json when it isn't the supervisor that wrote it (gone, or another start mark: used again since): the file is left from a Hewn that died. */
   deadSupervisor?: () => number | undefined;
   /** This home's workerd from an earlier run, still there (its pid file names a live process): what may answer then. */
@@ -172,7 +173,7 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
           { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn: ${d.home.root}'s supervisor.json is left from a Hewn that stopped (pid ${dead})`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
         : { name: "Hewn", state: "warn", detail: `something answers on port ${d.port}, but not as this home's Hewn (${d.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`, fix: "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
       : up
-      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.toolsRestarts ? ` · the apps restarted ${status.toolsRestarts}× (an app stuck in a loop, or a crash)` : ""}` }
+      ? { name: "Hewn", state: "ok", detail: `running on port ${d.port}${status?.restarts ? ` · workerd restarted ${status.restarts}× (watchdog/crash)` : ""}${status?.appsRestarts ? ` · the apps restarted ${status.appsRestarts}× (an app stuck in a loop, or a crash)` : ""}` }
       : status?.portTaken
       ? // The supervisor runs, but its workerd can't listen: another program holds one of its ports.
         { name: "Hewn", state: "fail", detail: `not running: ${status.portTaken}`, fix: "stop what holds the port, or start Hewn on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)" }
@@ -359,6 +360,9 @@ export async function runDoctor(deps: DoctorDeps): Promise<Check[]> {
       );
     }
   }
+
+  // A setting under both its names (old-names.ts, until 0.6.0).
+  for (const c of platformJsonUnderBothNames(d.home)) add(c);
 
   // Backups
   const { dir } = backupLocation(d.home, readConfig(d.home).backupDir);

@@ -59,9 +59,12 @@ describe("metrics", () => {
     assert.deepEqual(m.toolsUsed24h, { user: 2, agent: 2, ui: 1, widget: 0, schedule: 0, capability: 1 });
     // The same counts in the Prometheus text, and never which tools.
     const text = prometheusText(m, "1.2.3");
+    assert.match(text, /^# TYPE hewn_apps_used gauge$/m);
+    const lines = text.split("\n").filter((l) => l.startsWith("hewn_apps_used{"));
+    assert.deepEqual(lines, ['hewn_apps_used{window="24h",caller="user"} 2', 'hewn_apps_used{window="24h",caller="agent"} 2', 'hewn_apps_used{window="24h",caller="ui"} 1', 'hewn_apps_used{window="24h",caller="widget"} 0', 'hewn_apps_used{window="24h",caller="schedule"} 0', 'hewn_apps_used{window="24h",caller="capability"} 1']);
+    // Under its old name too until 0.6.0 (#996): the same rows.
     assert.match(text, /^# TYPE hewn_tools_used gauge$/m);
-    const lines = text.split("\n").filter((l) => l.startsWith("hewn_tools_used{"));
-    assert.deepEqual(lines, ['hewn_tools_used{window="24h",caller="user"} 2', 'hewn_tools_used{window="24h",caller="agent"} 2', 'hewn_tools_used{window="24h",caller="ui"} 1', 'hewn_tools_used{window="24h",caller="widget"} 0', 'hewn_tools_used{window="24h",caller="schedule"} 0', 'hewn_tools_used{window="24h",caller="capability"} 1']);
+    assert.deepEqual(text.split("\n").filter((l) => l.startsWith("hewn_tools_used{")), lines.map((l) => l.replace("hewn_apps_used", "hewn_tools_used")));
     assert.doesNotMatch(text.split("\n").filter((l) => l.includes("tools_used")).join("\n"), /running|feeder|counter|Running Log|Run Feeder|UI Counter/i);
   });
 
@@ -74,7 +77,8 @@ describe("metrics", () => {
     const text = prometheusText(t.platform.metrics(USER), "1.2.3");
     assert.match(text, /^# TYPE hewn_info gauge$/m);
     assert.match(text, /^hewn_info\{version="1\.2\.3"\} 1$/m);
-    assert.match(text, /^hewn_tools\{state="active"\} 1$/m);
+    assert.match(text, /^hewn_apps\{state="active"\} 1$/m);
+    assert.match(text, /^hewn_tools\{state="active"\} 1$/m, "under its old name too until 0.6.0 (#996)");
     assert.match(text, /^hewn_schedules\{status="active"\} 1$/m);
     const m = t.platform.metrics(USER);
     const odd = prometheusText({ ...m, calls24h: { ...m.calls24h, 'a"b\\c': { ok: 1, error: 0 }, "zz-tool": { ok: 2, error: 1 } }, builds: { ...m.builds, "zz-status": 3 }, model: { ...m.model, month: "zz" } }, "zz");

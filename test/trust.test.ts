@@ -90,6 +90,8 @@ describe("trust: rollback, export, purge", () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 7, durationSeconds: 2100, notes: "hi" } });
     const out = await t.platform.exportData(USER, "running-log");
     assert.equal(out.source, "state");
+    // `app`, and `capability` beside it until 0.6.0 (#996).
+    assert.deepEqual([out.app, out.capability], ["running-log", "running-log"]);
     const tables = out.data as Record<string, any[]>;
     assert.ok(!("_hewn_migrations" in tables));
     assert.ok(Object.values(tables).flat().some((r) => r.notes === "hi"));

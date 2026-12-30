@@ -285,18 +285,20 @@ Its name is free meanwhile: install it again, and the new one takes its name.
 ## From the terminal
 
 ```
-hewn status [--json]           tools, and whether Hewn is idle
+hewn status [--json]           apps, and whether Hewn is idle
 hewn watch [buildId]           follow a build live
 hewn feedback [--days N]       how recent builds worked out (--json for the data)
 hewn review                    changes from agents that wait for you
 hewn rollback <id> [version]   an earlier version, active again
-hewn restore <id>              bring back a deleted tool
-hewn purge <id>                delete a deleted tool forever
-hewn install <dir | file | url>  install a tool from a folder, or a file or link someone shared
-hewn share <id>                a tool as a file to give someone (see Sharing tools)
-hewn data reset <id>           Start over: empty a tool's data, keep the tool
+hewn restore <id>              bring back a deleted app
+hewn purge <id>                delete a deleted app forever
+hewn install <dir | file | url>  install an app from a folder, or a file or link someone shared
+hewn share <id>                an app as a file to give someone (see Sharing apps)
+hewn data reset <id>           Start over: empty an app's data, keep the app
 ```
 
 `hewn rollback` counts an app's versions as Hewn does, from v1 at its install, not as its chips do. An installed app or a fork can show another number, so take the one at the end of the version's page address in **Versions** › **Details** (`#/c/<id>/v/<N>`). Without a version, it goes back one.
+
+With `--json`, `hewn status` lists the apps as `apps`, and has the apps' process as `supervisor.appsPid` and `supervisor.appsRestarts`. `hewn feedback --json` names each build's app as `appId`. Until 0.6.0 each one is there under its old name too, with the same value: `tools`, `toolsPid`, `toolsRestarts` and `capabilityId`.
 
 To read or write an app's code yourself, see [Writing apps](writing-apps.md).
