@@ -42,8 +42,8 @@ const toggle = (id) => {
   return true;
 };
 
-// The page shows the frame only once its first drawing is there, and a box has no size before that: said again when
-// the frame gets its size, or another one.
+// The frame has its tile's size from the start, unseen while it loads (hewn #983), so its first drawing's boxes are
+// real: said again when the frame gets another size.
 let drawn = false;
 let size = "";
 new ResizeObserver(() => {

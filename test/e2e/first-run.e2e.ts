@@ -9564,9 +9564,10 @@ export const operations = {
           if (seen.visibility !== "hidden") throw new Error(`${name}: while it loads, the frame shows (${seen.visibility})`);
           if (seen.frame.join() !== seen.tile.join()) throw new Error(`${name}: while it loads, the frame is ${seen.frame.join(" × ")}, not its tile's ${seen.tile.join(" × ")}`);
           if (seen.iconOff.some((d: number) => !(Math.abs(d) <= 1))) throw new Error(`${name}: while it loads, the app's icon is ${seen.iconOff.join(", ")} px off the tile's middle`);
-          // Let it go: the same tile is drawn, and its frame shows.
-          for (const route of held.splice(0)) await route.continue();
+          // Let it go: the same tile is drawn, and its frame shows. Unrouted first, so a request that comes only now
+          // isn't held with nothing left to let it go.
           await ctx.unroute(/\/_platform\/widget-frame\.js(\?.*)?$/);
+          for (const route of held.splice(0)) await route.continue();
           await p.locator(`${TILE} .jw-own:not(.loading) > iframe`).waitFor({ timeout: 15_000 });
           const shown = await p.locator(`${TILE} .jw-own > iframe`).evaluate((f: HTMLElement) => [getComputedStyle(f).visibility, getComputedStyle(f).position]);
           if (shown.join() !== "visible,static") throw new Error(`${name}: drawn, the frame is ${shown.join(", ")}`);
@@ -9622,7 +9623,7 @@ export const operations = {
   });
 
   await step("a card widget's menu offers a redraw in its tool's own look, under More, on a desktop and on a phone's sheet, in light and dark; a widget its tool draws has no such line; taking it opens the Change drawer with the request in the box and sends nothing; the widget stays where it was on Home (#273)", async () => {
-    // The own-widget fixture under an id of its own: the step before deleted own-widget, and a deleted tool's id stays
+    // The own-widget fixture under an id of its own: an earlier step deleted own-widget, and a deleted tool's id stays
     // taken. Its card widget can't refresh once a note named "!fail" is on it (the end of the step).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-redraw-offer-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
