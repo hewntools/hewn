@@ -16,6 +16,7 @@ import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
 import { processes, processesAsync } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
+import { UI_PREFIX } from "@hewntools/host-workerd/surface/site.ts";
 import { uiCsp, widgetFramePage, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
@@ -396,7 +397,7 @@ async function callBody(r: IncomingMessage): Promise<Buffer | undefined> {
 }
 
 /**
- * The candidate UI on a random local port, at /tools/candidate/ with the same sandbox, CSP and
+ * The candidate UI on a random local port, at /apps/candidate/ with the same sandbox, CSP and
  * session shim as a real UI (ui.ts), so what breaks there breaks here first. What it is asked is the page's to
  * choose (a tool's own code, before anything is granted it): an address or a file's name that can't be read is
  * refused, a call carries at most `CALL_MAX_BYTES`, and nothing it is sent ends more than its own request.
@@ -433,7 +434,7 @@ export async function serveCandidate(req: VisualRequest) {
       return void res.writeHead(404).end();
     }
     const csp = uiCsp(web, CANDIDATE);
-    const prefix = `/tools/${CANDIDATE}`;
+    const prefix = `${UI_PREFIX}/${CANDIDATE}`;
     const json = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json", "content-security-policy": csp, "access-control-allow-origin": "null" }).end(JSON.stringify(body));
     if (!url.pathname.startsWith(`${prefix}/`)) return json(404, { error: "not found" });
     const path = url.pathname.slice(prefix.length);
@@ -481,7 +482,7 @@ export async function serveCandidate(req: VisualRequest) {
     server.close();
     throw e;
   }
-  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}/tools/${CANDIDATE}/#hewn_session=${session}`;
+  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}${UI_PREFIX}/${CANDIDATE}/#hewn_session=${session}`;
   const closed = (s: { close(cb: () => void): unknown }) => new Promise<void>((r) => s.close(() => r()));
   return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (open.forEach((c) => c.destroy()), await Promise.all([closed(server), closed(refuse)])) };
 }
@@ -687,7 +688,7 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(`console.error: ${m.params.args.map((a: any) => a.value ?? a.description ?? "").join(" ").slice(0, 300)}`);
         // Not the UI's fault: the browser's own favicon request, and error answers from the
         // capability's API (an operation failing on empty, offline data is data the UI shows).
-        const quiet = (u = "") => /\/favicon\.ico$/.test(u) || /^https?:\/\/[^/]+(\/tools\/[a-z0-9-]+)?\/api\//.test(u);
+        const quiet = (u = "") => /\/favicon\.ico$/.test(u) || /^https?:\/\/[^/]+(\/apps\/[a-z0-9-]+)?\/api\//.test(u);
         if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !(m.params.entry.source === "network" && quiet(m.params.entry.url))) errors.push(`${m.params.entry.source}: ${m.params.entry.text}${m.params.entry.url ? ` (${m.params.entry.url.replace(/^https?:\/\/[^/]+/, "")})` : ""}`);
         if (m.method === "Network.responseReceived" && /\/api\/invoke$/.test(m.params.response.url) && m.params.response.status >= 400) apiErrors.push(`${m.params.response.status} ${m.params.response.url.replace(/^https?:\/\/[^/]+/, "")}`);
       };

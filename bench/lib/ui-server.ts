@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Tool UIs served the way Hewn serves them: at /tools/<id>/~<key>/ with the same CSP sandbox and session
+// Tool UIs served the way Hewn serves them: at /apps/<id>/~<key>/ with the same CSP sandbox and session
 // shim, the design system at /_platform/, and /api/invoke going to that tool's own state. One server
 // can serve many results side by side, each under its own key.
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { sourceAsset } from "@hewntools/cli/assets.ts";
+import { UI_PREFIX } from "@hewntools/host-workerd/surface/site.ts";
 import { uiCsp, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 export interface Served {
@@ -59,7 +60,7 @@ export async function startUiServer(lookup: (key: string) => Served | undefined 
         const data = await sourceAsset(`platform-ui/${asset}`);
         if (data) return void res.writeHead(200, { "content-type": TYPES[extname(asset)] ?? "text/plain", "access-control-allow-origin": "*" }).end(data);
       }
-      const m = /^\/tools\/([a-z0-9][a-z0-9-]*)\/~([A-Za-z0-9_-]+)(\/.*)$/.exec(url.pathname);
+      const m = new RegExp(`^${UI_PREFIX}/([a-z0-9][a-z0-9-]*)/~([A-Za-z0-9_-]+)(/.*)$`).exec(url.pathname);
       if (!m) {
         if (opts.extra && (await opts.extra(r, res, url))) return;
         return void res.writeHead(404, { "content-type": "text/plain" }).end("not found");
@@ -96,7 +97,7 @@ export async function startUiServer(lookup: (key: string) => Served | undefined 
   web = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     web,
-    url: (key, id) => `${web}/tools/${id}/~${key}/#hewn_session=bench`,
+    url: (key, id) => `${web}${UI_PREFIX}/${id}/~${key}/#hewn_session=bench`,
     close: () => new Promise<void>((resolve) => (server.closeAllConnections(), server.close(() => resolve()))),
   };
 }
