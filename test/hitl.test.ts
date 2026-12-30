@@ -185,7 +185,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("an agent's call waits, as does another tool's page; the owner's start runs, on its own page or through a write (#845)", async () => {
     const at = await count();
     const waits = (agent: Agent, capabilityId: string, operation: string, title: string) =>
-      assert.rejects(t.platform.invoke(agent, { capabilityId, operation, input: { title } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/), `${agent.id} ${capabilityId}/${operation}`);
+      assert.rejects(t.platform.invoke(agent, { capabilityId, operation, input: { title } }), code("awaiting_confirmation", /acting in the owner's name \(HITL\)/), `${agent.id} ${capabilityId}/${operation}`);
     await waits(t.claude, "poster", "post", "agent");
     await waits(t.claude, "poster", "post", "agent again");
     await waits(page("relay", "*"), "poster", "post", "another tool's page");
@@ -218,8 +218,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
   });
 
   test("a schedule can't run a hitl, and a hitl its operation reaches waits", async () => {
-    assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
-    assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /hitl/));
+    assert.throws(() => t.platform.createSchedule(USER, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /HITL/));
+    assert.throws(() => t.platform.proposeSchedule(t.claude, { capabilityId: "poster", operation: "post", input: { title: "s" }, cadence: "daily 09:00" }), code("invalid_request", /HITL/));
     const s = t.platform.createSchedule(USER, { capabilityId: "relay", operation: "write_post", input: { title: "scheduled" }, cadence: "daily 09:00" });
     const at = await count();
     const r = await t.platform.runScheduleNow(USER, s.id);
@@ -283,7 +283,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
   test("an allow after the call stopped waiting runs it, once, with the input the owner saw; the agent's call again gets its result, and the one after asks again (#845)", async () => {
     const at = await count();
     const input = { title: "late" };
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input within 30 minutes of their yes to get its result, once, on the same code\. After that, a call is a new ask\. To see how it went, use capabilities_logs \(capabilityId "relay", confirmationId "[\w-]+"\)\.$/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "relay", operation: "hitl_post", input }), code("awaiting_confirmation", /once they allow it, it runs then\. Call it again with the same input within 30 minutes of their yes to get its result, once, on the same code\. After that, a call is a new ask: first read apps_logs \(appId "relay", confirmationId "[\w-]+"\), and call again only if it shows no run\.$/));
     const [c] = waiting();
     const { ran } = t.platform.decideConfirmation(WEB_USER, c.id, true);
     assert.ok(ran, "the allow runs it");
@@ -728,7 +728,7 @@ describe("hitl: only the owner's own start runs it at once", () => {
     // Its own page's call runs too (the page asks first); an agent's waits, once, never twice.
     await t.platform.invoke(frame(t, "poster"), { capabilityId: "poster", operation: "retract", input: { title: "page" } });
     assert.equal(waiting().length, 0);
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(hitl\)/));
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "poster", operation: "retract", input: { title: "agent" } }), code("awaiting_confirmation", /acting in the owner's name \(HITL\)/));
     assert.deepEqual(waiting().map((c) => [c.agentId, c.sideEffect, c.hitl]).sort(), [["claude-code", "destructive", true]]);
     // Allowed after it stopped waiting: the allow runs it, once.
     await t.platform.decideConfirmation(WEB_USER, waiting().find((c) => c.agentId === "claude-code")!.id, true).ran;

@@ -26,7 +26,7 @@ describe("the Skill: build a Hewn app", () => {
     const s = skillText(brief());
     // Frontmatter first (an agent reads its name and description from it), with its licence, the spec's.
     assert.match(s, /^---\nname: build-a-hewn-app\ndescription: .+\nlicense: Apache-2.0\n---\n/);
-    for (const call of ["capabilities_pack", "capabilities_check", "capabilities_submit", "builds_wait", "baseVersion"]) assert.ok(s.includes(call), call);
+    for (const call of ["apps_pack", "apps_check", "apps_submit", "builds_wait", "baseVersion"]) assert.ok(s.includes(call), call);
     // How to read the pack's schedules, and what the check sends back.
     for (const how of ["`schedules`", "`name@version`", "`structuredContent.screenshots`", "`screenshots: false`", "`screenshots: \"all\"`"]) assert.ok(s.includes(how), how);
     // The pack downloaded and unzipped into your workspace, or paged; what passes goes live or waits by the agent's mode.
@@ -47,9 +47,9 @@ describe("the Skill: build a Hewn app", () => {
     assert.throws(() => skillText(brief().replace("named at the end of `BUILDER.md`", "named in `BUILDER.md`")), /update SWAPS/);
   });
 
-  test("the server instructions and capabilities_pack point at it", () => {
+  test("the server instructions and apps_pack point at it", () => {
     assert.ok(SERVER_INSTRUCTIONS.includes(SKILL_PATH));
-    assert.ok(AGENT_TOOLS.find((t) => t.name === "capabilities_pack")!.description.includes(SKILL_PATH));
+    assert.ok(AGENT_TOOLS.find((t) => t.name === "apps_pack")!.description.includes(SKILL_PATH));
   });
 });
 
@@ -86,15 +86,15 @@ describe("a Hewn serves the Skill", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.codex}` } } }));
     const text = async (args: Record<string, string>) => ((await client.callTool({ name: "hewn_docs", arguments: args })).content as { text: string }[])[0].text;
     assert.ok((await text({})).includes(SKILL_PATH));
-    assert.ok((await text({ page: SKILL_PATH })).includes("capabilities_submit"));
+    assert.ok((await text({ page: SKILL_PATH })).includes("apps_submit"));
     // Its old page name reads the same page (#739).
-    assert.ok((await text({ page: OLD_SKILL_PATHS[0] })).includes("capabilities_submit"));
+    assert.ok((await text({ page: OLD_SKILL_PATHS[0] })).includes("apps_submit"));
     const found = await text({ query: "write an app yourself and submit it" });
     assert.ok(!found.includes(`--- ${SKILL_PATH}`), "no section of the Skill in a search");
     assert.match(found, /--- docs\/building-apps\.md#apps-an-agent-writes-itself/, "the docs' section on it is");
     const { tools } = await client.listTools();
     assert.ok(client.getInstructions()?.includes(SKILL_PATH));
-    assert.equal(tools.find((x) => x.name === "capabilities_pack"), undefined, "codex can't build");
+    assert.equal(tools.find((x) => x.name === "apps_pack"), undefined, "codex can't build");
     await client.close();
   });
 });

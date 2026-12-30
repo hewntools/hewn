@@ -250,7 +250,7 @@ describe("models for builds", () => {
   test("agents' build tools name the models they may ask for", () => {
     use(recorder());
     writeConfig(t.home, { agentModels: { fake: ["default", "fable"] } });
-    const create = toolsFor(platform, t.claude).find((x) => x.name === "capabilities_create")!;
+    const create = toolsFor(platform, t.claude).find((x) => x.name === "apps_create")!;
     assert.match(create.description, /Models you may ask for \(model\): default, fable\./);
     assert.ok("model" in (create.inputSchema as { properties: object }).properties);
   });

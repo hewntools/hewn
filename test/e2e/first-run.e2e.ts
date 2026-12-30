@@ -3756,13 +3756,13 @@ export const operations = {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     // A sheet from the Inbox is open when the call starts to wait: the banner stays away until it closes, so its Review
     // never sits over a sheet it can't replace (a model sheet may hold a typed secret).
-    await client.callTool({ name: "schedules_propose", arguments: { capabilityId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
+    await client.callTool({ name: "schedules_propose", arguments: { appId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
     await page.goto(`${web}/#/`);
     await page.locator(".inbox-btn").click();
     await page.locator(".inbox-row", { hasText: "UI Counter" }).filter({ hasText: "wants to run" }).click({ timeout: 20_000 });
     const proposal = page.locator("dialog[open]", { hasText: "Decline" });
     await proposal.waitFor();
-    const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
+    const call = client.callTool({ name: "apps_invoke", arguments: { appId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
     for (let i = 0; i < 40 && !(await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length; i++) await new Promise((r) => setTimeout(r, 250));
     await page.waitForFunction(() => document.title.startsWith("(1)"), undefined, { timeout: 20_000 });
     const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
@@ -3810,7 +3810,7 @@ export const operations = {
 
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-    const calls = [7, 8, 9].map((to) => client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "set-counter", operation: "reset", input: { to } } }, undefined, { timeout: 120_000 }));
+    const calls = [7, 8, 9].map((to) => client.callTool({ name: "apps_invoke", arguments: { appId: "set-counter", operation: "reset", input: { to } } }, undefined, { timeout: 120_000 }));
     for (let i = 0; i < 20 && (await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length < 3; i++) await new Promise((r) => setTimeout(r, 250));
     await page.goto(`${web}/#/activity`);
     await page.waitForFunction(() => document.title === "(3) Hewn", undefined, { timeout: 20_000 });
@@ -3837,11 +3837,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();
@@ -10308,7 +10308,7 @@ export const operations = {
         if (url.pathname === "/call") {
           const { name, args } = JSON.parse(await new Promise<string>((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); }));
           sent.push({ name, args });
-          if (slow && name === "capabilities_invoke") await new Promise((r) => setTimeout(r, slow));
+          if (slow && name === "apps_invoke") await new Promise((r) => setTimeout(r, slow));
           const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ message: e.message }) }] }));
           return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
         }
@@ -10424,7 +10424,7 @@ export const operations = {
             if (!(tall[0] >= 354) || tall[0] !== tall[1]) throw new Error(`${where}: the page said it is ${tall[0]} px tall, and its frame is ${tall[1]}`);
 
             // Run: the tapped part dims at once, no other tap is taken meanwhile, and the widget comes back redrawn. It
-            // went through the chat client, as the chat's agent: capabilities_invoke with the layout's input, then widgets_show.
+            // went through the chat client, as the chat's agent: apps_invoke with the layout's input, then widgets_show.
             sent.length = 0;
             slow = 1300;
             await press("Tick Call the plumber");
@@ -10435,7 +10435,7 @@ export const operations = {
             await view.locator("#w .jw-own-drawing li.done").waitFor({ timeout: 10_000 });
             slow = 0;
             if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after the tap the list is ${await rows()}`);
-            if (JSON.stringify(sent) !== JSON.stringify([{ name: "capabilities_invoke", args: { capabilityId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { capabilityId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
+            if (JSON.stringify(sent) !== JSON.stringify([{ name: "apps_invoke", args: { appId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { appId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
             if (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count()) throw new Error(`${where}: the widget is still busy after its tap`);
 
             // Show: a hidden part, with no call.
@@ -10540,10 +10540,10 @@ export const operations = {
                 if ((await line.textContent()) !== said) throw new Error(`${where}, ${query}: the line under the box says "${await line.textContent()}"`);
                 if ((await rows()) !== before || (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count())) throw new Error(`${where}, ${query}: the widget is ${await rows()}, busy or redrawn`);
               };
-              await failed("refuse=capabilities_invoke", "“Tick Water the fern” didn’t work: The chat app refused the call.");
+              await failed("refuse=apps_invoke", "“Tick Water the fern” didn’t work: The chat app refused the call.");
               await failed("refuse=widgets_show", "“Tick Water the fern” ran, and the widget couldn’t refresh: The chat app refused the call.");
               await run("toggle", { id: ((await run("widget_list")).items as { id: number; name: string }[]).find((i) => i.name === "Water the fern")!.id });
-              view = await open(`refuse=capabilities_invoke&${shown({ capabilityId: "chat-count", widget: "count" })}`);
+              view = await open(`refuse=apps_invoke&${shown({ capabilityId: "chat-count", widget: "count" })}`);
               const add = view.locator("#w .jw .jw-buttons button").first();
               await add.click();
               await view.waitForFunction(() => /^! /.test(document.querySelector("#w .jw .jw-buttons button")?.textContent ?? ""), null, { timeout: 10_000 });
@@ -10681,7 +10681,7 @@ export const operations = {
       // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
       const client = new Client({ name: "e2e", version: "0" });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const call = client.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
@@ -10702,7 +10702,7 @@ export const operations = {
       // A call after that asks again.
       const agent = new Client({ name: "e2e", version: "0" });
       await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const gaveUp: any = await agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       if (!gaveUp.isError || !/Call it again with the same input within 30 minutes of their yes to get its result/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
       if ((await count()) !== 1) throw new Error("the call ran before the allow");
       await page.reload();
@@ -10714,9 +10714,9 @@ export const operations = {
       if (await page.locator(".toast", { hasText: /Hitl Counter is done$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
-      const kept: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const kept: any = await agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       if (kept.isError || !/"count":\s*2/.test(kept.content?.[0]?.text ?? "") || (await count()) !== 2) throw new Error(`the call again after the late allow: ${kept.content?.[0]?.text}, count ${await count()}`);
-      const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const again = agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
@@ -10750,11 +10750,11 @@ export const operations = {
     try {
       // A change that adds nothing (its purpose reworded) waits all the same: the app acts in the owner's name.
       const parse = (x: any) => JSON.parse(x.content[0].text);
-      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-review" } }));
+      const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "hitl-review" } }));
       const files = pack.files
         .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
         .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
       const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
       if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
       // The card says why, with the app named by its glyph.
@@ -10807,12 +10807,12 @@ export const operations = {
     await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
     const parse = (x: any) => JSON.parse(x.content[0].text);
     const submit = async (request: string, edit: (files: Map<string, string>) => void) => {
-      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "whole-review" } }));
+      const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "whole-review" } }));
       const files = new Map<string, string>(
         pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path)).map((f: { path: string; content: string }) => [f.path, f.content]),
       );
       edit(files);
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), capabilityId: "whole-review", request, baseVersion: pack.baseVersion } }));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), appId: "whole-review", request, baseVersion: pack.baseVersion } }));
       return parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     };
     // Both pictures, light: desktop, then an iPhone's width.
@@ -11259,7 +11259,7 @@ export const operations = {
       };
       if ((await done(b.buildId)) !== "promoted") throw new Error("Book Diary wasn't made");
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const r: any = await client.callTool({ name: "capabilities_modify", arguments: { capabilityId: "book-diary", request: "Add a reading streak" } });
+      const r: any = await client.callTool({ name: "apps_modify", arguments: { appId: "book-diary", request: "Add a reading streak" } });
       if (r.isError) throw new Error(r.content[0].text);
       const id = JSON.parse(r.content[0].text).buildId as string;
       await done(id);
@@ -11956,7 +11956,7 @@ export const operations = {
     const parse = (r: any) => JSON.parse(r.content[0].text);
     const files = Object.entries(readTree(join(FIX, "secret-echo"))).map(([path, data]) => ({ path, content: Buffer.from(data).toString("utf8") }));
     const submit = async () => {
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, request: "A connection to the echo service" } }));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, request: "A connection to the echo service" } }));
       const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
       if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
       return b.buildId as string;
@@ -12099,7 +12099,7 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
@@ -12110,7 +12110,7 @@ export const operations = {
         if (m.abi === "2.0") m.abi = "2.1";
         return { ...f, content: JSON.stringify(m, null, 2) };
       });
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Show the weather in your city", baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Show the weather in your city", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     await client.close();
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -12156,7 +12156,7 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
@@ -12166,7 +12166,7 @@ export const operations = {
         m.abi = "2.9";
         return { ...f, content: JSON.stringify(m, null, 2) };
       });
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     await client.close();
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -12250,11 +12250,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, once more"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose once more", baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose once more", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();
@@ -12390,11 +12390,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
       .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, to try"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose, to try", baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose, to try", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();

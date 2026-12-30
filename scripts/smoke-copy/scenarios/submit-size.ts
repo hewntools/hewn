@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What the owner would try by hand after "MCP requests up to 8 MB" (#100), on the copy's real workerd host: an agent's
-// capabilities_check with just under 5 MB of files as base64 (about 6.7 MB as it travels) gets to Hewn, which answers about the
+// apps_check with just under 5 MB of files as base64 (about 6.7 MB as it travels) gets to Hewn, which answers about the
 // files; a 9 MB request is refused in Hewn's words, naming both limits. Nothing is installed.
 import type { Agent } from "../client.ts";
 import type { Scenario } from "../scenario.ts";
@@ -14,7 +14,7 @@ export default {
       agent = await s.copy.agent("smoke-submit-size", ["discover", "invoke", "create", "modify"]);
       const blob = Buffer.alloc(5 * 1024 * 1024 - 64, 7).toString("base64");
       // A file Hewn never keeps, so the answer is Hewn's own, fast, and nothing is built.
-      const err = await agent.tool("capabilities_check", { files: [{ path: "capability.json", content: "{}" }, { path: "assets/data.bin", content: blob, encoding: "base64" }, { path: ".npmrc", content: "x" }] }).then(
+      const err = await agent.tool("apps_check", { files: [{ path: "capability.json", content: "{}" }, { path: "assets/data.bin", content: blob, encoding: "base64" }, { path: ".npmrc", content: "x" }] }).then(
         () => "",
         (e: Error) => e.message,
       );
@@ -22,7 +22,7 @@ export default {
     });
 
     await s.step("9 MB: refused before Hewn reads it, naming both limits", async () => {
-      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "capabilities_check", arguments: { files: [{ path: "assets/data.bin", content: "A".repeat(9 * 1024 * 1024), encoding: "base64" }] } } });
+      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "apps_check", arguments: { files: [{ path: "assets/data.bin", content: "A".repeat(9 * 1024 * 1024), encoding: "base64" }] } } });
       // By hand, with the agent's token: the size is refused before Hewn looks for a session.
       const headers = { authorization: `Bearer ${agent!.token}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
       const res = await fetch(agent!.mcpUrl, { method: "POST", headers, body });

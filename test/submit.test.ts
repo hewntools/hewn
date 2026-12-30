@@ -53,9 +53,9 @@ describe("the pack: what a client builds from", () => {
     const paths = allPaths(pack);
     assert.deepEqual(pack.files.slice(0, 2).map((f) => f.path), ["CONTRACTS.md", "OTHER_TOOLS.md"], "read first");
     assert.ok(paths.includes("PLATFORM_UI.css"), paths.join(", "));
-    assert.ok(!paths.some((p) => p.startsWith(".hewn-contracts/")), "a tool's full contract: capabilities_get");
+    assert.ok(!paths.some((p) => p.startsWith(".hewn-contracts/")), "a tool's full contract: apps_get");
     for (const p of ["BUILDER.md", "OWNERS_WORDS.md", "BRIEF.md", "AGENTS.md", "capability.json"]) assert.ok(!paths.includes(p), p);
-    assert.match(pack.next, /capabilities_check/);
+    assert.match(pack.next, /apps_check/);
     assert.match(pack.download!.path, new RegExp(`^${PACK_PATH.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}[A-Za-z0-9_-]{43}$`));
     const zip = readZip((await download(pack))!);
     for (const p of [...paths, ".hewn-contracts/running-log.md", ".hewn-contracts/ui-counter.md"]) assert.ok(p in zip, p);
@@ -100,7 +100,7 @@ describe("the pack: what a client builds from", () => {
     const size = (fs: FileEntry[]) => fs.reduce((n, f) => n + f.content.length, 0);
     assert.ok(pack.files.length === 1 || size(pack.files) <= 3000, String(size(pack.files)));
     assert.ok(pack.more!.length > 1);
-    assert.match(pack.next, new RegExp(`${pack.more!.length} more of the pack's files: capabilities_pack with paths`));
+    assert.match(pack.next, new RegExp(`${pack.more!.length} more of the pack's files: apps_pack with paths`));
     const got = [...pack.files];
     let more = pack.more!.map((m) => m.path);
     while (more.length) {
@@ -114,7 +114,7 @@ describe("the pack: what a client builds from", () => {
     assert.deepEqual(got.map((f) => f.path).sort(), Object.keys(whole).filter((p) => !p.startsWith(".hewn-contracts/")).sort());
     assert.equal(got.find((f) => f.path === "src/index.ts")!.content, new TextDecoder().decode(whole["src/index.ts"]));
     await assert.rejects(t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log", paths: ["nope.md"] }), code("invalid_request", /not in the pack: nope\.md/));
-    await assert.rejects(t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log", paths: [".hewn-contracts/ui-counter.md"] }), code("invalid_request", /capabilities_get/));
+    await assert.rejects(t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log", paths: [".hewn-contracts/ui-counter.md"] }), code("invalid_request", /apps_get/));
     await assert.rejects(t.platform.pack(t.claude, { kind: "create", paths: "CONTRACTS.md" }), code("invalid_request", /paths/));
     for (const name of ["toString", "constructor", "__proto__"]) await assert.rejects(t.platform.pack(t.claude, { kind: "create", paths: [name] }), code("invalid_request", /not in the pack/), name);
   });

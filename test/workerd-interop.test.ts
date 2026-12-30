@@ -112,11 +112,11 @@ describe("composition on the workerd host", () => {
   let codex: Client;
   const build = async (m: Record<string, any>, ts: string, cases: unknown[]) => {
     h.queue((ws) => writeCapability(ws, m, ts, cases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
     return waitApproved(claude, h.sv, opened.buildId, 120);
   };
   const call = async (client: Client, capabilityId: string, operation: string, input: unknown = {}) => {
-    const r: any = await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId, operation, input } });
+    const r: any = await client.callTool({ name: "apps_invoke", arguments: { appId: capabilityId, operation, input } });
     return r.isError ? { error: parse(r) } : parse(r);
   };
 
@@ -131,7 +131,7 @@ describe("composition on the workerd host", () => {
 
   test("write composition: not ready before the owner's Allow, which gives its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
     h.queue((ws) => writeCapability(ws, feeder, FEEDER_TS, feederCases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
     const held = await waitBuild(claude, opened.buildId, 120);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_found/, "not live before the Allow");

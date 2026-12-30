@@ -143,7 +143,7 @@ type CreateRequest = {
   RetryMarks;
 
 /**
- * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `capabilities_submit`
+ * A candidate handed to Hewn ready-made (`Builds.submit`): a client's, through `apps_submit`
  * (builder "submitted"), or an install from a file, a link or Official Tools (builder "bundle", the
  * owner's). No builder runs; the files go through validation as any build's.
  */
@@ -667,7 +667,7 @@ export class Builds extends Domain {
    * for, e.g. the connection this capability will call; it starts once that one promotes.
    * `schedules`: the owner's approved schedules, set up once the build promotes (owner only).
    */
-  async create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> {
+  async create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "app" | "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> {
     // The owner's words on a new tool that failed to build (its "Ask builder to fix", sent from the New page). Owner
     // only; `retryBuild` refuses it while an agent that worked on it is locked out (OWNERS_WORK_LOCKED).
     if (req.failed !== undefined) return this.fixFailed(agent, req.failed, { kind: "create", text: req.requirements, ask: pickAsk(req), with: { after: req.after, schedules: req.schedules, conversation: req.conversation } });
@@ -738,7 +738,7 @@ export class Builds extends Domain {
     });
   }
 
-  private async createBuild(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; schedules?: ApprovedSchedule[] } & ModelAsk, conversation?: BuildTurn[]): Promise<BuildView> {
+  private async createBuild(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "app" | "capability" | "connection"; after?: string; schedules?: ApprovedSchedule[] } & ModelAsk, conversation?: BuildTurn[]): Promise<BuildView> {
     requireScope(agent, "create");
     const named = slugify(req.name);
     if (!named) throw new PlatformError("invalid_request", "name must contain letters or digits");
@@ -752,7 +752,9 @@ export class Builds extends Domain {
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
     // create of the same name takes it over instead (as `hewn install` does), unless one is being built.
     if (existing) this.oneCreateAtATime(agent, id);
-    if (req.kind !== undefined && req.kind !== "capability" && req.kind !== "connection") throw new PlatformError("invalid_request", 'kind must be "capability" or "connection"');
+    // "app" since 0.5.0; "capability", its word before, still works. Kept as "capability" (the default, as before).
+    if (req.kind !== undefined && req.kind !== "app" && req.kind !== "capability" && req.kind !== "connection") throw new PlatformError("invalid_request", 'kind must be "app" or "connection"');
+    const kind = req.kind === "app" ? "capability" : req.kind;
     const dependsOn = this.dependency(agent, req.after);
     // What a create asks for, and nothing else: an agent's arguments arrive as it sent them, and
     // where a tool came from (`source`) or its sample data are Hewn's to write, on an install.
@@ -760,7 +762,7 @@ export class Builds extends Domain {
       name: req.name,
       purpose: req.purpose,
       requirements: req.requirements,
-      ...(req.kind !== undefined ? { kind: req.kind } : {}),
+      ...(kind !== undefined ? { kind } : {}),
       ...(req.schedules !== undefined ? { schedules: req.schedules } : {}),
       ...pickAsk(req),
       ...(dependsOn ? { after: dependsOn } : {}),
@@ -1100,7 +1102,7 @@ export class Builds extends Domain {
     if (typeof name !== "string" || !name.trim()) throw new PlatformError("invalid_request", `${manifestFile} needs a name`);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
-    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from capabilities_pack)` : `capability '${id}' already exists`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from apps_pack)` : `capability '${id}' already exists`);
     // A create that never promoted keeps its id for a retry; this takes it over, unless one is being built (as a create does).
     if (existing) this.oneCreateAtATime(actor, id);
     const renamed = id !== manifest.id || name !== manifest.name || entry.source;
@@ -1124,8 +1126,8 @@ export class Builds extends Domain {
    */
   private async submitChange(actor: Agent, capabilityId: string, files: Files, o: { request: string; builder: SubmitEntry["builder"]; submittedBy?: string; baseVersion?: number; source?: ToolSource; after?: string }): Promise<BuildView> {
     const cap = this.visibleActive(actor, capabilityId);
-    if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch capabilities_pack again and make the change on that`);
-    this.noChangeOnItsWay(cap.id, "fetch capabilities_pack again and submit");
+    if (o.baseVersion !== undefined && o.baseVersion !== cap.activeVersion) throw new PlatformError("conflict", `${cap.id} is at v${cap.activeVersion} now and your files are from v${o.baseVersion}: fetch apps_pack again and make the change on that`);
+    this.noChangeOnItsWay(cap.id, "fetch apps_pack again and submit");
     const dependsOn = this.dependency(actor, o.after);
     const request = { capabilityId: cap.id, request: o.request, ...(o.source ? { source: o.source } : {}), ...(o.submittedBy ? { submittedBy: o.submittedBy } : {}), ...(dependsOn ? { after: dependsOn } : {}) };
     const buildId = newBuildId();
@@ -1158,7 +1160,7 @@ export class Builds extends Domain {
   }
 
   /**
-   * What `capabilities_pack` hands a client: what Hewn's builder finds in its workspace besides the
+   * What `apps_pack` hands a client: what Hewn's builder finds in its workspace besides the
    * brief, the request and the owner's words. The owner's instructions (for every tool; for a change
    * the tool's own too, when the client may see it), the other tools' contracts and looks (only those
    * `visible` lets the client see) and the design system; for a change (`capabilityId`), the tool's
@@ -3485,7 +3487,7 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
     : r.whole
       ? [
           // Never that an agent's version went live unreviewed: that would name another agent's approval mode.
-          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call its first operation that acts"} in the owner's name (hitl): the owner reviews all of it`,
+          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call its first operation that acts"} in the owner's name (HITL): the owner reviews all of it`,
           r.moved && "the tool was rolled back, changed or deleted while this was built and checked",
         ]
           .filter(Boolean)
@@ -3495,7 +3497,7 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
       : r.asks || r.hitl
       ? [
           r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
-          r.hitl && (r.hitl === "has" ? "the tool has operations that act in the owner's name (hitl), so changes to it wait for the owner" : "the tool can call operations that act in the owner's name (hitl), so changes to it wait for the owner"),
+          r.hitl && (r.hitl === "has" ? "the tool has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the tool can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
         ]
           .filter(Boolean)
           .join("; ")

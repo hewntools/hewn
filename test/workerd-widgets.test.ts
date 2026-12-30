@@ -18,10 +18,10 @@ describe("widgets on the workerd host", () => {
   test("widgets_show draws from the isolate; a widget that writes is refused there, and nothing is written", async () => {
     await h.invoke("widget-counter", "increment");
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
-    const r: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count" } });
+    const r: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count" } });
     assert.equal(r.isError, undefined, JSON.stringify(r));
     assert.equal(r.structuredContent.view.value, 1);
-    const sneaky = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", input: { sneak: true } } });
+    const sneaky = await agent.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", input: { sneak: true } } });
     assert.equal(sneaky.isError, true);
     assert.match(parse(sneaky).message, /widgets are read-only/);
     assert.equal((await h.invoke("widget-counter", "widget_count")).result.value, 1, "the UPDATE never ran");

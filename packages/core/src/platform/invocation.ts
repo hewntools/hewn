@@ -436,7 +436,7 @@ export class Invocation extends Domain {
   }
 
   /**
-   * A tool's call log, for the owner or an agent that may see it (`capabilities_logs`): its last `n` calls (default
+   * A tool's call log, for the owner or an agent that may see it (`apps_logs`): its last `n` calls (default
    * 20, at most 100), newest first, an `operation`'s only if given ("name", or "name@2": the calls that asked for
    * version 2), each with the lines its code printed. Stored secrets are redacted again, for one set after a line
    * was kept. An agent's reads show in Activity, one row while it keeps reading: reading the log is reading the tool.

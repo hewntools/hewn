@@ -980,7 +980,7 @@ describe("a tool's own widget: what an agent gets", () => {
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: "Water the fern" } });
     const client = new Client({ name: "test", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.codex}` } } }));
-    const r: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const r: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Notes\n1 notes, the latest: Water the fern");
     assert.deepEqual(r.structuredContent.view, { template: "text", text: "1 notes, the latest: Water the fern" });
@@ -988,7 +988,7 @@ describe("a tool's own widget: what an agent gets", () => {
     // Long words: the model reads all of them, the card holds what a text card may.
     const long = `A note that goes on. ${"More of it. ".repeat(60)}The end.`;
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: long } });
-    const more: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const more: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(more.content[0].text, `Notes\n2 notes, the latest: ${long}`);
     assert.equal(more.structuredContent.view.text.length, 280);
     assert.match(more.structuredContent.view.text, /^2 notes, the latest: A note that goes on\. .*…$/);

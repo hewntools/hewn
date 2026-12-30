@@ -11,6 +11,7 @@ import { toBase64 } from "@hewntools/core/files.ts";
 import { isOwnOutput, type OwnTap, type OwnWidgetView, viewFor, viewText } from "@hewntools/core/widgets.ts";
 import { OLD_SKILL_PATHS, SKILL_PATH } from "@hewntools/core/skill.ts";
 import { AGENT_TOOLS, type AgentTool, SERVER_INSTRUCTIONS, WIDGET_META } from "@hewntools/spec/agents.ts";
+import { newToolName, OLD_AGENT_TOOL_NAMES, OLD_TOOL_NOTE_FIELD, oldDefinition, oldToolNote } from "@hewntools/spec/agents-old.ts";
 import { WIDGET_APP_MIME, WIDGET_APP_URI } from "./surface/widget-app.ts";
 
 /** Per-call context: lets long-running tools stream progress back over the open response. */
@@ -64,7 +65,7 @@ function catalog(caps: CapabilitySummary[]): string {
   if (!caps.length) return "The user has no apps yet.";
   const line = (summary: CapabilitySummary) => {
     const c = toAgent(summary);
-    return `- ${c.name} (${c.id})${c.kind === "connection" ? " [connection]" : ""}: ${JSON.stringify(c.purpose)} Operations: ${c.operations.join(", ")}.${c.widgets ? ` Widgets: ${c.widgets.join(", ")}.` : ""}${c.ready ? "" : " NOT READY: needs user setup (see capabilities_get status)."}`;
+    return `- ${c.name} (${c.id})${c.kind === "connection" ? " [connection]" : ""}: ${JSON.stringify(c.purpose)} Operations: ${c.operations.join(", ")}.${c.widgets ? ` Widgets: ${c.widgets.join(", ")}.` : ""}${c.ready ? "" : " NOT READY: needs user setup (see apps_get status)."}`;
   };
   const { capabilities, connections } = grouped(caps);
   return [
@@ -102,7 +103,7 @@ export type InboxReader = (origin?: string, agent?: Agent, etag?: string) => Pro
 const serverInfo = (version: string | undefined) => ({ name: "hewn", version: version ?? "unknown" });
 
 /** The tools that ask Hewn's builder for a build: a running Hewn tells the agent which models it may ask for. */
-const BUILDS = new Set(["capabilities_create", "capabilities_modify", "capabilities_add_widgets"]);
+const BUILDS = new Set(["apps_create", "apps_modify", "apps_add_widgets"]);
 
 /**
  * A tool's definition as the spec has it, with what a running Hewn appends for its owner: the owner's tools on the
@@ -133,12 +134,140 @@ const listed = ({ name, title, annotations, description, inputSchema, outputSche
   ...(meta ? { _meta: meta } : {}),
 });
 
+// An agent's words, apart from the platform's. The platform names an app's id capabilityId and another app's grant
+// capability:<id>/<op>; the apps_* tools say appId and app:<id>/<op>. The tools that kept their names (widgets_show,
+// schedules_*, builds_*) say the same, and through 0.5.x also take capabilityId and return it beside appId: the lines
+// marked REMOVED IN 0.6.0 below, with the OLD NAMES block further down and spec/src/agents-old.ts.
+
+/** The tools that kept their names and take an app's id: appId, or capabilityId (its old name; REMOVED IN 0.6.0). */
+const TAKES_EITHER = new Set(["widgets_show", "schedules_list", "schedules_propose"]);
+/** The tools that kept their names and return an app's id: appId, and capabilityId beside it (REMOVED IN 0.6.0). */
+const RETURNS_BOTH = new Set(["builds_get", "builds_wait", "builds_retry", "builds_cancel", "schedules_list", "schedules_propose"]);
+/** The tools whose words this maps: the apps_* tools and the ones that kept their names. */
+const inAppWords = (tool: string) => tool.startsWith("apps_") || TAKES_EITHER.has(tool) || RETURNS_BOTH.has(tool);
+
+/** A refusal written in an agent's words already: its message is left as it is. */
+class AgentRefusal extends PlatformError {}
+
+/** A call's arguments in the platform's words. */
+function platformArgs(tool: string, a: Record<string, any>): Record<string, any> {
+  if (tool.startsWith("apps_")) {
+    if (a.capabilityId !== undefined) throw new AgentRefusal("invalid_request", `${tool} takes appId, the app's id: capabilityId is its old name`);
+    const { appId, ...rest } = a;
+    return appId === undefined ? rest : { ...rest, capabilityId: appId };
+  }
+  // REMOVED IN 0.6.0: capabilityId taken beside appId (the platform's word is what goes on, so a call with it alone is as before).
+  if (TAKES_EITHER.has(tool) && a.appId !== undefined) {
+    if (a.capabilityId !== undefined && a.capabilityId !== a.appId) throw new AgentRefusal("invalid_request", "appId and capabilityId name different apps: send appId alone");
+    const { appId, ...rest } = a;
+    return { ...rest, capabilityId: appId };
+  }
+  return a;
+}
+
+/**
+ * `r` with appId where it says capabilityId, and its `request` (a build's, as asked) in the same words; `keep`:
+ * capabilityId stays beside appId (a tool that kept its name; REMOVED IN 0.6.0).
+ */
+function withAppId<T>(r: T, keep = false): T {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return r;
+  const out = Object.fromEntries(Object.entries(r).flatMap(([k, v]) => (k === "capabilityId" ? [["appId", v], ...(keep ? [[k, v]] : [])] : [[k, v]]))) as Record<string, any>;
+  if (out.request && typeof out.request === "object" && !Array.isArray(out.request)) {
+    const request = withAppId(out.request, keep) as Record<string, unknown>;
+    out.request = request.kind === "capability" ? { ...request, kind: "app" } : request;
+  }
+  return out as T;
+}
+
+/** Where Hewn names another app's grant in what it says: a grant list, and the lines that name one. */
+const GRANT_WORDS = /grants$|^(userAction|instructions|log|message)$/i;
+/** capability:<id>/<op> as an agent reads it: app:<id>/<op>. */
+const appGrant = (s: string) => s.replace(/\bcapability:(?=[\w.-]+\/)/g, "app:");
+/**
+ * A result (or a refusal's details) with every grant in an agent's words, however deep: a readiness, a build's review
+ * (asks, changes, allow), a log line. Never inside an operation's own output (`result`): that is the app's data.
+ */
+function appGrantWords<T>(v: T, key?: string): T {
+  if (key === "result") return v;
+  if (typeof v === "string") return (key && GRANT_WORDS.test(key) ? appGrant(v) : v) as T;
+  if (Array.isArray(v)) return v.map((x) => appGrantWords(x, key)) as T;
+  if (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, appGrantWords(x, k)])) as T;
+  return v;
+}
+
+/**
+ * A manifest or a summary in one set of words: `apps`, requires.apps and kind "app" (the apps_* tools), or `old`,
+ * requires.capabilities and kind "capability" (the old tool names), whichever the platform hands out (it may hand out
+ * both requires lists: each set gets its own alone).
+ */
+export function manifestWords<T>(m: T, words: "apps" | "old"): T {
+  if (!m || typeof m !== "object") return m;
+  const out: Record<string, any> = { ...(m as Record<string, any>) };
+  const [kind, wrong] = words === "apps" ? ["app", "capability"] : ["capability", "app"];
+  if (out.kind === wrong) out.kind = kind;
+  const req = out.requires;
+  if (req && typeof req === "object" && ("capabilities" in req || "apps" in req)) {
+    const { capabilities, apps, ...rest } = req;
+    const list = words === "apps" ? (apps ?? capabilities) : (capabilities ?? apps);
+    out.requires = { ...rest, [words === "apps" ? "apps" : "capabilities"]: list };
+  }
+  return out as T;
+}
+
+/** A tool's result in an agent's words. */
+function agentResult(tool: string, r: any): any {
+  // widgets_show says appId in its own handler: its result is the key its drawing is kept under (ownShown).
+  if (!inAppWords(tool) || tool === "widgets_show") return r;
+  let out = r;
+  if (tool === "apps_list") {
+    const { capabilities, connections, ...rest } = r;
+    out = { apps: capabilities.map((x: unknown) => manifestWords(x, "apps")), connections: connections.map((x: unknown) => manifestWords(x, "apps")), ...rest };
+  } else if (tool === "apps_get") out = manifestWords(r, "apps");
+  else if (tool === "schedules_list") out = Array.isArray(r) ? r.map((x) => withAppId(x, true)) : r;
+  else out = withAppId(r, RETURNS_BOTH.has(tool));
+  return appGrantWords(out);
+}
+
+/** A refusal in an agent's words: the platform's message names the id and the grants in the platform's words. */
+const agentMessage = (tool: string, message: string) => (inAppWords(tool) ? appGrant(tool.startsWith("apps_") ? message.replace(/\bcapabilityId\b/g, "appId") : message) : message);
+
+// ---- OLD NAMES. The capabilities_* tools, renamed apps_* in 0.5.0, answered through 0.5.x. REMOVED IN 0.6.0, with
+// spec/src/agents-old.ts. A call to an old name runs its new tool in the old words: capabilityId in, the old result
+// out (capabilityId, the list's capabilities, capability:<id>/<op> grants), and the note that it goes. ----
+
+/** An old name's result in the old words, where the platform hands out the new ones too (a manifest's). */
+function oldResult(tool: string, r: any): any {
+  if (tool === "apps_get") return manifestWords(r, "old");
+  if (tool === "apps_list") return { ...r, capabilities: r.capabilities.map((x: unknown) => manifestWords(x, "old")), connections: r.connections.map((x: unknown) => manifestWords(x, "old")) };
+  return r;
+}
+
+/** Whether tools/list shows the old names too. The owner's switch: by default only the apps_* names are listed. */
+export const LIST_OLD_NAMES = false;
+
+/** The old names' definitions, each after its new tool's, for a list that shows both. */
+const withOldNames = <T extends Pick<AgentTool, "name" | "title" | "description" | "inputSchema" | "outputSchema">>(tools: T[]): T[] =>
+  tools.flatMap((t) => {
+    const old = Object.keys(OLD_AGENT_TOOL_NAMES).find((o) => OLD_AGENT_TOOL_NAMES[o] === t.name);
+    return old ? [t, oldDefinition(t, old)] : [t];
+  });
+
+/**
+ * An old name's answer, for a tool that shapes its own (capabilities_check): the note as a field of its own in the
+ * structured content, and as a last text part. Every other result carries it as a field (the call handler).
+ */
+function withOldNote<T extends { content: any[]; structuredContent?: Record<string, unknown> }>(out: T, old: string): T {
+  const note = oldToolNote(old);
+  return { ...out, content: [...out.content, { type: "text", text: note }], ...(out.structuredContent ? { structuredContent: { ...out.structuredContent, [OLD_TOOL_NOTE_FIELD]: note } } : {}) };
+}
+// ---- end of OLD NAMES ----
+
 function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary[], docs?: Docs, origin?: () => string | undefined, inbox?: InboxReader): Tool[] {
   const known = `\n\n${catalog(caps)}`;
   // The tools themselves (names, scopes, descriptions, input schemas) are the spec's; these run them.
   const run: Record<string, Pick<Tool, "handler" | "format">> = {
-    capabilities_list: { handler: (a) => grouped(platform.list(agent, a).map(toAgent)) },
-    capabilities_get: {
+    apps_list: { handler: (a) => grouped(platform.list(agent, a).map(toAgent)) },
+    apps_get: {
       handler: (a) => {
         const got = platform.get(agent, a.capabilityId);
         const m = { ...toAgent(got), operations: got.operations.map((o) => ({ ...o, description: cut(o.description, AGENT_TEXT.description) })) };
@@ -147,7 +276,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         return coming.length ? { ...m, changesComing: coming.map(({ buildId, kind, status, request }) => ({ buildId, kind, status, request })) } : m;
       },
     },
-    capabilities_invoke: { handler: (a) => platform.invoke(agent, a as any) },
+    apps_invoke: { handler: (a) => platform.invoke(agent, a as any) },
     widgets_show: {
       handler: async (a) => {
         const r = await platform.widget(agent, a.capabilityId, a.widget, a.input ?? {});
@@ -162,7 +291,8 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const own = isOwnOutput(r.view) ? (viewFor(r.view, size) as OwnWidgetView) : undefined;
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
-        const shown = { ...r, view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
+        // appId, with capabilityId (its old name) beside it through 0.5.x.
+        const shown = { ...withAppId(r, true), view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
         if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}), ...(own.locale ? { locale: own.locale } : {}) } });
         return shown;
       },
@@ -171,11 +301,11 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         return { content: [{ type: "text", text: own ? `${r.title}\n${own.words}` : viewText(r.title, r.view, r.size) }], structuredContent: r, ...(own ? { _meta: { [WIDGET_META]: own.drawn } } : {}) };
       },
     },
-    capabilities_logs: { handler: (a) => platform.callLog(agent, a.capabilityId, { n: a.n, operation: a.operation, confirmationId: a.confirmationId }) },
-    capabilities_create: { handler: (a) => platform.create(agent, a as any) },
-    capabilities_modify: { handler: (a) => platform.modify(agent, a as any) },
-    capabilities_add_widgets: { handler: (a) => platform.addWidgets(agent, a as any) },
-    capabilities_request_access: { handler: (a) => platform.requestAccess(agent, a.capabilityId, a.note) },
+    apps_logs: { handler: (a) => platform.callLog(agent, a.capabilityId, { n: a.n, operation: a.operation, confirmationId: a.confirmationId }) },
+    apps_create: { handler: (a) => platform.create(agent, a as any) },
+    apps_modify: { handler: (a) => platform.modify(agent, a as any) },
+    apps_add_widgets: { handler: (a) => platform.addWidgets(agent, a as any) },
+    apps_request_access: { handler: (a) => platform.requestAccess(agent, a.capabilityId, a.note) },
     schedules_list: {
       handler: (a) => platform.listSchedules(agent, a.capabilityId),
       // Structured content is an object: the list goes in one, and the text stays the list, as it always was.
@@ -193,7 +323,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
     },
     builds_retry: { handler: (a) => platform.retryBuild(agent, a.buildId) },
     builds_cancel: { handler: (a) => platform.cancelBuild(agent, a.buildId) },
-    capabilities_pack: {
+    apps_pack: {
       // The download link on the address the client reached this Hewn at (else its path only).
       handler: async (a) => {
         const p = await platform.pack(agent, a);
@@ -201,7 +331,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         return p.download && at ? { ...p, download: { url: `${at}${p.download.path}`, expiresAt: p.download.expiresAt } } : p;
       },
     },
-    capabilities_check: {
+    apps_check: {
       handler: (a) => platform.checkFiles(agent, a),
       // The check's text first (what passed and failed, what to fix), then its renders as images; their names, in that order, in structuredContent (no image data there: a client may show it to the model as text).
       // The report goes in structuredContent too: Claude Code shows its model structuredContent in place of the text.
@@ -210,7 +340,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         structuredContent: { passed: r.passed, report: r.text, failures: r.failures, warnings: r.warnings, defects: r.defects, screenshots: r.images.map((i) => i.name) },
       }),
     },
-    capabilities_submit: { handler: (a) => platform.submitFiles(agent, a) },
+    apps_submit: { handler: (a) => platform.submitFiles(agent, a) },
     inbox_list: {
       // The owner's Inbox, read as the web client reads it: the scope is the gate (the tool is offered only with it).
       handler: (a) => {
@@ -256,7 +386,7 @@ export const toolSignature = (platform: Platform, agent: Agent) => JSON.stringif
  * One MCP server per session, for the authenticated agent. `agent()` is read per request, so
  * scope changes apply mid-session; tools are listed fresh each time.
  */
-export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean; inbox?: InboxReader } = {}): Server {
+export function createMcpServer(platform: Platform, agent: () => Agent, log: (line: string) => void = (l) => console.error(l), opts: { widgetHtml?: () => Promise<string>; docs?: Docs; origin?: () => string | undefined; listChanged?: boolean; inbox?: InboxReader; listOldNames?: boolean } = {}): Server {
   const caps = agent().scopes.has("discover") ? platform.list(agent()) : [];
   const instructions = `${SERVER_INSTRUCTIONS}\n\n${catalog(caps)}`;
   // cfworker validation: no eval, so the same server runs on workerd.
@@ -265,7 +395,11 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
     { capabilities: { tools: opts.listChanged === false ? {} : { listChanged: true }, ...(opts.widgetHtml ? { resources: {} } : {}) }, instructions, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsFor(platform, agent()).map(listed) }));
+  const listOld = opts.listOldNames ?? LIST_OLD_NAMES;
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    const tools = toolsFor(platform, agent());
+    return { tools: (listOld ? withOldNames(tools) : tools).map(listed) };
+  });
 
   // MCP Apps: the one UI resource, platform code that draws widgets_show results in the chat.
   const widgetHtml = opts.widgetHtml;
@@ -282,8 +416,10 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args = {} } = req.params;
     const who = agent();
-    log(`[${new Date().toISOString()}] ${who.id} ${name} ${logArgs(args)}`);
-    const tool = toolsFor(platform, who, opts.docs, opts.origin, opts.inbox).find((t) => t.name === name);
+    // An old name (capabilities_*, until 0.6.0) runs its new tool, in the old words.
+    const renamed = newToolName(name);
+    log(`[${new Date().toISOString()}] ${who.id} ${name}${renamed ? ` (old name of ${renamed})` : ""} ${logArgs(args)}`);
+    const tool = toolsFor(platform, who, opts.docs, opts.origin, opts.inbox).find((t) => t.name === (renamed ?? name));
     try {
       if (!tool) throw new PlatformError("not_found", `unknown tool ${name}`);
       const token = req.params._meta?.progressToken;
@@ -295,17 +431,19 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
               void extra
                 .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message } })
                 .catch(() => {});
-      const result = await tool.handler(args, { progress, signal: extra.signal });
-      if (tool.format) return tool.format(result);
+      const raw = await tool.handler(renamed ? args : platformArgs(tool.name, args), { progress, signal: extra.signal });
+      let result = renamed ? oldResult(tool.name, raw) : agentResult(tool.name, raw);
+      if (tool.format) return renamed ? withOldNote(tool.format(result), name) : tool.format(result);
+      if (renamed && result && typeof result === "object" && !Array.isArray(result)) result = { ...result, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) };
       // The text for apps that read only text; the same result as structured content where the spec gives its shape.
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], ...(tool.outputSchema ? { structuredContent: result as Record<string, unknown> } : {}) };
     } catch (e) {
       const err =
         e instanceof PlatformError
-          ? { error: e.code, message: e.message, details: e.details }
+          ? { error: e.code, message: tool && !renamed && !(e instanceof AgentRefusal) ? agentMessage(tool.name, e.message) : e.message, details: tool && !renamed && inAppWords(tool.name) ? appGrantWords(e.details) : e.details }
           : { error: "internal", message: (e as Error).message };
       log(`  -> ${err.error}: ${err.message}`);
-      return { isError: true, content: [{ type: "text", text: JSON.stringify(err, null, 2) }] };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(renamed ? { ...err, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) } : err, null, 2) }] };
     }
   });
 
@@ -322,7 +460,8 @@ export const INSPECT_REFUSAL = "This only lists Hewn's tools: to use them, conne
  */
 export function inspectServer(version: string): Server {
   const server = new Server(serverInfo(version), { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: AGENT_TOOLS.map((t) => listed(definition(t))) }));
+  const tools = AGENT_TOOLS.map((t) => definition(t));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: (LIST_OLD_NAMES ? withOldNames(tools) : tools).map(listed) }));
   server.setRequestHandler(CallToolRequestSchema, async () => ({ isError: true, content: [{ type: "text", text: INSPECT_REFUSAL }] }));
   return server;
 }

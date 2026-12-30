@@ -18,16 +18,16 @@ It needs the **Make** [scope](agents.md#what-agents-can-do) for a new app, **Cha
 
 Three steps:
 
-1. **The pack** (`capabilities_pack`): what Hewn's builder would find in its workspace, besides your request.
+1. **The pack** (`apps_pack`): what Hewn's builder would find in its workspace, besides your request.
    - Your [instructions for building](#instructions), your other apps' contracts and looks (only apps the agent may see), and the design system.
    - For a change, the app's current files and its schedules.
    - Never your conversations in Hewn or your data.
 
    An agent with a shell downloads it as a zip (the link is made inside its signed-in call and works once, for 10 minutes). One without reads it a page at a time.
 
-2. **The check** (`capabilities_check`), as often as it likes, up to 30 an hour: the checks a build gets, with what failed and screenshots at 1280 and 390 px, light and dark. Nothing goes live. Migrations run on a copy of your data only once it submits.
+2. **The check** (`apps_check`), as often as it likes, up to 30 an hour: the checks a build gets, with what failed and screenshots at 1280 and 390 px, light and dark. Nothing goes live. Migrations run on a copy of your data only once it submits.
 
-3. **The submission** (`capabilities_submit`): a build like any other, marked "submitted by" the agent. Once it passes, your builder reads its code ([below](#what-the-code-does)), and it waits for [your approval](#your-approval).
+3. **The submission** (`apps_submit`): a build like any other, marked "submitted by" the agent. Once it passes, your builder reads its code ([below](#what-the-code-does)), and it waits for [your approval](#your-approval).
 
 ### The Skill
 
