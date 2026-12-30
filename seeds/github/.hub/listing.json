@@ -40,7 +40,7 @@
       {
         "kind": "warn",
         "title": "Posting an issue on GitHub runs once you start or confirm it",
-        "detail": "A post runs when you start it in Hewn and waits for you when an agent asks for it, and nothing on GitHub is changed or deleted."
+        "detail": "A post runs when you start it in Hewn and any call you didn't start waits for you, the secret for posting reaches only the operations that post or renew it, and nothing on GitHub is changed or deleted."
       },
       {
         "kind": "ok",
