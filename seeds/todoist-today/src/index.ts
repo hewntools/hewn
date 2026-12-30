@@ -390,6 +390,8 @@ function todayWidget({ db }: Ctx, locale: string | undefined, withAt: boolean) {
     : count === 0
       ? `Todoist Today: nothing due today or overdue.${done ? ` ${plural(done, "task")} done today.` : ""}`
       : `Todoist Today${saved ? ", from a list saved here, not read from Todoist" : ""}: ${plural(count, "task")} for today${overdue ? `, ${overdue} of them overdue` : ""}. ${all.slice(0, 8).map((t) => `${t.content}${t.overdue ? " (overdue)" : ""}`).join(", ")}${count > 8 ? ` and ${count - 8} more` : ""}.`;
+  // Medium: three tasks, or two under the line that says Todoist couldn't be read.
+  const inMedium = failed ? 2 : 3;
   return {
     count,
     shown: unread ? "–" : String(count),
@@ -402,8 +404,8 @@ function todayWidget({ db }: Ctx, locale: string | undefined, withAt: boolean) {
     done,
     doneWord: done ? `${done} done today` : "",
     top: rows[0] ?? null,
-    m: rows.slice(0, 3),
-    mMore: count > 3 ? `+${count - 3} more` : "",
+    m: rows.slice(0, inMedium),
+    mMore: count > inMedium ? `+${count - inMedium} more` : "",
     l: rows.slice(0, 7),
     lMore: count > 7 ? `+${count - 7} more` : "",
     text: `${text}${stale}`.slice(0, 2000),

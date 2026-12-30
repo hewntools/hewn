@@ -504,10 +504,36 @@ export class Validation extends Domain {
         await this.keepScreenshots(build, { widgetSheet: v.screenshot, widgetSheetDark: v.screenshotDark });
       };
 
+      // What each widget shows, read from the sample data before 5b draws the page on it (#979): a page that reads its
+      // service as it opens is refused that read here, and the app may keep that it failed, which a widget on a new
+      // install never shows. The widgets are drawn in 5c.
+      const visualCheck = this.workbench.visualCheck;
+      // A widget the tool draws changes with its layout file too, with not a word of the manifest changed.
+      const layoutChanged = (manifest.widgets ?? []).some((w) => !!w.layout && !sameBytes(base?.files[w.layout], workspace[w.layout]));
+      const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || layoutChanged || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
+      // What each widget shows on the sheet: with sample data, what a tool filled with it returns; else its test
+      // case's result. A card's is its view; a widget the tool draws is its layout filled with that data.
+      const cards = (manifest.widgets ?? []).filter((w) => !w.layout);
+      const own = abiAtLeast(manifest, "2.8") ? (manifest.widgets ?? []).filter((w) => layouts.has(w.name)) : [];
+      const sampled = new Map<string, unknown>();
+      // Why a widget the tool draws has no sample data to be filled with: its call on it failed.
+      const unsampled = new Map<string, string>();
+      // A card's sample view is only for the sheet's picture: without a browser, there is none to take.
+      const sheetOf = visualCheck && abiAtLeast(manifest, "2.3") ? visualCheck : undefined;
+      // A widget the tool draws is filled on every build, not only one that changed a widget: what its operation
+      // returns decides whether its layout can be filled, and filling takes no browser. The sheet is for a changed one.
+      if (sample)
+        for (const w of [...(widgetsChanged && sheetOf ? cards : []), ...own]) {
+          await breathe();
+          stopIfStalled();
+          const [operation, version] = w.operation.split("@");
+          const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, w.layout ? "to fill its widget" : "in the widget sheet").catch((e) => void (w.layout && unsampled.set(w.operation, (e as Error).message)));
+          if (r && (w.layout || !viewErrors(r.result).length)) sampled.set(w.operation, r.result);
+        }
+
       // 5b. the UI renders without errors on an empty tool, with a screenshot for the owner; with sample
       // data, again on a tool filled with it, and that's the screenshot (the tool in use, not empty)
       let shot = false;
-      const visualCheck = this.workbench.visualCheck;
       stopIfStalled();
       if (manifest.ui?.available && visualCheck && build.kind !== "widgets") {
         await this.runtime.dropState(visualState);
@@ -558,28 +584,6 @@ export class Validation extends Domain {
       // 5c. changed widgets, drawn in every size they offer (the screenshot; a sheet of its own when the UI's was
       // taken): with sample data, what each shows on a tool filled with it; else its test case's output
       stopIfStalled();
-      // A widget the tool draws changes with its layout file too, with not a word of the manifest changed.
-      const layoutChanged = (manifest.widgets ?? []).some((w) => !!w.layout && !sameBytes(base?.files[w.layout], workspace[w.layout]));
-      const widgetsChanged = !!manifest.widgets?.length && (build.kind === "widgets" || layoutChanged || JSON.stringify(manifest.widgets) !== JSON.stringify(base?.row.manifest.widgets));
-      // What each widget shows on the sheet: with sample data, what a tool filled with it returns; else its test
-      // case's result. A card's is its view; a widget the tool draws is its layout filled with that data.
-      const cards = (manifest.widgets ?? []).filter((w) => !w.layout);
-      const own = abiAtLeast(manifest, "2.8") ? (manifest.widgets ?? []).filter((w) => layouts.has(w.name)) : [];
-      const sampled = new Map<string, unknown>();
-      // Why a widget the tool draws has no sample data to be filled with: its call on it failed.
-      const unsampled = new Map<string, string>();
-      // A card's sample view is only for the sheet's picture: without a browser, there is none to take.
-      const sheetOf = visualCheck && abiAtLeast(manifest, "2.3") ? visualCheck : undefined;
-      // A widget the tool draws is filled on every build, not only one that changed a widget: what its operation
-      // returns decides whether its layout can be filled, and filling takes no browser. The sheet is for a changed one.
-      if (sample)
-        for (const w of [...(widgetsChanged && sheetOf ? cards : []), ...own]) {
-          await breathe();
-          stopIfStalled();
-          const [operation, version] = w.operation.split("@");
-          const r = await this.replayCall(manifest, { ...sampleTarget, onRefusedHosts: triedBy(w.operation) }, { operation, version: Number(version) }, w.layout ? "to fill its widget" : "in the widget sheet").catch((e) => void (w.layout && unsampled.set(w.operation, (e as Error).message)));
-          if (r && (w.layout || !viewErrors(r.result).length)) sampled.set(w.operation, r.result);
-        }
       // A widget the tool draws: its layout filled, and filled again with markup in every text of the data, which
       // must add no element and no tap target. Neither needs a browser.
       const drawn = new Map<string, OwnWidgetOutput>();

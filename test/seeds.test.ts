@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The example tools in seeds/ install through the full validation (manifest, bundle, contracts,
-// migrations, their own test cases, widgets drawn in every size), and do what they say.
+// The example tools in seeds/ do what they say. That each installs through the full validation (manifest, bundle,
+// contracts, migrations, their own test cases, its page and widgets drawn in a browser): official-install.test.ts.
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -39,15 +39,7 @@ describe("seeds", () => {
     for (const c of JSON.parse(readFileSync(join(SEEDS, id, ".hub", "shots.json"), "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
   };
 
-  for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-    test(`${id} installs and passes its own tests`, async () => {
-      // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
-      const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
-      for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
-      const r = await installFrom(t.platform, join(SEEDS, id));
-      assert.equal(r.status, "promoted");
-    });
-  }
+  // Each one installing fresh, with its check in a browser: official-install.test.ts.
 
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);
@@ -2038,6 +2030,28 @@ describe("seeds", () => {
           assert.deepEqual((await call("todoist-today", "brief_lines")).lines, [{ id: "today", label: "Due today", text: "Due today in Todoist: 3 tasks. Book a table, Call the bank, Gym." }]);
           // Reads, one close, one add: nothing is edited or deleted in Todoist.
           assert.deepEqual([...new Set(fake.seen.map((s) => `${s.method} ${s.url.pathname}`))].sort(), ["GET /api/v1/projects", "GET /api/v1/tasks/filter", "POST /api/v1/tasks", "POST /api/v1/tasks/b2/close"]);
+        } finally {
+          fake.restore();
+        }
+      });
+
+      test("the medium widget shows three tasks, or two under the line that says Todoist couldn't be read (#979)", async () => {
+        await connect();
+        await todayTool();
+        let fail = false;
+        const fake = fakeTodoist((method, url) => {
+          if (fail) return Response.json({ error: "Unauthorized" }, { status: 401 });
+          if (url.pathname === "/api/v1/tasks/filter") return Response.json({ results: ["a1", "a2", "a3", "a4"].map((id) => task(id, due(0))), next_cursor: null });
+          return Response.json({ results: [], next_cursor: null });
+        });
+        try {
+          await call("todoist-today", "refresh");
+          const read = await call("todoist-today", "widget_today");
+          assert.deepEqual([read.failed, read.count, read.m.length, read.mMore], [false, 4, 3, "+1 more"]);
+          fail = true;
+          await call("todoist-today", "refresh");
+          const kept = await call("todoist-today", "widget_today");
+          assert.deepEqual([kept.failed, kept.count, kept.m.length, kept.mMore, kept.l.length], [true, 4, 2, "+2 more", 4], "the line takes the third task's room in medium only");
         } finally {
           fake.restore();
         }
