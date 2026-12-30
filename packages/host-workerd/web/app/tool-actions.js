@@ -433,7 +433,8 @@ async function deleteDialog(c) {
           "div",
           { class: "muted dialog-body" },
           usedBy.length
-            ? [usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working. " : " uses it and will stop working. ", "The data is kept, so you can restore it later."]
+            ? // One sentence a line: who stops working, then that the data is kept.
+              [h("div", {}, usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working." : " uses it and will stop working."), h("div", {}, "The data is kept, so you can restore it later.")]
             : "The data is kept, so you can restore it later.",
         ),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Type ", h("b", {}, c.id), " to confirm"), typed),

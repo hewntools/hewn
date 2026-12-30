@@ -162,7 +162,7 @@ function datesSheet(current) {
   };
   return formSheet({
     title: "Dates",
-    sub: "Apps write dates and times this way, in what they show and send.",
+    sub: "Dates and times in apps, and in what they send, follow this format.",
     build: (close) => {
       const select = h("select", { "aria-label": "Dates" }, dateLocales(current).map((t) => h("option", { value: t, selected: t === current }, `${dateExample(t)}, ${name(t)}`)));
       const here = browserLocale();

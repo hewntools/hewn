@@ -40,7 +40,7 @@
       {
         "kind": "ok",
         "title": "Messages go only to your chat",
-        "detail": "send_message takes no destination: every message goes to the chat that sent the pairing code.",
+        "detail": "Every message goes to the chat that sent the pairing code.",
         "file": "src/index.ts",
         "line": 152
       },
@@ -60,7 +60,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to api.telegram.org, the one host allowed"
+        "title": "Requests go to api.telegram.org, the one host allowed"
       }
     ]
   },
