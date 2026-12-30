@@ -20,7 +20,7 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
     version: "2.5",
     added: [
       "manifest `source`: where an installed tool came from (written by the host, never by a builder)",
-      "`requires.capabilities[]` `hub` and `minVersion`: another tool this one builds on, from the hub (written by the host when it's published)",
+      "`requires.apps[]` (`requires.capabilities[]` before 2.9) `hub` and `minVersion`: another tool this one builds on, from the hub (written by the host when it's published)",
       "sample/calls.json: sample data, replayed when the owner installs the tool with it",
     ],
   },
@@ -37,7 +37,7 @@ export const ABI_HISTORY: { version: string; added: string[] }[] = [
   {
     version: "2.9",
     added: [
-      "`requires.capabilities[]` `optional`: another tool this one works with but doesn't need; it is ready without it, and a call to it fails, naming it, until it is installed and allowed",
+      "`requires.apps[]` (`requires.capabilities[]` before 2.9) `optional`: another tool this one works with but doesn't need; it is ready without it, and a call to it fails, naming it, until it is installed and allowed",
       "the `code` of that failure (`OptionalCallCode`): `not_allowed` until it is installed and allowed, `not_installed` once it was allowed and has gone",
       "sample data's calls to other tools fail with `code` `not_allowed`, optional or not",
       "`requires.secrets[]` `steps`: how to get a connection's secret, as numbered steps the setup sheets show above the paste box, each with an optional `link` and `suggest` (`bot_username`)",

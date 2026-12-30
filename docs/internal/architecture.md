@@ -51,12 +51,6 @@ Integration tests are in `test/`. Example tools are in `seeds/`. `scripts/smoke-
 
 `packages/core/src/platform.ts` holds `Platform`, the one object every surface calls. It never touches a filesystem, process or socket; a host gives it ports (`ports.ts`):
 
-The manifest's names (0.5.0): an app's manifest is `app.json` with `requires.apps`, and through 0.5.x also `capability.json` with `requires.capabilities`, its names before. `manifest-names.ts` is the one place that knows both:
-- A manifest is brought to one shape where it enters (`normaliseManifest`: `requires.apps`, no default `kind`), and a stored version's row where it's read (`toVersion`).
-- An app's files are never rewritten to that shape: what Hewn changes in a manifest (a stamp, a license) is written back under the file's own name and fields (`writtenManifest`).
-- What's handed out (`Platform.activeManifest`, `Discovery.get`, Try it) carries `requires.capabilities` beside `requires.apps` (`withOldNames`).
-- Everything there, and each line elsewhere marked "REMOVED IN 0.6.0", goes with 0.6.0.
-
 | Port | What | workerd host | test host |
 | --- | --- | --- | --- |
 | `Sql` | the owner's database, synchronous | DO `storage.sql` | `node:sqlite` |

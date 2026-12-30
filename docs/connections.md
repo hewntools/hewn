@@ -124,7 +124,7 @@ With Daily Brief, in Official Apps, you get one short message a day through this
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. Its install sheet suggests a daily 07:00 schedule for `send_brief`, on unless you turn it off, so the brief comes each morning. Change or add one in **Info › Schedules**.
 
-Apps you build yourself aren't in the brief. To add your own apps to it, press **Suggest lines…** on the Daily Brief page, or open **Change…** and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
+Apps you build yourself aren't in the brief. To add your own apps to it, press **Suggest lines…** on the Daily Brief page, or open **Change…** and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.apps` as optional.
 
 ## Hewn's Garmin connection
 

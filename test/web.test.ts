@@ -474,7 +474,7 @@ describe("web client (owner surface)", () => {
           rmSync(dir, { recursive: true, force: true });
           cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
           writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
-          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "app.json"), "{ not json");
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
           const logged: string[] = [];
           const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
           port = (other.address() as AddressInfo).port;
@@ -682,13 +682,13 @@ describe("web client (owner surface)", () => {
       assert.notEqual(darkImg.body, img.body, "the dark picture isn't the light one");
       assert.equal((await http("/api/hub/plant-log/image/nope", { headers: { "x-hewn-ui": "1" } })).status, 404);
       // Only the images the tool has: a path in the name reaches nothing.
-      for (const name of ["..%2F..", "..%2Fapp.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
+      for (const name of ["..%2F..", "..%2Fcapability.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
       // No Download: an Official tool is installed only through the install sheet.
       assert.equal((await api("/hub/plant-log/download")).status, 404);
       const code = await api("/hub/plant-log/code");
       assert.ok(code.json.files.some((f: any) => f.path === "sample/calls.json"));
       assert.ok(!code.json.files.some((f: any) => f.path.startsWith(".hub/")), "the listing never travels with the tool");
-      assert.match((await api("/hub/plant-log/code?path=app.json")).json.text, /"id": "plant-log"/);
+      assert.match((await api("/hub/plant-log/code?path=capability.json")).json.text, /"id": "plant-log"/);
       assert.equal((await api("/hub/nope/code")).status, 404);
       // Idea Tracker has three versions of most operations: its page lists the newest of each, once.
       const ideas = await api("/hub/idea-tracker");
@@ -1362,7 +1362,7 @@ describe("web client (owner surface)", () => {
       // A copy of Running Log of the owner's own, and Run Feeder calling it.
       const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
       cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
-      editJson(join(root, "own-log", "app.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
       cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
       editJson(join(root, "own-feeder", "app.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
       for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
@@ -1419,7 +1419,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
       try {
         cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
-        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, apps: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
         const st = platform.readiness("maybe-model");
@@ -1430,7 +1430,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "Needs a model"]);
 
         // Left: the optional ask and a setting. The setting, by name.
-        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.apps }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { apps: m.requires.apps }, config: [{ name: "GREETING", description: "What it says first" }] }));
         await installFrom(platform, dir);
         assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
 

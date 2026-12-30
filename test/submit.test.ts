@@ -91,7 +91,7 @@ describe("the pack: what a client builds from", () => {
     assert.ok(allPaths(other).includes("owner-instructions/every-app.md"));
     assert.ok(!allPaths(other).includes("owner-instructions/this-app.md"), "ui-counter has no rules of its own, and running-log's stay with it");
     const files = entriesOf(SEED).concat({ path: "owner-instructions/every-app.md", content: "x" });
-    await assert.rejects(t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "x", baseVersion: 1 }), code("invalid_request", /owner-instructions\/every-tool\.md: Hewn writes these for builders/));
+    await assert.rejects(t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "x", baseVersion: 1 }), code("invalid_request", /owner-instructions\/every-app\.md: Hewn writes these for builders/));
   });
 
   test("a page at a time: what doesn't fit is listed with its size and fetched with paths; only the pack's own, never a contract in full", async () => {

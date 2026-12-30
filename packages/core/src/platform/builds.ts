@@ -3,7 +3,7 @@
 // run in, the builder's attempts with their live steps, retries and cancels, the owner's review, and
 // what a build shows and keeps.
 import { type Agent, requireOwner, requireScope, type Scope, USER, WEB_USER } from "../auth.ts";
-import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
+import { type CodeFile, codeFiles, type CodeText, codeText, namedAsFiles } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
 import { bytes, contentHash, CONTRACTS_DIR, decodeVersion, text, versionFiles } from "../files.ts";
@@ -2286,7 +2286,8 @@ export class Builds extends Domain {
         this.readsBy.set(build.requestedBy, [...recent, Date.now()]);
         step("reading the code (usually under a minute)");
         const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
-        const changed = candidate.base ? changedPaths(candidate.base.files, candidate.files) : undefined;
+        // Against the base as the files are named (namedAsFiles): a change that moved the app to the app names changed only what it changed.
+        const changed = candidate.base ? changedPaths(namedAsFiles(candidate.files, candidate.base.files)!, candidate.files) : undefined;
         // What an agent handed over, and what it says it is (a build Hewn's builder made has no such words of an agent's).
         const submitted = build.builder === "submitted" ? { submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } } : {};
         reading = await this.readCode(candidate.manifest, candidate.files, { asked: false, buildId: build.id, ...submitted });

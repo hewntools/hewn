@@ -72,9 +72,9 @@ describe("instructions: the owner's standing rules for building", () => {
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(seen["owner-instructions/every-app.md"], "# The owner's instructions for every app\n\nThe owner's standing rules for how their apps are built. Follow them wherever they apply; the contract in the brief still holds.\n\n- Swedish copy in every screen\n");
     assert.equal(seen["owner-instructions/this-app.md"], undefined, "a new tool has none of its own");
-    assert.match(seen["BUILDER.md"]!, /Requirements: r\n\n## Owner's instructions\n\nThe owner's standing rules for how their tools are built are in `owner-instructions\/every-tool\.md`: read it before you write anything[^]*\n\nNow read `BRIEF\.md`/);
+    assert.match(seen["BUILDER.md"]!, /Requirements: r\n\n## Owner's instructions\n\nThe owner's standing rules for how their apps are built are in `owner-instructions\/every-app\.md`: read it before you write anything[^]*\n\nNow read `BRIEF\.md`/);
     assert.doesNotMatch(seen["BUILDER.md"]!, /Swedish copy/, "the rules are in their file, not BUILDER.md");
-    assert.match(seen["AGENTS.md"]!, /`owner-instructions\/every-tool\.md`/);
+    assert.match(seen["AGENTS.md"]!, /`owner-instructions\/every-app\.md`/);
     assert.deepEqual(t.platform.buildContext(USER, b.buildId).ownerInstructions, { everyTool: ["Swedish copy in every screen"], thisTool: [] });
     assert.ok(!(await t.platform.versionCode(USER, "running-log", 1)).files.some((f) => f.path.startsWith("owner-instructions/")), "never part of a version");
 
@@ -89,7 +89,7 @@ describe("instructions: the owner's standing rules for building", () => {
     assert.equal(t.platform.buildContext(USER, submitted.buildId).ownerInstructions, undefined);
     await t.platform.settle(submitted.buildId);
     assert.match(seen["owner-instructions/every-app.md"]!, /- Swedish copy in every screen/);
-    assert.match(seen["BUILDER.md"]!, /in `owner-instructions\/every-tool\.md` and `owner-instructions\/this-tool\.md`: read them/);
+    assert.match(seen["BUILDER.md"]!, /in `owner-instructions\/every-app\.md` and `owner-instructions\/this-app\.md`: read them/);
     assert.deepEqual(t.platform.buildContext(USER, m.buildId).ownerInstructions, { everyTool: ["Swedish copy in every screen"], thisTool: ["One screen only"] });
     // None: no files, no section.
     t.platform.setInstructions(USER, undefined, []);

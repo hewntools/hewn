@@ -346,7 +346,7 @@ describe("grants follow the active version", () => {
     const narrow = await t.build(
       () => t.platform.modify(WEB_USER, { capabilityId: "run-feeder", request: "list only" }),
       (ws) => {
-        editJson(join(ws, "app.json"), (m) => (m.requires.capabilities[0].operations = ["list_runs@1"]));
+        editJson(join(ws, "app.json"), (m) => (m.requires.apps[0].operations = ["list_runs@1"]));
         writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { async "feed@1"(_: unknown, ctx: any) { await ctx.call("running-log", "list_runs@1", {}); return { added: 0 }; } };\n');
         writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "lists", operation: "feed", input: { runs: [] }, calls: { "running-log/list_runs@1": { runs: [] } }, expect: { added: 0 } }]));
       },

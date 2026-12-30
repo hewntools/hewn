@@ -466,7 +466,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     inputSchema: obj(
       {
         files,
-        capabilityId: str("The capability these files change (modify scope), from capabilities_list: refused while another change to it is on its way. Leave it out for a new one (create scope), whose id comes from capability.json"),
+        capabilityId: str("The capability these files change (modify scope), from capabilities_list: refused while another change to it is on its way. Leave it out for a new one (create scope), whose id comes from app.json"),
         request: str("What the capability is, or what the change does, in a sentence or two (kept with the build, shown to the owner)"),
         baseVersion: {
           type: "integer",

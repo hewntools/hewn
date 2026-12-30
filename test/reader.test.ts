@@ -3,7 +3,8 @@
 // (the intake's "summarize", as for a file the owner installs), and the reading is kept for the owner alone. It
 // describes and warns, never gates: a read that's off, refused or failed is kept as why the code wasn't read.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
@@ -11,7 +12,7 @@ import type { BundleSummary } from "@hewntools/core/bundle.ts";
 import type { FileEntry, SummaryInput } from "@hewntools/core/platform.ts";
 import { settingsProblems } from "@hewntools/host-workerd/surface/host.ts";
 import { NO_READER_SET_UP, READS_PER_HOUR } from "@hewntools/core/platform/builds.ts";
-import { installSeed, SEED, setup } from "./helpers.ts";
+import { installFrom, installSeed, onOldNames, SEED, setup } from "./helpers.ts";
 import { parse, signedIn, startTestHost, waitBuild } from "./workerd-helpers.ts";
 
 /** A folder's files as a client sends them. */
@@ -118,6 +119,21 @@ describe("the reader on a submission", () => {
     const asked = await withReader(READING);
     await submit();
     assert.deepEqual(asked[0].submitted, { by: "claude-code", says: "reword", changed: ["app.json"] });
+  });
+
+  test("a change to an app still on the names from before 0.5.0: the reader is told only what changed, not the files it moved over", async () => {
+    const asked: SummaryInput[] = [];
+    t = setup({ readCode: async (input: SummaryInput) => (asked.push(input), READING), readsCode: () => true, reader: () => "claude-code" });
+    const dir = mkdtempSync(join(tmpdir(), "hewn-reader-old-"));
+    try {
+      cpSync(SEED, dir, { recursive: true });
+      onOldNames(dir);
+      await installFrom(t.platform, dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    await submit();
+    assert.deepEqual(asked[0].submitted?.changed, ["app.json"], "capability.json, moved to app.json, isn't a change of its own");
   });
 
   test("the same files are read once; an agent gets at most READS_PER_HOUR reads, then the code isn't read", async () => {

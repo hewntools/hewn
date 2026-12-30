@@ -28,7 +28,7 @@ export function ownerInstructionFiles(i: OwnerInstructions | undefined): Files {
 export function ownerInstructionsNote(i: OwnerInstructions | undefined): string {
   const files = filesOf(i).map((f) => `\`${f}\``);
   if (!files.length) return "";
-  return `## Owner's instructions\n\nThe owner's standing rules for how their tools are built are in ${files.join(" and ")}: read ${files.length > 1 ? "them" : "it"} before you write anything, and follow the rules wherever they apply. The contract in \`BRIEF.md\` still holds.`;
+  return `## Owner's instructions\n\nThe owner's standing rules for how their apps are built are in ${files.join(" and ")}: read ${files.length > 1 ? "them" : "it"} before you write anything, and follow the rules wherever they apply. The contract in \`BRIEF.md\` still holds.`;
 }
 
 /** The owner's instructions for building: at most this many lines per scope, each this long. */

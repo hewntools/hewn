@@ -224,7 +224,7 @@ describe("platform-assigned builder", () => {
       }),
     );
     const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "record runs" })).buildId);
-    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nRequirements: record runs\n/);
+    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nThe manifest in this workspace is `app\.json`[^]*?\n\nRequirements: record runs\n/);
     assert.match(request, /\n\nNow read `BRIEF\.md`, all of it, before you write anything\.\n$/);
     assert.doesNotMatch(request, /## Implementation contract/, "the brief isn't in BUILDER.md");
     assert.match(brief, /^# How to build for Hewn\n\nThe request is in `BUILDER\.md`; this is how to build it\. Read all of it before you write anything\.\n\n## Implementation contract\n/);

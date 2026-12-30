@@ -28,8 +28,6 @@ Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets
 
 ### app.json
 
-The manifest is `app.json`, and the apps it calls are in `requires.apps`. Write those names: `capability.json` and `requires.capabilities`, their names before Hewn 0.5.0, are read until 0.6.0 only, and a workspace with both files fails.
-
 Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements {{ABI}}. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
 Keep `id` equal to the capability id in `BUILDER.md`. Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
