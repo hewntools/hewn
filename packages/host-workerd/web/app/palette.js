@@ -66,7 +66,7 @@ async function paletteItems() {
     place("Connections", "#/connections", "accounts", "key"),
     ...SECTIONS.map(([k, label]) => place(`Settings › ${label}`, `#/settings/${k}`)),
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
-    // The docs, on GitHub in a new tab: the same as the ? by the Inbox, there or not.
+    // The docs, on the docs site in a new tab: the same as the ? by the Inbox, there or not.
     ["Documentation ↗", "Go to", openDocs, tile("book"), "docs help guide how"],
     // Official Tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
     place("Official Apps", HEWNS_TOOLS, "official install tools apps shelf", "plus"),
@@ -76,10 +76,14 @@ async function paletteItems() {
     .map(([label, group, run, icon, words = "", more = false, tail = null]) => ({ label, group, run: label === "Inbox" ? () => toggleInbox() : run, icon, words: `${label} ${words}`.toLowerCase(), more, tail }));
 }
 
+/** Whether the palette is on its way (its items being read): a second ⌘K meanwhile opens no second one. */
+let opening = false;
 /** ⌘K: one search over tools, places and actions. Arrows move, Enter runs, Esc closes. */
 async function commandPalette() {
+  if (opening) return;
   closeInbox();
-  const items = await paletteItems();
+  opening = true;
+  const items = await paletteItems().finally(() => (opening = false));
   return modal(
     (close) => {
       const input = h("input", { type: "search", class: "palette-input", placeholder: "Search apps, pages and actions", "aria-label": "Search", autofocus: true, autocomplete: "off" });

@@ -113,7 +113,7 @@ describe("Get started (#478)", () => {
     assert.equal(v.count, 2);
     assert.deepEqual(rows(v), ["ok", "ok", "next", "todo", "todo", "todo"]);
     assert.deepEqual(v.bar.map((b: any) => b.on), [true, true, false, false, false, false]);
-    // All six: Finish setup is done once it's left with Go to Home.
+    // All six: Finish setup is done once its page is reached (saved as it's drawn).
     await call("save_progress", { screen: "finish", done: ["seen-agent", "seen-change", "seen-waits"] });
     assert.equal((await view()).count, 5);
     await call("save_progress", { screen: "finish", done: ["seen-finish"] });
@@ -256,10 +256,15 @@ describe("Get started (#478)", () => {
   test("each docs link it has goes to a page and a heading there (#839)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const base = /^const DOCS_BASE = "([^"]+)";$/m.exec(app)?.[1];
-    assert.equal(base, "https://github.com/hewntools/hewn/blob/main/docs/");
-    // The web client's own copy, where there is one, is the same.
-    const links = resolve(import.meta.dirname, "../packages/host-workerd/web/app/links.js");
-    if (existsSync(links) && /DOCS_BASE/.test(readFileSync(links, "utf8"))) assert.match(readFileSync(links, "utf8"), new RegExp(`DOCS_BASE = "${base}"`));
+    assert.equal(base, "https://docs.hewn.tools/");
+    // The web client's own copies are the same: the base, and how a page's address is made from its file (#981).
+    const links = readFileSync(resolve(import.meta.dirname, "../packages/host-workerd/web/app/links.js"), "utf8");
+    assert.match(links, new RegExp(`^export const DOCS_BASE = "${base}";$`, "m"));
+    const docsAt = /^const docsAt = .+$/m.exec(app)?.[0];
+    assert.ok(docsAt, "app.js makes its docs addresses with docsAt");
+    assert.ok(links.split("\n").includes(`export ${docsAt}`), "links.js's docsAt is app.js's");
+    // Every link goes through it: none is made by hand.
+    assert.doesNotMatch(app.replace(docsAt, ""), /DOCS_BASE \+|\$\{DOCS_BASE\}/);
     /** A heading's anchor as GitHub writes it. */
     const slug = (h: string) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
     const paths = new Set([...app.matchAll(/"([a-z-]+\.md(?:#[a-z0-9-]+)?)"/g)].map((m) => m[1]));
@@ -268,6 +273,35 @@ describe("Get started (#478)", () => {
       const [file, anchor] = p.split("#");
       const page = readFileSync(resolve(import.meta.dirname, "../docs", file), "utf8");
       if (anchor) assert.ok(page.split("\n").some((l) => /^#{1,6} /.test(l) && slug(l.replace(/^#+ /, "")) === anchor), `${p}: a heading there`);
+    }
+  });
+
+  test("every docs address Hewn links to, in its code, its pages and its scripts, is a page in docs/ and a heading there (#981)", () => {
+    const root = resolve(import.meta.dirname, "..");
+    const slug = (h: string) => h.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
+        if (e.name === "node_modules" || e.name.startsWith(".") && e.name !== ".hub") continue;
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(js|ts|md|sh|json|html)$/.test(e.name)) files.push(p);
+      }
+    };
+    for (const d of ["packages", "seeds", "plugins", "scripts"]) walk(d);
+    files.push("mcp-inspect.Dockerfile");
+    const links = new Map<string, string>();
+    for (const f of files) {
+      const text = readFileSync(join(root, f), "utf8");
+      for (const m of text.matchAll(/docsAt\("([a-z-]+\.md(?:#[a-z0-9-]+)?)"\)/g)) links.set(m[1], f);
+      for (const m of text.matchAll(/https:\/\/docs\.hewn\.tools\/([a-z-]*)\/?(?:#([a-z0-9-]+))?/g)) links.set(`${m[1] || "README"}.md${m[2] ? `#${m[2]}` : ""}`, f);
+    }
+    // Get started's own, made from paths (docsAt(path)), are the test above's.
+    assert.ok(links.size >= 6, `found ${links.size}`);
+    for (const [p, f] of links) {
+      const [file, anchor] = p.split("#");
+      assert.ok(existsSync(join(root, "docs", file)), `${f}: docs/${file}`);
+      if (anchor) assert.ok(readFileSync(join(root, "docs", file), "utf8").split("\n").some((l) => /^#{1,6} /.test(l) && slug(l.replace(/^#+ /, "")) === anchor), `${f}: ${p} has no heading there`);
     }
   });
 

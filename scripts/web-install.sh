@@ -75,7 +75,7 @@ CLOUD
 
 # Linux and WSL: what Hewn needs from the system, fixed where it's safe to, explained where it isn't.
 linux_checks() {
-  troubleshooting="https://github.com/hewntools/hewn/blob/main/docs/troubleshooting.md"
+  troubleshooting="https://docs.hewn.tools/troubleshooting/"
   glibc=$(ldd --version 2>/dev/null | head -1 | sed 's/.* //')
   case "$glibc" in
     2.[0-9] | 2.1[0-9] | 2.2[0-7]) fail "Hewn needs glibc 2.28 or newer (this system has $glibc): Ubuntu 22.04 or newer works. See $troubleshooting" ;;

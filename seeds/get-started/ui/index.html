@@ -55,7 +55,8 @@
     .side li.here .ck { border-color: var(--leaf); }
     .side .now { display: none; }
     .sdocs { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
-    .sdocs .eyebrow, .docs .eyebrow { margin: 0 0 2px; }
+    /* "In the docs" in the text's colour, its links green. */
+    .sdocs .eyebrow, .docs .eyebrow { margin: 0 0 2px; color: var(--text); }
     .sdocs a, .docs a { color: var(--leaf); font-weight: 600; text-decoration: none; }
     .sdocs a:hover, .docs a:hover { text-decoration: underline; }
     .docs { display: none; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }

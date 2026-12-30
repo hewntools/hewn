@@ -98,13 +98,13 @@ On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.
 **In Settings** lists what's left, with a button for each:
 - Hewn runs in the background, a command for a terminal
 - Claude Code's sign-in, a command for a terminal
-- A model secret, for apps that think
+- A model secret, for the apps that use an AI model
 - Backups, and where they go
 - Remote access, the public address
 - A passkey, once there's a public address
 - Anonymous usage counts
 
-Each button opens the same sheet as in Settings, over Get started, or Settings itself. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there, or **Skip** it. A step done elsewhere, in Settings, leaves the list when you come back. Remote access and the passkey stay, ticked.
+Each button opens the same sheet as in Settings, over Get started, or Settings itself. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there, or **Skip** it. A step once listed here stays once it's done, ticked, wherever you did it. One done before it was listed here isn't shown. Remote access and the passkey always show, ticked once they're set up.
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 

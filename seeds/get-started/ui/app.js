@@ -32,10 +32,12 @@ const readSetup = async () => {
 };
 
 /**
- * The docs, on GitHub until a docs site exists. The web client's own copy is DOCS_BASE in web/app/links.js: this page
- * runs in a frame of its own and can't import it, so the two change together.
+ * The docs, on the project's docs site: `docsAt("concepts.md#agents")` is the page of docs/concepts.md there, at that
+ * heading. The web client's own copies are DOCS_BASE and docsAt in web/app/links.js: this page runs in a frame of its
+ * own and can't import them, so they change together.
  */
-const DOCS_BASE = "https://github.com/hewntools/hewn/blob/main/docs/";
+const DOCS_BASE = "https://docs.hewn.tools/";
+const docsAt = (path) => DOCS_BASE + path.replace(/^README\.md/, "").replace(/\.md(?=#|$)/, "/");
 
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -49,9 +51,11 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const call = (operation, input = {}) => window.hewn.call(operation, input).catch(() => ({ error: "network" }));
-const save = async (next) => {
+/** The saves one after another, each with the screen shown when it goes: a late one never puts back a screen left. */
+let saving = Promise.resolve();
+const save = (next) => {
   progress = { ...progress, ...next, done: [...new Set([...progress.done, ...(next.done ?? [])])] };
-  await call("save_progress", { path: progress.path, screen: progress.screen, done: next.done ?? [] });
+  return (saving = saving.catch(() => {}).then(() => call("save_progress", { path: progress.path, screen: progress.screen, done: next.done ?? [] })));
 };
 const go = async (next) => {
   await save(next);
@@ -117,7 +121,7 @@ const installGlyph = () => el("span", { class: "bglyph", "aria-hidden": "true" }
 /** A picture in the page's theme: `name` and `name-dark` from pics/ (copies of each app's own .hub pictures). */
 const pic = (name, alt = "") => [el("img", { class: "pic-lt", src: `pics/${name}.png`, alt }), el("img", { class: "pic-dk", src: `pics/${name}-dark.png`, alt: "" })];
 /** A word that has a page in the docs: the word, linked there (in a new tab). */
-const kw = (text, path) => el("a", { class: "kw", href: DOCS_BASE + path, target: "_blank", rel: "noopener" }, text);
+const kw = (text, path) => el("a", { class: "kw", href: docsAt(path), target: "_blank", rel: "noopener" }, text);
 
 /**
  * The Official Apps the first step offers, each with its own glyph and hue, the line its card has in Official Apps, and
@@ -368,8 +372,9 @@ const lesson = (...parts) => el("div", { class: "lesson" }, parts);
  */
 function side(at, links) {
   const now = STEPS.findIndex(([k]) => k === at);
-  // Ticked: a step the owner went on from, and the first one once an app is installed, wherever it was installed.
-  const ticked = (key, i) => i !== now && stepDone(key);
+  // Ticked: a step the owner went on from, the first one once an app is installed, wherever it was installed, and
+  // Finish setup once reached.
+  const ticked = (key, i) => (i !== now || key === "finish") && stepDone(key);
   return el(
     "aside",
     { class: "side" },
@@ -380,7 +385,7 @@ function side(at, links) {
       STEPS.map(([key, name], i) =>
         el(
           "li",
-          { class: ticked(key, i) ? "ok" : i === now ? "here" : "" },
+          { class: [ticked(key, i) && "ok", i === now && "here"].filter(Boolean).join(" ") || false },
           el("button", { class: "stepbtn", "aria-current": i === now ? "step" : false, "aria-label": name, onclick: i === now ? null : to(key) }, el("span", { class: "ck", "aria-hidden": "true" }, ticked(key, i) ? "✓" : ""), el("span", { class: "lbl" }, name)),
         ),
       ),
@@ -390,7 +395,7 @@ function side(at, links) {
   );
 }
 /** "In the docs" and a link for each of `links` ([words, path]). */
-const docsList = (cls, links) => el("div", { class: cls }, el("span", { class: "eyebrow" }, "In the docs"), links.map(([t, p]) => el("a", { href: DOCS_BASE + p, target: "_blank", rel: "noopener" }, `${t} ›`)));
+const docsList = (cls, links) => el("div", { class: cls }, el("span", { class: "eyebrow" }, "In the docs"), links.map(([t, p]) => el("a", { href: docsAt(p), target: "_blank", rel: "noopener" }, `${t} ›`)));
 
 /** Back and Next at the foot of every step; the last step has no Next (its band has Go to Home). Next is the primary once
  * the step is done (`done`). */
@@ -538,7 +543,7 @@ const SCREENS = {
             "div",
             { class: "tm-term", "aria-hidden": "true" },
             // An agent on this computer runs in a terminal; one in the cloud is only named.
-            el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName}, in your terminal` : leadName),
+            el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName} in your terminal` : leadName),
             el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, a.try.call.split("\n").map((c) => [el("span", { class: "call" }, c), "\n"]), el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
           ),
           el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
@@ -579,9 +584,9 @@ const SCREENS = {
         );
       return [
         el("h1", {}, "Change any app"),
-        el("p", { class: "why" }, "Ask your agent or press ", kw("Change…", "building-tools.md#changing-an-app"), " on the app at any time."),
+        el("p", { class: "why" }, "Ask your agent or press Change… on the app at any time."),
         lesson(
-          node(tile(YOU, OWN.hue, 32, 0), "You ask", "In a sentence"),
+          node(tile(YOU, OWN.hue, 32, 0), "You ask", "In plain language"),
           arrow(),
           node(logo("claude", 32), "Build", "Your builder writes the new version", true),
           arrow(),
@@ -642,8 +647,8 @@ const SCREENS = {
         el(
           "div",
           { class: "opts" },
-          o("New apps and changes from agents", ["With ", kw("Checking required", "building-tools.md#your-approval"), ", a change waits for you after the checks."], seg("approvalMode", [["wait", "Checking required"], ["live", "Auto Mode"]])),
-          o(kw("Reading code", "building-tools.md#what-the-code-does"), "Your builder reads through the code and tells you what it does with your data.", seg("codeReading", [["always", "Every time"], ["asked", "When I ask"]])),
+          o("New apps and changes from agents", ["With ", kw("Checking required", "building-tools.md#your-approval"), ", a change waits for your approval after the checks."], seg("approvalMode", [["wait", "Checking required"], ["live", "Auto Mode"]])),
+          o(kw("Reading code", "building-tools.md#what-the-code-does"), "Your builder reads through the code of new changes and tells you what it does.", seg("codeReading", [["always", "Every time"], ["asked", "When I ask"]])),
           o(
             kw("Second look for new apps", "building-tools.md#the-build"),
             "Your builder looks over the page of a new app.",
@@ -668,7 +673,7 @@ const SCREENS = {
   finish: {
     docs: [["All the docs", "README.md"]],
     draw: () => {
-      const place = (rows, name, href, line, docs) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), el("a", { class: "pdocs", href: DOCS_BASE + docs, target: "_blank", rel: "noopener" }, "In the docs ›"));
+      const place = (rows, name, href, line, docs) => el("div", { class: "place" }, grey(rows, 28), el("a", { class: "pname", href }, name), el("span", {}, line), el("a", { class: "pdocs", href: docsAt(docs), target: "_blank", rel: "noopener" }, "In the docs ›"));
       return [
         el("h1", {}, "Finish setup"),
         el(
@@ -688,8 +693,7 @@ const SCREENS = {
           { class: "band fin" },
           el("p", { class: "how" }, "When you're done with ", el("span", { class: "nowrap" }, appRef({ ...OWN, name: "Get started" }, 16), ","), " choose ", el("span", { class: "nowrap" }, "••• › Delete…"), " at the top of this page."),
           menuPicture(),
-          // Go to Home leaves Finish setup done: the widget on Home ticks it.
-          el("a", { class: "btn primary sm go", href: "/#/", onclick: leave }, "Go to Home"),
+          el("a", { class: "btn primary sm go", href: "/#/" }, "Go to Home"),
         ),
         foot("waits", null),
       ];
@@ -729,13 +733,29 @@ function terminalCommand(key, state) {
   return null;
 }
 
+/**
+ * The rows of Finish setup once drawn open, kept in Get started's own record beside the steps (`open-<row>` in `done`): one
+ * done since is drawn ticked, after a reload too. A row never drawn open isn't shown once done.
+ */
+const OPENED = { background: "open-background", builder: "open-builder", modelKey: "open-model-key", usage: "open-usage" };
+const wasOpen = {
+  shown: new Set(),
+  add(row) {
+    this.shown.add(row);
+    if (known && !progress.done.includes(OPENED[row])) save({ done: [OPENED[row]] });
+  },
+  has(row) {
+    return this.shown.has(row) || progress.done.includes(OPENED[row]);
+  },
+};
+
 /** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
 const WATCH_MS = 10 * 60_000;
 
 /**
  * What's left in Settings, each row with Hewn's own sheet or page for it. On top, while they're open, the steps only a
- * terminal does, each with its command, which leave the list on their own once done. Read again whenever this screen
- * is shown again.
+ * terminal does, each with its command. A row once drawn open stays, ticked, when it's done (wasOpen); one never open
+ * isn't shown. Read again whenever this screen is shown again.
  */
 function settingsList() {
   const list = el("ul", { class: "checks", "aria-label": "In Settings" });
@@ -761,6 +781,7 @@ function settingsList() {
     // The terminal's steps, while open: a fact, and the command under it.
     if (setup.background === false && !skipped.includes("background")) {
       watch.push("background");
+      wasOpen.add("background");
       rows.push(
         el(
           "li",
@@ -776,12 +797,14 @@ function settingsList() {
           ),
         ),
       );
-    }
+    } else if (setup.background === true && wasOpen.has("background")) rows.push(left("background", null, "Hewn runs in the background.", null, true));
     if (setup.builder === false && setup.builderSignIn) {
       watch.push("builder");
+      wasOpen.add("builder");
       rows.push(el("li", { class: "terminal-step", "data-step": "builder" }, ck(false), el("div", { class: "col grow" }, el("span", {}, `Claude Code on ${here()} is not signed in.`), commandBlock(terminalCommand("builder", setup)))));
-    }
-    if (setup.modelKey === false) rows.push(left("modelKey", null, "Apps that think need a model secret.", el("button", { class: "sm", onclick: askHewn("modelKey") }, "Set up…")));
+    } else if (setup.builder === true && wasOpen.has("builder")) rows.push(left("builder", null, `Claude Code on ${here()} is signed in.`, null, true));
+    if (setup.modelKey === false) (wasOpen.add("modelKey"), rows.push(left("modelKey", null, ["Some apps use an ", kw("AI model", "models.md"), ", and those need a model secret."], el("button", { class: "sm", onclick: askHewn("modelKey") }, "Set up…"))));
+    else if (setup.modelKey === true && wasOpen.has("modelKey")) rows.push(left("modelKey", null, "A model secret is set up.", null, true));
     // Backups: where they go, while that's next to the data; how often, once a folder of the owner's is set.
     if ("backupFolder" in setup) rows.push(left("backups", kw("Backups", "data.md#backups"), setup.backupFolder ? "Every night, keeping 7 daily and 4 weekly." : "Backups are on the same disk as the data.", el("a", { class: "btn sm", href: "/#/settings/data" }, "Change…")));
     if ("publicAddress" in setup)
@@ -790,7 +813,10 @@ function settingsList() {
     if (setup.publicAddress === true || hosted)
       rows.push(setup.passkey ? left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "A passkey is set up.", null, true) : left("passkey", kw("Passkey", "remote-access.md#4-sign-in-then-add-a-passkey"), "Signs you in from your phone and other devices.", el("button", { class: "sm", onclick: askHewn("passkey") }, "Add…")));
     // The usage counts' question, until it's asked (#492): in Hewn's own dialog, never answered here.
-    if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage")) rows.push(left("usage", kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["The counts help decide what to build and fix.", "They're sent once a day as numbers alone.", el("a", { class: "sends", href: `${DOCS_BASE}what-hewn-sends.md`, target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton()));
+    const usage = kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes");
+    if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage"))
+      (wasOpen.add("usage"), rows.push(left("usage", usage, ["The counts help decide what to build and fix.", "They're sent once a day as numbers alone.", el("a", { class: "sends", href: docsAt("what-hewn-sends.md"), target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton())));
+    else if (wasOpen.has("usage")) rows.push(left("usage", kw("Usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["You answered the question.", el("span", {}, "Go to ", el("a", { class: "kw", href: "/#/settings/about" }, "Settings › About"), " to see or change your answer.")], null, true));
     if (skipped.includes("background") && setup.background === false)
       rows.push(el("li", { class: "skipped", "data-step": "background" }, el("span", { class: "grow small" }, "You skipped “Hewn stops when the terminal it runs in closes.”"), el("button", { class: "sm ghost", "aria-label": "Undo the skip", onclick: () => skip("background", false) }, "Undo")));
     // Drawn again only when something changed: a command being selected or copied stays as it is.
@@ -823,22 +849,8 @@ function settingsList() {
 }
 
 /**
- * Go to Home leaves Finish setup done. The link itself goes to Home (Hewn opens it as the click comes, and this frame
- * goes away): the step is sent so that it arrives after the frame is gone (keepalive).
- */
-function leave() {
-  progress = { ...progress, done: [...new Set([...progress.done, "seen-finish"])] };
-  fetch("/api/invoke", {
-    method: "POST",
-    keepalive: true,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ operation: "save_progress", input: { path: progress.path, screen: progress.screen, done: ["seen-finish"] } }),
-  }).catch(() => {});
-}
-
-/**
- * A step done, as the checklist ticks it and the widget on Home counts it: left for a later one, Finish setup left
- * with Go to Home, and the first step with an app installed (or installed from it once).
+ * A step done, as the checklist ticks it and the widget on Home counts it: left for a later one, Finish setup once
+ * reached, and the first step with an app installed (or installed from it once).
  */
 const stepDone = (key) => progress.done.includes(`seen-${key}`) || (key === "install" && (anyInstalled() || progress.done.some((d) => d.startsWith("ready-"))));
 /** Where the widget on Home opens the screen (#next): the first step not done, or Finish setup when all six are. */
@@ -860,6 +872,8 @@ addEventListener("hashchange", async () => (await loaded) && (await fromWidget()
 
 function draw() {
   const at = stepOf(progress.screen);
+  // Finish setup is done once reached, however it was (Next, the checklist, the widget, a reload): saved as it's drawn.
+  if (at === "finish" && known && !progress.done.includes("seen-finish")) save({ done: ["seen-finish"] });
   const s = SCREENS[at];
   const phoneDocs = docsList("docs docs-phone", s.docs);
   // A part a step leaves out (`cond && el(…)`) is false: never drawn as a word.

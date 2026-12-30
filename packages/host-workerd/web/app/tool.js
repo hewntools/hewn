@@ -5,6 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
+import { commandPalette } from "./palette.js";
 import { changeReady, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
@@ -658,6 +659,8 @@ async function appPage(id, q) {
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
     // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
     if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
+    // ⌘K pressed in the page (session.js): the command palette, as on Hewn's own pages. Only from the frame the owner is in.
+    if (m.type === "palette" && document.activeElement === frame && navigator.userActivation?.isActive !== false && !document.querySelector("dialog.palette[open]")) commandPalette();
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).

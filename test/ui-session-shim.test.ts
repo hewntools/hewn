@@ -14,7 +14,7 @@ const SHIM = readFileSync(resolve(import.meta.dirname, "../packages/ui/src/sessi
  * Just enough of a browser frame for the shim: listeners, location, history, window.name,
  * Navigation API; `embedded`: in the web client; `own`: a data-theme the page has itself.
  */
-function frame(hash: string, { embedded = false, own = "", name = "", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
+function frame(hash: string, { embedded = false, own = "", name = "", platform = "MacIntel", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
   class Element {
     href = "";
     target = "";
@@ -38,7 +38,7 @@ function frame(hash: string, { embedded = false, own = "", name = "", fetch = as
     setTimeout,
     clearTimeout,
     navigation: { addEventListener: (_t: string, fn: (e: any) => void) => nav.push(fn) },
-    document: { documentElement: { dataset: (own ? { theme: own } : {}) as Record<string, string>, style: { colorScheme: "" } }, querySelector: () => null, head: {} },
+    document: { documentElement: { dataset: (own ? { theme: own } : {}) as Record<string, string>, style: { colorScheme: "" } }, querySelector: () => null, head: {}, title: "" },
     MutationObserver: class {
       observe() {}
     },
@@ -48,6 +48,7 @@ function frame(hash: string, { embedded = false, own = "", name = "", fetch = as
     Headers,
     Request,
     Intl,
+    navigator: { platform },
   };
   win.window = win;
   win.top = win.self = win;
@@ -61,6 +62,8 @@ function frame(hash: string, { embedded = false, own = "", name = "", fetch = as
     theme: () => win.document.documentElement.dataset.theme,
     colorScheme: () => win.document.documentElement.style.colorScheme,
     message: (data: unknown, source = win.parent) => (listeners.message ?? []).forEach((fn) => fn({ source, data })),
+    /** An event of `type` on the window, to every listener there now. */
+    fire: (type: string, e: unknown) => [...(listeners[type] ?? [])].forEach((fn) => fn(e)),
     click: (href: string) => {
       const a = Object.assign(new Element(), { href: new URL(href, url).href });
       for (const fn of listeners.click ?? []) fn({ target: a });
@@ -185,6 +188,33 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "change", id: f.posted.at(-1).id, probe: true });
     f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "refused" });
     assert.equal(await can, false);
+  });
+
+  test("⌘K (Ctrl+K off a Mac) in a page in the web client: only that the key was pressed goes to it; a page that keeps the key keeps it (#981)", () => {
+    const key = (f: ReturnType<typeof frame>, o: object) => {
+      const e = { key: "k", metaKey: false, ctrlKey: false, altKey: false, defaultPrevented: false, prevented: false, preventDefault() { this.prevented = true; }, ...o };
+      f.fire("keydown", e);
+      return e;
+    };
+    const f = frame("", { embedded: true });
+    const sent = () => f.posted.filter((m) => m.type === "palette").map(plain);
+    assert.ok(key(f, { metaKey: true }).prevented);
+    assert.deepEqual(sent(), [{ hewn: 1, type: "palette" }]);
+    assert.ok(key(f, { metaKey: true, key: "K" }).prevented);
+    assert.equal(sent().length, 2);
+    // Held down: the repeats are the page's no more, and ask for no second palette.
+    assert.ok(key(f, { metaKey: true, repeat: true }).prevented);
+    assert.equal(sent().length, 2);
+    // Any other key, ⌥ with it, a key the page took itself, or Ctrl+K on a Mac (an edit key in a text box): nothing.
+    for (const o of [{ key: "k" }, { metaKey: true, key: "j" }, { metaKey: true, altKey: true }, { metaKey: true, defaultPrevented: true }, { ctrlKey: true }]) assert.equal(key(f, o).prevented, false, JSON.stringify(o));
+    assert.equal(sent().length, 2);
+    // Off a Mac: Ctrl+K, not ⌘.
+    const linux = frame("", { embedded: true, platform: "Linux x86_64" });
+    assert.ok(key(linux, { ctrlKey: true }).prevented);
+    assert.equal(key(linux, { metaKey: true }).prevented, false);
+    assert.equal(linux.posted.filter((m) => m.type === "palette").length, 1);
+    // Outside the web client: no listener.
+    assert.equal(key(frame(""), { metaKey: true }).prevented, false);
   });
 
   test("hewn.setup: the kinds of agent connected and the Official Apps installed or on their way, as catalog and shelf ids, never a name or another value", async () => {

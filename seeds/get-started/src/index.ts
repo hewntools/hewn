@@ -30,8 +30,8 @@ const STEPS: [string, string][] = [
   ["finish", "Finish setup"],
 ];
 /**
- * A step done: left for a later one (`seen-<step>`), Finish setup left with Go to Home, and the first step with an app
- * installed from it (`ready-<app>`).
+ * A step done: left for a later one (`seen-<step>`), Finish setup once its page is reached, and the first step with an app
+ * installed from it (`ready-<app>`). `done` also keeps the rows of Finish setup once shown open (`open-<row>`).
  */
 const stepDone = (done: string[], key: string) => done.includes(`seen-${key}`) || (key === "install" && done.some((d) => d.startsWith("ready-")));
 

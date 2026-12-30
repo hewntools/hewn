@@ -674,6 +674,8 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **Links.** A link to another site opens in a new tab. A link to one of Hewn's own pages (the web client: `/#/c/<id>` for a tool's Info, `/#/activity` …) opens in the web client, in its tab or a new one as the link asks (`target="_blank"`, or a modifier key), signed in (since Hewn 0.4.12). It can open a page, never put words in the owner's box (`m`) or send anything (`send`): those are dropped.
 
+**⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` off a Mac) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
+
 **Calling operations.** The UI is just another client: it calls its own tool's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/tools/<id>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
 
 ```js

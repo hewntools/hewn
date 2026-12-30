@@ -31,7 +31,8 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
       if (op === "save_style") kept = { ...kept, style: (window.__style = input) };
       return { result: kept };
     },
-    setup: async () => (${JSON.stringify(setup)}),
+    // A test changes what Hewn says by setting window.__setup (a step done while the page shows).
+    setup: async () => (window.__setup ?? ${JSON.stringify(setup)}),
     ask: async (sheet, opts) => (window.__asked.push(sheet), window.__askedWith.push([sheet, opts ?? null]), answers[sheet] ?? "done"),
     allow: async (ask) => (window.__allowed.push(ask), answers.allow ?? "done"),
   };
@@ -43,7 +44,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   let base = "";
   let page: { setup: object; progress: object; answers: Record<string, string> } = { setup: HOSTED, progress: {}, answers: {} };
   let browser: Browser | undefined;
-  /** What the screen sent to /api/invoke itself (Go to Home's keepalive save), each body as read. */
+  /** What the screen sent to /api/invoke itself, outside hewn.call: nothing should be. */
   const posted: unknown[] = [];
   before(async () => {
     server = createServer((req, res) => {
@@ -123,11 +124,19 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     const desk = await open(SELF, at("waits"), {}, DESKTOP);
     try {
       assert.deepEqual(await shown(desk, ".sdocs a"), [
-        "Your approval › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#your-approval",
-        "What the code does › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#what-the-code-does",
-        "The build › _blank https://github.com/hewntools/hewn/blob/main/docs/building-tools.md#the-build",
+        "Your approval › _blank https://docs.hewn.tools/building-tools/#your-approval",
+        "What the code does › _blank https://docs.hewn.tools/building-tools/#what-the-code-does",
+        "The build › _blank https://docs.hewn.tools/building-tools/#the-build",
       ]);
       assert.deepEqual(await shown(desk, ".docs-phone a"), []);
+      // "In the docs" in the text's colour, its links green, as a ticked step is (#981).
+      const color = (sel: string, prop = "color") => desk.eval<string>(`getComputedStyle(document.querySelector(${JSON.stringify(sel)}))[${JSON.stringify(prop)}]`);
+      assert.equal(await color(".sdocs .eyebrow"), await color("body"));
+      assert.equal(await color(".sdocs a"), await color(".side li.ok .ck", "backgroundColor"));
+      assert.notEqual(await color(".sdocs a"), await color("body"));
+      // The words of this step (#981).
+      assert.match(await text(desk), /With Checking required, a change waits for your approval after the checks\./);
+      assert.match(await text(desk), /Your builder reads through the code of new changes and tells you what it does\./);
     } finally {
       await desk.close();
     }
@@ -209,7 +218,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       // The try is the app installed.
       assert.equal(await own.eval<string>("document.querySelector('.prompt q').textContent"), "Add a fern to Plant Log and mark it as watered");
       // It makes what it uses (Get started installs without sample data): both calls, one a line, then the end state.
-      assert.match(await own.eval<string>("document.querySelector('.tm-term').innerText"), /Claude Code, in your terminal[\s\S]*plant-log · add_plant@1\nplant-log · water@1[\s\S]*⎿ Fern is watered for today/);
+      assert.match(await own.eval<string>("document.querySelector('.tm-term').innerText"), /Claude Code in your terminal[\s\S]*plant-log · add_plant@1\nplant-log · water@1[\s\S]*⎿ Fern is watered for today/);
     } finally {
       await own.close();
     }
@@ -245,6 +254,11 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["change", { app: "habits", text: "Let me skip a day without losing the streak" }]]);
       // Nothing of its own is called: no build, no send.
       assert.deepEqual((await p.eval<string[]>("window.__calls")).filter((c) => c !== "get_progress"), []);
+      // Change… in the line over the steps is the word alone: no button, no docs page (#981).
+      assert.equal(await p.eval<string>("document.querySelector('.why').textContent"), "Ask your agent or press Change… on the app at any time.");
+      assert.equal(await p.eval<number>("document.querySelectorAll('.why a, .why button').length"), 0);
+      assert.equal(await h1(p), "Change any app");
+      assert.equal(await p.eval<string>(`[...document.querySelectorAll(".node")].find((n) => n.querySelector(".lbl")?.textContent === "You ask").querySelector(".sub").textContent`), "In plain language");
     } finally {
       await p.close();
     }
@@ -320,14 +334,38 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     }
   });
 
-  test("Go to Home leaves Finish setup done: the save is sent with keepalive, so it outlives the page (r6)", { skip }, async () => {
+  test("Finish setup is done once reached, by Next, the checklist or on opening there, and ticked while it shows; Go to Home is a plain link (#981)", { skip }, async () => {
     posted.length = 0;
-    const p = await open(SELF, at("finish"), {}, DESKTOP);
+    const done = ["ready-habits", "seen-open", "seen-agent", "seen-change"];
+    const classes = (p: Page) => p.eval<string[]>(`[...document.querySelectorAll(".side li")].map((e) => e.className)`);
+    const kept = (p: Page) => p.eval<string[]>("kept.done");
+    for (const how of ["next", "checklist", "opened"]) {
+      const p = await open(SELF, at(how === "opened" ? "finish" : "waits", done), {}, DESKTOP);
+      try {
+        await settle();
+        if (how === "next") await click(p, ".gsfoot button", "Next");
+        if (how === "checklist") await p.eval(`document.querySelectorAll(".side .stepbtn")[5].click()`);
+        await settle();
+        assert.equal(await h1(p), "Finish setup", how);
+        assert.ok((await kept(p)).includes("seen-finish"), `${how}: saved as done`);
+        assert.equal((await classes(p))[5], "ok here", `${how}: the sixth step ticked while it shows`);
+        // Left with Back, it stays ticked.
+        await click(p, ".gsfoot button", "Back");
+        await settle();
+        assert.equal((await classes(p))[5], "ok", how);
+      } finally {
+        await p.close();
+      }
+    }
+    // Go to Home only goes there: the save was made on arriving, through hewn.call (its session renewed), not with a fetch
+    // of its own as the page went.
+    const p = await open(SELF, at("finish", done), {}, DESKTOP);
     try {
       await settle();
-      await click(p, ".band.fin a", "Go to Home");
-      for (let i = 0; i < 20 && !posted.length; i++) await settle();
-      assert.deepEqual(posted, [{ operation: "save_progress", input: { path: null, screen: "finish", done: ["seen-finish"] } }]);
+      assert.equal(await p.eval<string | null>("document.querySelector('.band.fin a').getAttribute('onclick')"), null);
+      await p.eval(`(() => { const a = document.querySelector(".band.fin a"); a.addEventListener("click", (e) => e.preventDefault()); a.click(); })()`);
+      await settle();
+      assert.deepEqual(posted, []);
     } finally {
       await p.close();
     }
@@ -381,21 +419,60 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
         "Remote access The public address isn't set up yet. Set up…",
         "Send anonymous usage counts The counts help decide what to build and fix. They're sent once a day as numbers alone. What Hewn sends › Answer…",
       ]);
-      // The usage counts' question is Hewn's own, and asked once: its row goes.
+      // The usage counts' question is Hewn's own, and asked once: its row stays, ticked (#981).
       await click(own, ".checks button", "Answer…");
       await settle();
       assert.deepEqual(await own.eval<string[]>("window.__asked"), ["usage-counts"]);
-      assert.equal((await settings(own)).length, 2);
+      // Ticked, it says what was done, not the question's name: the answer itself is Hewn's, in Settings › About.
+      assert.deepEqual((await settings(own)).slice(2), ["✓ Usage counts You answered the question. Go to Settings › About to see or change your answer."]);
     } finally {
       await own.close();
     }
-    const all = await open({ ...SELF, builder: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true }, at("finish"));
+    // Done before this visit: a step that leaves the list once done isn't shown (#981).
+    const all = await open({ ...SELF, mac: true, background: true, builder: true, modelKey: true, agents: true, passkey: true, publicAddress: true, backupFolder: true, usageCounts: true }, at("finish"));
     try {
       await settle();
       assert.deepEqual(await settings(all), ["Backups Every night, keeping 7 daily and 4 weekly. Change…", "✓ Remote access A public address is set up.", "✓ Passkey A passkey is set up."]);
       assert.equal(await all.eval<string>(`document.querySelector('.place a[href="/#/connections"]').textContent`), "Connections");
     } finally {
       await all.close();
+    }
+  });
+
+  test("Finish setup: a row once drawn open stays, ticked, when it's done: after Back and Next, and after a reload (#981)", { skip }, async () => {
+    const open_ = { ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false, usageCounts: false, usageAsked: false };
+    const done_ = { ...open_, background: true, builder: true, builderSignIn: false, modelKey: true, usageAsked: true };
+    const answered = "✓ Usage counts You answered the question. Go to Settings › About to see or change your answer.";
+    const p = await open(open_, at("finish"), {}, DESKTOP);
+    try {
+      await settle();
+      assert.equal((await settings(p)).length, 6);
+      // The terminal's steps and the model secret done elsewhere: Hewn says so when the page is looked at again.
+      await p.eval(`window.__setup = ${JSON.stringify(done_)}; dispatchEvent(new Event("focus"))`);
+      await settle();
+      const ticked = ["✓ Hewn runs in the background.", "✓ Claude Code on this Mac is signed in.", "✓ A model secret is set up."];
+      assert.deepEqual((await settings(p)).slice(0, 3), ticked);
+      await click(p, ".gsfoot button", "Back");
+      await settle();
+      await click(p, ".gsfoot button", "Next");
+      await settle();
+      assert.deepEqual((await settings(p)).slice(0, 3), ticked);
+      // Kept in Get started's own record, beside the steps.
+      const kept = await p.eval<string[]>("kept.done");
+      for (const k of ["open-background", "open-builder", "open-model-key", "open-usage"]) assert.ok(kept.includes(k), k);
+      assert.equal((await settings(p)).at(-1), answered);
+      // A reload (Hewn restarted after `hewn service install`): the same rows, ticked.
+      const again = await open(done_, at("finish", kept), {}, DESKTOP);
+      try {
+        await settle();
+        assert.deepEqual((await settings(again)).slice(0, 3), ticked);
+        assert.equal((await settings(again)).at(-1), answered);
+        assert.equal(await again.eval<string>(`document.querySelector('[data-step="usage"] a.kw[href="/#/settings/about"]').textContent`), "Settings › About");
+      } finally {
+        await again.close();
+      }
+    } finally {
+      await p.close();
     }
   });
 
@@ -417,8 +494,9 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual(rows.slice(0, 3), [
         "Hewn stops when the terminal it runs in closes. Skip Press Ctrl-C in that terminal, then run: hewn service install Copy",
         "Claude Code on this Mac is not signed in. hewn builder sign-in claude Copy",
-        "Apps that think need a model secret. Set up…",
+        "Some apps use an AI model, and those need a model secret. Set up…",
       ]);
+      assert.equal(await p.eval<string>(`document.querySelector('[data-step="modelKey"] a').href`), "https://docs.hewn.tools/models/");
       await click(p, ".checks button", "Skip");
       await settle();
       assert.ok(!(await settings(p)).some((r) => r.includes("hewn service install")));
