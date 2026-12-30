@@ -35,3 +35,17 @@ test("Hewn writes only the new addresses: the Inbox's links, and the web client'
     assert.doesNotMatch(text, /#\/new\/tools|#\/activity\?capability=/, f);
   }
 });
+
+test("a tab's trail kept from before the update: Back goes to the page, under its new address", async () => {
+  const { tabTrail, backTo } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/trail.js"))) as {
+    tabTrail: (store: () => unknown) => { read: () => { page: string; hash: string }[]; moved: (hash: string, y?: number) => number | null };
+    backTo: (trail: { page: string; hash: string }[], label: string, href: string) => { label: string; href: string };
+  };
+  const kept = new Map<string, string>([["hewn.trail", JSON.stringify([{ page: "#/new/tools", hash: "#/new/tools?guide=get-started", y: 900 }, { page: "#/new/tools/plant-log", hash: "#/new/tools/plant-log" }])]]);
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const tab = tabTrail(() => store);
+  // The reload after the update: the page on screen is under its new address now.
+  tab.moved("#/new/apps/plant-log");
+  assert.deepEqual(backTo(tab.read(), "Official Apps", "#/new/apps"), { label: "Official Apps", href: "#/new/apps?guide=get-started" });
+  assert.equal(tab.moved("#/new/apps?guide=get-started", 0), 900, "back to the list, where it was scrolled");
+});

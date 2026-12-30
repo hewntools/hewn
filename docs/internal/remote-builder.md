@@ -30,6 +30,7 @@ Request:
 {
   "buildId": "b-…",
   "session": "b-…",
+  "appId": "reading-list",
   "capabilityId": "reading-list",
   "kind": "create",
   "attempt": 1,
@@ -46,6 +47,7 @@ Request:
 }
 ```
 
+- `appId` (since 0.5.0) is the app the build makes or changes. `capabilityId` is the same, its name before 0.5.0: Hewn sends both until 0.6.0, then `appId` alone.
 - `kind`: `create`, `modify` or `widgets`. `feedback` is set from the second attempt on.
 - `retryOf` is set when this build retries a failed or cancelled one (Retry, Ask builder to fix, Continue, Start again, or Hewn's own retry after a restart): the first build of that chain, the same on every retry of it. A host can count the chain as one build. Unset: not a retry.
 - `pause` (since 0.4.10): this Hewn takes a `{ "paused": … }` outcome (below). Without it, send `refused` instead.
@@ -132,9 +134,10 @@ Events: `{ "text": "<delta>" }` as the reply is written (Hewn shows its message 
 Only with `HEWN_HOSTED=1`: then a tool's `ctx.model.generate` goes to the host instead of a provider on the owner's key. Hewn checks the request first (shape, sizes, images) and the result's JSON against the schema after, as for its own providers. Plain JSON both ways, no streaming.
 
 ```json
-{ "capabilityId": "word-explainer", "tier": "light", "system": "…", "messages": [{ "role": "user", "content": "Explain \"gruntled\"." }], "schema": { "type": "object", … }, "maxTokens": 1024 }
+{ "appId": "word-explainer", "capabilityId": "word-explainer", "tier": "light", "system": "…", "messages": [{ "role": "user", "content": "Explain \"gruntled\"." }], "schema": { "type": "object", … }, "maxTokens": 1024 }
 ```
 
+- `appId` (since 0.5.0) is the app that calls, and `capabilityId` the same, its name before 0.5.0: Hewn sends both until 0.6.0, then `appId` alone.
 - `tier` (`light`, `standard`, `strong`, `max`) or `model` (a pinned name), from the tool's `requires.model`. `content` is a string or parts (`{ "type": "text", "text" }`, `{ "type": "image", "data": "<base64>", "mediaType" }`).
 - 200: `{ "text": "…", "usage": { "inputTokens": 900, "outputTokens": 80 }, "model": "<the model it ran on>", "charge": { "amount": 0.37, "unit": "Credits" } }`. Amounts may be fractions; Hewn sums them as decimals.
 - A refusal, any status with `{ "refused": "…" }` (over the month, a model it can't run, too many at once): the tool's call fails with that reason, not retried. `401`/`403` without `refused`: the token isn't accepted. Otherwise `{ "error": "…", "charge"? }`: an ordinary failed call, its charge still counted (the model answered).

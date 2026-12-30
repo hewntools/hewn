@@ -870,7 +870,9 @@ describe("web client (owner surface)", () => {
       // The old names until 0.6.0 (#996): a change under one is kept under the new name; both with different values are refused.
       const old = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 300, toolDataLimitsMB: { "running-log": 30 } } })).json;
       assert.deepEqual([old.appDataLimitMB, old.appDataLimitsMB], [300, { "running-log": 30 }]);
-      const both = await api("/settings", { method: "PUT", body: { appDataLimitMB: 300, toolDataLimitMB: 400 } });
+      // A script that read them (both names) and changed one: the one changed is taken.
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 300, toolDataLimitMB: 350 } })).json.appDataLimitMB, 350);
+      const both = await api("/settings", { method: "PUT", body: { appDataLimitMB: 500, toolDataLimitMB: 600 } });
       assert.equal(both.status, 400);
       assert.match(both.json.message, /^The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values\. Keep appDataLimitMB: toolDataLimitMB is removed in 0\.6\.0\.$/);
       // A platform.json written before 0.5.0 holds the old names: read as the new; one holding both, refused.

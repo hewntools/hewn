@@ -155,7 +155,7 @@ export function readConfig(home: Home): PlatformConfig {
 export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "backupDir" | "publicListen">> & { backupDir?: string | null; publicListen?: string | null }): PlatformConfig {
   const { backupDir, publicListen, ...given } = change;
   // A setting's old name works as its new one until 0.6.0 (old-names.ts).
-  const rest = newSettingNames(given, "The change") as typeof given;
+  const rest = newSettingNames(given, "The change", readConfig(home) as unknown as Record<string, unknown>) as typeof given;
   const next: PlatformConfig = { ...readConfig(home), ...rest };
   const bad: string[] = [];
   const raw: string[] = [];

@@ -2213,8 +2213,9 @@ try {
   });
 
   await step("an old link from before 0.5.0 opens the page it opened (#996): Official Apps, an app there, an app's Activity; the address becomes the new one, and Back doesn't step through the old", async () => {
-    // A bookmark.
-    await page.goto(`${web}/#/new/tools/plant-log`);
+    // A bookmark, opened in a new load of the web client (the first route), and as a hash in a loaded one.
+    await page.evaluate(() => history.replaceState(null, "", "#/new/tools/plant-log"));
+    await page.reload();
     await page.waitForURL(/#\/new\/apps\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
     await page.goto(`${web}/#/new/tools?guide=get-started`);

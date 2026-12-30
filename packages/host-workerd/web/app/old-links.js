@@ -24,3 +24,12 @@ export function newAddress(hash) {
   const next = query === null ? moved : `${moved}?${query}`;
   return next === at ? null : next;
 }
+
+/**
+ * A page of the tab's trail (trail.js), kept in the tab from before the update: under its new address, so Back goes to the
+ * page and not to an old address that only comes back to the page on screen.
+ */
+export function newTrailEntry(x) {
+  const hash = newAddress(x.hash);
+  return hash ? { ...x, hash, page: hash.split("?")[0] } : x;
+}

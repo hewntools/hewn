@@ -20,7 +20,6 @@ import { oldExportKeys } from "../old-names.ts";
 /** How many of a capability's latest calls Info › Data looks through for its last write. */
 const WRITE_LOOKBACK = 500;
 
-/** Info › Data: rows per table, and the last write found in the call log. */
 /** `hewn export`, and Export data: the app's data, and which app and version it came from. */
 export interface ExportedData {
   app: string;
@@ -32,6 +31,7 @@ export interface ExportedData {
   data: unknown;
 }
 
+/** Info › Data: rows per table, and the last write found in the call log. */
 export interface DataSummary {
   tables: Record<string, number>;
   rows: number;

@@ -208,10 +208,10 @@ export const processes = (r: RunContext) =>
     const items: Item[] = [
       { name: "supervisor", status: alive(st.pid) ? "pass" : "fail", reason: `pid ${st.pid}` },
       { name: "platform (workerd)", status: alive(st.workerdPid) && (await r.c.health()) ? "pass" : "fail", reason: `pid ${st.workerdPid}` },
-      { name: "tools (workerd)", status: alive(st.toolsPid) ? "pass" : "fail", reason: `pid ${st.toolsPid}` },
+      { name: "tools (workerd)", status: alive(st.appsPid) ? "pass" : "fail", reason: `pid ${st.appsPid}` },
       { name: "the sandbox", status: st.sandbox ? "pass" : "fail", reason: st.sandbox ? "on" : "OFF" },
     ];
-    return { status: worst(items.map((i) => i.status)), summary: `supervisor ${st.pid}, platform ${st.workerdPid}, tools ${st.toolsPid}; restarts ${st.restarts}/${st.toolsRestarts}; schedules ${st.schedules}, network ${st.network}`, items };
+    return { status: worst(items.map((i) => i.status)), summary: `supervisor ${st.pid}, platform ${st.workerdPid}, tools ${st.appsPid}; restarts ${st.restarts}/${st.appsRestarts}; schedules ${st.schedules}, network ${st.network}`, items };
   });
 
 export const readiness = (r: RunContext) =>
@@ -401,7 +401,7 @@ export async function memory(c: CopyClient, label: string): Promise<RunFacts["me
     const p = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" });
     return Math.round(Number(p.stdout.trim() || 0) / 1024);
   };
-  return { label, supervisor: rss(st.pid), platform: rss(st.workerdPid), tools: rss(st.toolsPid) };
+  return { label, supervisor: rss(st.pid), platform: rss(st.workerdPid), tools: rss(st.appsPid) };
 }
 
 /** `n` GETs of /api/capabilities (8 at a time), as an open web client makes. */

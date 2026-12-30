@@ -9,23 +9,40 @@ const OLD_SETTINGS = { toolDataLimitMB: "appDataLimitMB", toolDataLimitsMB: "app
 /** The settings' old names, for a call that picks the settings it takes. */
 export const OLD_SETTING_NAMES: string[] = Object.keys(OLD_SETTINGS);
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** A value as JSON with an object's keys in order: `{ "a": 1, "b": 2 }` and `{ "b": 2, "a": 1 }` are the same limits. */
+const canonical = (v: unknown): string =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? `{${Object.keys(v)
+        .sort()
+        .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+        .join(",")}}`
+    : JSON.stringify(v);
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /**
  * Settings as given (a change, or what's kept) with each old name read as its new one, and the old names gone. A setting
- * under both names with different values is refused, naming both; `where` says where they were (`platform.json`).
+ * under both names with different values:
+ * - kept (`now` not given: what Hewn stored, which only a downgrade can leave so): the new name's value;
+ * - in a change, when one of the two is the setting as it is now (`now`: a script that read the settings, which answer
+ *   both names, changed one and sent them all back): the other one, the one that changes it;
+ * - otherwise refused, naming both; `where` says where they were (`platform.json`, `The change`).
  */
-export function newSettingNames(s: Record<string, unknown>, where: string): Record<string, unknown> {
+export function newSettingNames(s: Record<string, unknown>, where: string, now?: Record<string, unknown>): Record<string, unknown> {
   const out = { ...s };
   for (const [old, name] of Object.entries(OLD_SETTINGS)) {
     const value = out[old];
     delete out[old];
     if (value === undefined) continue;
-    if (out[name] === undefined) out[name] = value;
-    else if (!same(out[name], value)) throw new PlatformError("invalid_request", `${where} has both ${name} and ${old}, its old name, with different values. Keep ${name}: ${old} is removed in 0.6.0.`);
+    if (out[name] === undefined || same(out[name], value)) out[name] ??= value;
+    else if (where === KEPT) continue;
+    else if (now && same(out[name], now[name])) out[name] = value;
+    else if (!(now && same(value, now[name]))) throw new PlatformError("invalid_request", `${where} has both ${name} and ${old}, its old name, with different values. Keep ${name}: ${old} is removed in 0.6.0.`);
   }
   return out;
 }
+
+/** `where` for what Hewn stored itself: a setting there under both names is read by its new one, never refused. */
+export const KEPT = "kept";
 
 /** Settings as Hewn answers them: each old name beside its new one, the same value. */
 export function withOldSettingNames<T extends object>(s: T): T {

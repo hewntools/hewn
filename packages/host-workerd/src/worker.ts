@@ -26,7 +26,7 @@ import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, hostName, isLoopbackName, McpSessions } from "./surface/index.ts";
 import { defaultPasses } from "@hewntools/core/passes.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, appDataLimitMB } from "./surface/host.ts";
-import { newSettingNames, oldNamesOf, withOldSettingNames } from "./surface/old-names.ts";
+import { KEPT, newSettingNames, oldNamesOf, withOldSettingNames } from "./surface/old-names.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
 import { installGetStarted } from "./surface/get-started.ts";
@@ -862,7 +862,7 @@ export class HewnDO extends DurableObject<Env> {
     const kept: Record<string, unknown> = {};
     for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) kept[r.key] = JSON.parse(r.value);
     // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts).
-    Object.assign(out, newSettingNames(kept, "Hewn's settings"));
+    Object.assign(out, newSettingNames(kept, KEPT));
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
     if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });
     return out as unknown as Settings;
@@ -889,7 +889,7 @@ export class HewnDO extends DurableObject<Env> {
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(given: Record<string, unknown>): Settings {
     // A setting's old name works as its new one until 0.6.0 (old-names.ts).
-    const change = newSettingNames(given, "The change");
+    const change = newSettingNames(given, "The change", this.settings() as unknown as Record<string, unknown>);
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
     if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
     if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
