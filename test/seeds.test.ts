@@ -351,6 +351,71 @@ describe("seeds", () => {
     }
   });
 
+  /** A night at a place, as fetch_tonight stores it: Kp and cloud the same all night. */
+  const auroraNight = (night: string, kp: number, moon = 0.57) => {
+    const t0 = Date.parse(`${night}T15:00:00Z`);
+    const slots = Array.from({ length: 6 }, (_, i) => new Date(t0 + i * 3 * 3_600_000).toISOString());
+    return {
+      night_date: night, fetched_at: `${night}T15:00:00Z`, dark_start: `${night}T14:37:00Z`, dark_end: new Date(t0 + 16 * 3_600_000).toISOString(),
+      kp_max: kp, kp_slots: slots.map((time) => ({ time, kp })), cloud_avg_pct: 40, cloud_slots: slots.map((time) => ({ time, pct: 40 })),
+      rating: "good" as const, reason: "", best_hour: null, moon_brightness: moon, moon_label: "moon", verdict: "Worth a look",
+    };
+  };
+
+  test("aurora watch: on nights the curtains run tall at the right edge, they slope down into the icon corner, with no dark square left beside it", () => {
+    // Under the icon's column the rays stop below the corner. Rays just left of it once ran up to the top edge, which
+    // left a square of bare sky beside the icon on such nights. Now the tallest a ray reaches falls off gently toward
+    // the column: a ray d px left of it ends at most 1.6 × d px above the corner's bottom edge (36 px, plus the blur).
+    // The curtains are drawn from the night and the place (the moon doesn't change them), so many of both are drawn.
+    const places = [
+      { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" },
+      { name: "Abisko", latitude: 68.35, longitude: 18.83, timezone: "Europe/Stockholm" },
+      { name: "Fairbanks", latitude: 64.84, longitude: -147.72, timezone: "America/Anchorage" },
+    ];
+    let near = 0;
+    for (let day = 0; day < 20; day++) {
+      const night = new Date(Date.parse("2026-12-10T00:00:00Z") + day * 86_400_000).toISOString().slice(0, 10);
+      for (const place of places) {
+        for (const kp of [2, 3.67, 6, 9]) {
+          const w = auroraWidget(place, auroraNight(night, kp), Date.parse(`${night}T16:00:00Z`)) as any;
+          for (const key of ["x", "s", "m", "l"]) {
+            const sky = w[key];
+            const column = sky.w - 36 - BLUR_PAD.curtains;
+            const floor = 36 + BLUR_PAD.curtains;
+            for (const c of sky.curtains) {
+              for (const [, x, top, width] of c.d.matchAll(/M([\d.-]+) ([\d.-]+)h([\d.-]+)V/g)) {
+                const d = column - (Number(x) + Number(width));
+                if (d < 0 || d > 60) continue;
+                assert.ok(Number(top) >= floor - 1.6 * d, `${night} ${place.name} Kp ${kp} ${key}: a ray ${d.toFixed(1)} px left of the icon's column reaches ${top}, a wall beside the corner`);
+                if (d < 24) near++;
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.ok(near > 1000, "rays run close beside the corner on these nights, so the check above means something");
+  });
+
+  test("aurora watch: easing the curtains into the corner moves nothing else in the sky", async () => {
+    // Stars, the moon, clouds, hills and the cabin come from the same random source as the curtains, after them or
+    // before. These are what Aurora Watch 6 drew on these nights, every size: the curtains' change must leave them be.
+    // 2026-01-01 at Kp 2 has a strip ray that only the slope cuts too short to draw.
+    const { createHash } = await import("node:crypto");
+    const place = { name: "Tromsø", latitude: 69.65, longitude: 18.96, timezone: "Europe/Oslo" };
+    const drawn: [string, number, string][] = [
+      ["2026-01-01", 2, "730f5919fc06 57d18201bc4d 108fa84c82e1 31f35c0e385d"],
+      ["2026-12-10", 2, "bb0b1f970226 1a843c9cb9a4 547eff1d57f2 7ee51c039ec4"],
+      ["2026-12-10", 9, "b5d9c516742b 1a843c9cb9a4 547eff1d57f2 7ee51c039ec4"],
+    ];
+    for (const [night, kp, want] of drawn) {
+      const w = auroraWidget(place, auroraNight(night, kp), Date.parse(`${night}T16:00:00Z`)) as any;
+      const rest = (sky: any) => JSON.stringify({ stars: sky.stars, moon: sky.moon, clouds: sky.clouds, far: sky.far, near: sky.near, cabin: sky.cabin });
+      const got = ["x", "s", "m", "l"].map((k) => createHash("sha256").update(rest(w[k])).digest("hex").slice(0, 12)).join(" ");
+      assert.equal(got, want, `${night} Kp ${kp}: the sky beside the curtains (strip, small, medium, large)`);
+    }
+  });
+
   test("habits: check-ins, streaks across days, undo, the widget's tick", async () => {
     await installFrom(t.platform, join(SEEDS, "habits"));
     const { habitId } = await call("habits", "add_habit", { name: "Stretch" });
