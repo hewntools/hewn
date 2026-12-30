@@ -739,7 +739,7 @@ describe("widgets: a button's press on Home, in one step", () => {
     const f = fixtureCopy((m) => ((m.abi = "2.9"), (m.operations.find((o: { name: string }) => o.name === "increment").hitl = true)));
     remove = f.remove;
     await place(f.dir);
-    for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(hitl\): open .+ to run it/ });
+    for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(HITL\): open .+ to run it/ });
     const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
     assert.equal((result as { value: number }).value, 0, "nothing ran");
     assert.equal(t.platform.confirmations(USER).length, 0, "nothing waits either");
