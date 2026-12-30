@@ -34,7 +34,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     purpose: { type: "string", minLength: 1 },
     description: { type: "string" },
     abi: { type: "string", pattern: "^[0-9]+\\.[0-9]+$" },
-    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x.
+    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x: REMOVED IN 0.6.0.
     kind: { enum: ["app", "capability", "connection"] },
     config: {
       type: "array",
@@ -118,7 +118,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           },
         },
         apps: APP_REQUIREMENT,
-        // requires.apps before ABI 2.9, read through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0); never both.
+        // requires.apps before ABI 2.9, read through Hewn 0.5.x; never both. REMOVED IN 0.6.0 (ABI 3.0).
         capabilities: { ...APP_REQUIREMENT, deprecated: true },
       },
     },
@@ -223,7 +223,7 @@ export const SAMPLE_SCHEMA: JSONSchema = {
 
 /**
  * @deprecated The manifest's schema under its name before ABI 2.9 (capability.json): the same rules as MANIFEST_SCHEMA,
- * published as capability.schema.json through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0).
+ * published as capability.schema.json through Hewn 0.5.x. REMOVED IN 0.6.0 (ABI 3.0).
  */
 export const OLD_MANIFEST_SCHEMA: JSONSchema = {
   ...MANIFEST_SCHEMA,

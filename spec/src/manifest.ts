@@ -6,7 +6,7 @@
 
 /** The manifest's file name (ABI 2.9). */
 export const MANIFEST_FILE = "app.json";
-/** @deprecated The manifest's file name before ABI 2.9, still read through Hewn 0.5.x; removed in ABI 3.0 (Hewn 0.6.0). Use MANIFEST_FILE. */
+/** @deprecated The manifest's file name before ABI 2.9, still read through Hewn 0.5.x; REMOVED IN 0.6.0 (ABI 3.0). Use MANIFEST_FILE. */
 export const OLD_MANIFEST_FILE = "capability.json";
 
 /**
@@ -99,7 +99,7 @@ export interface SecretRequirement {
 }
 export type SecretSuggestion = (typeof SECRET_SUGGESTIONS)[number];
 
-/** @deprecated Since ABI 2.9 its name is AppSource; this one is removed in ABI 3.0 (Hewn 0.6.0). */
+/** @deprecated Since ABI 2.9 its name is AppSource; REMOVED IN 0.6.0 (ABI 3.0). */
 export type ToolSource = AppSource;
 
 /** Another app whose operations this one calls (`requires.apps`, ABI 2.9; `requires.capabilities` before). */
@@ -121,7 +121,7 @@ export interface AppManifest {
   /**
    * "connection" (ABI 2.1): wraps one external service and is the only kind that may hold
    * credentials (`requires.secrets`). Other apps reach the service through its operations.
-   * Default "app" (ABI 2.9; "capability" before, still taken through Hewn 0.5.x).
+   * Default "app" (ABI 2.9; "capability" before, still taken through Hewn 0.5.x: REMOVED IN 0.6.0).
    */
   kind?: "app" | "capability" | "connection";
   /** Platform-owned runtime profile. Defaults to "isolate", the only one. */
@@ -183,7 +183,7 @@ export interface AppManifest {
      * with an error that names it, for the calling code to catch and go on without it.
      */
     apps?: AppRequirement[];
-    /** @deprecated `requires.apps` before ABI 2.9, still read through Hewn 0.5.x (never both in one manifest); removed in ABI 3.0 (Hewn 0.6.0). */
+    /** @deprecated `requires.apps` before ABI 2.9, still read through Hewn 0.5.x (never both in one manifest); REMOVED IN 0.6.0 (ABI 3.0). */
     capabilities?: AppRequirement[];
     /**
      * A model the platform runs for it (ABI 2.2): `ctx.model.generate`. A portable tier (the
@@ -199,7 +199,7 @@ export interface AppManifest {
   widgets?: WidgetManifest[];
 }
 
-/** @deprecated Since ABI 2.9 its name is AppManifest; this one is removed in ABI 3.0 (Hewn 0.6.0). */
+/** @deprecated Since ABI 2.9 its name is AppManifest; REMOVED IN 0.6.0 (ABI 3.0). */
 export type CapabilityManifest = AppManifest;
 
 /**

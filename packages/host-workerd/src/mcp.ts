@@ -381,7 +381,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         // Made from the brief only when it's read: a search never needs it.
         let text: string | undefined;
         const skill = { name: SKILL_PATH, get text() { return (text ??= platform.skill()); } };
-        // The Skill's old page name (build-a-hewn-tool, until 0.5.x ends) reads the same page.
+        // The Skill's old page name (build-a-hewn-tool) reads the same page. REMOVED IN 0.6.0.
         const page = a.page && OLD_SKILL_PATHS.includes(a.page) ? SKILL_PATH : a.page;
         return docsText(a.query && !page ? pages : [...pages, ...(pages.length ? [skill] : [])], { query: a.query, page });
       },

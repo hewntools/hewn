@@ -32,7 +32,7 @@ bundles candidates, runs the intake, connects local agents, backups, tunnels
 hewn CLI ── the admin channel (as the owner) or the supervisor's control channel
 ```
 
-A [capability](../../spec/app-model.md#app) is called a tool in everything the owner sees; the code, the API and these notes say capability.
+A [capability](../../spec/app-model.md#app) is called an app in everything the owner sees; the code, the API and these notes say capability.
 
 ## Packages
 

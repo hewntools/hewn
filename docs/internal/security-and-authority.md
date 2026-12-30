@@ -1,6 +1,6 @@
 # Security and Authority Model
 
-This document defines the intended trust and authority boundaries. The terms (capability, agent, builder, [grant](../../spec/app-model.md#grant)) are defined in the [capability model](../../spec/app-model.md); [`architecture.md`](architecture.md) says how Hewn enforces them today.
+This document defines the intended trust and authority boundaries. The terms (capability, agent, builder, [grant](../../spec/app-model.md#grant)) are defined in the [app model](../../spec/app-model.md); [`architecture.md`](architecture.md) says how Hewn enforces them today.
 
 It does not prescribe a particular IAM or authorization product.
 

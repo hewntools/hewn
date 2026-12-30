@@ -861,7 +861,7 @@ export class HewnDO extends DurableObject<Env> {
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(this.env.REMOTE_JOBS === "1" ? { builder: "remote", intake: "remote" } : {}) };
     const kept: Record<string, unknown> = {};
     for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) kept[r.key] = JSON.parse(r.value);
-    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts).
+    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts). REMOVED IN 0.6.0.
     Object.assign(out, newSettingNames(kept, KEPT));
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
     if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });

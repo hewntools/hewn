@@ -73,7 +73,7 @@ An **App Version** is an immutable implementation version of an App.
 Example:
 
 ```text
-Capability: running-log
+App: running-log
 Implementation version: 12
 ```
 
@@ -128,10 +128,10 @@ These are intentionally separate.
 For example:
 
 ```text
-Capability implementation v5 -> record_run@1
-Capability implementation v6 -> record_run@1
-Capability implementation v7 -> record_run@1
-Capability implementation v8 -> record_run@2
+App implementation v5 -> record_run@1
+App implementation v6 -> record_run@1
+App implementation v7 -> record_run@1
+App implementation v8 -> record_run@2
 ```
 
 Internal refactoring should not force callers to understand implementation versions.
@@ -277,12 +277,12 @@ Since 2.9 the file is `app.json` (`AppManifest`, [`schemas/app.schema.json`](sch
 
 ```ts
 interface CapabilityManifest {
-  id: string;                 // ^[a-z0-9][a-z0-9-]*$, must match the capability's id
+  id: string;                 // ^[a-z0-9][a-z0-9-]*$, must match the app's id
   name: string;
   purpose: string;
   description?: string;
 
-  /** Lowest ABI (major.minor) the capability needs. Missing means "2.0". See Capability ABI. */
+  /** Lowest ABI (major.minor) the capability needs. Missing means "2.0". See App ABI. */
   abi?: string;
   /** Since 2.1. Default "app" ("capability" before 2.9). */
   kind?: "app" | "capability" | "connection";
@@ -293,7 +293,7 @@ interface CapabilityManifest {
   hue?: number;
   /** Since 2.4. How colourful the tile is: percent of the design system's chroma, integer 0–150, default 100. */
   saturation?: number;
-  /** Since 2.5. Where an installed tool came from; written by the host, a builder's value is replaced. */
+  /** Since 2.5. Where an installed app came from; written by the host, a builder's value is replaced. */
   source?: { id: string; name?: string; version: number; hash: string; from: "file" | "link" | "hub"; host?: string };
   /** Since 2.7. The license it's shared under, an SPDX id or expression; written by the host when the owner shares it. Missing: all rights reserved. */
   license?: string;
@@ -391,7 +391,7 @@ interface WidgetManifest {
   sizes: ("strip" | "small" | "medium" | "large")[];   // at least one; "strip" since 2.8, only with a layout
   refresh?: { every?: string };   // "15m", "1h": 5m–24h, default 30m
   open?: string;         // "ui" or "ui#section"; needs ui.available
-  layout?: string;       // since 2.8: "ui/widgets/<name>.html", the layout of a widget the capability draws itself
+  layout?: string;       // since 2.8: "ui/widgets/<name>.html", the layout of a widget the app draws itself
 }
 ```
 
@@ -538,7 +538,7 @@ An App may invoke another App only through the platform and through the callee's
 Example:
 
 ```text
-Capability A
+App A
    |
    | invoke operation
    v
@@ -546,7 +546,7 @@ Platform
    |
    | authorization check
    v
-Capability B
+App B
 ```
 
 App A must not receive direct database or filesystem access to App B.

@@ -1,3 +1,5 @@
+<a id="the-hewn-capability-spec"></a>
+
 # The Hewn app spec
 
 What a Hewn [app](app-model.md#app) is, and the contract between an app, the agents that use it and the host that runs it. Published as `@hewntools/spec`. Licensed [Apache-2.0](LICENSE), unlike the rest of Hewn (AGPL-3.0-or-later; see [`../LICENSING.md`](../LICENSING.md)): anyone may build apps on it or implement another host, without the AGPL applying to them.
@@ -8,7 +10,7 @@ What a Hewn [app](app-model.md#app) is, and the contract between an app, the age
 - [`agents.md`](agents.md): **Connecting an agent.** The MCP endpoint, OAuth sign-in and the owner's approval, scopes and the MCP tools each unlocks, discovery, invoking operations, builds, schedules and widgets in the chat.
 - [`app-model.md`](app-model.md): the concepts and invariants (apps, operations, versions, grants, ownership), and a summary of the manifest and the ABI.
 - [`builder-brief.md`](builder-brief.md): the build contract, exactly as Hewn hands it to every builder (Claude Code, Codex, OpenCode) as `BRIEF.md`, under a heading of its own. Written to the builder, and the most compact statement of an app's layout and rules.
-- [`src/`](src): the contract as TypeScript. `ctx.ts` (`Ctx`, `Db`, `Operations`), `manifest.ts` (`AppManifest` and its parts; `CapabilityManifest` before 2.9), `widgets.ts` (widget view models), `model.ts` (`ctx.model.generate`), `cases.ts` (`tests/cases.json`), `abi.ts` (the version and its history), `schemas.ts`, and `agents.ts`: the agent contract (scopes, server instructions, and the MCP tools a host offers agents), with `agents-old.ts` for those apps' names before 0.5.0, answered through 0.5.x.
+- [`src/`](src): the contract as TypeScript. `ctx.ts` (`Ctx`, `Db`, `Operations`), `manifest.ts` (`AppManifest` and its parts; `CapabilityManifest` before 2.9), `widgets.ts` (widget view models), `model.ts` (`ctx.model.generate`), `cases.ts` (`tests/cases.json`), `abi.ts` (the version and its history), `schemas.ts`, and `agents.ts`: the agent contract (scopes, server instructions, and the MCP tools a host offers agents), with `agents-old.ts` for those MCP tools' names before 0.5.0, answered through 0.5.x.
 - [`schemas/`](schemas): JSON Schemas for `app.json` (`app.schema.json`; `capability.schema.json` is the same under the manifest's name before 2.9) and `tests/cases.json`, generated from `src/schemas.ts`.
 
 The UI kit app UIs load from `/_platform/` (`ui.css`, `session.js`, `widgets.js`, `chart.js`) is Apache-2.0 too: [`../packages/ui`](../packages/ui).

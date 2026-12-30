@@ -1,6 +1,6 @@
 # Writing and modifying apps
 
-Usually an agent writes your apps ([Building apps](building-apps.md)). This page is what it produces, for when you want to read one, change it, or write one yourself. In the manifest and the ABI, an app is a *capability*.
+Usually an agent writes your apps ([Building apps](building-apps.md)). This page is what it produces, for when you want to read one, change it, or write one yourself. Before Hewn 0.5.0 the manifest called an app a *capability*.
 
 **The full contract is [`spec/builder-brief.md`](../spec/builder-brief.md).** It's exactly what the builder reads. An agent that writes an app itself works from the Skill [build a Hewn app](building-apps.md#the-skill) ([on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)). In short:
 
@@ -106,4 +106,4 @@ From a checkout of the repo: `hewn install seeds/habits`.
 
 ## Reference
 
-The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [app-model.md](../spec/app-model.md#app-manifest). Hewn implements ABI 2.9. A capability declares the lowest version it needs in `"abi"`. Minor versions only add, so a capability built for 2.0 keeps running.
+The manifest and the ABI (the module, `ctx`, environment, versions) are described in full in [app-model.md](../spec/app-model.md#app-manifest). Hewn implements ABI 2.9. An app declares the lowest version it needs in `"abi"`. Minor versions only add, so an app built for 2.0 keeps running.

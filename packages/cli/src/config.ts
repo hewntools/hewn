@@ -79,7 +79,7 @@ const path = (home: Home) => join(home.root, "platform.json");
 function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
   const p = path(home);
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
-  // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts), and under both names never
+  // REMOVED IN 0.6.0: a setting kept under its old name before 0.5.0 is read under its new one (old-names.ts), and under both names never
   // refused: every reader of this file would stop (Hewn's start, backups). A running Hewn takes the data limits from its
   // own settings, not from this file.
   const out = newSettingNames(Object.fromEntries([...KEYS, ...OLD_SETTING_NAMES].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])), KEPT) as Partial<Record<(typeof KEYS)[number], unknown>>;
