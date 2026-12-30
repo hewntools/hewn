@@ -440,6 +440,8 @@ button .loader svg, .btn .loader svg { filter: none; }
 .jw-own > iframe { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
+/* Unseen until it first draws, at the tile's size: not display: none, which zoomed Safari draws zoomed twice (#983). */
+.jw-own.loading > iframe { position: absolute; inset: 0; visibility: hidden; }
 .jw-own.stale > iframe { opacity: .7; }
 /* A tap that has run for over half a second: the tile's top edge lit, from its left side to its right one. The line
    follows the tile's corners down and thins out at the sides. It lies over the whole tile and takes no pointer, so

@@ -25,6 +25,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
@@ -452,6 +453,39 @@ const okJson = async (what: string, r: Promise<{ status: number; json: any }>) =
   const res = await r;
   if (res.status !== 200) throw new Error(`${what}: ${res.status} ${JSON.stringify(res.json)}`);
   return res.json;
+};
+/** A browser's screenshot (8-bit RGB or RGBA PNG, not interlaced) as pixels: its size and each pixel's red, green and blue. */
+const pngPixels = (png: Buffer) => {
+  let at = 8;
+  let [width, height, type] = [0, 0, 0];
+  const data: Buffer[] = [];
+  while (at < png.length) {
+    const len = png.readUInt32BE(at);
+    const kind = png.toString("ascii", at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + len);
+    if (kind === "IHDR") [width, height, type] = [body.readUInt32BE(0), body.readUInt32BE(4), body[9]];
+    if (kind === "IDAT") data.push(body);
+    at += 12 + len;
+  }
+  const bpp = type === 6 ? 4 : 3;
+  const row = width * bpp;
+  const raw = inflateSync(Buffer.concat(data));
+  const px = Buffer.alloc(row * height);
+  const paeth = (a: number, b: number, c: number) => {
+    const p = a + b - c;
+    const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (row + 1)];
+    for (let x = 0; x < row; x++) {
+      const a = x >= bpp ? px[y * row + x - bpp] : 0;
+      const b = y ? px[(y - 1) * row + x] : 0;
+      const c = x >= bpp && y ? px[(y - 1) * row + x - bpp] : 0;
+      px[y * row + x] = (raw[y * (row + 1) + 1 + x] + [0, a, b, (a + b) >> 1, paeth(a, b, c)][filter]) & 255;
+    }
+  }
+  return { width, height, at: (x: number, y: number) => [...px.subarray(y * row + x * bpp, y * row + x * bpp + 3)] };
 };
 /** A Home entry as the layout stores it (without what the server adds to it). */
 const storedEntry = (e: any) =>
@@ -3206,8 +3240,8 @@ try {
       await page.locator(".info-notice", { hasText: "Wants to reach api.example.com" }).getByRole("button", { name: "Allow", exact: true }).click();
       await page.locator(".pill.ok", { hasText: /^ready$/ }).waitFor();
       await page.goto(`${web}/#/`);
-      // Its own drawing shows (the frame is hidden until drawn), with no "can't be drawn" on the way.
-      await page.locator('iframe[title="Today, Waiting Streaks widget"]:not([hidden])').waitFor();
+      // Its own drawing shows (the frame is unseen until drawn), with no "can't be drawn" on the way.
+      await page.locator('.jw-own:not(.loading) > iframe[title="Today, Waiting Streaks widget"]').waitFor();
       if (await page.locator(".tile-widget", { hasText: "Waits for your approval." }).count()) throw new Error("the widget still waits once allowed");
       if (await page.getByText("This widget can't be drawn.").count()) throw new Error("the widget says it can't be drawn once allowed");
     } finally {
@@ -9231,7 +9265,7 @@ export const operations = {
           const strip = p.locator(".jw-strip");
           await strip.locator(".jw-empty").waitFor({ timeout: 20_000 });
           // The widgets beside it have drawn before a picture is taken.
-          await p.waitForFunction(() => document.querySelectorAll(".jw-own > iframe:not([hidden])").length >= 3, null, { timeout: 20_000 });
+          await p.waitForFunction(() => document.querySelectorAll(".jw-own:not(.loading) > iframe").length >= 3, null, { timeout: 20_000 });
           let own = 0;
           for (const [wide, whole] of [[0, true], [128, true], [170, false]] as const) {
             const said = await strip.evaluate((el: Element, [wide, own]: number[]) => {
@@ -9361,7 +9395,7 @@ export const operations = {
         // have asked first, as CI's Linux run showed): the drawing is waited for, not asked for the moment the mark is there.
         for (const when of ["on the page's first load", "on a load with the failure known"]) {
           await mark.waitFor({ timeout: 20_000 });
-          const shown = await tile.locator(".jw-own.stale > iframe:not([hidden])").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+          const shown = await tile.locator(".jw-own.stale:not(.loading) > iframe").waitFor({ timeout: 20_000 }).then(() => true, () => false);
           if (!shown) throw new Error(`the drawing isn't kept, dimmed, after a failed redraw (${when})`);
           const kept = await (await tile.locator("iframe").elementHandle())!.contentFrame();
           if ((await kept!.evaluate(() => document.querySelector("#w b")?.textContent)) !== "1") throw new Error(`the kept drawing isn't the last one that worked (${when})`);
@@ -9463,6 +9497,107 @@ export const operations = {
     } finally {
       const gone = await api("/api/capabilities/own-widget", "DELETE", { confirm: "own-widget" });
       if (gone !== 200) throw new Error(`deleting Own Widget: ${gone}`);
+    }
+  });
+
+  await step("a widget an app draws while it loads and once drawn, as Safari shows it (#983): while it loads, its frame is laid out at its tile's size and unseen, never display: none, with the app's icon in the middle; once drawn, in WebKit, its drawing fills its tile at every spacing, in light and dark", async () => {
+    // Safari at a page zoom other than 100 % draws a frame first shown from display: none zoomed twice: at 85 % its
+    // drawing filled 85 % of the tile, the frame's own white around it. Playwright's WebKit has no page zoom, so the
+    // drawing's check further down passes with that fault in place too: the frame's state while it loads is the guard,
+    // and it holds in every browser.
+    // The own-widget fixture under an id of its own (a deleted app's id stays taken).
+    const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-zoom-widget-"));
+    cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
+    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    rmSync(join(ownDir, "ui/widgets/hostile.html"));
+    const installed = await sv.admin("install", { name: "Zoom Widget", purpose: "Own widgets", dir: ownDir, wait: true });
+    rmSync(ownDir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const before = await okJson("Home", ownerApi("/home"));
+    const TILE = '.tile-widget[aria-label="Notes, Zoom Widget widget"]';
+    try {
+      const placed = await ownerApi("/home/widgets", "POST", { id: "zoom-widget", widget: "notes", size: "large" });
+      if (placed.status !== 200) throw new Error(`placing Notes, large: ${placed.status}`);
+      // While it loads: Hewn's script in the frame is held back, so the frame never says it's ready and the tile stays
+      // as it loads. The frame is in the tile's flow neither as display: none (#983) nor beside the icon.
+      const loading = async (b: any, name: string) => {
+        const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+        await ctx.addCookies(await page.context().cookies());
+        const held: any[] = [];
+        await ctx.route(/\/_platform\/widget-frame\.js(\?.*)?$/, (route: any) => void held.push(route));
+        try {
+          const p = await ctx.newPage();
+          await p.goto(`${web}/#/`);
+          await p.locator(`${TILE} .jw-own.loading > iframe`).waitFor({ state: "attached", timeout: 15_000 });
+          const seen = await p.evaluate((sel: string) => {
+            const own = document.querySelector<HTMLElement>(`${sel} .jw-own`)!;
+            const frame = own.querySelector("iframe")!;
+            const icon = own.querySelector<HTMLElement>(":scope > .app-icon:not(.jw-mark)");
+            const css = getComputedStyle(frame);
+            const mid = (r: DOMRect) => [r.x + r.width / 2, r.y + r.height / 2];
+            const [ix, iy] = icon ? mid(icon.getBoundingClientRect()) : [NaN, NaN];
+            const [ox, oy] = mid(own.getBoundingClientRect());
+            return { loading: own.classList.contains("loading"), display: css.display, visibility: css.visibility, frame: [frame.offsetWidth, frame.offsetHeight], tile: [own.clientWidth, own.clientHeight], iconOff: [Math.round(ix - ox), Math.round(iy - oy)] };
+          }, TILE);
+          if (!seen.loading) throw new Error(`${name}: the widget was drawn while Hewn's script in its frame was held`);
+          if (seen.display === "none") throw new Error(`${name}: while it loads, the frame is display: none (Safari zoomed in or out draws it zoomed twice once shown, #983)`);
+          if (seen.visibility !== "hidden") throw new Error(`${name}: while it loads, the frame shows (${seen.visibility})`);
+          if (seen.frame.join() !== seen.tile.join()) throw new Error(`${name}: while it loads, the frame is ${seen.frame.join(" × ")}, not its tile's ${seen.tile.join(" × ")}`);
+          if (seen.iconOff.some((d: number) => !(Math.abs(d) <= 1))) throw new Error(`${name}: while it loads, the app's icon is ${seen.iconOff.join(", ")} px off the tile's middle`);
+          // Let it go: the same tile is drawn, and its frame shows.
+          for (const route of held.splice(0)) await route.continue();
+          await ctx.unroute(/\/_platform\/widget-frame\.js(\?.*)?$/);
+          await p.locator(`${TILE} .jw-own:not(.loading) > iframe`).waitFor({ timeout: 15_000 });
+          const shown = await p.locator(`${TILE} .jw-own > iframe`).evaluate((f: HTMLElement) => [getComputedStyle(f).visibility, getComputedStyle(f).position]);
+          if (shown.join() !== "visible,static") throw new Error(`${name}: drawn, the frame is ${shown.join(", ")}`);
+        } finally {
+          for (const route of held) await route.continue().catch(() => {});
+          await ctx.close();
+        }
+      };
+      await loading(browser, "Chromium");
+      if (!existsSync(pw.webkit.executablePath())) return void console.log("- WebKit isn't installed here: its widget an app draws, while it loads and drawn, is skipped");
+      const other = await pw.webkit.launch();
+      try {
+        await loading(other, "WebKit");
+        // Drawn, in WebKit: the notes layout fills its frame with its own colour, so that colour reaches the tile's
+        // edges, a pixel or two inside its border, across the middle of its right side and of its bottom.
+        const fill = { light: [0xff, 0xf7, 0xd6], dark: [0x3a, 0x32, 0x14] };
+        const out: string[] = [];
+        for (const density of ["compact", "between", "spacious"]) {
+          await okJson(`Home at ${density}`, ownerApi("/home/layout", "PUT", { entries: (await okJson("Home", ownerApi("/home"))).layout.map(storedEntry), density }));
+          for (const scheme of ["light", "dark"] as const) {
+            const ctx = await other.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
+            await ctx.addCookies(await page.context().cookies());
+            try {
+              const p = await ctx.newPage();
+              await p.goto(`${web}/#/`);
+              await p.locator(`.home-grid.d-${density} ${TILE} .jw-own:not(.loading) > iframe`).waitFor({ timeout: 15_000 });
+              await p.waitForTimeout(300);
+              const png = await p.locator(TILE).screenshot();
+              const img = pngPixels(png);
+              const near = (x: number, y: number) => img.at(x, y).every((v, i) => Math.abs(v - fill[scheme][i]) <= 10);
+              const [w, h] = [img.width, img.height];
+              let right = w - 1;
+              while (right > 0 && !near(right, Math.round(h * 0.75))) right--;
+              let bottom = h - 1;
+              while (bottom > 0 && !near(Math.round(w * 0.5), bottom)) bottom--;
+              const where = `WebKit at ${density}, ${scheme}`;
+              if (w - 1 - right > 3 || h - 1 - bottom > 3) throw new Error(`${where}: the drawing ends ${w - 1 - right} px from the tile's right edge and ${h - 1 - bottom} px from its bottom (tile ${w} × ${h})`);
+              out.push(`${density} ${scheme} ${w}×${h}`);
+            } finally {
+              await ctx.close();
+            }
+          }
+        }
+        console.log(`  WebKit: an app's widget, drawn to its tile's edges (${out.join("; ")})`);
+      } finally {
+        await other.close();
+      }
+    } finally {
+      const gone = await ownerApi("/capabilities/zoom-widget", "DELETE", { confirm: "zoom-widget" });
+      if (gone.status !== 200) throw new Error(`deleting Zoom Widget: ${gone.status}`);
+      await okJson("Home as it was", ownerApi("/home/layout", "PUT", { entries: before.layout.map(storedEntry), density: before.density }));
     }
   });
 

@@ -86,7 +86,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawOwn)
  * table (never anything the frame sent but its id), the button and its words. Without `onTap` (a preview) there are none.
  */
 function ownFrame(c, label, onTap) {
-  const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1", hidden: true });
+  // Unseen while it loads (.jw-own.loading in parts.css), never display: none: Safari at a page zoom other than 100 %
+  // draws a frame first shown from display: none zoomed twice, in part of its tile (#983).
+  const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1" });
   const wait = appIcon(c, { size: 32 });
   const el = h("div", { class: "jw-own loading" }, wait, frame);
   let ready = false;
@@ -119,7 +121,6 @@ function ownFrame(c, label, onTap) {
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
-        frame.hidden = false;
         el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
       }
       place(Array.isArray(message.taps) ? message.taps : []);
