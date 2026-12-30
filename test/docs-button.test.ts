@@ -40,7 +40,7 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       // The first press: the menu, and nothing opened.
       await click(".docs-btn");
       await settle();
-      assert.deepEqual(await lines(), ["Go to Docs ↗", "Hide this button", "Settings › About shows it again."]);
+      assert.deepEqual(await lines(), ["Go to Docs ↗", "Hide this button", "Go to Settings › About to show it again."]);
       assert.equal(await opened(), "null");
       // Hide this button hides it; Settings › About has it off, and on again shows it.
       await page.eval(`[...document.querySelectorAll(".menu.context button")].find((b) => b.textContent === "Hide this button").click()`);

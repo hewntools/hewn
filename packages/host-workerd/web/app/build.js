@@ -399,7 +399,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           waitingAgent ? `Waiting for ${actorLabel(b.requestedBy, all)} to build it.` : null,
           clockEl,
         ),
-        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `${updated(b) ? "Updated from Official Apps" : `Installed ${installedFrom(b)}`}: no builder runs.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}: no builder runs.` : "No builder runs.") : buildMeta(b)),
+        // copy-ok-sentences: two sentences in the owner's own words for this line (#982)
+        !waitingAgent && (noBuilder(b) ? h("div", { class: "small faint" }, b.builder === "bundle" ? `${updated(b) ? "Updated from Official Apps" : `Installed ${installedFrom(b)}`}. No builder runs.` : b.builder === "submitted" ? `Submitted by ${actorLabel(b.submittedBy ?? b.requestedBy, all)}. No builder runs.` : "No builder runs.") : buildMeta(b)),
         convoView,
         h("ol", { class: "steps" }, steps.map(([k, label], i) => {
           const row = stepRow(k === "spec" && specView ? specView : label, i < at ? "done" : i === at ? "live" : "todo", meta(k, i));
