@@ -884,8 +884,9 @@ try {
     await dlg.getByRole("link", { name: "What Hewn sends ›" }).waitFor();
     await page.screenshot({ path: shot("usage-dialog") });
     await dlg.getByRole("button", { name: "Not now" }).click();
-    // Asked: its row goes.
-    await usageRow().waitFor({ state: "detached" });
+    // Asked: its row stays, ticked, while the page shows (#981).
+    await getStarted().locator('.checks li.ok[data-step="usage"]', { hasText: "You answered." }).waitFor();
+    if (await usageRow().getByRole("button").count()) throw new Error("the usage counts' row still asks once answered");
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
     // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
@@ -977,7 +978,7 @@ try {
     await page.screenshot({ path: shot("get-started-setup") });
   });
 
-  await step("Get started's last step: a step only a terminal does shows its fact and its exact command, and leaves the list on its own once it's done (#500, #839)", async () => {
+  await step("Get started's last step: a step only a terminal does shows its fact and its exact command, and is ticked on its own once it's done (#500, #839, #981)", async () => {
     // This Hewn runs in a terminal (no service): the step is left, with the command and where it runs. As on the usual
     // home and port (this one has its own, where the step is left out: the command would set up another Hewn).
     await page.route("**/api/status", async (route: any) => {
@@ -997,7 +998,7 @@ try {
     await row.getByRole("button", { name: "Copy" }).waitFor();
     if (await row.getByRole("link").count()) throw new Error("a terminal's step has a link too");
     await page.screenshot({ path: shot("get-started-terminal-step") });
-    // Done in the terminal: the row leaves the list while the screen stays as it is (it looks again every 3 s).
+    // Done in the terminal: the row is ticked while the screen stays as it is (it looks again every 3 s; #981).
     await page.route("**/api/status", async (route: any) => {
       // Sent on by loopback (sendOn: not every machine can look hewn.localhost up); one still on its way when the
       // step unroutes is the page's own: let it go.
@@ -1007,11 +1008,46 @@ try {
       } catch {}
     });
     try {
-      await row.waitFor({ state: "detached", timeout: 10_000 });
+      await steps.locator("li.ok[data-step='background']", { hasText: "Hewn runs in the background." }).waitFor({ timeout: 10_000 });
+      if (await steps.locator("li.terminal-step").count()) throw new Error("the terminal's step is still open once done");
     } finally {
       await page.unroute("**/api/status");
       }
     });
+
+  await step("Get started: Finish setup is ticked once reached; ⌘K in an app's page opens Search and commands; Change… in its change step opens its own Change box, empty, and sends nothing (#981)", async () => {
+    await page.goto(`${web}/#/app/get-started`);
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+    // The sixth step is ticked while its page shows, and kept as done (the widget on Home counts it).
+    await getStarted().locator(".side li.ok.here").waitFor();
+    const kept = await page.evaluate(() =>
+      fetch("/api/capabilities/get-started/invoke", { method: "POST", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ operation: "get_progress", input: {} }) }).then((r) => r.json()),
+    );
+    if (!kept.result?.done?.includes("seen-finish")) throw new Error(`Finish setup wasn't kept as done: ${JSON.stringify(kept.result?.done)}`);
+    // ⌘K (Ctrl+K) with the focus in the app's page: the palette, as on Hewn's own pages.
+    await getStarted().getByRole("heading", { name: "Finish setup" }).click();
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.locator("dialog.palette[open]");
+    await palette.waitFor({ timeout: 5_000 });
+    await page.keyboard.press("Escape");
+    await palette.waitFor({ state: "detached" });
+    // Change… on the change step: this page's own Change box, empty, opened in place.
+    await getStarted().getByRole("button", { name: "Change it" }).click();
+    await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
+    const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
+    const before = await builds();
+    await getStarted().locator(".why").getByRole("button", { name: "Change…" }).click();
+    const box = page.locator(".drawer textarea").first();
+    await box.waitFor();
+    if ((await box.inputValue()) !== "") throw new Error(`the Change box holds ${JSON.stringify(await box.inputValue())}`);
+    if (!/^#\/app\/get-started\?/.test(new URL(page.url()).hash)) throw new Error(`Change… went to ${page.url()}`);
+    await page.waitForTimeout(800);
+    if ((await builds()) !== before) throw new Error("Change… started a build");
+    await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
+    // Back where the step before left it.
+    await getStarted().getByRole("button", { name: "Finish setup" }).click();
+    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
+  });
 
   await step("Get started: its first step installs an app in place with one tap, then Open opens it with its way back to Get started (#679); the steps after are about that app, and Ask for this change… only puts its words in the app's own Change box (#839); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
     // Before part(1), so on Get started's screens, yet nothing after it builds on what it leaves: once, in part 4 (the

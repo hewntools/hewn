@@ -9,6 +9,7 @@ import { grantsSheet, setUpText } from "./grants.js";
 import { guideStrip, sourceSheet, wentLive } from "./install.js";
 import { modelWords } from "./home.js";
 import { pollInbox } from "./inbox.js";
+import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
 import { conversationThread } from "./intake.js";
 import { titleCase } from "./models.js";
@@ -174,6 +175,8 @@ async function tryPage(id, q) {
   const ANSWERS = { setup: "setup", ask: "answer", allow: "allowed", change: "answer" };
   const onMessage = (e) => {
     const m = e.data;
+    // ⌘K pressed in the preview (session.js): the command palette, as on an app's own page.
+    if (e.source === frame.contentWindow && m?.hewn === 1 && m.type === "palette" && document.activeElement === frame && navigator.userActivation?.isActive !== false && !document.querySelector("dialog.palette[open]")) return void commandPalette();
     if (e.source !== frame.contentWindow || m?.hewn !== 1 || !Object.hasOwn(ANSWERS, m.type)) return;
     frame.contentWindow.postMessage({ hewn: 1, type: ANSWERS[m.type], id: m.id, result: "refused" }, "*");
   };

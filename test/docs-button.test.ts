@@ -10,8 +10,8 @@ import { serve, setup } from "./helpers.ts";
 
 const browser = findBrowser();
 
-/** The docs, on GitHub until the project's site serves them (links.js, DOCS_URL). */
-const DOCS_URL = "https://github.com/hewntools/hewn/blob/main/docs/README.md";
+/** The docs, on the project's docs site (links.js, DOCS_URL). */
+const DOCS_URL = "https://docs.hewn.tools/";
 
 for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false, scale: 1 }, PHONE]) {
   test(`in a browser (${screen.name}): the ? by the Inbox, its menu once, Settings › About, the palette`, { skip: !browser && "no Chromium-based browser on this machine" }, async () => {

@@ -66,7 +66,7 @@ async function paletteItems() {
     place("Connections", "#/connections", "accounts", "key"),
     ...SECTIONS.map(([k, label]) => place(`Settings › ${label}`, `#/settings/${k}`)),
     place("Settings › AI › Models", "#/settings/ai/models", "provider key budget spend tier", "chip"),
-    // The docs, on GitHub in a new tab: the same as the ? by the Inbox, there or not.
+    // The docs, on the docs site in a new tab: the same as the ? by the Inbox, there or not.
     ["Documentation ↗", "Go to", openDocs, tile("book"), "docs help guide how"],
     // Official Tools come last: the ones you don't have yet, each with Install (to its page; nothing installs at once).
     place("Official Apps", HEWNS_TOOLS, "official install tools apps shelf", "plus"),

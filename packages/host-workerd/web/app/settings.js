@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_BASE, DOCS_URL, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
+import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_URL, docsAt, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -534,7 +534,7 @@ async function dataSection() {
 
 /** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
 /** Every field the usage counts send, and the release check's requests. */
-const SENDS_URL = `${DOCS_BASE}what-hewn-sends.md`;
+const SENDS_URL = docsAt("what-hewn-sends.md");
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** Why the usage counts are asked for: one sentence a line, then What Hewn sends, as Get started words it too. */
 const usageLines = () => [h("span", { style: { display: "block" } }, "The counts help decide what to build and fix."), h("span", { style: { display: "block" } }, "They're sent once a day as numbers alone."), h("span", { style: { display: "block" } }, sendsLink())];

@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 12,
+  "version": 13,
   "versions": [
     {
       "version": 1,
@@ -64,6 +64,11 @@
       "version": 12,
       "line": "A widget on Home shows the six steps",
       "date": "2026-12-29"
+    },
+    {
+      "version": 13,
+      "line": "Finish setup is ticked once you reach it, and a row you finish there stays ticked",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

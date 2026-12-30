@@ -674,6 +674,8 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **Links.** A link to another site opens in a new tab. A link to one of Hewn's own pages (the web client: `/#/c/<id>` for a tool's Info, `/#/activity` …) opens in the web client, in its tab or a new one as the link asks (`target="_blank"`, or a modifier key), signed in (since Hewn 0.4.12). It can open a page, never put words in the owner's box (`m`) or send anything (`send`): those are dropped.
 
+**⌘K.** In Hewn's web client, `⌘K` or `Ctrl K` pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in its own `keydown` listener, and then the palette stays shut.
+
 **Calling operations.** The UI is just another client: it calls its own tool's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/tools/<id>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
 
 ```js
@@ -718,7 +720,7 @@ These are the sheets Settings, Agents, Models and Connections open. It resolves 
 
 It resolves to `"done"` once all of them are set, or when none needed to change, and to `"not-now"` otherwise. When only some could be set, Hewn says which were set and which weren't, and the screen hears `"not-now"`. Anything else in the ask is `"refused"`, with no confirm. Like `hewn.ask`, it's for Hewn's own Get started, from the owner's click, and resolves to `"refused"` for any other tool and outside the web client. The ask is recorded on the server first, through the screen's own session, and only for Get started as shipped with Hewn: the confirm shows that record, and **Allow** sets exactly it, once. An ask from a copy changed after it asked isn't allowed.
 
-`hewn.change(text)` asks the web client to open the tool's own **Change** box with `text` in it (since Hewn 0.5.0). It's for an Official App as shipped, one not changed since Official Apps made it, and only from the owner's click in its page. `text` is at most 500 characters. The words are only put in the box: a draft already there stays, with the words under it, and nothing is sent. Only the owner's own **Send** sends them. It resolves to `"done"`, and to `"refused"` for any other tool, outside the web client, from a page that wasn't clicked, or for words that are empty or too long. It isn't page API yet.
+`hewn.change(text)` asks the web client to open the tool's own **Change** box with `text` in it (since Hewn 0.5.0). It's for an Official App as shipped, one not changed since Official Apps made it, and only from the owner's click in its page. `text` is at most 500 characters. The words are only put in the box: a draft already there stays, with the words under it, and nothing is sent. With no `text`, or an empty one, the box opens as it is. Only the owner's own **Send** sends them. It resolves to `"done"`, and to `"refused"` for any other tool, outside the web client, from a page that wasn't clicked, or for words that are too long. It isn't page API yet.
 
 `hewn.canChange()` tells whether `hewn.change` would open here: `true` or `false`, opening nothing. A page uses it to leave out a button that couldn't work.
 

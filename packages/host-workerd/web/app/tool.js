@@ -5,6 +5,7 @@ import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
+import { commandPalette } from "./palette.js";
 import { changeReady, installReady, openReady } from "./connect-service.js";
 import { installOnItsWay } from "./install-wait.js";
 import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
@@ -405,18 +406,19 @@ const installSheetOpen = async (open) => {
 const CHANGE_TEXT_MAX = 500;
 
 /**
- * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
- * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
- * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
+ * An Official App's page asks for its own Change box with words in it, or as it is with none (session.js hewn.change,
+ * round 2 C14): from a click in the page, and only an Official App as shipped (unchanged since Official Apps made it).
+ * The words are only put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else
+ * is refused.
  * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
  */
 async function answerChange(m, frame, asShipped, drawerApi) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
   const text = typeof m.text === "string" ? m.text.trim() : "";
-  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
   if (!(await asShipped())) return answer("refused");
-  drawerApi.open(text);
+  drawerApi.open(text || undefined);
   answer("done");
 }
 
@@ -658,6 +660,8 @@ async function appPage(id, q) {
     if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
     // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
     if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
+    // ⌘K pressed in the page (session.js): the command palette, as on Hewn's own pages. Only from the frame the owner is in.
+    if (m.type === "palette" && document.activeElement === frame && navigator.userActivation?.isActive !== false && !document.querySelector("dialog.palette[open]")) commandPalette();
     // Get started reads how far Hewn is set up (session.js hewn.setup).
     if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
     // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
