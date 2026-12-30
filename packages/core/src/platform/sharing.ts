@@ -12,6 +12,7 @@ import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, typ
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
+import { isManifestPath, manifestOf, manifestPath, normaliseManifest, writtenManifest } from "../manifest-names.ts";
 import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection, MODEL_PROVIDERS, newestByName, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
@@ -287,7 +288,11 @@ const SUMMARY_TOTAL_BYTES = 200_000;
  * no room left) or cut short (and where).
  */
 export function readable(all: Files): Omit<SummaryInput, "manifest"> {
-  const rank = (p: string) => ["capability.json", "migrations/", "src/", "sample/", "tests/", "ui/"].findIndex((d) => p.startsWith(d)) + 1 || 9;
+  const rank = (p: string) => {
+    if (isManifestPath(p)) return 1;
+    const at = ["migrations/", "src/", "sample/", "tests/", "ui/"].findIndex((d) => p.startsWith(d));
+    return at < 0 ? 9 : at + 2;
+  };
   const paths = Object.keys(all).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const files: SummaryInput["files"] = [];
   const cut: string[] = [];
@@ -470,9 +475,10 @@ export class Sharing extends Domain {
     const row = this.registry.getVersion(capabilityId, version)!;
     const fork = await this.forkOf(capabilityId, version);
     const license = await this.shareLicense(capabilityId, version, fork);
-    const { license: _, ...unlicensed } = JSON.parse(text(files["capability.json"])) as CapabilityManifest;
+    const written = writtenManifest(files);
+    const { license: _, ...unlicensed } = written.manifest;
     const manifest: CapabilityManifest = license.id === NO_LICENSE ? unlicensed : { ...unlicensed, ...(abiBelow(abiOf(unlicensed), "2.7") ? { abi: "2.7" } : {}), license: license.id };
-    files["capability.json"] = bytes(JSON.stringify(manifest, null, 2) + "\n");
+    files[written.path] = bytes(JSON.stringify(manifest, null, 2) + "\n");
     // A LICENSE the version came with (from elsewhere) is someone's notice: it travels on, never dropped or replaced.
     // Shared under the same license, it goes as it is; under another, the new one comes first and it follows, as it was.
     // A fork's is the original's LICENSE, as it came, whatever the fork did to its own copy. With none from the original,
@@ -568,10 +574,10 @@ export class Sharing extends Domain {
   /** A version's files as they travel: its own `source` goes (an install writes its own). */
   private async shareFiles(capabilityId: string, version: number): Promise<Files> {
     const v = await this.loadVersion(capabilityId, version);
-    const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
+    const { path, manifest } = writtenManifest(v.files);
     if (!manifest.source) return { ...v.files };
     const { source: _, ...rest } = manifest;
-    return { ...v.files, "capability.json": bytes(JSON.stringify(rest, null, 2) + "\n") };
+    return { ...v.files, [path]: bytes(JSON.stringify(rest, null, 2) + "\n") };
   }
 
   /**
@@ -719,7 +725,7 @@ export class Sharing extends Domain {
       asks: {
         hosts: m.requires?.hosts ?? [],
         model: model ? { ...(model.tier ? { tier: model.tier } : {}), ...(model.model ? { model: model.model } : {}), images: !!model.input?.includes("image") } : null,
-        tools: (m.requires?.capabilities ?? []).map((c) => {
+        tools: (m.requires?.apps ?? []).map((c) => {
           const ops = this.callOps(c, staged.shelfOps);
           return { id: c.id, operations: c.operations, ...(c.optional ? { optional: true as const } : {}), installed: this.offersAll(c), effect: rowEffect(ops), ops };
         }),
@@ -815,7 +821,7 @@ export class Sharing extends Domain {
     const t = shelfTool(shelf, id);
     // The tools it calls, as Official Tools have them: what each call does, on its install sheet, before you have them.
     const shelfOps = Object.fromEntries(
-      (manifestOf(t.files).requires?.capabilities ?? []).flatMap((c) => {
+      (manifestOf(t.files).requires?.apps ?? []).flatMap((c) => {
         const o = shelf.find((x) => x.id === c.id);
         return o ? [[c.id, manifestOf(o.files).operations.map((x) => ({ name: x.name, ...(x.version !== undefined ? { version: x.version } : {}), sideEffect: x.sideEffect, ...(x.description ? { description: x.description } : {}) }))]] : [];
       }),
@@ -880,7 +886,8 @@ export class Sharing extends Domain {
     const source: ToolSource = { id: t.id, name: manifestOf(t.files).name, version: t.listing.version, hash: contentHash(t.files, ""), from: "hub" };
     // Its id and name stay yours, and the record of where it came from moves to the new version. What it changed (its
     // request: the version list's line) is what Official Tools say it brings, never their numbers.
-    const files = { ...t.files, "capability.json": bytes(JSON.stringify(stampSource({ ...manifestOf(t.files), id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
+    const written = writtenManifest(t.files);
+    const files = { ...t.files, [written.path]: bytes(JSON.stringify(stampSource({ ...written.manifest, id: capabilityId, name: mine.name }, source), null, 2) + "\n") };
     return this.d.builds.submit(owner, { files, capabilityId, baseVersion: cap.activeVersion!, builder: "bundle", request: u.changes.length ? u.changes.map((c) => c.line).join("; ") : `Updated from Official Apps to v${u.to}`, source, ...(waits ? { after: waitFor } : {}) });
   }
 
@@ -961,7 +968,7 @@ export class Sharing extends Domain {
 
   /** The tools a manifest needs (not optional) that you don't have with every operation it calls. */
   private missingFor(m: CapabilityManifest): string[] {
-    return (m.requires?.capabilities ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id);
+    return (m.requires?.apps ?? []).filter((c) => !c.optional && !this.offersAll(c)).map((c) => c.id);
   }
 
   /** What the calls `c` names do, from the tool you have (see CallEffect). */
@@ -996,8 +1003,8 @@ export class Sharing extends Domain {
       tags: t.listing.tags,
       version: t.listing.version,
       official: true,
-      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), settingHosts: (m.requires?.hosts ?? []).filter((x) => x.startsWith("config:")).map((x) => ({ name: x.slice(7), description: (m.config ?? []).find((c) => c.name === x.slice(7))?.description?.trim() || null })), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.capabilities ?? []).filter((c) => !c.optional).map((c) => c.id) },
-      worksWith: (m.requires?.capabilities ?? []).filter((c) => c.optional).map((c) => c.id),
+      needs: { hosts: (m.requires?.hosts ?? []).filter((x) => !x.startsWith("config:")), settingHosts: (m.requires?.hosts ?? []).filter((x) => x.startsWith("config:")).map((x) => ({ name: x.slice(7), description: (m.config ?? []).find((c) => c.name === x.slice(7))?.description?.trim() || null })), model: m.requires?.model ? (m.requires.model.tier ?? "model") : null, tools: (m.requires?.apps ?? []).filter((c) => !c.optional).map((c) => c.id) },
+      worksWith: (m.requires?.apps ?? []).filter((c) => c.optional).map((c) => c.id),
       missing: this.missingFor(m),
       installed: this.installedAs(t) !== null,
       icon: { hue: m.hue ?? null, saturation: m.saturation ?? null, glyph: t.files["ui/icon.svg"] ? (cellsFromSvg(text(t.files["ui/icon.svg"])) ?? null) : null },
@@ -1145,18 +1152,20 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
     if (e instanceof BundleError) refuse(e.message, e.newer ? { refusal: "newer" } : {});
     throw e;
   }
+  // app.json, or capability.json (its name before 0.5.0; see manifest-names.ts). unpackBundle refused neither or both.
+  const file = manifestPath(unpacked.files)!;
   let manifest: CapabilityManifest;
   try {
-    manifest = JSON.parse(text(unpacked.files["capability.json"]));
+    manifest = JSON.parse(text(unpacked.files[file]));
   } catch {
-    return refuse("Its capability.json isn't valid JSON.");
+    return refuse(`Its ${file} isn't valid JSON.`);
   }
-  if (typeof manifest?.id !== "string" || typeof manifest?.name !== "string") refuse("Its capability.json has no id or name.");
+  if (typeof manifest?.id !== "string" || typeof manifest?.name !== "string") refuse(`Its ${file} has no id or name.`);
   const tooNew = abiUnsupported(abiOf(manifest));
   if (tooNew) refuse(`${manifest.name} ${tooNew}. Upgrade Hewn to install it.`, { refusal: "newer", abi: abiOf(manifest) });
   // Checked as the install will see it: the platform's own fields (source, hub, minVersion) are written there.
   const problems = validateManifest(stampSource(manifest, null), manifest.id);
-  if (problems.length) refuse(`Its capability.json isn't one Hewn can install: ${problems.slice(0, 3).map((p) => p.replace(/\.$/, "")).join("; ")}${problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""}.`, { problems });
+  if (problems.length) refuse(`Its ${file} isn't one Hewn can install: ${problems.slice(0, 3).map((p) => p.replace(/\.$/, "")).join("; ")}${problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""}.`, { problems });
   const tool = unpacked.sidecar.tool;
   if (typeof tool?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(tool.id) || !Number.isInteger(tool.version) || tool.version < 1 || typeof tool.hash !== "string" || !/^[0-9a-f]{64}$/.test(tool.hash)) refuse("Its hewn-bundle.json doesn't say which app and version it is.");
   const deps = dependencyProblems(unpacked.files);
@@ -1177,10 +1186,8 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
       { refused, problems },
     );
   }
-  return { ...unpacked, manifest };
+  return { ...unpacked, manifest: normaliseManifest(manifest) };
 }
-
-const manifestOf = (files: Files) => JSON.parse(text(files["capability.json"])) as CapabilityManifest;
 
 /** A tool on the shelf, or not_found. */
 /** One of the Official Tools' name, by its id (the id itself when it isn't one of them). */

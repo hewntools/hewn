@@ -47,7 +47,7 @@ export interface Ctx {
    * and so does, in sample data, any call to another tool (`not_allowed`).
    */
   call(capabilityId: string, operation: string, input?: unknown): Promise<unknown>;
-  /** Who made this call (informational). */
+  /** Who made this call (informational). Another app's call has `kind` "capability" through ABI 2.x and "app" from ABI 3.0. */
   caller?: { kind: string; id: string };
   /**
    * True on the calls a sample replay makes (ABI 2.9): installing with sample data, Start over with it, and validation's

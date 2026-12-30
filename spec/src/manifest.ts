@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// The manifest (capability.json): a tool's public, machine-readable description. The host validates
-// it before any version is installed or promoted. JSON Schema: ../schemas/capability.schema.json.
+// The manifest (app.json): an app's public, machine-readable description. The host validates
+// it before any version is installed or promoted. JSON Schema: ../schemas/app.schema.json.
+// Before ABI 2.9 the file was capability.json and `requires.apps` was `requires.capabilities`: Hewn reads both names
+// through Hewn 0.5.x (a folder with both files, or a manifest with both fields, is refused), and ABI 3.0 (Hewn 0.6.0) removes the old ones.
+
+/** The manifest's file name (ABI 2.9). */
+export const MANIFEST_FILE = "app.json";
+/** @deprecated The manifest's file name before ABI 2.9, still read through Hewn 0.5.x; removed in ABI 3.0 (Hewn 0.6.0). Use MANIFEST_FILE. */
+export const OLD_MANIFEST_FILE = "capability.json";
 
 /**
  * Platform-owned runtime profiles. A manifest names one; never an arbitrary command.
@@ -41,8 +48,8 @@ export interface OperationManifest {
   confirm?: { title: string; summary?: string; action?: string };
 }
 
-/** Where an installed tool came from (ABI 2.5). */
-export interface ToolSource {
+/** Where an installed app came from (ABI 2.5). */
+export interface AppSource {
   /** The tool's id where it was exported. */
   id: string;
   /** Its name there. */
@@ -92,7 +99,19 @@ export interface SecretRequirement {
 }
 export type SecretSuggestion = (typeof SECRET_SUGGESTIONS)[number];
 
-export interface CapabilityManifest {
+/** @deprecated Since ABI 2.9 its name is AppSource; this one is removed in ABI 3.0 (Hewn 0.6.0). */
+export type ToolSource = AppSource;
+
+/** Another app whose operations this one calls (`requires.apps`, ABI 2.9; `requires.capabilities` before). */
+export interface AppRequirement {
+  id: string;
+  operations: string[];
+  hub?: string;
+  minVersion?: number;
+  optional?: boolean;
+}
+
+export interface AppManifest {
   id: string;
   name: string;
   purpose: string;
@@ -101,10 +120,10 @@ export interface CapabilityManifest {
   abi?: string;
   /**
    * "connection" (ABI 2.1): wraps one external service and is the only kind that may hold
-   * credentials (`requires.secrets`). Other capabilities reach the service through its operations.
-   * Default "capability".
+   * credentials (`requires.secrets`). Other apps reach the service through its operations.
+   * Default "app" (ABI 2.9; "capability" before, still taken through Hewn 0.5.x).
    */
-  kind?: "capability" | "connection";
+  kind?: "app" | "capability" | "connection";
   /** Platform-owned runtime profile. Defaults to "isolate", the only one. */
   runtime?: (typeof RUNTIME_PROFILES)[number];
   /** Tile colour for the app icon (OKLCH hue, 0–359). The design system derives tile and glyph shades from it. */
@@ -116,7 +135,7 @@ export interface CapabilityManifest {
    * it arrived (a file, a link with its host, or the hub). The host writes it at install and keeps
    * it on every later version; a builder's value is replaced.
    */
-  source?: ToolSource;
+  source?: AppSource;
   /**
    * The license the tool is shared under (ABI 2.7): an SPDX id such as "MIT" or "Apache-2.0", or an expression of
    * them. Unset: all rights reserved. The host writes it when the owner shares the tool, with a LICENSE file beside
@@ -157,13 +176,15 @@ export interface CapabilityManifest {
     /** Hostnames reachable over HTTPS (443) or HTTP; "*.example.com" allowed; "config:NAME" = the host in that config value. */
     hosts?: string[];
     /**
-     * Other capabilities' operations this one calls, pinned "name@version". `hub` and `minVersion`
-     * (ABI 2.5): the tool it builds on is "<publisher>/<slug>" on the hub, at least that version;
-     * the host fills them in when the tool is published. `optional` (ABI 2.9): the tool works without
+     * Other apps' operations this one calls, pinned "name@version" (ABI 2.9; `capabilities` before). `hub` and
+     * `minVersion` (ABI 2.5): the app it builds on is "<publisher>/<slug>" on the hub, at least that version;
+     * the host fills them in when the app is published. `optional` (ABI 2.9): the app works without
      * this one. It is ready while this one is missing or not allowed yet, and a call to it then fails
      * with an error that names it, for the calling code to catch and go on without it.
      */
-    capabilities?: { id: string; operations: string[]; hub?: string; minVersion?: number; optional?: boolean }[];
+    apps?: AppRequirement[];
+    /** @deprecated `requires.apps` before ABI 2.9, still read through Hewn 0.5.x (never both in one manifest); removed in ABI 3.0 (Hewn 0.6.0). */
+    capabilities?: AppRequirement[];
     /**
      * A model the platform runs for it (ABI 2.2): `ctx.model.generate`. A portable tier (the
      * owner maps tiers to models) or one pinned "<provider>/<model-id>". `input` lists what the
@@ -177,6 +198,9 @@ export interface CapabilityManifest {
   /** Widgets (ABI 2.3): read operations whose output the platform draws on Home and in agent chats. */
   widgets?: WidgetManifest[];
 }
+
+/** @deprecated Since ABI 2.9 its name is AppManifest; this one is removed in ABI 3.0 (Hewn 0.6.0). */
+export type CapabilityManifest = AppManifest;
 
 /**
  * A widget's sizes, smallest first. On Home's grid (columns × rows): strip 2 × 1, small 2 × 2, medium 4 × 2, large 4 × 4.
