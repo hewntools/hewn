@@ -406,19 +406,18 @@ const installSheetOpen = async (open) => {
 const CHANGE_TEXT_MAX = 500;
 
 /**
- * An Official App's page asks for its own Change box with words in it, or as it is with none (session.js hewn.change,
- * round 2 C14): from a click in the page, and only an Official App as shipped (unchanged since Official Apps made it).
- * The words are only put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else
- * is refused.
+ * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
+ * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
+ * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
  * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
  */
 async function answerChange(m, frame, asShipped, drawerApi) {
   const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
   if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
   const text = typeof m.text === "string" ? m.text.trim() : "";
-  if (text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
   if (!(await asShipped())) return answer("refused");
-  drawerApi.open(text || undefined);
+  drawerApi.open(text);
   answer("done");
 }
 

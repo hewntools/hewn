@@ -51,9 +51,11 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const call = (operation, input = {}) => window.hewn.call(operation, input).catch(() => ({ error: "network" }));
-const save = async (next) => {
+/** The saves one after another, each with the screen shown when it goes: a late one never puts back a screen left. */
+let saving = Promise.resolve();
+const save = (next) => {
   progress = { ...progress, ...next, done: [...new Set([...progress.done, ...(next.done ?? [])])] };
-  await call("save_progress", { path: progress.path, screen: progress.screen, done: next.done ?? [] });
+  return (saving = saving.catch(() => {}).then(() => call("save_progress", { path: progress.path, screen: progress.screen, done: next.done ?? [] })));
 };
 const go = async (next) => {
   await save(next);
@@ -582,9 +584,7 @@ const SCREENS = {
         );
       return [
         el("h1", {}, "Change any app"),
-        // Change… opens the Change box of this page, empty, as Change… on any app does (hewn.change): nothing is sent.
-        // Where it couldn't (hewn.canChange: a changed copy, a preview), the word alone.
-        el("p", { class: "why" }, "Ask your agent or press ", canChangeHere ? el("button", { class: "kw", type: "button", onclick: () => window.hewn.change() }, "Change…") : "Change…", " on the app at any time."),
+        el("p", { class: "why" }, "Ask your agent or press Change… on the app at any time."),
         lesson(
           node(tile(YOU, OWN.hue, 32, 0), "You ask", "In plain language"),
           arrow(),
@@ -899,11 +899,8 @@ addEventListener("focus", again);
 
 /** Whether where the owner is has been read: until it is, nothing is saved over it. */
 let known = false;
-/** Whether this page can open its own Change box (hewn.canChange), read once. */
-let canChangeHere = false;
 const loaded = (async () => {
-  const [r, , can] = await Promise.all([call("get_progress"), readSetup(), Promise.resolve(window.hewn.canChange?.()).catch(() => false)]);
-  canChangeHere = can === true;
+  const [r] = await Promise.all([call("get_progress"), readSetup()]);
   if (r.result) progress = r.result;
   known = !!r.result;
   if (known) {

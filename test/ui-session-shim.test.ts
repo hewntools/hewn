@@ -179,13 +179,9 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "change", id, text: "Suggest lines." });
     f.message({ hewn: 1, type: "answer", id, result: "done" });
     assert.equal(await asked, "done");
-    // No words: the box as it is (#981).
-    const empty = f.win.hewn.change();
-    assert.deepEqual(plain(f.posted.at(-1)), { hewn: 1, type: "change", id: f.posted.at(-1).id, text: "" });
-    f.message({ hewn: 1, type: "answer", id: f.posted.at(-1).id, result: "done" });
-    assert.equal(await empty, "done");
-    // Too long: refused here, never asked.
+    // Empty or too long: refused here, never asked.
     const before = f.posted.length;
+    assert.equal(await f.win.hewn.change("  "), "refused");
     assert.equal(await f.win.hewn.change("x".repeat(501)), "refused");
     assert.equal(f.posted.length, before);
     const can = f.win.hewn.canChange();
@@ -205,6 +201,9 @@ describe("UI session shim: the owner's light or dark", () => {
     assert.ok(key(f, { metaKey: true }).prevented);
     assert.deepEqual(sent(), [{ hewn: 1, type: "palette" }]);
     assert.ok(key(f, { metaKey: true, key: "K" }).prevented);
+    assert.equal(sent().length, 2);
+    // Held down: the repeats are the page's no more, and ask for no second palette.
+    assert.ok(key(f, { metaKey: true, repeat: true }).prevented);
     assert.equal(sent().length, 2);
     // Any other key, ⌥ with it, a key the page took itself, or Ctrl+K on a Mac (an edit key in a text box): nothing.
     for (const o of [{ key: "k" }, { metaKey: true, key: "j" }, { metaKey: true, altKey: true }, { metaKey: true, defaultPrevented: true }, { ctrlKey: true }]) assert.equal(key(f, o).prevented, false, JSON.stringify(o));

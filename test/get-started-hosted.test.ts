@@ -20,7 +20,6 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
   window.__askedWith = [];
   window.__allowed = [];
   window.__calls = [];
-  window.__changed = [];
   // Not "progress": the screen's own script has one, and classic scripts share their top-level names.
   let kept = ${JSON.stringify({ skipped: [], style: null, ...progress })};
   const answers = ${JSON.stringify(answers)};
@@ -36,8 +35,6 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
     setup: async () => (window.__setup ?? ${JSON.stringify(setup)}),
     ask: async (sheet, opts) => (window.__asked.push(sheet), window.__askedWith.push([sheet, opts ?? null]), answers[sheet] ?? "done"),
     allow: async (ask) => (window.__allowed.push(ask), answers.allow ?? "done"),
-    change: async (...a) => (window.__changed.push(a), "done"),
-    canChange: async () => answers.canChange !== "no",
   };
 </script>`;
 
@@ -257,24 +254,13 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual(await p.eval<unknown[]>("window.__askedWith"), [["change", { app: "habits", text: "Let me skip a day without losing the streak" }]]);
       // Nothing of its own is called: no build, no send.
       assert.deepEqual((await p.eval<string[]>("window.__calls")).filter((c) => c !== "get_progress"), []);
-      // Change… in the line over the steps opens this page's own Change box, empty, in place: no docs page (#981).
+      // Change… in the line over the steps is the word alone: no button, no docs page (#981).
       assert.equal(await p.eval<string>("document.querySelector('.why').textContent"), "Ask your agent or press Change… on the app at any time.");
-      assert.equal(await p.eval<number>("document.querySelectorAll('.why a').length"), 0);
-      await click(p, ".why button", "Change…");
-      await settle();
-      assert.deepEqual(await p.eval<unknown[]>("window.__changed"), [[]]);
+      assert.equal(await p.eval<number>("document.querySelectorAll('.why a, .why button').length"), 0);
       assert.equal(await h1(p), "Change any app");
       assert.equal(await p.eval<string>(`[...document.querySelectorAll(".node")].find((n) => n.querySelector(".lbl")?.textContent === "You ask").querySelector(".sub").textContent`), "In plain language");
     } finally {
       await p.close();
-    }
-    // Where Get started can't open its own Change box (hewn.canChange: a changed copy, a preview): the word alone.
-    const own = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { canChange: "no" });
-    try {
-      assert.equal(await own.eval<string>("document.querySelector('.why').textContent"), "Ask your agent or press Change… on the app at any time.");
-      assert.equal(await own.eval<number>("document.querySelectorAll('.why button, .why a').length"), 0);
-    } finally {
-      await own.close();
     }
     // Installed but refused: the fact alone, the app named with its glyph.
     const cant = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { change: "refused" });

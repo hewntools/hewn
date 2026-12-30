@@ -186,7 +186,7 @@
     // run before this one, on the window): only that this one combination was pressed crosses, never what was typed.
     const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
     addEventListener("keydown", (e) => {
-      if ((mac ? e.metaKey : e.ctrlKey) && !e.altKey && e.key?.toLowerCase() === "k" && !e.defaultPrevented) (e.preventDefault(), post({ type: "palette" }));
+      if ((mac ? e.metaKey : e.ctrlKey) && !e.altKey && e.key?.toLowerCase() === "k" && !e.defaultPrevented) (e.preventDefault(), e.repeat || post({ type: "palette" }));
     });
     addEventListener("message", (e) => {
       if (e.source !== window.parent || e.data?.hewn !== 1) return;
@@ -218,14 +218,14 @@
       window.parent.postMessage({ hewn: 1, type: "ask", sheet: String(sheet), id, ...(app === undefined ? {} : { app: String(app) }), ...(text === undefined ? {} : { text: String(text) }) }, "*");
     });
   /**
-   * Ask Hewn to open this app's own Change box with `text` in it, or as it is with none (since Hewn 0.5.0; Official
-   * Apps as shipped only, and not page API yet). Called from a click. The words are only put in the box: nothing is
-   * sent, and only the owner's Send sends them. At most 500 characters. Resolves "done", or "refused" for any other app,
-   * a page outside the web client, or words that are too long.
+   * Ask Hewn to open this app's own Change box with `text` in it (since Hewn 0.5.0; Official Apps as shipped only, and
+   * not page API yet). Called from a click. The words are only put in the box: nothing is sent, and only the owner's
+   * Send sends them. At most 500 characters. Resolves "done", or "refused" for any other app, a page outside the web
+   * client, or words that are empty or too long.
    */
-  const change = (text = "") =>
+  const change = (text) =>
     new Promise((resolve) => {
-      if (window.top === window.self || typeof text !== "string" || text.length > 500) return resolve("refused");
+      if (window.top === window.self || typeof text !== "string" || !text.trim() || text.length > 500) return resolve("refused");
       const id = ++asked;
       asks.set(id, resolve);
       window.parent.postMessage({ hewn: 1, type: "change", id, text }, "*");

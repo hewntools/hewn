@@ -1015,7 +1015,7 @@ try {
       }
     });
 
-  await step("Get started: Finish setup is ticked once reached; ⌘K in an app's page opens Search and commands; Change… in its change step opens its own Change box, empty, and sends nothing (#981)", async () => {
+  await step("Get started: Finish setup is ticked once reached; ⌘K in an app's page opens Search and commands (#981)", async () => {
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
     // The sixth step is ticked while its page shows, and kept as done (the widget on Home counts it).
@@ -1031,22 +1031,6 @@ try {
     await palette.waitFor({ timeout: 5_000 });
     await page.keyboard.press("Escape");
     await palette.waitFor({ state: "detached" });
-    // Change… on the change step: this page's own Change box, empty, opened in place.
-    await getStarted().getByRole("button", { name: "Change it" }).click();
-    await getStarted().getByRole("heading", { name: "Change any app" }).waitFor();
-    const builds = () => page.evaluate(() => fetch("/api/builds?n=1&brief=1", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()).then((x: any[]) => x[0]?.buildId ?? null));
-    const before = await builds();
-    await getStarted().locator(".why").getByRole("button", { name: "Change…" }).click();
-    const box = page.locator(".drawer textarea").first();
-    await box.waitFor();
-    if ((await box.inputValue()) !== "") throw new Error(`the Change box holds ${JSON.stringify(await box.inputValue())}`);
-    if (!/^#\/app\/get-started\?/.test(new URL(page.url()).hash)) throw new Error(`Change… went to ${page.url()}`);
-    await page.waitForTimeout(800);
-    if ((await builds()) !== before) throw new Error("Change… started a build");
-    await page.locator(".drawer").getByRole("button", { name: "Close" }).click();
-    // Back where the step before left it.
-    await getStarted().getByRole("button", { name: "Finish setup" }).click();
-    await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
   });
 
   await step("Get started: its first step installs an app in place with one tap, then Open opens it with its way back to Get started (#679); the steps after are about that app, and Ask for this change… only puts its words in the app's own Change box (#839); More in Official Apps opens Official Apps under its card (step 2 of 6), every app with the connections in a group of their own; the app installed there opens, and its back goes to Get started, at the steps after (#679); Home has it beside Get started, and Get started offers the rest without forcing any; it's left on its last screen (#488)", async () => {
