@@ -864,6 +864,8 @@ async function connectionPage(c, cap, all, agents, calls) {
 
   // Settings: #666's boxes, each saved when the owner leaves it; one that couldn't save turns red, with Try again.
   const config = cap.authorization?.config ?? [];
+  // Each box says whether it holds something not saved, for a return to the page (below).
+  const unsaved = [];
   const box = (x) => {
     // A suggested value opens in the box, for the owner to confirm by leaving it (ABI 2.6), as in the setup sheet.
     // A setting with nothing stored is marked: a warn dot by its name and "Not set yet" under its box, a status (Needs
@@ -891,9 +893,10 @@ async function connectionPage(c, cap, all, agents, calls) {
     let saving = null;
     const store = () => (saving ??= save().finally(() => (saving = null)));
     const save = async () => {
-      if (input.value === saved && stored) return;
+      // What's stored, typed back after a failed save: nothing to save, and nothing failed.
       field.classList.remove("failed");
       field.querySelector(".field-error")?.remove();
+      if (input.value === saved && stored) return;
       try {
         await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
         saved = input.value;
@@ -907,6 +910,9 @@ async function connectionPage(c, cap, all, agents, calls) {
     };
     input.addEventListener("change", store);
     if (!stored && input.value) input.addEventListener("blur", store);
+    // A suggested value still in its box, untouched, isn't something the owner typed.
+    const shown = input.value;
+    unsaved.push(() => field.classList.contains("failed") || input.value !== (stored ? saved : shown));
     return field;
   };
   const settings =
@@ -974,9 +980,20 @@ async function connectionPage(c, cap, all, agents, calls) {
   // Start), not on a timer. The page is drawn again whole, so a secret row the check marked Refused is drawn anew too.
   // Coming back is the tab shown again, or the window taking the focus again (paired from a phone while the tab stayed
   // in view).
+  // What the owner typed into a setting's box and hasn't saved stays: while a box differs from what's stored or
+  // couldn't save, a return draws nothing, and the next return checks again. An open sheet holds the check too:
+  // Replace… and Allow… draw the page themselves as they close, so the page is drawn once, and after another (Sign in,
+  // Share…) the next return checks. The focus alone doesn't hold it: saved with Enter, the focus stays in the box, and
+  // a draw takes only the caret. A skipped return isn't made up for when the box is left: a draw then could take away
+  // the button the owner is clicking.
   const here = stillHere();
   const stop = () => (document.removeEventListener("visibilitychange", back), removeEventListener("focus", back));
-  const back = () => !document.hidden && (stop(), here() && again());
+  const waits = () => unsaved.some((u) => u()) || !!document.querySelector("dialog[open]");
+  const back = () => {
+    if (document.hidden || waits()) return;
+    stop();
+    if (here()) again();
+  };
   onLeave(stop);
   api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
