@@ -318,6 +318,9 @@ body.app-mode #app { height: 100vh; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); }
 .fields label.field { margin: 0; }
 .result-head { margin-bottom: var(--s3); }
+/* An operation in the run page's list: its name gives way (ends in …) before its tags, which keep their size and a gap. */
+.run > .side-list > button > .mono.grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run > .side-list > button > :not(.grow) { flex: none; }
 @media (max-width: 760px) { .run { flex-direction: column; padding: var(--s4); } .side-list { width: auto; } }
 
 /* W1–W3 Info: everything on the page. One column in the order you use it (each section has an
