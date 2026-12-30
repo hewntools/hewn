@@ -14,7 +14,7 @@ An **app** is one small piece of software of your own: a Running Log, a Reading 
 
 - It has **operations** with typed inputs and outputs (`add_book`, `list_books`), each marked `read`, `write` or `destructive`.
 
-  ![Reading List's operations on its Info page: add_book, set_progress, finish_book, list_books and remove_book, each with what it does and Run, and Show all 6](images/tool-operations.png)
+  ![Reading List's operations on its Info page: add_book, set_progress, finish_book, list_books and remove_book, each with what it does and Run, and Show all 12](images/tool-operations.png)
 
 - It has its own **private database**. Nothing else can read it: other apps, agents and Hewn itself have to go through the app's operations. Reading List keeps its books in a table like this:
 
@@ -86,7 +86,7 @@ Apps are isolated by default: no network, no secrets, no model. An app reaches o
 - **other apps' operations:** e.g. a Weekly Review reading `running-log/list_runs@1`
 - **a model:** at a [tier](models.md#tiers) you choose
 
-![Aurora Watch wants to reach services.swpc.noaa.gov and api.met.no: a switch for each host, with Not now and Allow](images/grant.png)
+![Allow Aurora Watch: reach services.swpc.noaa.gov, api.met.no, geocoding-api.open-meteo.com and api.open-meteo.com, a switch for each site, with Not now and Allow](images/grant.png)
 
 A site an app tried but didn't declare is blocked, and shows on its Info. **Allow…** there saves a new version of the app that declares the site, and going back to the version before undoes it.
 
@@ -100,7 +100,7 @@ A **connection** is an app that wraps one service you have an account with (Todo
 
 You can run an operation on a timetable, e.g. "daily 07:00", in your time zone. Agents can only **propose** a schedule, which you enable. Read and write operations only. A schedule pauses itself after three failures in a row. A run skipped while its app waits for you to allow it isn't one. See [Schedules](using-hewn.md#schedules).
 
-![Running Log's schedules: get_summary weekly on Sunday at 18:00, switched on, and list_runs daily at 07:00, proposed by Claude Code, with Enable](images/schedules.png)
+![Running Log's schedules: Get summary weekly on Sunday at 6:00 PM, switched on, and List runs daily at 7:00 AM, proposed by Claude Code, with Enable](images/schedules.png)
 
 <a id="sharing-and-official-tools"></a>
 
