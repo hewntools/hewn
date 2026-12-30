@@ -2,7 +2,7 @@
 
 # Writing an app
 
-An app is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other apps use it only through its operations. In the manifest, the API and the types, an app is called a **[capability](app-model.md#app)**; this document says "app".
+An app is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other apps use it only through its operations. Before ABI 2.9 an app was called a **[capability](app-model.md#app)**: until ABI 3.0 the word is left only in the manifest's old names, still read, and in `ctx.caller.kind` for another app's call.
 
 This page is for writing one by hand. On Hewn, a builder agent usually writes apps from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`app-model.md`](app-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
 

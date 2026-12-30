@@ -2,7 +2,7 @@
 
 An agent is any MCP client acting for the owner: Claude, ChatGPT, Codex, an IDE, a script. It connects to one MCP server on the owner's host, signs in with OAuth, and gets a fixed set of tools for finding, using and building the owner's apps. This page is for people writing such a client, and for anyone implementing another host.
 
-The MCP tools call them **apps** too (`apps_list`, `appId`); the manifest and the ABI call them [capabilities](app-model.md#app). This page says "MCP tool" for the MCP server's own tools. The MCP tools' old names, `capabilities_*`, are answered until 0.6.0 ([Old names](#old-names-until-060)).
+The MCP tools call them **apps** too (`apps_list`, `appId`), as the manifest does since ABI 2.9. The old word, [capability](app-model.md#app), is left only in names Hewn still answers until 0.6.0: the MCP tools' old names, `capabilities_*` ([Old names](#old-names-until-060)), and `capabilityId` beside `appId`. This page says "MCP tool" for the MCP server's own tools.
 
 The contract is [`src/agents.ts`](src/agents.ts): the scopes, the server instructions, every MCP tool's name, scopes, description, input schema and output schema, and the widget resource. A host offers exactly those MCP tools, filtered by the agent's scopes. Each description opens with what the MCP tool does, says when to use it where that isn't plain from what it does (and when another one instead), and every parameter is described, with where an id comes from; the detail is on this page. Everything below describes Hewn's implementation of it.
 
