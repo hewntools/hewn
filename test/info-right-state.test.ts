@@ -13,7 +13,7 @@ import { findBrowser, launchBrowser } from "@hewntools/cli/visual.ts";
 import { FIXTURES, installFrom, serve, setup } from "./helpers.ts";
 
 const SEEDS = resolve(import.meta.dirname, "../seeds");
-const browser = process.platform === "darwin" ? findBrowser() : undefined;
+const browser = findBrowser();
 
 /** A fixture copied with its manifest changed (`edit`), and its code (`code`) when given. */
 const copy = (root: string, from: string, id: string, edit: (m: any) => void, code?: (src: string) => string) => {
@@ -171,6 +171,20 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     t.platform.setSecret(USER, "pair-connection", "API_KEY", "ok");
     await page.eval(`document.dispatchEvent(new Event("visibilitychange"))`);
     await page.eval(until(`document.querySelector(".info-head").innerText.includes("Connected")`, 5000));
+    assert.deepEqual(errors(), []);
+  });
+
+  test("a secret the service refused, replaced at the service meanwhile: back on the page, its row is drawn anew, not left Refused", async () => {
+    t.platform.setSecret(USER, "pair-connection", "API_KEY", "expired");
+    await open("#/c/pair-connection");
+    const key = rowWith("Pair Connection secret");
+    await page.eval(until(`${key}?.querySelector(".sub")?.textContent === "Refused by Pair Connection"`));
+    t.platform.setSecret(USER, "pair-connection", "API_KEY", "ok");
+    await page.eval(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await page.eval(until(`document.querySelector(".info-head").innerText.includes("Connected")`, 5000));
+    const row = await page.eval<{ sub: string; primary: boolean }>(until(`${key} && { sub: ${key}.querySelector(".sub").textContent, primary: !!${key}.querySelector("button.primary") }`));
+    assert.match(row.sub, /^Set /);
+    assert.equal(row.primary, false);
     assert.deepEqual(errors(), []);
   });
 

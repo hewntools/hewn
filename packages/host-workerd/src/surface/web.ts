@@ -1546,7 +1546,7 @@ export interface InboxItem {
    * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
    * that name, for an agent that may not see it (`inbox_list`).
    */
-  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"]; connection?: true };
+  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"]; connection?: true; deleted?: true; answeredBy?: string };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
@@ -1943,7 +1943,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
             : "Wants to use a model";
     // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
     const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
-      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon, ...(gone(first.target)!.connection ? { connection: true as const } : {}) } : {}) } } : {};
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon, ...(gone(first.target)!.connection ? { connection: true as const } : {}), ...(gone(first.target)!.deleted ? { deleted: true as const, answeredBy: gone(first.target)!.answeredBy } : {}) } : {}) } } : {};
     if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
       const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a

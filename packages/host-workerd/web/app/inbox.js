@@ -95,7 +95,7 @@ const aboutNamed = (n, all) => {
   // One that isn't installed comes with its name and Official icon (`about.name`, `about.icon`), drawn as Official Apps draw
   // it, "Telegram connection" for a connection, as on Info.
   const mine = n.about && all.get(n.about.capabilityId);
-  const c = mine ?? (n.about?.name ? { id: n.about.capabilityId, name: n.about.name, icon: n.about.icon, connection: n.about.connection } : null);
+  const c = mine ?? (n.about?.name ? { id: n.about.capabilityId, name: n.about.name, icon: n.about.icon, connection: n.about.connection, deleted: n.about.deleted, answeredBy: n.about.answeredBy } : null);
   const at = c?.name ? n.detail.indexOf(c.name) : -1;
   return at < 0 ? n.detail : [n.detail.slice(0, at), mine ? capRef(c, n.about.capabilityId) : dependencyRef(c, 20), n.detail.slice(at + c.name.length)];
 };

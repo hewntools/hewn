@@ -201,7 +201,7 @@ async function infoPage(id, { at = null } = {}) {
   const items = cap.authorization?.items ?? [];
   const config = cap.authorization?.config ?? [];
   // The tools it needs, and those it works with but doesn't need (optional): "works with", as Official Tools say.
-  const uses = (cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id);
+  const uses = [...new Set((cap.requires?.capabilities ?? []).filter((u) => !u.optional).map((u) => u.id))];
   const worksWith = [...new Set((cap.requires?.capabilities ?? []).filter((u) => u.optional).map((u) => u.id))].filter((x) => !uses.includes(x));
   // One it works with that you don't have: by the name and glyph Official Tools give it (toolRef), not its id.
   const shelfNames = { all, ...(await toolNames(worksWith.filter((x) => !all.has(x)))) };
@@ -404,7 +404,7 @@ async function infoPage(id, { at = null } = {}) {
       toast(`Revoked ${i.kind === "host" ? "host access" : i.kind === "model" ? "model access" : i.kind === "secret" ? "secret access" : "access"}`, { dot: "", undo: () => {
           // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there.
           const again = routeAgain({ once: true });
-          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), again()), fail);
+          return api(`/capabilities/${enc(id)}/grants/approve`, { method: "POST", body: { grant: i.grant } }).then(() => (toast("Restored"), invalidateCaps(), pollInbox(), again()), fail);
         },
       });
       refresh();
@@ -971,12 +971,11 @@ async function connectionPage(c, cap, all, agents, calls) {
     ),
   );
   // Not working (broken, refused or expired): checked again when the owner comes back to the page (from Telegram, after
-  // Start), not on a timer.
+  // Start), not on a timer. The page is drawn again whole, so a secret row the check marked Refused is drawn anew too.
   const here = stillHere();
-  const back = () => !document.hidden && (document.removeEventListener("visibilitychange", back), here() && check());
+  const back = () => !document.hidden && (document.removeEventListener("visibilitychange", back), here() && again());
   onLeave(() => document.removeEventListener("visibilitychange", back));
-  const check = () =>
-    api(`/capabilities/${enc(id)}/health`)
+  api(`/capabilities/${enc(id)}/health`)
     .then((hl) => {
       if ((hl.status === "broken" || hl.status === "expired") && here()) document.addEventListener("visibilitychange", back);
       // A secret the service refused: Refused, as on Connections; a sign-in that ran out: Expired (#674).
@@ -989,7 +988,7 @@ async function connectionPage(c, cap, all, agents, calls) {
       // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
       // who refused it, and Replace… is its main button (#674).
       if (refused) {
-        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, hl.detail), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
+        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";
@@ -1014,7 +1013,6 @@ async function connectionPage(c, cap, all, agents, calls) {
         );
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
-  check();
 }
 
 /**

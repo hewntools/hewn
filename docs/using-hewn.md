@@ -196,7 +196,7 @@ Two kinds of call don't wait in the Inbox: an agent's call to a *destructive* op
 - **Versions:** the last two, and **All 5 versions ›** when there are more. A version's **Details** has its conversation, spec, log and code ([Building apps](building-tools.md#versions)), and the way back to the app at its top left, a long name ending in … (hover it for the whole name)
 - **Recent calls:** its last ten calls, each opening to the lines its code printed, as in [Activity](#activity), and **All in Activity** for the rest
 
-Under what the app is for, **Uses** names the apps it calls and **Used by** the apps that call it, each on a line of its own.
+Under what the app is for, **Uses** names the apps it calls, **Used by** the apps that call it and **Works with** the apps it can use but doesn't need, each on a line of its own.
 
 Anything that needs you (something to allow, a failed change, a model to set up, a paused schedule, **Resume** for a suspended app) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
