@@ -10,7 +10,7 @@ import { after, before, describe, test } from "node:test";
 import { Validator } from "@cfworker/json-schema";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { createMcpServer, inspectServer } from "@hewntools/host-workerd/mcp.ts";
+import { createMcpServer, inspectServer, manifestWords } from "@hewntools/host-workerd/mcp.ts";
 import { AGENT_TOOLS, SCOPES } from "@hewntools/spec/agents.ts";
 import { OLD_AGENT_TOOL_NAMES, OLD_AGENT_TOOLS, OLD_TOOL_NOTE_FIELD, oldToolNote } from "@hewntools/spec/agents-old.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
@@ -34,6 +34,19 @@ test("the spec: eleven old names, each to its apps_* tool, none of them in AGENT
   assert.ok("capabilityId" in get.inputSchema.properties! && !("appId" in get.inputSchema.properties!));
   assert.deepEqual(OLD_AGENT_TOOLS.find((t) => t.name === "capabilities_list")!.outputSchema!.required, ["capabilities", "connections"]);
   assert.deepEqual((OLD_AGENT_TOOLS.find((t) => t.name === "capabilities_create")!.inputSchema.properties!.kind as { enum: string[] }).enum, ["capability", "connection"]);
+});
+
+test("a manifest in each set of words: requires.apps and kind app, or requires.capabilities and kind capability, never both", () => {
+  const dep = [{ id: "running-log", operations: ["record_run@1"] }];
+  for (const given of [{ capabilities: dep }, { apps: dep }, { capabilities: dep, apps: dep }]) {
+    assert.deepEqual(manifestWords({ id: "x", requires: { hosts: ["a.example"], ...given } }, "apps").requires, { hosts: ["a.example"], apps: dep });
+    assert.deepEqual(manifestWords({ id: "x", requires: { hosts: ["a.example"], ...given } }, "old").requires, { hosts: ["a.example"], capabilities: dep });
+  }
+  assert.equal(manifestWords({ kind: "capability" }, "apps").kind, "app");
+  assert.equal(manifestWords({ kind: "app" }, "old").kind, "capability");
+  assert.equal(manifestWords({ kind: "connection" }, "apps").kind, "connection");
+  assert.equal(manifestWords({ kind: "connection" }, "old").kind, "connection");
+  assert.deepEqual(manifestWords({ id: "x" }, "apps"), { id: "x" }, "no requires, no kind: as it was");
 });
 
 describe("old names over MCP", () => {
@@ -91,6 +104,8 @@ describe("old names over MCP", () => {
     assert.deepEqual(list.capabilities.map((x: { id: string }) => x.id).sort(), ["run-feeder", "running-log", "widget-counter"]);
     assert.ok(!("apps" in list));
     const got = await call("capabilities_get", { capabilityId: "run-feeder" });
+    assert.deepEqual(got.requires.capabilities, [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }]);
+    assert.ok(!("apps" in got.requires));
     assert.ok(got.status.pendingGrants.includes("capability:running-log/record_run@1"), JSON.stringify(got.status));
     const ran = await call("capabilities_invoke", { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } });
     assert.equal(ran.capabilityId, "running-log");
@@ -143,6 +158,8 @@ describe("old names over MCP", () => {
     const list = parse(await c.callTool({ name: "apps_list", arguments: {} }));
     assert.ok(Array.isArray(list.apps) && !("capabilities" in list));
     const got = parse(await c.callTool({ name: "apps_get", arguments: { appId: "run-feeder" } }));
+    assert.deepEqual(got.requires.apps, [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }]);
+    assert.ok(!("capabilities" in got.requires));
     assert.ok(got.status.pendingGrants.includes("app:running-log/record_run@1"), JSON.stringify(got.status));
     assert.ok(!got.status.pendingGrants.some((g: string) => g.startsWith("capability:")));
     const asked = parse(await c.callTool({ name: "apps_request_access", arguments: { appId: "run-feeder", note: "to test" } }));

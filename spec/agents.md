@@ -196,7 +196,7 @@ Hewn 0.5.0 renamed the MCP tools that said capability: `capabilities_list`, `cap
 - **A call to an old name** runs its new MCP tool in the old words. It takes `capabilityId` and returns `capabilityId`, `capabilities_list` returns `{ capabilities, connections }`, and grants read `capability:<id>/<op>`. Its result also carries `toolRenamed`: when the name goes, and what to call instead. A failed call carries it too.
 - **The list** shows only the new names. An agent connected before the update gets the new list when it connects again (a Hewn that restarts ends every session); its calls to the old names work either way.
 - **The MCP tools that kept their names** take `appId`, or `capabilityId` until 0.6.0; both, naming different apps, is refused. `builds_*`, `schedules_list`, `schedules_propose` and `widgets_show` return `appId` and `capabilityId`, the same id, until 0.6.0.
-- **The new names say app throughout.** `apps_create` takes `kind: "app"` (`"capability"` still works), and `apps_get` and `apps_request_access` give grants as `app:<id>/<op>`. A call to an `apps_*` tool with `capabilityId` is refused, naming `appId`.
+- **The new names say app throughout.** `apps_create` takes `kind: "app"` (`"capability"` still works), and `apps_get` and `apps_request_access` give grants as `app:<id>/<op>`. `apps_get` gives a manifest's `requires.apps` and `kind: "app"`, where `capabilities_get` gives `requires.capabilities` and `kind: "capability"`. A call to an `apps_*` tool with `capabilityId` is refused, naming `appId`.
 - **In `@hewntools/spec`**, `AGENT_TOOLS` has only the new names. `agents-old.ts` has `OLD_AGENT_TOOL_NAMES` (each old name and its new one) and `OLD_AGENT_TOOLS` (their definitions in the old words), until 0.6.0.
 
 ## For host implementers

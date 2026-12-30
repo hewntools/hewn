@@ -184,13 +184,32 @@ function appGrants<T>(r: T): T {
   return out as T;
 }
 
+/**
+ * A manifest or a summary in one set of words: `apps`, requires.apps and kind "app" (the apps_* tools), or `old`,
+ * requires.capabilities and kind "capability" (the old tool names), whichever the platform hands out (it may hand out
+ * both requires lists: each set gets its own alone).
+ */
+export function manifestWords<T>(m: T, words: "apps" | "old"): T {
+  if (!m || typeof m !== "object") return m;
+  const out: Record<string, any> = { ...(m as Record<string, any>) };
+  const [kind, wrong] = words === "apps" ? ["app", "capability"] : ["capability", "app"];
+  if (out.kind === wrong) out.kind = kind;
+  const req = out.requires;
+  if (req && typeof req === "object" && ("capabilities" in req || "apps" in req)) {
+    const { capabilities, apps, ...rest } = req;
+    const list = words === "apps" ? (apps ?? capabilities) : (capabilities ?? apps);
+    out.requires = { ...rest, [words === "apps" ? "apps" : "capabilities"]: list };
+  }
+  return out as T;
+}
+
 /** A tool's result in an agent's words. */
 function agentResult(tool: string, r: any): any {
   if (tool === "apps_list") {
-    const { capabilities, ...rest } = r;
-    return { apps: capabilities, ...rest };
+    const { capabilities, connections, ...rest } = r;
+    return { apps: capabilities.map((x: unknown) => manifestWords(x, "apps")), connections: connections.map((x: unknown) => manifestWords(x, "apps")), ...rest };
   }
-  if (tool === "apps_get") return { ...r, status: appGrants(r.status) };
+  if (tool === "apps_get") return { ...manifestWords(r, "apps"), status: appGrants(r.status) };
   if (tool === "apps_request_access") return appGrants(r);
   if (tool === "schedules_list") return Array.isArray(r) ? r.map((x) => withAppId(x)) : r;
   if (RETURNS_BOTH.has(tool)) return withAppId(r);
@@ -203,6 +222,13 @@ const agentMessage = (tool: string, message: string) => (tool.startsWith("apps_"
 // ---- OLD NAMES. The capabilities_* tools, renamed apps_* in 0.5.0, answered through 0.5.x. REMOVED IN 0.6.0, with
 // spec/src/agents-old.ts. A call to an old name runs its new tool in the old words: capabilityId in, the old result
 // out (capabilityId, the list's capabilities, capability:<id>/<op> grants), and the note that it goes. ----
+
+/** An old name's result in the old words, where the platform hands out the new ones too (a manifest's). */
+function oldResult(tool: string, r: any): any {
+  if (tool === "apps_get") return manifestWords(r, "old");
+  if (tool === "apps_list") return { ...r, capabilities: r.capabilities.map((x: unknown) => manifestWords(x, "old")), connections: r.connections.map((x: unknown) => manifestWords(x, "old")) };
+  return r;
+}
 
 /** Whether tools/list shows the old names too. The owner's switch: by default only the apps_* names are listed. */
 export const LIST_OLD_NAMES = false;
@@ -394,7 +420,7 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
                 .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++n, message } })
                 .catch(() => {});
       const raw = await tool.handler(renamed ? args : platformArgs(tool.name, args), { progress, signal: extra.signal });
-      let result = renamed ? raw : agentResult(tool.name, raw);
+      let result = renamed ? oldResult(tool.name, raw) : agentResult(tool.name, raw);
       if (tool.format) return renamed ? withOldNote(tool.format(result), name) : tool.format(result);
       if (renamed && result && typeof result === "object" && !Array.isArray(result)) result = { ...result, [OLD_TOOL_NOTE_FIELD]: oldToolNote(name) };
       // The text for apps that read only text; the same result as structured content where the spec gives its shape.
