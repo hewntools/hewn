@@ -17,7 +17,7 @@ async function modifySeed(t: ReturnType<typeof setup>, migration?: string) {
   const done = await t.build(
     () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
     (ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       if (migration) writeFileSync(join(ws, "migrations", "002_more.sql"), migration);
     },
   );
@@ -60,7 +60,7 @@ describe("trust: rollback, export, purge", () => {
     const done = await t.build(
       () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           const op = m.operations.find((o: { name: string; version: number }) => o.name === "get_summary" && o.version === 1);
           m.operations.push({ ...op, version: 2 });
         });

@@ -277,7 +277,7 @@ export class Validation extends Domain {
     const hiddenCallee = (callee: string) => hidden(this.d.grants.answerFor(id, callee));
     const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offersTo(id, callee, op);
     const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
-    if (badDeps.length) softFail("requires.capabilities references unavailable operations", badDeps);
+    if (badDeps.length) softFail("requires.apps references unavailable operations", badDeps);
     if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hiddenCallee(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
     // 4. migrations are append-only and non-destructive
@@ -1323,7 +1323,7 @@ export class Validation extends Domain {
       const mock: CallHandler = async (call) => {
         const key = `${call.capabilityId}/${call.operation}`;
         if (!declared.some((d) => d.id === call.capabilityId && d.operations.includes(call.operation))) {
-          throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.capabilities`);
+          throw new PlatformError("forbidden", `${manifest.id} did not declare ${key} in requires.apps`);
         }
         const answers = this.d.grants.answerFor(manifest.id, call.capabilityId);
         if (widget && this.registry.getCapability(answers)?.activeVersion) {

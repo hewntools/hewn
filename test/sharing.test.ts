@@ -239,7 +239,7 @@ describe("sharing: a tool as a file", () => {
         mkdirSync(join(ws, "attachments"), { recursive: true });
         writeFileSync(join(ws, "attachments", "photo.png"), "a photo of the owner's street");
         had = ["BUILDER.md", "AGENTS.md", "attachments/photo.png"].filter((p) => existsSync(join(ws, p)));
-        editJson(join(ws, "capability.json"), (m) => (m.description = "Looked at the photo"));
+        editJson(join(ws, "app.json"), (m) => (m.description = "Looked at the photo"));
       },
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
@@ -320,7 +320,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(kid.status, "promoted", kid.log.join("\n"));
     assert.deepEqual([kid.builder, t.platform.activeManifest("kid-quotes").source?.from], ["bundle", "hub"]);
     // What submit refuses (a builder's config, Hewn's workspace files, build output) is refused when the file is opened, in the owner's words.
-    for (const extra of ["CLAUDE.md", ".DS_Store", "BUILDER.md", "owner-instructions/every-tool.md", "node_modules/x/index.js"]) {
+    for (const extra of ["CLAUDE.md", ".DS_Store", "BUILDER.md", "owner-instructions/every-app.md", "node_modules/x/index.js"]) {
       await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, [extra]: bytes("x") }, sidecar)), (e: any) => e.details?.refusal === "unreadable" && e.message === `Hewn won't install Adder: it carries ${extra}, which an app never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without it.`, extra);
     }
   });
@@ -333,7 +333,7 @@ describe("sharing: a tool as a file", () => {
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "running-log", request: "hardcode things" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => (m.description = "Runs around Bergen city centre"));
+        editJson(join(ws, "app.json"), (m) => (m.description = "Runs around Bergen city centre"));
         writeFileSync(join(ws, "notes.md"), "first line\nkey: my-own-api-key-123456\n");
         writeFileSync(join(ws, "blob.bin"), new Uint8Array([0, 1, 2, ...bytes("my-own-api-key-123456"), 0]));
       },
@@ -410,7 +410,7 @@ describe("sharing: a tool as a file", () => {
     const b = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
       (ws) =>
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           m.source = { id: "elsewhere", version: 9, hash: "b".repeat(64), from: "hub" };
           m.requires = { capabilities: [] };
         }),
@@ -443,7 +443,7 @@ describe("sharing: a tool as a file", () => {
     // and goes out as that.
     const after = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "after the restore" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Again.`)),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} Again.`)),
     );
     assert.equal(after.status, "promoted", after.log.join("\n"));
     assert.equal(other.platform.versionLabels("running-log")!.get(3)?.number, "2");
@@ -479,7 +479,7 @@ describe("sharing: a tool as a file", () => {
     const fake = { id: "elsewhere", name: "Elsewhere", version: 1, hash: "d".repeat(64), from: "hub" };
     const created = await t.build(
       () => t.platform.create(t.claude, { name: "Faked Log", purpose: "p", requirements: "r", source: fake, sample: true } as any),
-      (ws) => (cpSync(SEED, ws, { recursive: true }), editJson(join(ws, "capability.json"), (m) => ((m.id = "faked-log"), (m.name = "Faked Log")))),
+      (ws) => (cpSync(SEED, ws, { recursive: true }), editJson(join(ws, "app.json"), (m) => ((m.id = "faked-log"), (m.name = "Faked Log")))),
     );
     assert.equal(created.status, "promoted", created.log.join("\n"));
     assert.ok(!("source" in created.request) && !("sample" in created.request), JSON.stringify(created.request));
@@ -487,7 +487,7 @@ describe("sharing: a tool as a file", () => {
     assert.equal(t.platform.activeManifest("faked-log").source, undefined, "not shown as one of the Official Tools");
     const changed = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "faked-log", request: "say more", source: fake, retryOf: created.buildId } as any),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.description = "More")),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.description = "More")),
     );
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     assert.deepEqual(Object.keys(changed.request).sort(), ["capabilityId", "request"]);
@@ -533,7 +533,7 @@ describe("sharing: a tool as a file", () => {
     await installFrom(t.platform, resolve(FIX, "run-feeder"));
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "run-feeder", request: "pin running log from the hub" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => Object.assign(m.requires.capabilities[0], { hub: "hewn/running-log", minVersion: 3 })),
+      (ws) => editJson(join(ws, "app.json"), (m) => Object.assign(m.requires.capabilities[0], { hub: "hewn/running-log", minVersion: 3 })),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.ok(b.log.some((l) => /removed fields the platform writes/.test(l)), b.log.join("\n"));

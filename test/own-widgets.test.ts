@@ -593,7 +593,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const liveLayout = (await t.platform.pack(t.claude, { kind: "modify", capabilityId: "own-widget" })).files.find((f) => f.path === "ui/widgets/notes.html");
     assert.match(liveLayout!.content, /\.n b \{ font-size: 24px;/);
     // A change that touches no widget and no layout draws no sheet.
-    const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
+    const reworded = await change((ws) => editText(join(ws, "app.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
     assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");

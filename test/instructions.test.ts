@@ -61,7 +61,7 @@ describe("instructions: the owner's standing rules for building", () => {
     t.platform.setInstructions(USER, undefined, ["Swedish copy in every screen"]);
     const read = (ws: string, f: string) => (existsSync(join(ws, f)) ? readFileSync(join(ws, f), "utf8") : undefined);
     let seen: Record<string, string | undefined> = {};
-    const look = (ws: string) => void (seen = Object.fromEntries(["BUILDER.md", "AGENTS.md", "owner-instructions/every-tool.md", "owner-instructions/this-tool.md"].map((f) => [f, read(ws, f)])));
+    const look = (ws: string) => void (seen = Object.fromEntries(["BUILDER.md", "AGENTS.md", "owner-instructions/every-app.md", "owner-instructions/this-app.md"].map((f) => [f, read(ws, f)])));
     const b = await t.build(
       () => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }),
       (ws) => {
@@ -70,8 +70,8 @@ describe("instructions: the owner's standing rules for building", () => {
       },
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
-    assert.equal(seen["owner-instructions/every-tool.md"], "# The owner's instructions for every tool\n\nThe owner's standing rules for how their tools are built. Follow them wherever they apply; the contract in the brief still holds.\n\n- Swedish copy in every screen\n");
-    assert.equal(seen["owner-instructions/this-tool.md"], undefined, "a new tool has none of its own");
+    assert.equal(seen["owner-instructions/every-app.md"], "# The owner's instructions for every app\n\nThe owner's standing rules for how their apps are built. Follow them wherever they apply; the contract in the brief still holds.\n\n- Swedish copy in every screen\n");
+    assert.equal(seen["owner-instructions/this-app.md"], undefined, "a new tool has none of its own");
     assert.match(seen["BUILDER.md"]!, /Requirements: r\n\n## Owner's instructions\n\nThe owner's standing rules for how their tools are built are in `owner-instructions\/every-tool\.md`: read it before you write anything[^]*\n\nNow read `BRIEF\.md`/);
     assert.doesNotMatch(seen["BUILDER.md"]!, /Swedish copy/, "the rules are in their file, not BUILDER.md");
     assert.match(seen["AGENTS.md"]!, /`owner-instructions\/every-tool\.md`/);
@@ -80,15 +80,15 @@ describe("instructions: the owner's standing rules for building", () => {
 
     t.platform.setInstructions(USER, "running-log", ["One screen only"]);
     const m = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add notes" }), look);
-    assert.match(seen["owner-instructions/this-tool.md"]!, /^# The owner's instructions for this tool\n[^]*\n- One screen only\n$/);
+    assert.match(seen["owner-instructions/this-app.md"]!, /^# The owner's instructions for this app\n[^]*\n- One screen only\n$/);
     // A client's pack for the same change carries the same files.
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    for (const f of ["owner-instructions/every-tool.md", "owner-instructions/this-tool.md"]) assert.equal(pack.files.find((x) => x.path === f)?.content, seen[f], f);
+    for (const f of ["owner-instructions/every-app.md", "owner-instructions/this-app.md"]) assert.equal(pack.files.find((x) => x.path === f)?.content, seen[f], f);
     // A build no builder runs (a submission) reads nothing: it records none.
     const submitted = await t.platform.submitFiles(t.claude, { files: pack.files.filter((f) => !f.path.startsWith("owner-instructions/")).map((f) => ({ path: f.path, content: f.content, ...(f.encoding ? { encoding: f.encoding } : {}) })), capabilityId: "running-log", request: "the same", baseVersion: 2 });
     assert.equal(t.platform.buildContext(USER, submitted.buildId).ownerInstructions, undefined);
     await t.platform.settle(submitted.buildId);
-    assert.match(seen["owner-instructions/every-tool.md"]!, /- Swedish copy in every screen/);
+    assert.match(seen["owner-instructions/every-app.md"]!, /- Swedish copy in every screen/);
     assert.match(seen["BUILDER.md"]!, /in `owner-instructions\/every-tool\.md` and `owner-instructions\/this-tool\.md`: read them/);
     assert.deepEqual(t.platform.buildContext(USER, m.buildId).ownerInstructions, { everyTool: ["Swedish copy in every screen"], thisTool: ["One screen only"] });
     // None: no files, no section.
@@ -97,6 +97,6 @@ describe("instructions: the owner's standing rules for building", () => {
     await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add more" }), look);
     assert.doesNotMatch(seen["BUILDER.md"]!, /Owner's instructions/);
     assert.doesNotMatch(seen["AGENTS.md"]!, /owner-instructions/);
-    assert.equal(seen["owner-instructions/every-tool.md"], undefined);
+    assert.equal(seen["owner-instructions/every-app.md"], undefined);
   });
 });

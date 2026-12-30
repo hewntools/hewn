@@ -176,7 +176,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
 
   /** Runaway with one operation more: its manifest entry and its code. */
   const withOp = (name: string, inputSchema: object, code: string) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
+    editJson(join(ws, "app.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
     editText(join(ws, "src", "index.ts"), (t) => t.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
   };
 
@@ -212,10 +212,10 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // A setting it declares, read before a call runs past its deadline or returns what its schema refuses: the isolate
     // says it reached (over the call's own channel), so neither is the input's. (Last: the tool now needs its setting.)
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
       withOp("waits", { type: "object" }, `async "waits@1"(_: unknown, ctx: any) { void ctx.config.SITE; await new Promise((r) => setTimeout(r, 40_000)); return {}; },`)(ws);
       withOp("titled", { type: "object" }, `"titled@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
-      editJson(join(ws, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
+      editJson(join(ws, "app.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
     });
     const reached = await h.sv.admin("modify", { capabilityId: "runaway", request: "a setting", wait: true });
     assert.equal(reached.status, "promoted", reached.log.join("\n"));

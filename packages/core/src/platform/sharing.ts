@@ -12,7 +12,7 @@ import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, typ
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
-import { isManifestPath, manifestOf, manifestPath, normaliseManifest, writtenManifest } from "../manifest-names.ts";
+import { isManifestPath, manifestOf, manifestPath, normaliseManifest, toAppNames, writtenManifest } from "../manifest-names.ts";
 import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection, MODEL_PROVIDERS, newestByName, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
@@ -574,10 +574,12 @@ export class Sharing extends Domain {
   /** A version's files as they travel: its own `source` goes (an install writes its own). */
   private async shareFiles(capabilityId: string, version: number): Promise<Files> {
     const v = await this.loadVersion(capabilityId, version);
-    const { path, manifest } = writtenManifest(v.files);
-    if (!manifest.source) return { ...v.files };
+    // A shared file holds the app names (toAppNames): Hewn before 0.5.0 can't install it, as it can't run ABI 2.9.
+    const files = toAppNames(v.files) ?? v.files;
+    const { path, manifest } = writtenManifest(files);
+    if (!manifest.source) return { ...files };
     const { source: _, ...rest } = manifest;
-    return { ...v.files, [path]: bytes(JSON.stringify(rest, null, 2) + "\n") };
+    return { ...files, [path]: bytes(JSON.stringify(rest, null, 2) + "\n") };
   }
 
   /**

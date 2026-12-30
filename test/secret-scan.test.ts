@@ -123,7 +123,7 @@ describe("the owner's stored keys", () => {
       () => t.platform.create(USER, { name: "Own Log", purpose: "runs", requirements: "runs" }),
       ((ws: string, job: { capabilityId: string }) => {
         cpSync(SEED, ws, { recursive: true });
-        const path = join(ws, "capability.json");
+        const path = join(ws, "app.json");
         writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId, name: "Own Log" }, null, 2));
       }) as never,
     );
@@ -344,7 +344,7 @@ describe("the owner's stored keys", () => {
       (async (ws: string, job: { capabilityId: string }) => {
         await opened;
         cpSync(SEED, ws, { recursive: true });
-        const path = join(ws, "capability.json");
+        const path = join(ws, "app.json");
         writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId, name: "Own Log" }, null, 2));
       }) as never,
       () => void ran++,

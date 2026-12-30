@@ -128,7 +128,7 @@ describe("Hewn's no-loss check", () => {
 
   test("a tool with no data of its own is checked on the version it replaces, filled with its sample data: an agent's check catches it too", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const checked = await t.platform.checkFiles(t.claude, { files: [...files, { path: "migrations/002_clear.sql", content: rebuild(" WHERE 0") }], capabilityId: "running-log" });
     assert.equal(checked.passed, false, checked.text);
     assert.match(checked.failures.join("\n"), /^migration 002_clear\.sql would lose data on its sample data in the version it replaces:\n {2}- `runs` would lose \d+ of its \d+ rows/m);
@@ -183,7 +183,7 @@ describe("the no-loss check, after review", () => {
   };
   /** The running log with one read more (its manifest entry and its code). */
   const withRead = (name: string, code: string) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
+    editJson(join(ws, "app.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
     editText(join(ws, "src/index.ts"), (s) => s.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
   };
   const all = (...edits: ((ws: string) => void)[]) => (ws: string) => edits.forEach((e) => e(ws));
@@ -287,7 +287,7 @@ describe("the no-loss check, after review", () => {
 
   test("a migration that doesn't apply to the old version's sample data (a client's check) says so, and isn't caught", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const checked = await t.platform.checkFiles(t.claude, { files: [...files, { path: "migrations/002_one_a_day.sql", content: "CREATE UNIQUE INDEX one_a_day ON runs (date);\n" }], capabilityId: "running-log" });
     assert.equal(checked.passed, false, checked.text);
     assert.match(checked.failures.join("\n"), /the upgrade dry run failed on its sample data in the version it replaces: .*UNIQUE/);

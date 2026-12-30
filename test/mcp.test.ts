@@ -267,7 +267,7 @@ describe("a client writes a tool over MCP: pack, check, submit", () => {
     assert.equal(zip.headers.get("content-type"), "application/zip");
     assert.ok("PLATFORM_UI.css" in readZip(new Uint8Array(await zip.arrayBuffer())));
     assert.equal((await fetch(pack.download.url)).status, 404, "once");
-    const own = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const own = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const files = own.map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1 (reworded)"') } : f));
 
     const checked = await claude.callTool({ name: "capabilities_check", arguments: { files, capabilityId: "running-log" } });

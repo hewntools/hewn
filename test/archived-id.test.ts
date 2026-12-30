@@ -35,7 +35,7 @@ test("the core: a deleted tool's name is free, its id isn't: a new one of its na
     const other = await t.platform.settle((await t.platform.installBundle(USER, (await t.platform.stageBundle(USER, bundle)).token, { name: "Second Log" })).buildId);
     assert.equal(other.capabilityId, "second-log");
     t.platform.archive(USER, "second-log");
-    t.queue(...[1, 2].map(() => (ws: string) => writeFileSync(join(ws, "capability.json"), "{ not json")));
+    t.queue(...[1, 2].map(() => (ws: string) => writeFileSync(join(ws, "app.json"), "{ not json")));
     const failed = await t.platform.settle((await t.platform.create(t.claude, { name: "Second Log", purpose: "x", requirements: "x" })).buildId);
     assert.deepEqual([failed.status, failed.capabilityId], ["failed", "second-log-2"]);
     const retried = await t.platform.settle((await t.platform.create(t.claude, { name: "Second Log", purpose: "x", requirements: "x" })).buildId);

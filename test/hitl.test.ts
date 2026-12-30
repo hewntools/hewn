@@ -618,8 +618,8 @@ describe("hitl: only the owner's own start runs it at once", () => {
     // Another version to go live while A waits, loading as the same code (a version's code covers its manifest, so a
     // real one with the same code can't be built here).
     t.queue((ws: string) => {
-      const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
-      writeFileSync(join(ws, "capability.json"), JSON.stringify({ ...m, purpose: `${m.purpose} Same code.` }));
+      const m = JSON.parse(readFileSync(join(ws, "app.json"), "utf8"));
+      writeFileSync(join(ws, "app.json"), JSON.stringify({ ...m, purpose: `${m.purpose} Same code.` }));
     });
     assert.equal((await t.platform.settle((await t.platform.modify(USER, { capabilityId: "poster", request: "same code" })).buildId)).status, "promoted");
     const same = t.platform.registry.getCapability("poster")!.activeVersion!;
@@ -1021,7 +1021,7 @@ describe("changing a hitl or a second secret", () => {
     rmSync(dir, { recursive: true, force: true });
   });
   const change = async (edit: (m: any) => void) => {
-    t.queue((ws) => editJson(join(ws, "capability.json"), edit));
+    t.queue((ws) => editJson(join(ws, "app.json"), edit));
     return t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "change" })).buildId);
   };
 

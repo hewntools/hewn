@@ -64,7 +64,7 @@ describe("workerd host (integration)", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${sv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     scripts.push((ws) => {
       cpSync(SEED, ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
     });
     const opened = parse(await client.callTool({ name: "capabilities_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
     assert.equal(opened.status, "building");
@@ -103,7 +103,7 @@ describe("workerd host (integration)", () => {
     assert.equal(lossy.status, "failed", lossy.log.join("\n"));
     assert.match(lossy.log.join("\n"), /migration 003_rebuild\.sql would lose data on a copy of the tool's data:\n {2}- `runs` would lose 1 of its 1 rows/);
 
-    const breaking = await modify("running-log", (ws) => editJson(join(ws, "capability.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
+    const breaking = await modify("running-log", (ws) => editJson(join(ws, "app.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
     assert.equal(breaking.status, "failed");
     assert.match(breaking.log.join("\n"), /newly required/);
     await invoke("running-log", "record_run", { distanceKm: 1, durationSeconds: 300 });

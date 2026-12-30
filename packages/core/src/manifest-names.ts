@@ -15,6 +15,9 @@
 // - platform/validation.ts: the old-names note (OLD_NAMES_STEP, and its part in a check's text)
 // - failure.ts: the both-files title and requires.capabilities in a failure's words
 // - cli/src/intake.ts: requires.capabilities in a shared file's reading; cli/src/cli.ts: the old-names line on install
+// - files.ts: OTHER_TOOLS.md in WORKSPACE_ONLY; code.ts: namedAsFiles; host-workerd surface/ui.ts: capabilityId beside
+//   appId in a page's api/invoke
+// - toAppNames and its callers (builds.ts: a change's workspace and a client's pack; sharing.ts: a shared file)
 import { MANIFEST_FILE, OLD_MANIFEST_FILE } from "@hewntools/spec/manifest.ts";
 import type { AppManifest } from "@hewntools/spec/manifest.ts";
 import { PlatformError } from "./errors.ts";
@@ -118,4 +121,76 @@ export function oldNamesNote(m: AppManifest, file: string): string | null {
   if (!old.length) return null;
   const listed = old.length === 1 ? old[0] : `${old.slice(0, -1).join(", ")} and ${old.at(-1)}`;
   return `it uses names from before Hewn 0.5.0, which are removed in 0.6.0: ${listed}`;
+}
+
+/**
+ * Where each key of a JSON text stands, by its path ("requires.capabilities") to the [start, end) of the key's string,
+ * and each string value's, by the path of its key: just enough of a reader to rename a key or a value where it stands.
+ */
+function jsonTokens(src: string): { keys: Map<string, [number, number]>; values: Map<string, [number, number]> } {
+  const keys = new Map<string, [number, number]>();
+  const values = new Map<string, [number, number]>();
+  // One frame per object or array open: its path, and for an object the key just read and whether a key comes next.
+  const stack: { path: string; object: boolean; key?: string; expectKey: boolean }[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < src.length && src[j] !== '"') j += src[j] === "\\" ? 2 : 1;
+      const end = j + 1;
+      const top = stack.at(-1);
+      const raw = JSON.parse(src.slice(i, end)) as string;
+      if (top?.object && top.expectKey) {
+        top.key = raw;
+        top.expectKey = false;
+        keys.set(top.path ? `${top.path}.${raw}` : raw, [i, end]);
+      } else if (top?.object && top.key !== undefined) {
+        values.set(top.path ? `${top.path}.${top.key}` : top.key, [i, end]);
+      }
+      i = end;
+      continue;
+    }
+    if (c === "{" || c === "[") {
+      const top = stack.at(-1);
+      const path = top ? (top.object ? (top.path ? `${top.path}.${top.key}` : top.key!) : `${top.path}[]`) : "";
+      stack.push({ path, object: c === "{", expectKey: c === "{" });
+    } else if (c === "}" || c === "]") stack.pop();
+    else if (c === ",") {
+      const top = stack.at(-1);
+      if (top?.object) top.expectKey = true;
+    }
+    i++;
+  }
+  return { keys, values };
+}
+
+/**
+ * An app's files moved to the names of 0.5.0: capability.json renamed to app.json, and in it `requires.capabilities`
+ * renamed to `requires.apps` and the kind "capability" to "app", each where it stands, so the file's other text, its
+ * key order and its lines don't change. Null when there's nothing to move (app.json already, or no manifest); a
+ * PlatformError when both files are there (manifestPath). Hewn moves an app over by using it: when a change's workspace
+ * opens, and when it packs or shares an app. The Official Apps were moved by it too. REMOVED IN 0.6.0, when 0.6.0's
+ * upgrade step moves what is left.
+ */
+export function toAppNames(files: Record<string, Uint8Array>): Record<string, Uint8Array> | null {
+  if (manifestPath(files) !== OLD_MANIFEST_FILE) return null;
+  let src = decoder.decode(files[OLD_MANIFEST_FILE]);
+  let m: AppManifest | undefined;
+  try {
+    m = JSON.parse(src);
+  } catch {
+    m = undefined; // Not JSON: renamed as it is, and validation says what's wrong with it.
+  }
+  if (m && typeof m === "object") {
+    const { keys, values } = jsonTokens(src);
+    // From the end, so a replacement doesn't move the others.
+    const edits: [number, number, string][] = [];
+    const req = m.requires;
+    if (req && typeof req === "object" && "capabilities" in req && !("apps" in req) && keys.has("requires.capabilities")) edits.push([...keys.get("requires.capabilities")!, '"apps"']);
+    if (m.kind === "capability" && values.has("kind")) edits.push([...values.get("kind")!, '"app"']);
+    for (const [from, to, by] of edits.sort((a, b) => b[0] - a[0])) src = src.slice(0, from) + by + src.slice(to);
+  }
+  const { [OLD_MANIFEST_FILE]: _, ...rest } = files;
+  return { ...rest, [MANIFEST_FILE]: new TextEncoder().encode(src) };
 }

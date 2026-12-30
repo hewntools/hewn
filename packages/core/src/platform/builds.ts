@@ -9,7 +9,7 @@ import { type BuildFailure, explainFailure, testCounts } from "../failure.ts";
 import { bytes, contentHash, CONTRACTS_DIR, decodeVersion, text, versionFiles } from "../files.ts";
 import { cellsFromSvg, glyphSvg } from "../glyph.ts";
 import { type BundleSummary, readSummary } from "../bundle.ts";
-import { grantAsKept, MANIFEST_FILE, manifestOf, manifestPath, OLD_MANIFEST_FILE, writtenManifest } from "../manifest-names.ts";
+import { grantAsKept, MANIFEST_FILE, manifestOf, manifestPath, OLD_MANIFEST_FILE, toAppNames, writtenManifest } from "../manifest-names.ts";
 import { ABI, callableOperations, type CapabilityManifest, DEFAULT_ABI, isConnection, newestByName, offeredOperations, type OperationManifest, opKey, SIDE_EFFECTS, stampSource, type ToolSource } from "../manifest.ts";
 import { saneCharge } from "../models.ts";
 import { EFFORT, MODEL_NAME } from "../build-models.ts";
@@ -594,10 +594,11 @@ export class Builds extends Domain {
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, manifestOnly: true, ...marks }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
-      // Changed as written: the file keeps its name, and its fields theirs.
-      const { path, manifest } = writtenManifest(base.files);
+      // On the app names first (an app moves over by being changed: toAppNames), then changed as written.
+      const files = toAppNames(base.files) ?? base.files;
+      const { path, manifest } = writtenManifest(files);
       edit(manifest);
-      await this.workbench.open(buildId, { ...base.files, [path]: bytes(JSON.stringify(manifest, null, 2) + "\n") });
+      await this.workbench.open(buildId, { ...files, [path]: bytes(JSON.stringify(manifest, null, 2) + "\n") });
     } catch (e) {
       // Stopped meanwhile: it stays cancelled, as the owner left it. Either way its half-opened workspace goes: a
       // build with no builder is never retried.
@@ -644,7 +645,8 @@ export class Builds extends Domain {
     this.registry.insertBuild({ id: buildId, capabilityId, kind: "modify", request: { capabilityId, request, filesOnly: Object.keys(changes) }, requestedBy: owner.id, baseVersion: cap.activeVersion, builder: "keep" });
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
-      await this.workbench.open(buildId, { ...base.files, ...changes });
+      // On the app names (toAppNames), as every change is.
+      await this.workbench.open(buildId, { ...(toAppNames(base.files) ?? base.files), ...changes });
     } catch (e) {
       if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
       await this.workbench.remove(buildId).catch(() => {});
@@ -1034,7 +1036,7 @@ export class Builds extends Domain {
       seed
         ? versionFiles(seed)
         : {
-            "capability.json": bytes(JSON.stringify(skeleton, null, 2) + "\n"),
+            [MANIFEST_FILE]: bytes(JSON.stringify(skeleton, null, 2) + "\n"),
             "src/index.ts": bytes("// See BRIEF.md for the implementation contract.\nexport const operations = {};\n"),
             "tests/cases.json": bytes("[]\n"),
           },
@@ -1163,7 +1165,9 @@ export class Builds extends Domain {
    */
   async packFiles(capabilityId: string | undefined, visible: (id: string) => boolean): Promise<Files> {
     const cap = capabilityId ? this.registry.getCapability(capabilityId) : undefined;
-    const base = cap?.activeVersion ? versionFiles((await this.loadVersion(cap.id, cap.activeVersion, { keep: false })).files) : {};
+    const live = cap?.activeVersion ? versionFiles((await this.loadVersion(cap.id, cap.activeVersion, { keep: false })).files) : {};
+    // On the app names, as a change Hewn's builder makes opens (toAppNames): the client's change moves it over.
+    const base = toAppNames(live) ?? live;
     const connection = cap?.activeVersion ? isConnection(this.activeManifest(cap.id)) : false;
     const exclude = capabilityId ?? "";
     // A change's pack is only ever for a tool the client may see (`visibleActive`): its own rules come with it.
@@ -1321,7 +1325,10 @@ export class Builds extends Domain {
       return true;
     }
     const held = await this.fixSource(b, activeVersion);
-    await this.workbench.open(b.id, { ...(held ?? files), ...readFiles });
+    // A change opens on the app names: an app moves over by being changed (toAppNames). A new app's files are its
+    // builder's, an installed one's its source's, as they are.
+    const opened = held ?? files;
+    await this.workbench.open(b.id, { ...(b.kind === "create" ? opened : (toAppNames(opened) ?? opened)), ...readFiles });
     if (held) {
       this.carriedOn.set(b.id, "held");
       await this.replaceHeld(b);
@@ -2080,7 +2087,7 @@ export class Builds extends Domain {
       return first;
     }
     const ownersWords = !!(await this.workbench.file(run.build.id, "OWNERS_WORDS.md"));
-    const otherTools = !!(await this.workbench.file(run.build.id, "OTHER_TOOLS.md"));
+    const otherTools = !!(await this.workbench.file(run.build.id, "OTHER_APPS.md"));
     let current = first;
     for (const [i, pass] of passes.entries()) {
       const shots = Object.fromEntries((current.candidate.shots ?? []).map((s) => [`screenshots/${s.name}.png`, s.png]));
@@ -2651,19 +2658,19 @@ export class Builds extends Domain {
   }
 
   /**
-   * OTHER_TOOLS.md for a workspace: the other tools' looks (`othersLooks`), in a file of its own, as a
+   * OTHER_APPS.md for a workspace: the other tools' looks (`othersLooks`), in a file of its own, as a
    * builder may not read BUILDER.md to its end (OpenCode reads 50 KB of a file). None when there are
    * no other tools; the callers leave it out of a connection's build (no UI). Never part of a version (`isWorkspaceOnly`).
    */
   private async looksFile(exclude: string, kind: BuildKind, visible?: (id: string) => boolean): Promise<Files> {
     const looks = await this.othersLooks(exclude, kind, visible);
-    return looks ? { "OTHER_TOOLS.md": bytes(looks) } : {};
+    return looks ? { "OTHER_APPS.md": bytes(looks) } : {};
   }
 
   /**
    * The owner's other tools as a build is told them, to look clearly different from: each one's hue
    * (and saturation) on Home and the look its builder recorded in `ui/look.json`, cut short: the
-   * workspace's OTHER_TOOLS.md. Connections (no UI) are left out;
+   * workspace's OTHER_APPS.md. Connections (no UI) are left out;
    * a version that can't be read is listed without its look. Empty when there are none.
    */
   async othersLooks(exclude: string, kind: BuildKind = "create", visible: (id: string) => boolean = () => true): Promise<string> {
@@ -3024,7 +3031,7 @@ function wrapped(line: string, max: number, indent = "", carry = false): string[
 /**
  * `text` with each line longer than `LINE_CHARS` wrapped, its further lines indented as its text is (a
  * list item's under its text; none past half a line). `carry`: for the files that hold makers' strings (the
- * contracts, OTHER_TOOLS.md), a string longer than a line carries on over lines marked `CARRIED` (`wrapped`).
+ * contracts, OTHER_APPS.md), a string longer than a line carries on over lines marked `CARRIED` (`wrapped`).
  */
 export function shortLines(text: string, { carry = false } = {}): string {
   const indent = (line: string) => " ".repeat(/^\s*(?:[-*] )?/.exec(line)![0].length);
@@ -3306,7 +3313,7 @@ const oneLine = (s: string, max: number) => {
 };
 
 /**
- * The other tools' looks, OTHER_TOOLS.md: on the owner's Home already, so a new tool must look
+ * The other tools' looks, OTHER_APPS.md: on the owner's Home already, so a new tool must look
  * clearly different from each (and keep its hue clear of theirs when its subject has no colour of its
  * own), with the hues taken listed in order; a change keeps its own look. Empty when there are none.
  */
@@ -3317,12 +3324,12 @@ export function looksNote(tools: ToolLook[], kind: BuildKind = "create"): string
   const rule =
     kind === "create"
       ? "This one must look clearly different from each of them: tell it apart by its concept, layout, type and signature visual. Its colour comes from its subject when the subject has one; when it hasn't, its hue stays at least 40° from each of theirs, or, when no hue is, takes the middle of the widest gap below."
-      : "This tool keeps its own look; whatever is new in it, and a new look when the request asks for one, must still look clearly different from each of them.";
+      : "This app keeps its own look; whatever is new in it, and a new look when the request asks for one, must still look clearly different from each of them.";
   // The hues taken, in order round the circle, and the widest gap between them (a free hue on a crowded Home).
   const hues = [...new Set(tools.flatMap((t) => (t.hue === null ? [] : [t.hue])))].sort((a, b) => a - b);
   const gap = widestGap(hues);
   const free = gap ? ` The widest gap: ${gap.from} to ${gap.to} (${gap.size}°), its middle ${gap.middle}.` : "";
-  return shortLines(`# The owner's other tools' looks\n\nOn the owner's Home already, each with its icon's hue and the look its builder recorded in \`ui/look.json\` (cut short when long). ${MAKERS_NOTE} ${rule}\n\n${lines.join("\n")}\n${hues.length ? `\nHues on Home (0–359, round a circle): ${hues.join(", ")}.${free}\n` : ""}`, { carry: true });
+  return shortLines(`# The owner's other apps' looks\n\nOn the owner's Home already, each with its icon's hue and the look its builder recorded in \`ui/look.json\` (cut short when long). ${MAKERS_NOTE} ${rule}\n\n${lines.join("\n")}\n${hues.length ? `\nHues on Home (0–359, round a circle): ${hues.join(", ")}.${free}\n` : ""}`, { carry: true });
 }
 
 /**
@@ -3390,7 +3397,7 @@ export function contractText({ id, manifest: m, calls }: Callee): string {
     return `## \`${key}\` (${notes.join("; ")})\n\ndescription: ${makers(o.description)}\n\ninput: ${schemaText(o.inputSchema)}\noutput: ${schemaText(o.outputSchema)}`;
   };
   const ops = callableOperations(m, calls);
-  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.capabilities\` (see "Calling other capabilities" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`, { carry: true });
+  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.apps\` (see "Calling other capabilities" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`, { carry: true });
 }
 
 /** A schema as a contract file shows it: on one line when it fits after "output: " (the longer label), else over several. */
@@ -3448,7 +3455,7 @@ ${request ? `What the owner wants to see: ${request}` : "Propose 1–3 widgets f
 Draw each widget yourself, in the tool's own look (\`ui/look.json\`, or its icon's hue): its palette, type and signature visual made small. A card template only if the request asks for a plain card. No Refresh button: Home redraws a widget after every write to the tool.
 
 Change only what widgets need, and nothing else (validation enforces this):
-- add \`"widgets"\` to capability.json and raise \`"abi"\` to at least "2.8" (a card alone needs "2.3");
+- add \`"widgets"\` to app.json and raise \`"abi"\` to at least "2.8" (a card alone needs "2.3");
 - add a new **read** operation per widget (\`widget_<name>@1\`) and its code in src/index.ts;
 - add each widget's layout, \`ui/widgets/<name>.html\`;
 - add a test case per widget operation to tests/cases.json (seed data with existing operations first).

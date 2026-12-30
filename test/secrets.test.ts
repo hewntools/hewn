@@ -830,7 +830,7 @@ describe("secrets and grants", () => {
 
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "secret-echo", request: "call an API" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["api.example.com"])),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.hosts = ["api.example.com"])),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
 

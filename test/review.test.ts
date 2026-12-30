@@ -16,7 +16,7 @@ const code = (c: string) => (e: unknown) => e instanceof PlatformError && e.code
 
 /** A change that adds `dump_runs@1` (every row: what an agent with modify could ask for). */
 function addDump(ws: string) {
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     const list = m.operations.find((o: any) => o.name === "list_runs");
     m.operations.push({ ...structuredClone(list), name: "dump_runs", description: "Every run" });
   });
@@ -24,7 +24,7 @@ function addDump(ws: string) {
   editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "dump", operation: "dump_runs", input: {}, expect: { runs: "$any" } }));
 }
 /** A change that adds nothing: a clearer description. */
-const reword = (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
+const reword = (ws: string) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
 
 describe("agents' changes wait for the owner's review", () => {
   let t: ReturnType<typeof setup>;
@@ -78,7 +78,7 @@ describe("agents' changes wait for the owner's review", () => {
     warnWith(KEYISH);
     // A client's check passes with it, and says it.
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const checked = await t.platform.checkFiles(t.claude, { files, capabilityId: "running-log" });
     assert.equal(checked.passed, true, checked.text);
     assert.deepEqual(checked.warnings, [KEYISH]);
@@ -120,7 +120,7 @@ describe("agents' changes wait for the owner's review", () => {
     // Its first attempt breaks the tests (it fails).
     let brief = "";
     t.queue((ws) => {
-      assert.ok(readFileSync(join(ws, "capability.json"), "utf8").includes("dump_runs"), "the held change's files, not the live version's");
+      assert.ok(readFileSync(join(ws, "app.json"), "utf8").includes("dump_runs"), "the held change's files, not the live version's");
       brief = readFileSync(join(ws, "BUILDER.md"), "utf8");
       breakTests(ws);
     });
@@ -136,7 +136,7 @@ describe("agents' changes wait for the owner's review", () => {
     // Its workspace gone (swept after a day, or a host's builder): the retry opens on the held candidate again.
     await t.platform.workbench.remove(fixing.buildId);
     t.queue((ws) => {
-      assert.ok(readFileSync(join(ws, "capability.json"), "utf8").includes("dump_runs"), "the held change's files again");
+      assert.ok(readFileSync(join(ws, "app.json"), "utf8").includes("dump_runs"), "the held change's files again");
       appendFileSync(join(ws, "src", "index.ts"), "// Fixed.\n");
     });
     const again = await t.platform.settle((await t.platform.retryBuild(WEB_USER, fixing.buildId, { fix: true })).buildId);
@@ -178,7 +178,7 @@ describe("agents' changes wait for the owner's review", () => {
     // An agent's new tool: a copy of Running Log under another id, held for the owner.
     t.queue((ws) => {
       cpSync(join(FIXTURES, "running-log"), ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "run-diary"), (m.name = "Run Diary")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "run-diary"), (m.name = "Run Diary")));
     });
     const held = await t.platform.settle((await t.platform.create(t.claude, { name: "Run Diary", purpose: "Runs", requirements: "Log runs" })).buildId);
     assert.equal(held.status, "review", held.log.join("\n"));
@@ -208,7 +208,7 @@ describe("agents' changes wait for the owner's review", () => {
     warnWith(KEYISH);
     t.queue((ws) => {
       cpSync(join(FIXTURES, "running-log"), ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "run-diary"), (m.name = "Run Diary")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "run-diary"), (m.name = "Run Diary")));
     });
     const held = await t.platform.settle((await t.platform.create(t.claude, { name: "Run Diary", purpose: "Runs", requirements: "Log runs" })).buildId);
     assert.equal(held.status, "review", held.log.join("\n"));
@@ -346,7 +346,7 @@ describe("grants follow the active version", () => {
     const narrow = await t.build(
       () => t.platform.modify(WEB_USER, { capabilityId: "run-feeder", request: "list only" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => (m.requires.capabilities[0].operations = ["list_runs@1"]));
+        editJson(join(ws, "app.json"), (m) => (m.requires.capabilities[0].operations = ["list_runs@1"]));
         writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { async "feed@1"(_: unknown, ctx: any) { await ctx.call("running-log", "list_runs@1", {}); return { added: 0 }; } };\n');
         writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "lists", operation: "feed", input: { runs: [] }, calls: { "running-log/list_runs@1": { runs: [] } }, expect: { added: 0 } }]));
       },

@@ -293,7 +293,7 @@ describe("review fixes", () => {
     const r = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "site-connection", request: "x" }),
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.kind = "capability";
         delete m.requires.secrets;

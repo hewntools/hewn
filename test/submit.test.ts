@@ -51,7 +51,7 @@ describe("the pack: what a client builds from", () => {
   test("for a new tool: the other tools' contracts and looks and the design system, never the request or the owner's words; contracts in full only in its download", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "create" });
     const paths = allPaths(pack);
-    assert.deepEqual(pack.files.slice(0, 2).map((f) => f.path), ["CONTRACTS.md", "OTHER_TOOLS.md"], "read first");
+    assert.deepEqual(pack.files.slice(0, 2).map((f) => f.path), ["CONTRACTS.md", "OTHER_APPS.md"], "read first");
     assert.ok(paths.includes("PLATFORM_UI.css"), paths.join(", "));
     assert.ok(!paths.some((p) => p.startsWith(".hewn-contracts/")), "a tool's full contract: capabilities_get");
     for (const p of ["BUILDER.md", "OWNERS_WORDS.md", "BRIEF.md", "AGENTS.md", "capability.json"]) assert.ok(!paths.includes(p), p);
@@ -78,19 +78,19 @@ describe("the pack: what a client builds from", () => {
     t.platform.setInstructions(USER, undefined, ["Swedish copy"]);
     t.platform.setInstructions(USER, "running-log", ["One screen only"]);
     const create = await t.platform.pack(t.claude, { kind: "create" });
-    assert.equal(create.files[0].path, "owner-instructions/every-tool.md");
+    assert.equal(create.files[0].path, "owner-instructions/every-app.md");
     assert.match(create.files[0].content, /- Swedish copy\n$/);
-    assert.ok(!allPaths(create).includes("owner-instructions/this-tool.md"), "a new tool has no rules of its own");
+    assert.ok(!allPaths(create).includes("owner-instructions/this-app.md"), "a new tool has no rules of its own");
     const change = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    assert.deepEqual(change.files.slice(0, 2).map((f) => f.path), ["owner-instructions/every-tool.md", "owner-instructions/this-tool.md"]);
+    assert.deepEqual(change.files.slice(0, 2).map((f) => f.path), ["owner-instructions/every-app.md", "owner-instructions/this-app.md"]);
     assert.match(change.files[1].content, /- One screen only\n$/);
     const zip = readZip((await download(change))!);
-    assert.ok("owner-instructions/every-tool.md" in zip && "owner-instructions/this-tool.md" in zip);
+    assert.ok("owner-instructions/every-app.md" in zip && "owner-instructions/this-app.md" in zip);
     // A tool's own rules travel only in its own change's pack (one a client may see: another's is not_found).
     const other = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "ui-counter" });
-    assert.ok(allPaths(other).includes("owner-instructions/every-tool.md"));
-    assert.ok(!allPaths(other).includes("owner-instructions/this-tool.md"), "ui-counter has no rules of its own, and running-log's stay with it");
-    const files = entriesOf(SEED).concat({ path: "owner-instructions/every-tool.md", content: "x" });
+    assert.ok(allPaths(other).includes("owner-instructions/every-app.md"));
+    assert.ok(!allPaths(other).includes("owner-instructions/this-app.md"), "ui-counter has no rules of its own, and running-log's stay with it");
+    const files = entriesOf(SEED).concat({ path: "owner-instructions/every-app.md", content: "x" });
     await assert.rejects(t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "x", baseVersion: 1 }), code("invalid_request", /owner-instructions\/every-tool\.md: Hewn writes these for builders/));
   });
 
@@ -124,7 +124,7 @@ describe("the pack: what a client builds from", () => {
     const agent = t.platform.agentStore.get(limited)!;
     const pack = await t.platform.pack(agent, { kind: "create" });
     assert.ok(!allPaths(pack).some((p) => p.includes("ui-counter")));
-    for (const f of pack.files.filter((x) => x.path === "CONTRACTS.md" || x.path === "OTHER_TOOLS.md")) assert.doesNotMatch(f.content, /ui-counter|UI Counter/, f.path);
+    for (const f of pack.files.filter((x) => x.path === "CONTRACTS.md" || x.path === "OTHER_APPS.md")) assert.doesNotMatch(f.content, /ui-counter|UI Counter/, f.path);
     const zip = readZip((await download(pack))!);
     assert.ok(".hewn-contracts/running-log.md" in zip);
     assert.ok(!Object.keys(zip).some((p) => p.includes("ui-counter")), Object.keys(zip).join(", "));
@@ -268,7 +268,7 @@ describe("submit: the same gate as any build", () => {
   });
 
   test("a held new tool keeps its id from a retry of an older create too", async () => {
-    t.queue(...[1, 2, 3].map(() => (ws: string) => writeFileSync(join(ws, "capability.json"), "{ not json")));
+    t.queue(...[1, 2, 3].map(() => (ws: string) => writeFileSync(join(ws, "app.json"), "{ not json")));
     const failed = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "p", requirements: "r" })).buildId);
     assert.equal(failed.status, "failed");
     const held = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: counter(), request: "A counter" })).buildId);
@@ -324,7 +324,7 @@ describe("submit: the same gate as any build", () => {
     const files = reworded(entriesOf(SEED));
     t.queue(async (ws) => {
       await new Promise((r) => setTimeout(r, 300));
-      const p = join(ws, "capability.json");
+      const p = join(ws, "app.json");
       writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), purpose: "Changed by the owner meanwhile." }));
     });
     const other = await t.platform.modify(WEB_USER, { capabilityId: "running-log", request: "anything" });
@@ -377,7 +377,7 @@ describe("Checking required: an agent's changes wait for the owner (Auto Mode: f
 
   test("a change by the platform's builder that adds nothing waits too, and says why", async () => {
     t.queue((ws) => {
-      const p = join(ws, "capability.json");
+      const p = join(ws, "app.json");
       const m = JSON.parse(readFileSync(p, "utf8"));
       m.purpose += " (reworded)";
       writeFileSync(p, JSON.stringify(m));

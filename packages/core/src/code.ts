@@ -3,7 +3,18 @@
 // file's status and lines +n −n, and one file's text with its git-style hunks. Pure: any files.
 import { diffLines, diffStats, type Hunk, splitLines, toHunks } from "./diff.ts";
 import { PlatformError } from "./errors.ts";
+import { MANIFEST_FILE, OLD_MANIFEST_FILE, toAppNames } from "./manifest-names.ts";
 import type { Files } from "./ports.ts";
+
+/**
+ * The base as the files are named: a change that moved the app to the app names (toAppNames) is shown against its base
+ * moved over the same way, so the person sees their change in app.json, not a new file beside a removed one. REMOVED IN
+ * 0.6.0 (manifest-names.ts).
+ */
+function namedAsFiles(files: Files, base: Files | null): Files | null {
+  if (!base || !Object.hasOwn(files, MANIFEST_FILE) || Object.hasOwn(files, OLD_MANIFEST_FILE) || !Object.hasOwn(base, OLD_MANIFEST_FILE) || Object.hasOwn(base, MANIFEST_FILE)) return base;
+  return toAppNames(base) ?? base;
+}
 
 export interface CodeFile {
   path: string;
@@ -47,7 +58,8 @@ const statusOf = (now: Uint8Array | undefined, before: Uint8Array | undefined, b
   !base ? "same" : !before ? "added" : !now ? "removed" : same(now, before) ? "same" : "changed";
 
 /** Every file (and every file the base had that's gone), sorted with the changed ones first. */
-export function codeFiles(files: Files, base: Files | null): CodeFile[] {
+export function codeFiles(files: Files, asBuilt: Files | null): CodeFile[] {
+  const base = namedAsFiles(files, asBuilt);
   const paths = [...new Set([...Object.keys(files), ...Object.keys(base ?? {})])].sort();
   const out = paths.map((path): CodeFile => {
     const now = fileAt(files, path);
@@ -62,7 +74,8 @@ export function codeFiles(files: Files, base: Files | null): CodeFile[] {
 }
 
 /** One file's text and its hunks against the base. */
-export function codeText(path: string, files: Files, base: Files | null): CodeText {
+export function codeText(path: string, files: Files, asBuilt: Files | null): CodeText {
+  const base = namedAsFiles(files, asBuilt);
   const now = fileAt(files, path);
   const before = fileAt(base, path);
   if (!now && !before) throw new PlatformError("not_found", `no file ${path}`);

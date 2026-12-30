@@ -447,7 +447,7 @@ describe("widgets: running", () => {
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "widget-counter", request: "drop the widget" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => delete m.widgets),
+      (ws) => editJson(join(ws, "app.json"), (m) => delete m.widgets),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(t.platform.activeManifest("widget-counter").widgets, undefined);
@@ -807,7 +807,7 @@ describe("widgets in agent chats (MCP Apps)", () => {
 
 /** What a builder does in a widgets build of ui-counter: one widget, its read operation, a test. */
 const addCountWidget = (ws: string) => {
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     m.abi = "2.3";
     m.operations.push({ name: "widget_count", description: "Count widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
     m.widgets = [{ name: "count", version: 1, title: "Count", operation: "widget_count@1", sizes: ["small"], open: "ui" }];
@@ -853,14 +853,14 @@ describe("widgets builds (kind widgets)", () => {
 
   test("anything beyond widgets fails the build and leaves the capability as it was", async () => {
     const cases: [string, (ws: string) => void, RegExp][] = [
-      ["an existing operation", (ws) => editJson(join(ws, "capability.json"), (m) => (m.operations[0].description = "Add one more")), /increment@1 changed/],
-      ["requires", (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires = { hosts: ["example.com"] })), /"requires" changed/],
+      ["an existing operation", (ws) => editJson(join(ws, "app.json"), (m) => (m.operations[0].description = "Add one more")), /increment@1 changed/],
+      ["requires", (ws) => editJson(join(ws, "app.json"), (m) => (m.requires = { hosts: ["example.com"] })), /"requires" changed/],
       ["a migration", (ws) => writeFileSync(join(ws, "migrations/002_more.sql"), "CREATE TABLE more (id INTEGER);"), /migrations\/002_more.sql added/],
       ["the UI", (ws) => editText(join(ws, "ui/index.html"), (s) => s + "<!-- -->"), /ui\/index.html changed/],
       [
         "a new write operation",
         (ws) => {
-          editJson(join(ws, "capability.json"), (m) => m.operations.push({ name: "reset", description: "r", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
+          editJson(join(ws, "app.json"), (m) => m.operations.push({ name: "reset", description: "r", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
           editText(join(ws, "src/index.ts"), (s) => s.replace(/};\s*$/, `  "reset@1": () => ({}),\n};\n`));
         },
         /reset@1 is new and write/,

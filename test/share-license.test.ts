@@ -172,7 +172,7 @@ describe("a license on a shared tool", () => {
     await other.platform.settle((await other.platform.installBundle(USER, p.token, { name: "Running Log", sample: true })).buildId);
     const b = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "a change of mine" }),
-      (ws) => (editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)), edit?.(ws)),
+      (ws) => (editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)), edit?.(ws)),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(other.platform.versionLabels("running-log")!.get(2)!.forked, true);

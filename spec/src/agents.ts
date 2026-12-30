@@ -74,10 +74,10 @@ const operationVersion: JSONSchema = { type: "integer", description: "The operat
 const files: JSONSchema = {
   type: "array",
   maxItems: 1000,
-  description: "The app's own files, at most 5 MB in all; the request itself may be at most 8 MB, and base64 makes a file about a third bigger as it travels, so send text as UTF-8. Not the pack's CONTRACTS.md, .hewn-contracts/, OTHER_TOOLS.md, PLATFORM_UI.css or owner-instructions/, no screenshots/, no dotfiles, CLAUDE.md or AGENTS.md (refused, naming the rule).",
+  description: "The app's own files, at most 5 MB in all; the request itself may be at most 8 MB, and base64 makes a file about a third bigger as it travels, so send text as UTF-8. Not the pack's CONTRACTS.md, .hewn-contracts/, OTHER_APPS.md, PLATFORM_UI.css or owner-instructions/, no screenshots/, no dotfiles, CLAUDE.md or AGENTS.md (refused, naming the rule).",
   items: obj(
     {
-      path: str("Relative to the app's folder: capability.json, src/index.ts, tests/cases.json, ui/index.html …"),
+      path: str("Relative to the app's folder: app.json, src/index.ts, tests/cases.json, ui/index.html …"),
       content: str("The file's content: UTF-8 text, or base64 with encoding \"base64\""),
       encoding: { type: "string", enum: ["utf-8", "base64"], description: "\"utf-8\" (the default), or \"base64\" for a file that isn't text (an image, a font)" },
     },

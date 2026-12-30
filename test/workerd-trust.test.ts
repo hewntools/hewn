@@ -79,7 +79,7 @@ describe("trust on the workerd host", () => {
   test("rollback keeps data; refused when newer migrations aren't safe for older code", async () => {
     await h.invoke("running-log", "record_run", { distanceKm: 5, durationSeconds: 1500 });
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       writeFileSync(join(ws, "migrations", "002_shoe.sql"), "ALTER TABLE runs ADD COLUMN shoe TEXT;");
     });
     assert.equal((await h.sv.admin("modify", { capabilityId: "running-log", request: "v2", wait: true })).status, "promoted");

@@ -79,7 +79,7 @@ export interface ClientCheck {
 /** Each refused path with the rule it breaks, so a client learns the rule. */
 const RULES = {
   config: "Hewn never keeps a builder's own configuration in a tool (dotfiles and dot-folders, CLAUDE.md, AGENTS.md, opencode.json)",
-  workspace: "Hewn writes these for builders and never keeps them in a tool (BUILDER.md, BRIEF.md, CONTRACTS.md, OTHER_TOOLS.md, PLATFORM_UI.css, OWNERS_WORDS.md, attachments/, screenshots/, owner-instructions/)",
+  workspace: "Hewn writes these for builders and never keeps them in a tool (BUILDER.md, BRIEF.md, CONTRACTS.md, OTHER_APPS.md, PLATFORM_UI.css, OWNERS_WORDS.md, attachments/, screenshots/, owner-instructions/)",
   artefact: "build output is never part of a tool (node_modules, .venv, __pycache__, .DS_Store, .pytest_cache)",
 } as const;
 
@@ -91,7 +91,7 @@ const RULES = {
  */
 export function candidateFiles(files: Files): Files {
   const paths = Object.keys(files);
-  if (!paths.length) throw new PlatformError("invalid_request", "no files: send the tool's files (capability.json, src/index.ts, tests/cases.json …)");
+  if (!paths.length) throw new PlatformError("invalid_request", "no files: send the app's files (app.json, src/index.ts, tests/cases.json …)");
   if (paths.length > MAX_BUNDLE_FILES) throw new PlatformError("invalid_request", `${paths.length} files; a tool may have at most ${MAX_BUNDLE_FILES.toLocaleString("en")}`);
   const bad: string[] = [];
   const refused: { path: string; rule: string }[] = [];
@@ -175,7 +175,7 @@ export class Submissions extends Domain {
    * What Hewn's builder finds in its workspace before it writes, for a client that writes the tool
    * itself: the owner's instructions for building (`owner-instructions/`: every tool's, and for a
    * change the tool's own), the other tools' contracts (`CONTRACTS.md`, `.hewn-contracts/<id>.md`), their looks
-   * (`OTHER_TOOLS.md`), the design system (`PLATFORM_UI.css`), and for a change the tool's files and
+   * (`OTHER_APPS.md`), the design system (`PLATFORM_UI.css`), and for a change the tool's files and
    * its schedules. Never the brief's request or the owner's words: the client has its own. Only the
    * tools the client may see.
    */
@@ -332,7 +332,7 @@ export class Submissions extends Domain {
 
 /** A pack's files as a client reads them first: the owner's instructions, the other tools' contracts and looks, the tool's own files (smallest first), then the design system. */
 function packOrder(files: Files): string[] {
-  const rank = (p: string) => (p.startsWith(`${OWNER_INSTRUCTIONS_DIR}/`) ? -1 : p === "CONTRACTS.md" ? 0 : p === "OTHER_TOOLS.md" ? 1 : p === "PLATFORM_UI.css" ? 3 : 2);
+  const rank = (p: string) => (p.startsWith(`${OWNER_INSTRUCTIONS_DIR}/`) ? -1 : p === "CONTRACTS.md" ? 0 : p === "OTHER_APPS.md" ? 1 : p === "PLATFORM_UI.css" ? 3 : 2);
   return Object.keys(files).sort((a, b) => rank(a) - rank(b) || files[a].length - files[b].length || a.localeCompare(b));
 }
 

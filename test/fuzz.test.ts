@@ -335,7 +335,7 @@ describe("the schema fuzz in validation", () => {
   const op = (name: string, sideEffect: string, inputSchema: object, outputSchema: object = { type: "object" }) => ({ name, description: name, version: 1, sideEffect, inputSchema, outputSchema });
   /** The running log with one operation more (its manifest entry and its code), and maybe a migration. */
   const withOp = (entry: object, code: string, migration?: [string, string]) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push(entry));
+    editJson(join(ws, "app.json"), (m) => m.operations.push(entry));
     editText(join(ws, "src/index.ts"), (s) => s.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
     if (migration) writeFileSync(join(ws, "migrations", migration[0]), migration[1]);
   };
@@ -377,7 +377,7 @@ describe("the schema fuzz in validation", () => {
       withOp(op("find_run", "read", { type: "object", properties: { id: { type: "string" } } }), `"find_run@1"() { throw new Error("no such run"); },`)(ws);
       withOp(op("site", "read", { type: "object" }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE.trim() }; },`)(ws);
       // A setting it declares (one it doesn't is always empty, live too: crashing on it is a real crash).
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
     });
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged/.test(l)), b.log.join("\n"));
@@ -386,7 +386,7 @@ describe("the schema fuzz in validation", () => {
 
   test("an agent's check runs it too", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const edited = files.map((f) => {
       if (f.path === "capability.json") {
         const m = JSON.parse(f.content);
@@ -416,7 +416,7 @@ describe("the schema fuzz in validation", () => {
   });
   test("settings it declares, read directly, spread, by entries or cloned, count as reached; an output refused after that isn't judged; a tool's own test can clone them", async () => {
     const b = await change((ws) => {
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
       withOp(op("site", "read", { type: "object" }, { type: "object", required: ["title"], properties: { title: { type: "string" } } }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
       withOp(op("spread", "read", { type: "object" }), `"spread@1"(_: unknown, ctx: any) { const all = { ...ctx.config }; return { title: all.SITE.trim() }; },`)(ws);
       withOp(op("listed", "read", { type: "object" }), `"listed@1"(_: unknown, ctx: any) { const [[, site]] = Object.entries(ctx.config) as [string, string][]; return { n: site.length }; },`)(ws);

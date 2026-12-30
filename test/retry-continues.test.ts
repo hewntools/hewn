@@ -127,7 +127,7 @@ describe("a retry carries on from the failed build's workspace", () => {
 
   test("a new tool: Retry carries on from the failed create's workspace", async () => {
     const draft = (ws: string) => {
-      editJson(join(ws, "capability.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
+      editJson(join(ws, "app.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
       writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { "ping@1": () => ({ pong: true }) };\n');
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "ping", operation: "ping", input: {}, expect: { pong: false } }]));
     };
@@ -195,7 +195,7 @@ describe("a retry carries on from the failed build's workspace", () => {
 
   test("a new tool's Ask builder to fix, sent from the New page: carries on from the failed create, keeping its name", async () => {
     const draft = (ws: string) => {
-      editJson(join(ws, "capability.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
+      editJson(join(ws, "app.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
       writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { "ping@1": () => ({ pong: true }) };\n');
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "ping", operation: "ping", input: {}, expect: { pong: false } }]));
     };

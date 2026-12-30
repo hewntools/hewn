@@ -8,7 +8,7 @@ license: Apache-2.0
 
 Hewn holds the user's apps: durable capabilities with their own state, typed operations and an optional screen. You can write one yourself and hand it to Hewn, which validates it exactly as it validates its own builder's work (the contracts, the tests, the migrations on a copy of the owner's data, the screen) and decides what goes live. You never promote anything.
 
-1. **Fetch the pack:** `capabilities_pack` with `kind: "create"`, or `kind: "modify"` and the app's `capabilityId`. The pack is what Hewn's builder finds in its workspace besides the request: the owner's instructions (`owner-instructions/`, if they have any), the owner's other apps' contracts (`CONTRACTS.md`, and `.hewn-contracts/<id>.md` with each one in full), their looks (`OTHER_TOOLS.md`) and the design system (`PLATFORM_UI.css`); for a change, the app's current files too. With a shell, download the pack (`download.url`) and unzip it into your workspace, the folder you write the app in: `curl -fsSL -o pack.zip '<download.url>'`, then unzip it there. The link works once, for 10 minutes: fetch it once, yourself; if it answers 404, call `capabilities_pack` again for a new one. Without a shell, page the pack: `files` is a page, `more` lists the rest, and `capabilities_pack` with `paths` fetches them a page at a time. Read its reference files there and write only the app's own files into your workspace. A paged pack leaves out `.hewn-contracts/`: `capabilities_get` has an app's contract. A change's pack also has `schedules`, the owner's schedules on the app, each `{ operation, cadence, status }` with `operation` as `name@version`: a schedule runs exactly that operation version, so keep each one in `capability.json`, whatever its `status` (Hewn's checks fail a version without one). For a contract the pack didn't carry, `capabilities_get`.
+1. **Fetch the pack:** `capabilities_pack` with `kind: "create"`, or `kind: "modify"` and the app's `capabilityId`. The pack is what Hewn's builder finds in its workspace besides the request: the owner's instructions (`owner-instructions/`, if they have any), the owner's other apps' contracts (`CONTRACTS.md`, and `.hewn-contracts/<id>.md` with each one in full), their looks (`OTHER_APPS.md`) and the design system (`PLATFORM_UI.css`); for a change, the app's current files too. With a shell, download the pack (`download.url`) and unzip it into your workspace, the folder you write the app in: `curl -fsSL -o pack.zip '<download.url>'`, then unzip it there. The link works once, for 10 minutes: fetch it once, yourself; if it answers 404, call `capabilities_pack` again for a new one. Without a shell, page the pack: `files` is a page, `more` lists the rest, and `capabilities_pack` with `paths` fetches them a page at a time. Read its reference files there and write only the app's own files into your workspace. A paged pack leaves out `.hewn-contracts/`: `capabilities_get` has an app's contract. A change's pack also has `schedules`, the owner's schedules on the app, each `{ operation, cadence, status }` with `operation` as `name@version`: a schedule runs exactly that operation version, so keep each one in `capability.json`, whatever its `status` (Hewn's checks fail a version without one). For a contract the pack didn't carry, `capabilities_get`.
 2. **Write the app** by the contract below. What to build comes from the person you're talking to.
 3. **Check it** with `capabilities_check` while you work, until it passes (the end of this file says how).
 4. **Submit it** with `capabilities_submit`: the app's own files only, a `request` saying what it is or what the change does, and for a change `capabilityId` and the pack's `baseVersion`. Not the pack's files, `screenshots/`, dotfiles or a builder's instructions (`CLAUDE.md` and the like): Hewn refuses them, naming the rule. At most 5 MB of files, in a request of at most 8 MB: send text files as UTF-8, since base64 makes a file about a third bigger. Follow the build with `builds_wait`. Once it passes, a new app or a change goes live or waits for the owner's approval (status `review`) by the mode the owner chose for you: on Checking required it waits; in Auto Mode it goes live once the automated checks pass, unless it asks for new access or a new setting, or the app has a HITL operation or can use one of another app (a change that first gives it one may wait for a review of all of it). Tell them either way. What a new app needs from the owner, a host or a key, they approve in Hewn too.
@@ -20,12 +20,12 @@ Write a **candidate** in your workspace; Hewn owns validation and promotion. Pas
 
 When the app is complete, check it with `capabilities_check` until it passes, then submit it with `capabilities_submit` (above). Hewn validates it again; if that fails, the build says why: fix it and submit again.
 
-**The owner's instructions:** when the pack has `owner-instructions/` (`every-tool.md`, the owner's rules for every app; `this-tool.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
+**The owner's instructions:** when the pack has `owner-instructions/` (`every-app.md`, the owner's rules for every app; `this-app.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
 
 Workspace layout:
 
 ```
-capability.json      public manifest (id, name, purpose, abi, hue, tags, operations)
+app.json             public manifest (id, name, purpose, abi, hue, tags, operations)
 src/index.ts         implementation (TypeScript; the entry point the platform bundles)
 package.json         optional: npm dependencies (the platform installs and bundles them)
 migrations/NNN_*.sql state schema (SQLite), append-only
@@ -38,11 +38,13 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 ### Runtime
 
-Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
+Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of app.json.
 
 Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls.
 
-### capability.json
+### app.json
+
+The manifest is `app.json`, and the apps it calls are in `requires.apps`. Write those names: `capability.json` and `requires.capabilities`, their names before Hewn 0.5.0, are read until 0.6.0 only, and a workspace with both files fails.
 
 Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements 2.9. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
@@ -53,19 +55,19 @@ Keep `id` equal to the app's id: for a change, the `capabilityId` you packed; fo
 - `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
 - `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner (posting, messaging, deleting). It runs at once only when the owner starts it (Run, its page: ask first there), else waits for the owner each time, and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?}`, `{name}` an input, `{kid|a kid}` if an id.
 
-Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
+Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_APPS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_APPS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
 The hue is the app's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so an app that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep an app at least 20° from it.
 
-Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
+Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.apps`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
 
-Read `capability.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
+Read `app.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
 
 ### Icon
 
-**New apps:** after reading this brief and the pack's `OTHER_TOOLS.md`, make `ui/icon.svg` and `"hue"` part of the app from the start: the owner's review card and Home show them. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
+**New apps:** after reading this brief and the pack's `OTHER_APPS.md`, make `ui/icon.svg` and `"hue"` part of the app from the start: the owner's review card and Home show them. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
 
 Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 
@@ -145,7 +147,7 @@ Use another capability's public operations instead of duplicating its data (reco
 
 1. Declare every call, pinned to a contract version:
    ```json
-   "requires": { "capabilities": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
+   "requires": { "apps": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
    ```
 2. Call through the platform: `const out = await ctx.call("running-log", "list_runs@1", { from: "2026-10-01" });`
 
@@ -339,7 +341,7 @@ The owner judges the app by this page: a correct backend behind a bland form is 
 
 #### Design it before you write it
 
-For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
+For a **new UI or requested redesign**, read `OTHER_APPS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
 
 1. **Moment:** who opens it, when, and what they need within five seconds. Put that answer first and largest; keep the main action beside what it acts on, with minimal typing. Say what the first phone screen (390 px) shows: the answer, the action, the visual.
 2. **Three directions:** explore different concepts, layouts, type and signature visuals from the subject's world (race bib, recipe cards, workshop manual). Pick the strongest for the owner's task and say why; distinguish it from their other apps by more than colour.

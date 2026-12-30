@@ -185,7 +185,7 @@ export class Invocation extends Domain {
     let held: PlatformError | undefined;
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
       const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
-      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
+      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.apps`);
       // A tool it works with but doesn't need (optional, ABI 2.9): the call fails naming it, and the calling code can
       // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
       // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.

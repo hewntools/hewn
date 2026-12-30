@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -92,7 +92,8 @@ export async function settled(platform: Platform, buildId: string): Promise<Buil
 
 /** Install a capability from a directory (copy builder), as `hewn install` does. */
 export async function installFrom(platform: Platform, dir: string, name?: string) {
-  const manifest = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  // app.json, or capability.json (its name before 0.5.0).
+  const manifest = JSON.parse(readFileSync(join(dir, existsSync(join(dir, "app.json")) ? "app.json" : "capability.json"), "utf8"));
   const started = await platform.install(USER, { name: name ?? manifest.name, purpose: manifest.purpose, builder: `copy:${dir}` });
   const result = await platform.settle(started.buildId);
   if (result.status !== "promoted") throw new Error(result.log.join("\n"));

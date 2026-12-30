@@ -120,7 +120,7 @@ const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length ===
 export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files: Files }, next: { manifest: CapabilityManifest; files: Files }): string[] {
   const out: string[] = [];
   const b = base.manifest, n = next.manifest;
-  if (!n.widgets?.length) out.push('declares no widgets (add "widgets" to capability.json)');
+  if (!n.widgets?.length) out.push('declares no widgets (add "widgets" to app.json)');
   const keys = new Set([...Object.keys(b), ...Object.keys(n)]);
   for (const k of keys) {
     if (k === "widgets" || k === "abi" || k === "operations") continue;
@@ -916,7 +916,7 @@ export function readLayouts(manifest: CapabilityManifest, files: Files): { layou
     if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the tool's screen (data-open), and ${manifest.id} has none`);
     // A date the host writes out (<time data-format>) came in ABI 2.9.
     const dates = /\sdata-format\s*=/i.test(fileText(file)) && !abiAtLeast(manifest, "2.9");
-    if (dates) errors.push(`widget ${w.name}: ${w.layout} has a <time> with data-format, which needs "abi": "2.9" or later in capability.json`);
+    if (dates) errors.push(`widget ${w.name}: ${w.layout} has a <time> with data-format, which needs "abi": "2.9" or later in app.json`);
     if (!missing.length && !noScreen && !dates) layouts.set(w.name, read.layout);
   }
   return { layouts, errors };

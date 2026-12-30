@@ -13,14 +13,14 @@ import { FIXTURES, OPENCODE_READ, type Script, settled, setup } from "./helpers.
 
 /** The builder writes the site-connection fixture (a connection). */
 const writeConnection: Script = (ws) => cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true });
-const broken: Script = (ws) => writeFileSync(join(ws, "capability.json"), "{ not json");
+const broken: Script = (ws) => writeFileSync(join(ws, "app.json"), "{ not json");
 
 /** The builder writes a capability that calls site-connection/site@1 (validated only if that exists). */
 const writeConsumer: Script = (ws) => {
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   writeFileSync(
-    join(ws, "capability.json"),
+    join(ws, "app.json"),
     JSON.stringify({
       id: "site-report",
       name: "Site Report",
@@ -145,7 +145,7 @@ describe("dependent builds", () => {
   test("the connection's skeleton is a connection", async () => {
     let seen = "";
     t.queue((ws) => {
-      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "capability.json"), "utf8")));
+      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "app.json"), "utf8")));
       writeConnection(ws, undefined as never);
     });
     await t.platform.settle((await t.platform.create(USER, connReq)).buildId);
@@ -222,14 +222,14 @@ describe("dependent builds", () => {
 
     t.queue(
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.operations.push({ ...m.operations[1], name: "pages" });
         writeFileSync(p, JSON.stringify(m));
         writeFileSync(join(ws, "src", "index.ts"), readFileSync(join(ws, "src", "index.ts"), "utf8").replace('async "site@1"', 'async "pages@1"(i: any, c: any) { return { config: c.config }; },\n  async "site@1"'));
       },
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.requires.capabilities[0].operations.push("pages@1");
         writeFileSync(p, JSON.stringify(m));

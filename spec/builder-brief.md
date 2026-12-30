@@ -4,12 +4,12 @@ Write a **candidate** in this workspace; the platform owns validation and promot
 
 {{SUBMIT}} If you have a `check` tool, you must run it before you stop (see the end): what you leave is validated the same way; a failure costs an attempt.
 
-**The owner's instructions:** when your workspace has `owner-instructions/` (`every-tool.md`, the owner's rules for every app; `this-tool.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
+**The owner's instructions:** when your workspace has `owner-instructions/` (`every-app.md`, the owner's rules for every app; `this-app.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
 
 Workspace layout:
 
 ```
-capability.json      public manifest (id, name, purpose, abi, hue, tags, operations)
+app.json             public manifest (id, name, purpose, abi, hue, tags, operations)
 src/index.ts         implementation (TypeScript; the entry point the platform bundles)
 package.json         optional: npm dependencies (the platform installs and bundles them)
 migrations/NNN_*.sql state schema (SQLite), append-only
@@ -22,11 +22,13 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 ### Runtime
 
-Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
+Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of app.json.
 
 Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls.
 
-### capability.json
+### app.json
+
+The manifest is `app.json`, and the apps it calls are in `requires.apps`. Write those names: `capability.json` and `requires.capabilities`, their names before Hewn 0.5.0, are read until 0.6.0 only, and a workspace with both files fails.
 
 Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements {{ABI}}. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
@@ -37,19 +39,19 @@ Keep `id` equal to the capability id in `BUILDER.md`. Each operation has `name` 
 - `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
 - `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner (posting, messaging, deleting). It runs at once only when the owner starts it (Run, its page: ask first there), else waits for the owner each time, and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?}`, `{name}` an input, `{kid|a kid}` if an id.
 
-Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
+Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_APPS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_APPS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
 The hue is the app's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so an app that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep an app at least 20° from it.
 
-Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
+Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.apps`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
 
-Read `capability.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
+Read `app.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
 
 ### Icon
 
-**New apps:** after reading `BUILDER.md`, this brief, and any `OWNERS_WORDS.md` and `OTHER_TOOLS.md`, make `ui/icon.svg` and `"hue"` your first implementation changes: Home shows them while you build. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
+**New apps:** after reading `BUILDER.md`, this brief, and any `OWNERS_WORDS.md` and `OTHER_APPS.md`, make `ui/icon.svg` and `"hue"` your first implementation changes: Home shows them while you build. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
 
 Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 
@@ -129,7 +131,7 @@ Use another capability's public operations instead of duplicating its data (reco
 
 1. Declare every call, pinned to a contract version:
    ```json
-   "requires": { "capabilities": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
+   "requires": { "apps": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
    ```
 2. Call through the platform: `const out = await ctx.call("running-log", "list_runs@1", { from: "2026-10-01" });`
 
@@ -323,7 +325,7 @@ The owner judges the app by this page: a correct backend behind a bland form is 
 
 #### Design it before you write it
 
-For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
+For a **new UI or requested redesign**, read `OTHER_APPS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
 
 1. **Moment:** who opens it, when, and what they need within five seconds. Put that answer first and largest; keep the main action beside what it acts on, with minimal typing. Say what the first phone screen (390 px) shows: the answer, the action, the visual.
 2. **Three directions:** explore different concepts, layouts, type and signature visuals from the subject's world (race bib, recipe cards, workshop manual). Pick the strongest for the owner's task and say why; distinguish it from their other apps by more than colour.

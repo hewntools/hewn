@@ -59,7 +59,7 @@ test("each one's results match it, as structured content and the same as text", 
     assert.ok((await call("inbox_list", {})).total >= 1, "the schedule proposed waits");
 
     const pack = await call("capabilities_pack", { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const files = pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     await call("capabilities_check", { files, capabilityId: "running-log" });
     const submitted = await call("capabilities_submit", { files, capabilityId: "running-log", request: "the same again", baseVersion: pack.baseVersion });
     assert.equal((await call("builds_wait", { buildId: submitted.buildId, timeoutSeconds: 60 })).status, "review");
@@ -108,7 +108,7 @@ test("the check's report is in its structured content too, in the same words, on
     // Its data makes "Not in a check" (the upgrade dry run on a copy of it) part of the report.
     await c.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "increment", input: {} } });
     const pack = (await c.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } })).structuredContent as { files: { path: string }[] };
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|owner-instructions\/)/.test(f.path));
     const check = async (files: unknown[]) => {
       const r = await c.callTool({ name: "capabilities_check", arguments: { files, capabilityId: "ui-counter" } });
       const s = r.structuredContent as { passed: boolean; report: string };

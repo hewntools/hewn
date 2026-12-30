@@ -11,8 +11,8 @@ import { Domain } from "./context.ts";
  * Where a builder finds the owner's instructions, in its workspace and in a client's pack (both of
  * them in `OWNER_INSTRUCTIONS_DIR`, which is never part of a version): the rules for every tool, and this tool's.
  */
-const EVERY_TOOL_FILE = `${OWNER_INSTRUCTIONS_DIR}/every-tool.md`;
-const THIS_TOOL_FILE = `${OWNER_INSTRUCTIONS_DIR}/this-tool.md`;
+const EVERY_TOOL_FILE = `${OWNER_INSTRUCTIONS_DIR}/every-app.md`;
+const THIS_TOOL_FILE = `${OWNER_INSTRUCTIONS_DIR}/this-app.md`;
 
 /** Which of the two files there are: those with rules. */
 const filesOf = (i: OwnerInstructions | undefined) => [...(i?.everyTool.length ? [EVERY_TOOL_FILE] : []), ...(i?.thisTool.length ? [THIS_TOOL_FILE] : [])];
@@ -20,8 +20,8 @@ const filesOf = (i: OwnerInstructions | undefined) => [...(i?.everyTool.length ?
 /** The owner's instructions as files: one for every tool and one for this tool, those that have rules. */
 export function ownerInstructionFiles(i: OwnerInstructions | undefined): Files {
   const file = (which: string, lines: string[]) =>
-    bytes(`# The owner's instructions for ${which}\n\nThe owner's standing rules for how their tools are built. Follow them wherever they apply; the contract in the brief still holds.\n\n${lines.map((l) => `- ${l}`).join("\n")}\n`);
-  return Object.fromEntries(filesOf(i).map((f) => [f, f === EVERY_TOOL_FILE ? file("every tool", i!.everyTool) : file("this tool", i!.thisTool)]));
+    bytes(`# The owner's instructions for ${which}\n\nThe owner's standing rules for how their apps are built. Follow them wherever they apply; the contract in the brief still holds.\n\n${lines.map((l) => `- ${l}`).join("\n")}\n`);
+  return Object.fromEntries(filesOf(i).map((f) => [f, f === EVERY_TOOL_FILE ? file("every app", i!.everyTool) : file("this app", i!.thisTool)]));
 }
 
 /** BUILDER.md's (and AGENTS.md's) pointer at the owner's instructions; empty when there are none. */
