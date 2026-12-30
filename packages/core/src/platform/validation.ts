@@ -541,7 +541,17 @@ export class Validation extends Domain {
             if (empty.screenshot) step("UI rendered with errors (screenshot attached)");
             softFail("UI didn't render cleanly", empty.errors);
           }
-          const filled = sample ? await check(sampleState, measure) : undefined;
+          // Drawn on a copy of the sample data: what the page writes as it opens (a read of its service the check
+          // refuses, kept as "couldn't be read") stays out of the data the widgets and the later steps are filled with.
+          const pageState: StateRef = { capabilityId: id, scratch: `sample-page:${build.id}` };
+          let filled: Awaited<ReturnType<typeof check>> | undefined;
+          if (sample)
+            try {
+              await this.runtime.copyState(sampleState, pageState);
+              filled = await check(pageState, measure);
+            } finally {
+              await this.runtime.dropState(pageState).catch(() => {});
+            }
           const v = filled && !filled.skipped ? filled : empty;
           await keep(v);
           rendered = { shots: v.shots, defects: v.defects, sampled: v === filled };

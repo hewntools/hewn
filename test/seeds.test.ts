@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The example tools in seeds/ install through the full validation (manifest, bundle, contracts,
-// migrations, their own test cases, widgets drawn in every size), and do what they say.
+// The example tools in seeds/ do what they say. That each installs through the full validation (manifest, bundle,
+// contracts, migrations, their own test cases, its page and widgets drawn in a browser): official-install.test.ts.
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -39,15 +39,7 @@ describe("seeds", () => {
     for (const c of JSON.parse(readFileSync(join(SEEDS, id, ".hub", "shots.json"), "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await call(id, c.operation, c.input ?? {});
   };
 
-  for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-    test(`${id} installs and passes its own tests`, async () => {
-      // The tools it needs are installed first, as on the shelf; one it can do without (optional) isn't.
-      const needs = ((JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8")).requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
-      for (const d of needs) assert.equal((await installFrom(t.platform, join(SEEDS, d.id))).status, "promoted", d.id);
-      const r = await installFrom(t.platform, join(SEEDS, id));
-      assert.equal(r.status, "promoted");
-    });
-  }
+  // Each one installing fresh, with its check in a browser: official-install.test.ts.
 
   test("the Official shelf: each tool on it has sample data, Hewn's reading and a screen (a connection has neither; Get started no sample); .hub/ never enters a version", () => {
     const shelf = readShelf(SEEDS);

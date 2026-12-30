@@ -548,6 +548,31 @@ describe("a tool's own widget: the check's sheet", () => {
     await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
+  test("the page is drawn on a copy of the sample data: what it writes as it opens (a read the check refuses) doesn't reach the widgets (#979)", async () => {
+    const seen: VisualWidget[][] = [];
+    let opened = 0;
+    t = setup({
+      attempts: 1,
+      visualCheck: async (req) => {
+        if (req.widgets) seen.push(req.widgets);
+        else {
+          // Todoist Today's page reads Todoist as it opens; the check refuses the call, and the app keeps "couldn't be read".
+          opened++;
+          await req.invoke({ operation: "refresh", operationVersion: 1, input: {} });
+        }
+        return { errors: [], screenshot: png, screenshotDark: png };
+      },
+    });
+    const seeds = join(import.meta.dirname, "..", "seeds");
+    await installFrom(t.platform, join(seeds, "todoist"));
+    const built = await installFrom(t.platform, join(seeds, "todoist-today"));
+    assert.equal(opened, 2, "drawn empty and with its sample data");
+    assert.match(built.log.join("\n"), /its own widgets fill with the sample data/);
+    const today = seen[0].find((w) => w.name === "today")!.view as Record<string, { html: string }>;
+    for (const [size, v] of Object.entries(today)) assert.doesNotMatch(v.html, /couldn.t be read/, size);
+    assert.match(today.medium.html, /Renew the car insurance/);
+  });
+
   test("a changed layout file alone is a changed widget: the sheet is drawn again; in Auto Mode it goes live without waiting, on Checking required it waits", async () => {
     let sheets = 0;
     t = setup({ attempts: 1, visualCheck: async (req) => (req.widgets && sheets++, { errors: [], screenshot: png, screenshotDark: png }) });

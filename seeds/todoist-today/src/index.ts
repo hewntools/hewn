@@ -402,8 +402,9 @@ function todayWidget({ db }: Ctx, locale: string | undefined, withAt: boolean) {
     done,
     doneWord: done ? `${done} done today` : "",
     top: rows[0] ?? null,
-    m: rows.slice(0, 3),
-    mMore: count > 3 ? `+${count - 3} more` : "",
+    // Medium: three tasks, or two under the line that says Todoist couldn't be read.
+    m: rows.slice(0, failed ? 2 : 3),
+    mMore: count > (failed ? 2 : 3) ? `+${count - (failed ? 2 : 3)} more` : "",
     l: rows.slice(0, 7),
     lMore: count > 7 ? `+${count - 7} more` : "",
     text: `${text}${stale}`.slice(0, 2000),
