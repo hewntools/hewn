@@ -10663,8 +10663,8 @@ export const operations = {
       await banner.getByRole("button", { name: "Review" }).click();
       await sheet.locator(".sheet-title", { hasText: /^Claude Code wants to add one to the count$/ }).waitFor();
       await sheet.getByRole("button", { name: "Allow once", exact: true }).click();
-      await page.locator(".toast", { hasText: /^Increment in\s*(HC)?\s*Hitl Counter ran$/ }).waitFor();
-      if (await page.locator(".toast", { hasText: /Hitl Counter ran$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
+      await page.locator(".toast", { hasText: /^Increment in\s*(HC)?\s*Hitl Counter is done$/ }).waitFor();
+      if (await page.locator(".toast", { hasText: /Hitl Counter is done$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
       const kept: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
@@ -11279,14 +11279,14 @@ export const operations = {
       await newChip.getByText(/Opus/).waitFor({ timeout: 5000 });
       if (await newChip.getByText(/high/).count()) throw new Error("the chip kept the old effort");
       // No effort set: the model alone, in the same sentence.
-      if ((await newChip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Opus") throw new Error(`the chip reads ${await newChip.innerText()}`);
+      if ((await newChip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code - Opus") throw new Error(`the chip reads ${await newChip.innerText()}`);
       await sv.admin("settings", { jobModels: models({ model: "fable", effort: "high" }) });
       await page.goto(`${web}/#/run/reading-list?change=1`);
       const chip = page.locator(".drawer .model-chip");
       await chip.getByText(/Fable/).waitFor();
       await chip.getByText(/high/).waitFor();
       // As Settings › AI says it: who builds, with what, how hard.
-      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code with Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
+      if ((await chip.innerText()).replace(/\s+/g, " ").trim() !== "Claude Code - Fable at high effort") throw new Error(`the chip reads ${await chip.innerText()}`);
       // Another tab picks another model: the setting changes, this tab's chip doesn't know yet.
       await sv.admin("settings", { jobModels: models({ model: "opus" }) });
       const box = page.locator(".drawer").getByRole("textbox", { name: "Message" });

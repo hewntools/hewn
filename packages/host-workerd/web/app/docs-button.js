@@ -56,7 +56,7 @@ docsBtn.addEventListener("click", () => {
     ],
     // Hidden, the button can't keep the focus: it goes to the Inbox beside it.
     ["Hide this button", () => (showDocsButton(false), inboxBtn.focus()), { icon: "blank" }],
-    { note: "Settings › About shows it again." },
+    { note: "Go to Settings › About to show it again." },
   ]);
 });
 // Another tab of this Hewn showed or hid it.
