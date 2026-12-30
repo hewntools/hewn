@@ -580,18 +580,11 @@ const SCREENS = {
           el("span", { class: "arr", "aria-hidden": "true" }, "→"),
           el("div", { class: "mock", "aria-hidden": "true", style: `--mh:${a.hue}` }, mock()),
         );
-      // Change… opens the Change box of this page, empty, as Change… on any app does (hewn.change): nothing is sent.
-      // Where it can't (a changed copy, a preview), the line says so.
-      const changeHere = async () => {
-        said = "";
-        status.textContent = "";
-        if ((await window.hewn.change()) !== "refused") return;
-        said = [appRef({ ...OWN, name: "Get started" }, 16), " can't take a change from here."];
-        status.replaceChildren(...said);
-      };
       return [
         el("h1", {}, "Change any app"),
-        el("p", { class: "why" }, "Ask your agent or press ", el("button", { class: "kw", type: "button", onclick: changeHere }, "Change…"), " on the app at any time."),
+        // Change… opens the Change box of this page, empty, as Change… on any app does (hewn.change): nothing is sent.
+        // Where it couldn't (hewn.canChange: a changed copy, a preview), the word alone.
+        el("p", { class: "why" }, "Ask your agent or press ", canChangeHere ? el("button", { class: "kw", type: "button", onclick: () => window.hewn.change() }, "Change…") : "Change…", " on the app at any time."),
         lesson(
           node(tile(YOU, OWN.hue, 32, 0), "You ask", "In plain language"),
           arrow(),
@@ -746,8 +739,14 @@ function terminalCommand(key, state) {
  */
 const OPENED = { background: "open-background", builder: "open-builder", modelKey: "open-model-key", usage: "open-usage" };
 const wasOpen = {
-  add: (row) => known && !progress.done.includes(OPENED[row]) && save({ done: [OPENED[row]] }),
-  has: (row) => progress.done.includes(OPENED[row]),
+  shown: new Set(),
+  add(row) {
+    this.shown.add(row);
+    if (known && !progress.done.includes(OPENED[row])) save({ done: [OPENED[row]] });
+  },
+  has(row) {
+    return this.shown.has(row) || progress.done.includes(OPENED[row]);
+  },
 };
 
 /** How long the list keeps looking for a terminal's step to be done, while the screen shows it. */
@@ -817,7 +816,7 @@ function settingsList() {
     const usage = kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes");
     if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage"))
       (wasOpen.add("usage"), rows.push(left("usage", usage, ["The counts help decide what to build and fix.", "They're sent once a day as numbers alone.", el("a", { class: "sends", href: docsAt("what-hewn-sends.md"), target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton())));
-    else if (wasOpen.has("usage")) rows.push(left("usage", usage, "You answered.", null, true));
+    else if (wasOpen.has("usage")) rows.push(left("usage", kw("Usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["You answered the question.", el("span", {}, "Go to ", el("a", { class: "kw", href: "/#/settings/about" }, "Settings › About"), " to see or change your answer.")], null, true));
     if (skipped.includes("background") && setup.background === false)
       rows.push(el("li", { class: "skipped", "data-step": "background" }, el("span", { class: "grow small" }, "You skipped “Hewn stops when the terminal it runs in closes.”"), el("button", { class: "sm ghost", "aria-label": "Undo the skip", onclick: () => skip("background", false) }, "Undo")));
     // Drawn again only when something changed: a command being selected or copied stays as it is.
@@ -900,8 +899,11 @@ addEventListener("focus", again);
 
 /** Whether where the owner is has been read: until it is, nothing is saved over it. */
 let known = false;
+/** Whether this page can open its own Change box (hewn.canChange), read once. */
+let canChangeHere = false;
 const loaded = (async () => {
-  const [r] = await Promise.all([call("get_progress"), readSetup()]);
+  const [r, , can] = await Promise.all([call("get_progress"), readSetup(), Promise.resolve(window.hewn.canChange?.()).catch(() => false)]);
+  canChangeHere = can === true;
   if (r.result) progress = r.result;
   known = !!r.result;
   if (known) {

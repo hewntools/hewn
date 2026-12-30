@@ -36,7 +36,8 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
     setup: async () => (window.__setup ?? ${JSON.stringify(setup)}),
     ask: async (sheet, opts) => (window.__asked.push(sheet), window.__askedWith.push([sheet, opts ?? null]), answers[sheet] ?? "done"),
     allow: async (ask) => (window.__allowed.push(ask), answers.allow ?? "done"),
-    change: async (...a) => (window.__changed.push(a), answers.ownChange ?? "done"),
+    change: async (...a) => (window.__changed.push(a), "done"),
+    canChange: async () => answers.canChange !== "no",
   };
 </script>`;
 
@@ -267,13 +268,11 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     } finally {
       await p.close();
     }
-    // Where Get started can't open its own Change box (a changed copy, a preview): the line says so.
-    const own = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { ownChange: "refused" });
+    // Where Get started can't open its own Change box (hewn.canChange: a changed copy, a preview): the word alone.
+    const own = await open({ ...SELF, apps: { habits: "installed" } }, at("change"), { canChange: "no" });
     try {
-      await click(own, ".why button", "Change…");
-      await settle();
-      assert.equal(await own.eval<string>("document.querySelector('.main .said').textContent"), "Get started can't take a change from here.");
-      assert.ok(await own.eval<boolean>("!!document.querySelector('.main .said > .cap-ref > .app-icon')"));
+      assert.equal(await own.eval<string>("document.querySelector('.why').textContent"), "Ask your agent or press Change… on the app at any time.");
+      assert.equal(await own.eval<number>("document.querySelectorAll('.why button, .why a').length"), 0);
     } finally {
       await own.close();
     }
@@ -438,7 +437,8 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await click(own, ".checks button", "Answer…");
       await settle();
       assert.deepEqual(await own.eval<string[]>("window.__asked"), ["usage-counts"]);
-      assert.deepEqual((await settings(own)).slice(2), ["✓ Send anonymous usage counts You answered."]);
+      // Ticked, it says what was done, not the question's name: the answer itself is Hewn's, in Settings › About.
+      assert.deepEqual((await settings(own)).slice(2), ["✓ Usage counts You answered the question. Go to Settings › About to see or change your answer."]);
     } finally {
       await own.close();
     }
@@ -454,13 +454,15 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   });
 
   test("Finish setup: a row once drawn open stays, ticked, when it's done: after Back and Next, and after a reload (#981)", { skip }, async () => {
-    const open_ = { ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false };
+    const open_ = { ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false, usageCounts: false, usageAsked: false };
+    const done_ = { ...open_, background: true, builder: true, builderSignIn: false, modelKey: true, usageAsked: true };
+    const answered = "✓ Usage counts You answered the question. Go to Settings › About to see or change your answer.";
     const p = await open(open_, at("finish"), {}, DESKTOP);
     try {
       await settle();
       assert.equal((await settings(p)).length, 6);
       // The terminal's steps and the model secret done elsewhere: Hewn says so when the page is looked at again.
-      await p.eval(`window.__setup = ${JSON.stringify({ ...open_, background: true, builder: true, builderSignIn: false, modelKey: true })}; dispatchEvent(new Event("focus"))`);
+      await p.eval(`window.__setup = ${JSON.stringify(done_)}; dispatchEvent(new Event("focus"))`);
       await settle();
       const ticked = ["✓ Hewn runs in the background.", "✓ Claude Code on this Mac is signed in.", "✓ A model secret is set up."];
       assert.deepEqual((await settings(p)).slice(0, 3), ticked);
@@ -471,12 +473,15 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       assert.deepEqual((await settings(p)).slice(0, 3), ticked);
       // Kept in Get started's own record, beside the steps.
       const kept = await p.eval<string[]>("kept.done");
-      for (const k of ["open-background", "open-builder", "open-model-key"]) assert.ok(kept.includes(k), k);
+      for (const k of ["open-background", "open-builder", "open-model-key", "open-usage"]) assert.ok(kept.includes(k), k);
+      assert.equal((await settings(p)).at(-1), answered);
       // A reload (Hewn restarted after `hewn service install`): the same rows, ticked.
-      const again = await open({ ...open_, background: true, builder: true, builderSignIn: false, modelKey: true }, at("finish", kept), {}, DESKTOP);
+      const again = await open(done_, at("finish", kept), {}, DESKTOP);
       try {
         await settle();
         assert.deepEqual((await settings(again)).slice(0, 3), ticked);
+        assert.equal((await settings(again)).at(-1), answered);
+        assert.equal(await again.eval<string>(`document.querySelector('[data-step="usage"] a.kw[href="/#/settings/about"]').textContent`), "Settings › About");
       } finally {
         await again.close();
       }

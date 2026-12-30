@@ -846,7 +846,7 @@ try {
     }
   });
 
-  await step("the usage counts' question, once: in Get started a row of Finish setup, in Hewn's own dialog, Not now sends nothing and the row doesn't come back; under the Inbox's notice of an update, the same (#492, #839)", async () => {
+  await step("the usage counts' question, once: in Get started a row of Finish setup, in Hewn's own dialog, Not now sends nothing and the question isn't asked again, its row ticked; under the Inbox's notice of an update, the same (#492, #839)", async () => {
     // Whatever step the steps before left it on: its progress is set here.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().locator("h1").first().waitFor();
@@ -885,17 +885,17 @@ try {
     await page.screenshot({ path: shot("usage-dialog") });
     await dlg.getByRole("button", { name: "Not now" }).click();
     // Asked: its row stays, ticked, while the page shows (#981).
-    await getStarted().locator('.checks li.ok[data-step="usage"]', { hasText: "You answered." }).waitFor();
+    await getStarted().locator('.checks li.ok[data-step="usage"]', { hasText: "You answered the question." }).waitFor();
     if (await usageRow().getByRole("button").count()) throw new Error("the usage counts' row still asks once answered");
     const s = await page.evaluate(() => fetch("/api/settings", { headers: { "x-hewn-ui": "1" } }).then((r) => r.json()));
     if (s.usageCounts !== undefined) throw new Error(`Not now set usageCounts: ${s.usageCounts}`);
     // Hewn keeps it as asked, so no other place asks again (an update's notice: upgrade-notice.test).
     if (s.usageAsked !== true) throw new Error("Get started's Not now wasn't kept as asked");
-    // Asked once: it doesn't come back.
+    // Asked once: it isn't asked again; its row stays ticked after a reload (#981).
     await page.reload();
     await getStarted().getByRole("heading", { name: "Finish setup" }).waitFor();
-    await getStarted().locator('.checks [data-step="backups"]').waitFor();
-    if (await usageRow().count()) throw new Error("the usage counts' row came back once asked");
+    await getStarted().locator('.checks li.ok[data-step="usage"]', { hasText: "You answered the question." }).waitFor();
+    if (await usageRow().getByRole("button").count()) throw new Error("the usage counts' question came back once asked");
 
     // Under the Inbox's notice of an update (the notice made for the picture: Hewn's side is in upgrade-notice.test).
     // Any /api/inbox, with its query too (the open panel asks with ?recent=1).
@@ -12271,6 +12271,12 @@ export const operations = {
     await tab.screenshot({ path: shot("try-it") });
     // No popups or downloads for code the owner hasn't allowed.
     if (/allow-popups|allow-downloads/.test((await tab.locator("iframe.app-frame").getAttribute("sandbox")) ?? "")) throw new Error("the preview's frame allows popups or downloads");
+    // ⌘K (Ctrl+K off a Mac) in the preview: Search and commands, as on an app's page (#981).
+    await app.locator("#n").click();
+    await tab.keyboard.press("ControlOrMeta+k");
+    await tab.locator("dialog.palette[open]").waitFor({ timeout: 5_000 });
+    await tab.keyboard.press("Escape");
+    await tab.locator("dialog.palette[open]").waitFor({ state: "detached" });
     // A reload goes on with the same preview: it doesn't start a new one.
     await tab.reload();
     await tab.frameLocator("iframe.app-frame").locator("#n", { hasText: /^5$/ }).waitFor({ timeout: 10_000 });

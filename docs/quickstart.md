@@ -86,7 +86,7 @@ On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.
     - **Change it** has **Ask for a change…**, which opens the Change box of the app with nothing in it.
 - **Open it**: an app's three parts: its page, its widget on Home, and its operations, which your agents run. **Open** opens it, and the app's back button goes to Get started.
 - **Let an agent use it**: Claude Code and Codex on this computer, each with **Connect…**, and claude.ai and ChatGPT, which reach Hewn through an address of your own ([Remote access](remote-access.md)). Under them, an agent's call of one of the app's operations.
-- **Change it**: how a change goes live, then four changes to try on the app. **Ask for this change…** opens the app with the change's words in its own Change box. Nothing is sent until you send it there, and [who builds your apps](concepts.md#hewns-two-jobs) is asked first if you haven't chosen yet.
+- **Change it**: how a change goes live, then four changes to try on the app. **Change…** in its first line opens the Change box of Get started itself, empty (on Get started as shipped). **Ask for this change…** opens the app with the change's words in its own Change box. Nothing is sent until you send it there, and [who builds your apps](concepts.md#hewns-two-jobs) is asked first if you haven't chosen yet.
 - **Choose what waits for you**: the stops a change passes before it's live: your approval of new apps and changes from agents, a read of its code, and a second look for a new app.
   - Each pick opens Hewn's confirm, which shows what would change, and **Allow** applies it. **Not now** leaves it as it was. A pick shows once Allow has set it here.
   - Change them later in [Settings › AI](using-hewn.md#settings), and each agent in [Agents](agents.md#what-agents-can-do).
@@ -98,13 +98,13 @@ On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.
 **In Settings** lists what's left, with a button for each:
 - Hewn runs in the background, a command for a terminal
 - Claude Code's sign-in, a command for a terminal
-- A model secret, for apps that think
+- A model secret, for the apps that use an AI model
 - Backups, and where they go
 - Remote access, the public address
 - A passkey, once there's a public address
 - Anonymous usage counts
 
-Each button opens the same sheet as in Settings, over Get started, or Settings itself. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**, and leaves the list once you've run it. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there, or **Skip** it. A step done elsewhere, in Settings, leaves the list when you come back. Remote access and the passkey stay, ticked.
+Each button opens the same sheet as in Settings, over Get started, or Settings itself. Get started learns only that the step is done. A step only a terminal does (the background, Claude Code's sign-in) shows its command instead, with **Copy**. For the background, stop Hewn first with Ctrl-C in the terminal it runs in, then run the command there, or **Skip** it. A step once listed here stays once it's done, ticked, wherever you did it. One done before it was listed here isn't shown. Remote access and the passkey always show, ticked once they're set up.
 
 The question on **usage counts** comes once: **Answer…** opens it in a dialog, with [What Hewn sends](what-hewn-sends.md). Once it's been asked, here or under the Inbox's notice of an update, it isn't asked again.
 

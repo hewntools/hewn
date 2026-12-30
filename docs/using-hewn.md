@@ -139,7 +139,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 ## Search and commands
 
-Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` and `Ctrl K` work on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
+Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` (`Ctrl K` off a Mac) works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 

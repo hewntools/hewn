@@ -181,14 +181,13 @@
       clearTimeout(pending);
       pending = setTimeout(() => post({ type: "scroll", y: Math.round(scrollY) }), 150);
     }, { passive: true });
-    // ⌘K or Ctrl+K opens Hewn's command palette here too, as on Hewn's own pages, unless the page took the key itself
-    // (listened for once the page is loaded, so after the page's own listeners): only that this one combination was
-    // pressed crosses, never what was typed.
-    addEventListener("load", () =>
-      addEventListener("keydown", (e) => {
-        if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key?.toLowerCase() === "k" && !e.defaultPrevented) (e.preventDefault(), post({ type: "palette" }));
-      }),
-    );
+    // ⌘K (Ctrl+K off a Mac, where Ctrl+K in a text box is an edit key) opens Hewn's command palette here too, as on
+    // Hewn's own pages, unless the page took the key itself, in a listener on the document or one of its elements (those
+    // run before this one, on the window): only that this one combination was pressed crosses, never what was typed.
+    const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+    addEventListener("keydown", (e) => {
+      if ((mac ? e.metaKey : e.ctrlKey) && !e.altKey && e.key?.toLowerCase() === "k" && !e.defaultPrevented) (e.preventDefault(), post({ type: "palette" }));
+    });
     addEventListener("message", (e) => {
       if (e.source !== window.parent || e.data?.hewn !== 1) return;
       if (e.data.type === "theme") return setTheme(e.data.theme);
