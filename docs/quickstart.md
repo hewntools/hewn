@@ -72,7 +72,7 @@ On a healthy install, `hewn doctor` says:
 No problems.
 ```
 
-On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.md#official-tools). Open it there. It walks through Hewn with one app, in six steps. A checklist on its left (on top on a phone) shows them, ticked once you go on from one, and the docs for the step you're on. Pick a step there to go to it, or use **Back** and **Next** at its foot:
+On a new Hewn, Home has **Get started**, an app from [Official Apps](using-hewn.md#official-tools). Open it there. It walks through Hewn with one app, in six steps. A checklist on its left (on top on a phone) shows them, ticked once you go on from one (Finish setup as soon as you reach it), and the docs for the step you're on. Pick a step there to go to it, or use **Back** and **Next** at its foot:
 - **Install an app**: pick your first app.
   - Three apps from [Official Apps](using-hewn.md#official-tools), each installed with one tap, without leaving Get started.
   - An app that asks for something (a model, say) then shows what it asks for, for you to allow.
