@@ -35,10 +35,17 @@ for (const name of ["release", "publish", "docker-publish"]) {
   test(`${name} runs on a tag when ci and each job it needs succeeded, after a light run as after a full one`, () => {
     const { when, needs } = gate(name);
     assert.ok(needs.includes("ci"), `${name} needs ci`);
-    // A status function of its own, so no success() over the jobs behind ci; a cancelled run still stops it.
-    assert.ok(when.startsWith("!cancelled() && "), `${name}'s if starts with !cancelled(): ${when}`);
-    // Each job it needs by its result: a failed ci, package or docker stops it.
-    for (const need of needs) assert.ok(when.includes(`needs.${need}.result == 'success'`), `${name}'s if names needs.${need}.result == 'success': ${when}`);
-    assert.ok(when.includes("github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"), `${name} runs on a tag's push only: ${when}`);
+    // No `||`: a part joined with one would let the job run whatever ci's result was.
+    assert.ok(!when.includes("||"), `${name}'s if has no ||: ${when}`);
+    // The whole if, built from its needs: a status function of its own, so no success() over the jobs behind ci (a
+    // cancelled run still stops it); each job it needs by its result, so a failed ci, package or docker stops it; and a
+    // tag's push only.
+    const expected = [
+      "!cancelled()",
+      ...needs.map((need) => `needs.${need}.result == 'success'`),
+      "github.event_name == 'push'",
+      "startsWith(github.ref, 'refs/tags/v')",
+    ].join(" && ");
+    assert.equal(when, expected, `${name}'s if`);
   });
 }
