@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // tests/cases.json: the cases a host runs against a new version before promoting it. Validation
-// never touches real secrets, other tools or models: each case brings fakes.
+// never touches real secrets, other apps or models: each case brings fakes.
 
 export interface TestCase {
   name: string;
@@ -12,7 +12,7 @@ export interface TestCase {
   secrets?: Record<string, string>;
   /** Fake config values for this case (ABI 2.1). */
   config?: Record<string, string>;
-  /** Mocked callee outputs, keyed "capability-id/operation@version". */
+  /** Mocked callee outputs, keyed "app-id/operation@version". */
   calls?: Record<string, unknown>;
   /** Fake `ctx.model` replies, served in order (ABI 2.2). */
   model?: ({ text?: string; json?: unknown } | { error: string })[];
@@ -23,9 +23,9 @@ export interface TestCase {
 }
 
 /**
- * sample/calls.json (ABI 2.5): sample data as operation calls, replayed in order on an empty tool
+ * sample/calls.json (ABI 2.5): sample data as operation calls, replayed in order on an empty app
  * when the owner installs it with sample data (and checked the same way before a version is
- * promoted). Local operations only: no secrets, config values, network, other tools or model.
+ * promoted). Local operations only: no secrets, config values, network, other apps or model.
  */
 export interface SampleCall {
   operation: string;

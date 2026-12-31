@@ -156,7 +156,8 @@ function platformArgs(tool: string, a: Record<string, any>): Record<string, any>
     const { appId, ...rest } = a;
     return appId === undefined ? rest : { ...rest, capabilityId: appId };
   }
-  // REMOVED IN 0.6.0: capabilityId taken beside appId (the platform's word is what goes on, so a call with it alone is as before).
+  // REMOVED IN 0.6.0: capabilityId taken beside appId (the platform's word is what goes on, so a call with it alone is as before):
+  // the check of the two goes; appId still becomes the platform's capabilityId, so the rest of the block stays.
   if (TAKES_EITHER.has(tool) && a.appId !== undefined) {
     if (a.capabilityId !== undefined && a.capabilityId !== a.appId) throw new AgentRefusal("invalid_request", "appId and capabilityId name different apps: send appId alone");
     const { appId, ...rest } = a;
@@ -315,7 +316,7 @@ function platformTools(platform: Platform, agent: Agent, caps: CapabilitySummary
         const own = isOwnOutput(r.view) ? (viewFor(r.view, size) as OwnWidgetView) : undefined;
         const words = own ? viewText("", r.view, size).trim() || r.title : undefined;
         const view = words !== undefined ? { template: "text" as const, text: cut(words, 280) } : r.view;
-        // appId, with capabilityId (its old name) beside it: REMOVED IN 0.6.0.
+        // appId, with capabilityId (its old name) beside it: REMOVED IN 0.6.0, `withAppId(r, true)` becomes `withAppId(r)`.
         const shown = { ...withAppId(r, true), view, ...(own ? { own: true } : {}), icon: await widgetIcon(platform, a.capabilityId), input: a.input ?? {}, size };
         if (own && words !== undefined) ownShown.set(shown, { words, drawn: { html: own.html, css: own.css, taps: own.taps ?? [], ...(own.timeZone ? { timeZone: own.timeZone } : {}), ...(own.locale ? { locale: own.locale } : {}) } });
         return shown;

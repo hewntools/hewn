@@ -51,7 +51,7 @@ Your laptop is the place to try it. Agents in the cloud need Hewn on a machine t
 
 Rather not install it, or keep a machine running? [Hewn Cloud](https://hewn.tools/?source=readme#cloud), the hosted version, is an invite-only alpha. Invites go out in small waves, to people on the waitlist. The price isn't set yet.
 
-An agent can also write an app itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Apps an agent writes itself](docs/building-apps.md#tools-an-agent-writes-itself).
+An agent can also write an app itself and hand it to Hewn to check: `npx skills add hewntools/hewn` installs the Skill that shows it how, for any agent that reads Agent Skills. See [Apps an agent writes itself](docs/building-apps.md#apps-an-agent-writes-itself).
 
 **What Hewn sends:** the release check, and anonymous usage counts if you turn them on. For the release check, npm (or a git checkout's remote) is asked which versions are out, at most twice a day, and the changelog is read on GitHub once a newer one is. **Check for new versions** in Settings › About turns that off. With **Send anonymous usage counts** on there, a few counts go to hewn.tools once a day, numbers only, to help guide development. Every field is listed in [What Hewn sends](docs/what-hewn-sends.md). Builds and model calls go to the providers you set up.
 

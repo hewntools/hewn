@@ -103,10 +103,13 @@ An app's manifest is `app.json` with `requires.apps`, and through 0.5.x also `ca
 - What's handed out (`Platform.activeManifest`, `Discovery.get`, Try it) carries `requires.capabilities` beside `requires.apps` (`withOldNames`), and `kind` as written.
 - Everything there, and each line elsewhere marked "REMOVED IN 0.6.0", goes with 0.6.0.
 
-What goes in 0.6.0 is found by searching the code for "REMOVED IN 0.6.0": every place that exists only for a name or address from before 0.5.0 says so in a comment.
+What goes in 0.6.0 is found by searching the code for "REMOVED IN 0.6.0": every place that exists only for a name or address from before 0.5.0 says so in a comment, and a marker on a line that also does live work says what stays. The search is the source; the list below is a guide.
 - Whole files that go: `packages/core/src/old-names.ts`, `packages/cli/src/old-names.ts`, `packages/host-workerd/src/surface/old-names.ts`, `packages/host-workerd/web/app/old-links.js`, `spec/src/agents-old.ts` and `packages/core/src/manifest-names.ts` (its header lists the lines elsewhere that go with it).
 - Blocks that go: the OLD NAMES block in `packages/host-workerd/src/mcp.ts`, `OLD_UI_PREFIX` in `packages/host-workerd/src/surface/site.ts` with `APP` in `packages/ui/src/session.js`, and `OLD_PAGE_NAMES` in `packages/core/src/docs.ts` with the short files at the docs' old names.
-- Tests that cover an old name say "until 0.6.0" and fail once it goes.
+- Old names in the spec package: the Skill served under its old name (`OLD_SKILL_PATHS` and `OLD_SKILL_URLS` in `spec/src/skill.ts`; `OLD_SKILL_NAMES`, which names the old Skill folders Hewn may remove, is not marked), and `OLD_MANIFEST_SCHEMA` in `spec/src/schemas.ts` with `spec/schemas/capability.schema.json`.
+- `hewn models key`, the old name of `hewn models secret` (`packages/cli/src/cli.ts`).
+- Links in CHANGELOG.md's released entries that name the docs' old pages: they are pointed at the new names in the same step that removes the short files.
+- Tests that cover an old name fail once the code for it goes, and go with it.
 
 ## The workerd host
 

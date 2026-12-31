@@ -152,7 +152,7 @@ function explainLog(log: string[]): BuildFailure {
   if (/\b(app|capability)\.json\b/.test(msg)) return say("The build produced nothing usable", first(msg));
   if (/does not export declared operations/.test(msg)) return say("Some operations are missing", `Not implemented: ${problems(msg).join(", ")}.`);
   if (/breaking change/.test(msg)) return say("It would break existing callers", first(msg));
-  // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts).
+  // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts: `|capabilities`; the line stays).
   if (/requires\.(apps|capabilities)/.test(msg)) return say("It needs operations that don't exist", first(msg));
   if (/migrations rejected/.test(msg)) return say("Its data changes were rejected", first(msg));
   if (/capability changed since this build started/.test(msg)) return say("The capability changed meanwhile", "Another version was promoted while this one was building.");

@@ -135,7 +135,7 @@ export const copyBuilder = (from: string): CapabilityBuilder => ({
   name: `copy:${from}`,
   build: async (job) => {
     // app.json, or capability.json (its name before 0.5.0); both is refused, saying so.
-    // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
+    // REMOVED IN 0.6.0: "(or capability.json …)" in the message (manifest-names.ts); the check stays.
     if (!manifestPath((p) => existsSync(join(from, p)), from)) throw Object.assign(new Error(`${from} has no ${MANIFEST_FILE} (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`), { unavailable: true });
     // Keep BUILDER.md and BRIEF.md; replace everything else with the source.
     for (const e of readdirSync(job.workspace)) if (e !== "BUILDER.md" && e !== "BRIEF.md") rmSync(join(job.workspace, e), { recursive: true, force: true });
@@ -469,7 +469,7 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
       await waitForExit(from);
       if (!existsSync(ws(from))) return false;
       // On the app names, as a change's new workspace opens (toAppNames): a workspace kept from before 0.5.0 holds
-      // capability.json, and BUILDER.md now says app.json. REMOVED IN 0.6.0 (manifest-names.ts).
+      // capability.json, and BUILDER.md now says app.json. REMOVED IN 0.6.0 (manifest-names.ts): carriedOnAppNames; the line stays without it.
       await copyWorkspace(from, to, overlay, carriedOnAppNames);
       return true;
     },

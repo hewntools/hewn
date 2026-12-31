@@ -4,7 +4,7 @@
 
 This document defines Hewn's domain concepts and the invariants between them. It is meant to be more stable than any database schema, repository layout or host implementation.
 
-Until spec 2.9 (Hewn 0.5.0) an **App** was called a **capability**. Its new names are read at any declared ABI, and the old word is left until ABI 3.0 (Hewn 0.6.0) only in the old names a host still reads (`capability.json`, `requires.capabilities`, `kind` `"capability"`, `CapabilityManifest`) and in `ctx.caller.kind` for another App's call. For the practical side, see [Writing an app](apps.md) and [Connecting an agent](agents.md).
+Until spec 2.9 (Hewn 0.5.0) an **App** was called a **capability**. Its new names are read at any declared ABI, and the old word is left until ABI 3.0 (Hewn 0.6.0) in names a host still reads or gives, among them the old names of the manifest (`capability.json`, `requires.capabilities`, `kind` `"capability"`, `CapabilityManifest`), `ctx.caller.kind` for another App's call, and `capabilityId`, the name of the first parameter of `ctx.call`. For the practical side, see [Writing an app](apps.md) and [Connecting an agent](agents.md).
 
 [ABI](README.md#versions) 2.9 is current. Anything added after 2.0 is marked with the minor version that introduced it ("since 2.1"); see [App ABI](#app-abi).
 
@@ -276,13 +276,13 @@ The App Manifest (`app.json`) is the public machine-readable description of an A
 Since 2.9 the file is `app.json` (`AppManifest`, [`schemas/app.schema.json`](schemas/app.schema.json)) and `requires.capabilities` is `requires.apps`. A host reads the old names until ABI 3.0 and refuses a folder with both files or a manifest with both fields. Unlike other additions, both sets of names are read by a host of ABI 2.9 or later whatever `abi` the manifest declares: they are names, not features, so an app moved to the new ones keeps the ABI it runs with and none of 2.9's stricter rules is switched on for it.
 
 ```ts
-interface CapabilityManifest {
+interface AppManifest {
   id: string;                 // ^[a-z0-9][a-z0-9-]*$, must match the app's id
   name: string;
   purpose: string;
   description?: string;
 
-  /** Lowest ABI (major.minor) the capability needs. Missing means "2.0". See App ABI. */
+  /** Lowest ABI (major.minor) the app needs. Missing means "2.0". See App ABI. */
   abi?: string;
   /** Since 2.1. Default "app" ("capability" before 2.9). */
   kind?: "app" | "capability" | "connection";
@@ -336,7 +336,7 @@ interface OperationManifest {
   /** Since 2.9, for an operation with hitl only: the words the owner is asked in when a call waits ({name}: an input property). */
   confirm?: { title: string; summary?: string; action?: string };
   /** Since 2.1. Still works; callers should move to `replacement`. */
-  deprecated?: { replacement?: string; note?: string };   // replacement: "op@N" or "capability-id/op@N"; note max 500
+  deprecated?: { replacement?: string; note?: string };   // replacement: "op@N" or "app-id/op@N"; note max 500
 }
 ```
 
@@ -356,7 +356,7 @@ interface OperationManifest {
 
     A link shows on its words with ↗, and its host after them, whatever manifest it comes from.
   - `afterSave` (since 2.9): one sentence under the paste box, for what's left to do once the secret is saved.
-- **`capabilities`**: other apps' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that app is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the app is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how an app catches them](apps.md)). Once that app is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
+- **`apps`** (`capabilities` before 2.9): other apps' operations this one calls through `ctx.call`, pinned as `name@N` (at least one per entry). An entry marked `optional` (since 2.9) is one it works with but doesn't need: it is ready while that app is missing, and while the owner hasn't granted its operations; until both are in place, a call to it fails with an error naming it, whose `code` the calling code can test to go on without it. The error doesn't say which of the two is missing: an ungranted call fails with `code` `"not_allowed"` whether or not the app is installed, and only a granted call to one that has since gone fails with `code` `"not_installed"` ([how an app catches them](apps.md)). Once that app is installed, its operations are asked for as grants like any other, and none of them stands in the way of being ready.
 - **`model`** (since 2.2): a model the platform runs for it through `ctx.model.generate`. Exactly one of `tier` (`light` | `standard` | `strong` | `max`, mapped to a model by the owner) or `model` (pinned `<provider>/<model-id>`, provider `anthropic` | `openai` | `openrouter`). `input` lists what prompts carry (`text`, `image`).
 
 ```ts

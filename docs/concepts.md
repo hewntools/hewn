@@ -63,7 +63,7 @@ Underneath, the **intake** talks a request through (quick, writes nothing) and t
 
 ## Builds
 
-An app is written by an agent: the one you work in, [writing it itself](building-apps.md#tools-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, it's [checked](building-apps.md#the-build):
+An app is written by an agent: the one you work in, [writing it itself](building-apps.md#apps-an-agent-writes-itself), or Hewn's builder, from a request in the web client. Either way, before anything goes live, it's [checked](building-apps.md#the-build):
 - the manifest and contracts
 - a scan for secrets
 - its npm packages' advisories

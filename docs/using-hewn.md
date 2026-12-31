@@ -200,7 +200,7 @@ Under what the app is for, **Uses** names the apps it calls, **Used by** the app
 
 Anything that needs you (something to allow, a failed change, a model to set up, a paused schedule, **Resume** for a suspended app) sits at the top with its one button. Every section shows, with a way to add one when it's empty. In a wide window the sections sit in two columns.
 
-Type into the **Change it** box to ask for a change ([Building apps](building-apps.md#changing-a-tool)).
+Type into the **Change it** box to ask for a change ([Building apps](building-apps.md#changing-an-app)).
 
 **When something in an app fails** (an operation, a widget, a schedule's run), **Ask builder to fix this** opens a change with what failed in the box (the operation, the error, its input, the last log lines). Add what you know, and send it.
 

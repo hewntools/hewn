@@ -79,7 +79,8 @@ const path = (home: Home) => join(home.root, "platform.json");
 function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
   const p = path(home);
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
-  // REMOVED IN 0.6.0: a setting kept under its old name before 0.5.0 is read under its new one (old-names.ts), and under both names never
+  // REMOVED IN 0.6.0: OLD_SETTING_NAMES and newSettingNames in the line below, which stays, reading KEYS alone.
+  // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts), and under both names never
   // refused: every reader of this file would stop (Hewn's start, backups). A running Hewn takes the data limits from its
   // own settings, not from this file.
   const out = newSettingNames(Object.fromEntries([...KEYS, ...OLD_SETTING_NAMES].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])), KEPT) as Partial<Record<(typeof KEYS)[number], unknown>>;
@@ -156,7 +157,7 @@ export function readConfig(home: Home): PlatformConfig {
  */
 export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "backupDir" | "publicListen">> & { backupDir?: string | null; publicListen?: string | null }): PlatformConfig {
   const { backupDir, publicListen, ...given } = change;
-  // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0.
+  // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames; the line stays as `const rest = given`.
   const rest = newSettingNames(given, "The change") as typeof given;
   const next: PlatformConfig = { ...readConfig(home), ...rest };
   const bad: string[] = [];

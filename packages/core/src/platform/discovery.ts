@@ -39,7 +39,7 @@ export class Discovery extends Domain {
     requireScope(agent, "discover");
     const cap = this.visibleActive(agent, capabilityId);
     const m = this.activeManifest(capabilityId);
-    // Old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0).
+    // Old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
     return { ...withOldNames(m), name: cap.displayName ?? m.name, status: this.platform.readiness(capabilityId, agent) };
   }
 

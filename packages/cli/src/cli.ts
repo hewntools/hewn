@@ -269,7 +269,7 @@ const openUrl = (target: string) => {
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
 function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
-  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts).
+  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts: the swap; the line stays, splitting g).
   const [kind, ...rest] = (g.startsWith("app:") ? `capability:${g.slice(4)}` : g).split(":");
   const x = rest.join(":");
   const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
@@ -696,6 +696,7 @@ async function main() {
       const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(given);
       const zip = !link && statSync(dir, { throwIfNoEntry: false })?.isFile();
       // A folder's app.json, or its capability.json (the name before 0.5.0): Hewn refuses one with both, saying so.
+      // REMOVED IN 0.6.0: capability.json here (manifest-names.ts); the line stays, finding app.json alone.
       const file = zip || link ? undefined : (manifestPath((p) => existsSync(resolve(dir, p)), dir) ?? MANIFEST_FILE);
       const manifest = file ? JSON.parse(readFileSync(resolve(dir, file), "utf8")) : null;
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
@@ -705,7 +706,6 @@ async function main() {
       // A directory's manifest names a deleted tool's id: how to bring it back, or to install this one beside it.
       // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
-      // REMOVED IN 0.6.0: the manifest by the name it has (manifest-names.ts).
       if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its ${file ?? MANIFEST_FILE})`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).

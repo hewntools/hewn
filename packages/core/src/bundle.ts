@@ -471,7 +471,7 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
   if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
-  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts; REMOVED IN 0.6.0).
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts; REMOVED IN 0.6.0: sidecarApp; the line stays, with the sidecar as read).
   return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 

@@ -250,13 +250,13 @@ Calls come from the call logs, so they reach back only as far as those are kept 
 
 ## What the public address exposes
 
-On the public URL itself: the web client, apps' pages, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-apps.md#tools-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
+On the public URL itself: the web client, apps' pages, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-apps.md#apps-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
 
 `hewn doctor` asks your public address (your URL, or the tunnel's when it's up) for MCP's sign-in metadata, the first thing an agent asks for there, to say whether agents in the cloud can reach this Hewn, and when it checked. It asks from the server itself, so it sees what this machine sees: a name that resolves only on your network, or a router that doesn't loop back to itself, can make its answer differ from what an agent in the cloud gets. With no public address set, it says this Hewn is reachable from this machine only.
 
 Two things there serve something of yours without a sign-in:
 
-- **A pack's download link** (`/_platform/pack/~<code>`), made for an agent inside its signed-in call to [write an app itself](building-apps.md#tools-an-agent-writes-itself). It works once, for 10 minutes.
+- **A pack's download link** (`/_platform/pack/~<code>`), made for an agent inside its signed-in call to [write an app itself](building-apps.md#apps-an-agent-writes-itself). It works once, for 10 minutes.
 - **Share links** (`/share/<code>`, [Sharing apps](sharing.md#links)): one version of one app, to whoever has the link, until it expires or you revoke it. The code is 192 random bits, never written to the log. A dead code gets the same 404 as one that never existed. Links are rate limited per address and per link, and `X-Robots-Tag` and `robots.txt` keep search engines out.
 
 ## How it's protected

@@ -120,7 +120,7 @@ A big request can become a few small apps: untick the ones you don't want. Reply
 
 ![A spec proposal for one app, Bike Care, under the request and the intake's reply: what it's for, that it needs api.open-meteo.com, what it keeps and what's decided, a weekly schedule to approve and a widget, with Keep talking and Build 1 app; the box below has Attach](images/spec-proposal.png)
 
-On New, the conversation stays where you left it in that browser tab, unsent text and last proposal included, until you build or start another with **+ New**. Opening the box with text already in it starts a new one. An app's own conversation is its [thread](#the-tools-thread), kept in Hewn. While the intake answers, **Send** is a stop button.
+On New, the conversation stays where you left it in that browser tab, unsent text and last proposal included, until you build or start another with **+ New**. Opening the box with text already in it starts a new one. An app's own conversation is its [thread](#the-apps-thread), kept in Hewn. While the intake answers, **Send** is a stop button.
 
 You can ask the box about Hewn too ("can an app read my calendar?"): it answers from these docs, and says when they don't cover it. A request for something that isn't an app (a browser extension, say) gets a line saying so.
 
@@ -173,7 +173,7 @@ Who made an app decides what it gets and when it goes live:
 | --- | --- | --- | --- | --- |
 | You, asking Hewn's builder | yes | no | a new app with a page | right after the checks |
 | An agent, asking Hewn's builder | yes | no | a new app with a page | once [you approve it](#your-approval), or right after the checks in Auto Mode |
-| An agent, [writing it itself](#tools-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval), or right after the checks in Auto Mode |
+| An agent, [writing it itself](#apps-an-agent-writes-itself) | yes | [by your builder](#what-the-code-does) | no | once [you approve it](#your-approval), or right after the checks in Auto Mode |
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | [Official Apps](sharing.md#official-tools) | yes, with no builder | already | no | when you install it |
 

@@ -162,7 +162,7 @@ export class Validation extends Domain {
     } catch (e) {
       return fail((e as Error).message);
     }
-    // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
+    // REMOVED IN 0.6.0: "(or capability.json …)" in the message (manifest-names.ts); the check stays.
     if (!file) return fail(`${MANIFEST_FILE} missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let manifest: CapabilityManifest;
     try {

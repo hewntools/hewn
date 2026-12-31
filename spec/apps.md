@@ -2,7 +2,7 @@
 
 # Writing an app
 
-An app is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other apps use it only through its operations. Until spec 2.9 (Hewn 0.5.0) an app was called a **[capability](app-model.md#app)**. Its new names are read at any declared ABI, and until ABI 3.0 (Hewn 0.6.0) the old word is left only in the manifest's old names, still read, and in `ctx.caller.kind` for another app's call.
+An app is a small program its owner keeps: typed operations over its own private SQLite database, optionally a UI and widgets. Agents, the owner's UI and other apps use it only through its operations. Until spec 2.9 (Hewn 0.5.0) an app was called a **[capability](app-model.md#app)**. Its new names are read at any declared ABI, and until ABI 3.0 (Hewn 0.6.0) the old word is left in names a host still reads or gives, among them the old names of the manifest, `ctx.caller.kind` for another app's call, and `capabilityId` beside `appId` in what a page's calls return.
 
 This page is for writing one by hand. On Hewn, a builder agent usually writes apps from a description; it gets the same contract as a prompt, [`builder-brief.md`](builder-brief.md). The concepts and invariants behind it are in [`app-model.md`](app-model.md). The exact types are in [`src/`](src) and the JSON Schemas in [`schemas/`](schemas).
 
@@ -13,15 +13,15 @@ Everything here is [ABI](README.md#versions) 2.9. Anything added after 2.0 is ma
 An app is a directory:
 
 ```
-app.json               the manifest: what the tool is and what it offers
+app.json               the manifest: what the app is and what it offers
 src/index.ts           the implementation (TypeScript or JavaScript; the entry point the host bundles)
 package.json           optional: npm dependencies (registry versions only), bundled with the code
 migrations/NNN_*.sql   the database schema, append-only
 tests/cases.json       test cases the host runs before it promotes a version
-sample/calls.json      sample data (since 2.5): calls replayed on an empty tool, on request
-ui/index.html          optional: the tool's own UI (with any other files under ui/)
+sample/calls.json      sample data (since 2.5): calls replayed on an empty app, on request
+ui/index.html          optional: the UI of the app (with any other files under ui/)
 ui/icon.svg            optional: the app icon (Hewn's convention is a 5×5 pixel glyph)
-ui/widgets/NAME.html   optional (since 2.8): the layout of a widget the tool draws itself
+ui/widgets/NAME.html   optional (since 2.8): the layout of a widget the app draws itself
 ```
 
 A card widget has no file of its own: it is declared in the manifest and backed by a read operation. A widget the app draws (since 2.8) adds its layout file (see [Widgets](#widgets-since-23)).

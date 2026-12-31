@@ -166,7 +166,7 @@ export function remoteBuilder(r: RemoteJobs): CapabilityBuilder {
           // `check`: Hewn answers `check` events (a service that doesn't know it builds without).
           // `pass`: this attempt is a pass on a candidate that validated (the prompt says what it asks), for the service to label or price.
           // `resumePrompt` (a later attempt): what a local builder says when it resumes its session, for a service that keeps one.
-          // `appId`, and `capabilityId` beside it (REMOVED IN 0.6.0): a host's builder before 0.5.0 reads only `capabilityId`.
+          // `appId`, and `capabilityId` beside it (REMOVED IN 0.6.0: `...oldAppIdKeys(…)`; the rest stays): a host's builder before 0.5.0 reads only `capabilityId`.
           { buildId: job.buildId, session: job.buildId, pause: true, appId: job.capabilityId, ...oldAppIdKeys(job.capabilityId), kind: job.kind, attempt: job.attempt, ...(job.retryOf ? { retryOf: job.retryOf } : {}), ...(job.feedback ? { feedback: job.feedback } : {}), ...(job.model ? { model: job.model } : {}), ...(job.effort ? { effort: job.effort } : {}), ...(job.check ? { check: true } : {}), ...(job.pass ? { pass: job.pass.name } : {}), prompt: builderPrompt(job), ...(job.attempt > 1 ? { resumePrompt: resumePrompt(job) } : {}), files },
           (e) => {
             if (typeof e.activity === "string") {

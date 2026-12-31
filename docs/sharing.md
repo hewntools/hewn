@@ -98,7 +98,7 @@ Then one sheet shows:
 - **Name:** its own, or "Plant Log 2" if you already have a Plant Log. The app's id comes from the name.
 - **Start with sample data**, when it has some. It starts unticked: tick it to try the app on its examples first.
 
-Installing runs the app's own tests, as for any build, but no builder: the code is the file's, checked as an app [an agent writes itself](building-apps.md#tools-an-agent-writes-itself) is. Then the app opens and asks for what it needs.
+Installing runs the app's own tests, as for any build, but no builder: the code is the file's, checked as an app [an agent writes itself](building-apps.md#apps-an-agent-writes-itself) is. Then the app opens and asks for what it needs.
 
 Info and [Activity](using-hewn.md#activity) show where it came from: Info says "from a file · Plant Log v7", or "from a link · anna.example.com" (the host the file was really served from); Activity says "Installed from a file", or "Installed from anna.example.com". It's yours now: change it like any app; nothing pulls updates from where it came.
 

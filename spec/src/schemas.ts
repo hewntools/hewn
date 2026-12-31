@@ -178,7 +178,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
 export const CASES_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/cases.schema.json",
-  title: "Hewn tool test cases (tests/cases.json), ABI 2",
+  title: "Hewn app test cases (tests/cases.json), ABI 2",
   type: "array",
   minItems: 1,
   items: {
@@ -205,7 +205,7 @@ export const CASES_SCHEMA: JSONSchema = {
 export const SAMPLE_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/sample.schema.json",
-  title: "Hewn tool sample data (sample/calls.json), ABI 2.5",
+  title: "Hewn app sample data (sample/calls.json), ABI 2.5",
   type: "array",
   minItems: 1,
   maxItems: 200,

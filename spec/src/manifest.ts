@@ -31,13 +31,13 @@ export interface OperationManifest {
   sideEffect: SideEffect;
   /**
    * hitl (ABI 2.9, "human in the loop"): the operation acts in the owner's name, so it waits for the owner unless they
-   * started the call (Run, the CLI or the page of the tool). A flag on a write or destructive operation; a read one with it is refused.
+   * started the call (Run, the CLI or the page of the app). A flag on a write or destructive operation; a read one with it is refused.
    */
   hitl?: boolean;
   /**
    * Deprecated (ABI 2.1): still works, but callers should move to `replacement`
-   * ("op@N" here, or "capability-id/op@N"). A later version may remove it once nothing that
-   * the platform knows of (capabilities, schedules) uses it.
+   * ("op@N" here, or "app-id/op@N"). A later version may remove it once nothing that
+   * the platform knows of (apps, schedules) uses it.
    */
   deprecated?: { replacement?: string; note?: string };
   /**
@@ -50,7 +50,7 @@ export interface OperationManifest {
 
 /** Where an installed app came from (ABI 2.5). */
 export interface AppSource {
-  /** The tool's id where it was exported. */
+  /** The id the app had where it was exported. */
   id: string;
   /** Its name there. */
   name?: string;
@@ -116,7 +116,7 @@ export interface AppManifest {
   name: string;
   purpose: string;
   description?: string;
-  /** Lowest Hewn ABI (`major.minor`) the capability needs. Missing means 2.0 (see ABI). */
+  /** Lowest Hewn ABI (`major.minor`) the app needs. Missing means 2.0 (see ABI). */
   abi?: string;
   /**
    * "connection" (ABI 2.1): wraps one external service and is the only kind that may hold
@@ -131,14 +131,14 @@ export interface AppManifest {
   /** How colourful the tile is, in percent of the design system's chroma (0–150, default 100); 0 is black or white on grey. Since ABI 2.4. */
   saturation?: number;
   /**
-   * Where an installed tool came from (ABI 2.5): the tool and version it was exported from, and how
+   * Where an installed app came from (ABI 2.5): the app and version it was exported from, and how
    * it arrived (a file, a link with its host, or the hub). The host writes it at install and keeps
    * it on every later version; a builder's value is replaced.
    */
   source?: AppSource;
   /**
-   * The license the tool is shared under (ABI 2.7): an SPDX id such as "MIT" or "Apache-2.0", or an expression of
-   * them. Unset: all rights reserved. The host writes it when the owner shares the tool, with a LICENSE file beside
+   * The license the app is shared under (ABI 2.7): an SPDX id such as "MIT" or "Apache-2.0", or an expression of
+   * them. Unset: all rights reserved. The host writes it when the owner shares the app, with a LICENSE file beside
    * the manifest; a builder leaves it alone.
    */
   license?: string;
@@ -149,7 +149,7 @@ export interface AppManifest {
   link?: string;
   /**
    * Its sample data, removable (ABI 2.9): the operations that count and remove the rows its sample data put in, each
-   * "name@N". A sample replay's calls have `ctx.sample` true, so the tool marks what they write; `count` (a read)
+   * "name@N". A sample replay's calls have `ctx.sample` true, so the app marks what they write; `count` (a read)
    * returns `{ rows }`, how many marked rows are left, and `remove` (destructive) deletes those, and only those,
    * returning `{ removed }`. The app's Info shows Remove sample data while `rows` is above 0, and agents call `remove` as any
    * operation.
@@ -159,7 +159,7 @@ export interface AppManifest {
    * Non-secret settings the owner fills in (ABI 2.1), e.g. a site URL. Code reads them as
    * `ctx.config.NAME`; `requires.hosts` may name one as `config:NAME` (its host). `suggested`
    * (ABI 2.6): the value the setup form opens with, for a setting with an obvious answer. The
-   * owner confirms it by saving; until then the tool isn't ready. Never a default the host fills in.
+   * owner confirms it by saving; until then the app isn't ready. Never a default the host fills in.
    */
   config?: { name: string; description: string; suggested?: string }[];
   /** Authority the implementation needs. Usable only once the user grants it. */
@@ -204,7 +204,7 @@ export type CapabilityManifest = AppManifest;
 
 /**
  * A widget's sizes, smallest first. On Home's grid (columns × rows): strip 2 × 1, small 2 × 2, medium 4 × 2, large 4 × 4.
- * "strip" (ABI 2.8) is only for a widget the tool draws itself (`layout`).
+ * "strip" (ABI 2.8) is only for a widget the app draws itself (`layout`).
  */
 export const WIDGET_SIZES = ["strip", "small", "medium", "large"] as const;
 export type WidgetSize = (typeof WIDGET_SIZES)[number];
@@ -220,12 +220,12 @@ export interface WidgetManifest {
   sizes: WidgetSize[];
   /** Interval refresh while Home is open ("15m", "1h"…). Event refresh arrives with events. */
   refresh?: { every?: string };
-  /** Where a tap goes: "ui" or "ui#section" (the capability's UI). Default: its page in Hewn. */
+  /** Where a tap goes: "ui" or "ui#section" (the UI of the app). Default: its page in Hewn. */
   open?: string;
   /**
-   * A widget the tool draws itself (ABI 2.8): a file of the tool's, "ui/widgets/<name>.html", with a `<style>` and a
+   * A widget the app draws itself (ABI 2.8): a file of the app, "ui/widgets/<name>.html", with a `<style>` and a
    * `<template data-size="…">` for each size it offers. Hewn fills it with what `operation` returns (see widgets.ts) and
-   * shows it in a frame where no script of the tool's runs. Without it, the operation returns a card's view model.
+   * shows it in a frame where no script of the app runs. Without it, the operation returns a card's view model.
    * A part of the layout can take a tap (ABI 2.8): `data-run` with `data-input`, `data-open` or `data-show` on an element.
    */
   layout?: string;
@@ -250,8 +250,8 @@ export const HEALTH_STATUSES = ["connected", "expired", "broken"] as const;
  * page, shown with its host).
  */
 export const CONNECT_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } };
-/** What a tool's `sampleData.count` returns (ABI 2.9): how many rows its sample data put in are left. */
+/** What `sampleData.count` returns (ABI 2.9): how many rows its sample data put in are left. */
 export const SAMPLE_COUNT_OUTPUT: JSONSchema = { type: "object", required: ["rows"], properties: { rows: { type: "integer", minimum: 0 } } };
-/** What a tool's `sampleData.remove` returns (ABI 2.9): how many rows it deleted. */
+/** What `sampleData.remove` returns (ABI 2.9): how many rows it deleted. */
 export const SAMPLE_REMOVE_OUTPUT: JSONSchema = { type: "object", required: ["removed"], properties: { removed: { type: "integer", minimum: 0 } } };
 export const HEALTH_OUTPUT: JSONSchema = { type: "object", required: ["status"], properties: { status: { type: "string", enum: [...HEALTH_STATUSES] } } };

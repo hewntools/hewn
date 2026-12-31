@@ -13,9 +13,9 @@ package.json         optional: npm dependencies (registry versions only; must ru
 migrations/NNN_*.sql the database schema (SQLite), append-only
 tests/cases.json     test cases Hewn runs before promoting a version
 ui/icon.svg          a 5×5 pixel glyph for Home
-ui/index.html        optional: the tool's own UI
+ui/index.html        optional: the UI of the app
 ui/look.json         with a UI: its look (palette, type, layout), as the builder recorded it
-ui/widgets/NAME.html optional: the layout of a widget the tool draws itself
+ui/widgets/NAME.html optional: the layout of a widget the app draws itself
 ```
 
 ## Operations
@@ -30,7 +30,7 @@ export const operations = {
 ```
 
 - `ctx.db` is the app's own SQLite database. It's synchronous. Use `ctx.db.transaction(fn)` to group writes.
-- `ctx.secrets`, `ctx.call(id, "op@1", input)` (another capability) and `fetch` are available, but only for what the manifest declares under `requires` and you've granted.
+- `ctx.secrets`, `ctx.call(id, "op@1", input)` (another app) and `fetch` are available, but only for what the manifest declares under `requires` and you've granted.
 - An app isn't ready until every other app it names is installed and allowed. One it names as `"optional": true` (ABI 2.9) it works with but doesn't need: it's ready without it, its calls to it fail until you install and allow it, and you're asked for that once you install it. See [An app it can do without](../spec/apps.md#an-app-it-can-do-without-since-29).
 - Input and output are validated against each operation's JSON Schemas.
 
@@ -80,14 +80,14 @@ Drawing a widget takes a Chromium-based browser on the machine Hewn runs on. Whe
 
 ## Changes
 
-Ask for a change ([Changing an app](building-apps.md#changing-a-tool)). The same checks apply. If it breaks something, restore the version before (**Restore…** on its page under **All N versions**, or `hewn rollback <id>`).
+Ask for a change ([Changing an app](building-apps.md#changing-an-app)). The same checks apply. If it breaks something, restore the version before (**Restore…** on its page under **All N versions**, or `hewn rollback <id>`).
 
 <a id="installing-one-you-wrote"></a>
 
 ## Installing your own
 
 ```sh
-hewn install path/to/my-capability
+hewn install path/to/my-app
 ```
 
 It goes through the same validation as a built one.

@@ -234,7 +234,7 @@ export function summaryPrompt(req: IntakeRequest): string {
   const words = (v: unknown) => listOf(v).map(quoted).filter(Boolean);
   const hosts = words(needs.hosts);
   const model = needs.model && typeof needs.model === "object" ? needs.model : null;
-  // requires.capabilities: the old name, and capability.json named as the manifest below (REMOVED IN 0.6.0, manifest-names.ts).
+  // requires.capabilities: the old name, and capability.json named as the manifest below (REMOVED IN 0.6.0, manifest-names.ts; the lines stay, with needs.apps and app.json alone).
   const tools = listOf(needs.apps ?? needs.capabilities).filter((c) => quoted(c?.id)).map((c) => `${quoted(c.id)} (${words(c.operations).join(", ")})`);
   const secrets = words(listOf(needs.secrets).map((x) => x?.name));
   const asks = [

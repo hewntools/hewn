@@ -276,7 +276,7 @@ export class Platform {
   get(agent: Agent, capabilityId: string): CapabilityManifest & { status: Readiness } { return this.d.discovery.get(agent, capabilityId); }
   // The lookups every domain shares (platform/context.ts).
   loadVersion(capabilityId: string, version: number): Promise<LoadedVersion> { return this.d.discovery.loadVersion(capabilityId, version); }
-  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0).
+  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
   activeManifest(capabilityId: string): CapabilityManifest { return withOldNames(this.d.discovery.activeManifest(capabilityId)); }
 
   // ---------- owner presentation (platform/presentation.ts) ----------

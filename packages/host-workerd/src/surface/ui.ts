@@ -192,7 +192,7 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       host.log(`${agent.id} (user) invoke ${body.operation} ${JSON.stringify(body.input ?? {})}`);
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
       // appId, the app's id (0.5.0), beside capabilityId, its name before: that one goes in 0.6.0 (manifest-names.ts).
-      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts).
+      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts); the line stays, with appId alone.
       return api(200, { appId: out.capabilityId, ...out });
     } catch (e) {
       const code = (e as { code?: string }).code;

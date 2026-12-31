@@ -78,6 +78,8 @@ describe("the owner's other capabilities' contracts", () => {
     const conn = await t.build(() => t.platform.create(USER, { name: "Site Connection", purpose: "the site", requirements: "r", kind: "connection" }), (ws) => ((seen = inWorkspace(ws)), cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true })));
     assert.equal(conn.status, "promoted", conn.log.join("\n"));
     assert.ok(seen.index && seen.contracts["running-log.md"]);
+    assert.match(seen.index!, /^# The owner's other apps \(public contracts you may call\)\n\nYou can compose with these via ctx\.call \(see "Calling other apps" in `BRIEF\.md`\)/, "CONTRACTS.md: its title, and the brief's heading by its name");
+    assert.match(seen.contracts["running-log.md"], /declared in `requires\.apps` \(see "Calling other apps" in `BRIEF\.md`\)/, "a contract: the brief's heading by its name");
 
     const report = await t.build(() => t.platform.create(USER, { name: "Run Report", purpose: "reports", requirements: "r" }), (ws) => ((seen = inWorkspace(ws)), runReport(ws)));
     assert.equal(report.status, "promoted", report.log.join("\n"));
@@ -103,7 +105,7 @@ describe("the owner's other capabilities' contracts", () => {
     });
     assert.match(seen.index!, /read: `list_runs@1`, `get_summary@1`, `list_runs@2`/);
     assert.match(seen.contracts["running-log.md"], /^## `list_runs@1` \(read; this tool calls it today; the newest is list_runs@2\)$/m);
-    assert.match(seen.contracts["running-log.md"], /the newest version of each, and the ones this tool calls today/);
+    assert.match(seen.contracts["running-log.md"], /the newest version of each, and the ones this app calls today/);
     assert.ok(!("run-report.md" in seen.contracts), "never its own");
   });
 

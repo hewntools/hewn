@@ -544,7 +544,7 @@ export class Builds extends Domain {
     let saturation: number | null = null;
     try {
       // app.json, or capability.json (its name before 0.5.0): a builder may write either.
-      // REMOVED IN 0.6.0: the OLD_MANIFEST_FILE fallback (manifest-names.ts).
+      // REMOVED IN 0.6.0: the OLD_MANIFEST_FILE fallback (manifest-names.ts); the line stays, reading MANIFEST_FILE alone.
       const m = JSON.parse(text((await file(MANIFEST_FILE).catch(() => undefined)) ?? (await file(OLD_MANIFEST_FILE))));
       if (Number.isInteger(m.hue) && m.hue >= 0 && m.hue <= 359) hue = m.hue;
       if (Number.isInteger(m.saturation) && m.saturation >= 0 && m.saturation <= MAX_SATURATION) saturation = m.saturation;
@@ -599,7 +599,7 @@ export class Builds extends Domain {
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
       // On the app names first (an app moves over by being changed: toAppNames), then changed as written.
-      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
+      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts); `toAppNames(x) ?? x` becomes `x` and the line stays.
       const files = toAppNames(base.files) ?? base.files;
       const { path, manifest } = writtenManifest(files);
       edit(manifest);
@@ -651,7 +651,7 @@ export class Builds extends Domain {
     try {
       const base = await this.loadVersion(cap.id, cap.activeVersion);
       // On the app names (toAppNames), as every change is.
-      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
+      // REMOVED IN 0.6.0: toAppNames (manifest-names.ts); `toAppNames(x) ?? x` becomes `x` and the line stays.
       await this.workbench.open(buildId, { ...(toAppNames(base.files) ?? base.files), ...changes });
     } catch (e) {
       if (this.registry.getBuild(buildId)?.status !== "cancelled") this.failBuild(buildId, `couldn't start: ${(e as Error).message}`);
@@ -1175,7 +1175,7 @@ export class Builds extends Domain {
     const cap = capabilityId ? this.registry.getCapability(capabilityId) : undefined;
     const live = cap?.activeVersion ? versionFiles((await this.loadVersion(cap.id, cap.activeVersion, { keep: false })).files) : {};
     // On the app names, as a change Hewn's builder makes opens (toAppNames): the client's change moves it over.
-    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts); `toAppNames(x) ?? x` becomes `x` and the line stays.
     const base = toAppNames(live) ?? live;
     const connection = cap?.activeVersion ? isConnection(this.activeManifest(cap.id)) : false;
     const exclude = capabilityId ?? "";
@@ -1338,7 +1338,7 @@ export class Builds extends Domain {
     // carries on from, a new app's too (an agent may hand one over on the old names). A new app's own files are its
     // builder's, an installed one's its source's, as they are.
     const opened = held ?? files;
-    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts).
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts); `toAppNames(x) ?? x` becomes `x` and the line stays.
     await this.workbench.open(b.id, { ...(b.kind === "create" && !held ? opened : (toAppNames(opened) ?? opened)), ...readFiles });
     if (held) {
       this.carriedOn.set(b.id, "held");
@@ -2299,7 +2299,7 @@ export class Builds extends Domain {
         step("reading the code (usually under a minute)");
         const said = typeof build.request.requirements === "string" ? build.request.requirements : typeof build.request.request === "string" ? build.request.request : "";
         // Against the base as the files are named (namedAsFiles): a change that moved the app to the app names changed only what it changed.
-        // REMOVED IN 0.6.0: namedAsFiles (code.ts).
+        // REMOVED IN 0.6.0: namedAsFiles (code.ts); `namedAsFiles(…)!` becomes `candidate.base.files` and the line stays.
         const changed = candidate.base ? changedPaths(namedAsFiles(candidate.files, candidate.base.files)!, candidate.files) : undefined;
         // What an agent handed over, and what it says it is (a build Hewn's builder made has no such words of an agent's).
         const submitted = build.builder === "submitted" ? { submitted: { by: String(build.request.submittedBy ?? build.requestedBy), says: said, ...(changed ? { changed } : {}) } } : {};
@@ -2453,7 +2453,7 @@ export class Builds extends Domain {
     const settings = given(values.settings, (v) => v.trim());
     const keys = given(values.keys, (v) => v.trim());
     // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
-    // An app: grant is kept as capability: through 0.5.x (grantAsKept, manifest-names.ts; REMOVED IN 0.6.0).
+    // An app: grant is kept as capability: through 0.5.x (grantAsKept, manifest-names.ts; REMOVED IN 0.6.0: grantAsKept, and the line stays without it).
     const declined = new Set(Array.isArray(values.declined) ? values.declined.map((g) => (typeof g === "string" ? grantAsKept(g) : g)).filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
     let hosts = new Set<string>();
     if (need) {
@@ -2850,7 +2850,7 @@ export class Builds extends Domain {
  */
 function manifestIn(files: Files): { path: string; manifest: Partial<CapabilityManifest> } {
   const path = manifestPath(files, "The app");
-  // REMOVED IN 0.6.0: "(or capability.json …)" (manifest-names.ts).
+  // REMOVED IN 0.6.0: "(or capability.json …)" in the message (manifest-names.ts); the check stays.
   if (!path) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
   try {
     const m = JSON.parse(text(files[path]));
@@ -3412,7 +3412,7 @@ export function contractText({ id, manifest: m, calls }: Callee): string {
     return `## \`${key}\` (${notes.join("; ")})\n\ndescription: ${makers(o.description)}\n\ninput: ${schemaText(o.inputSchema)}\noutput: ${schemaText(o.outputSchema)}`;
   };
   const ops = callableOperations(m, calls);
-  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this tool calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.apps\` (see "Calling other apps" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`, { carry: true });
+  return shortLines(`# \`${id}\`\n\n${MAKERS_NOTE}\n\nname: ${makers(m.name)}\npurpose: ${makers(m.purpose)}\n\nThe operations you may call: the newest version of each${calls.length ? ", and the ones this app calls today" : ""}. Call one with \`ctx.call("${id}", "<name>@<version>", input)\`, declared in \`requires.apps\` (see "Calling other apps" in \`BRIEF.md\`).\n\n${ops.length ? ops.map(op).join("\n\n") : "Nothing to call."}\n`, { carry: true });
 }
 
 /** A schema as a contract file shows it: on one line when it fits after "output: " (the longer label), else over several. */
@@ -3451,7 +3451,7 @@ const READ_BRIEF =
   "**Read `BRIEF.md` in your workspace, all of it, before you write anything** (in parts, if your reader cuts it short): it is the implementation contract, how to build for Hewn. This file is the request.";
 const READ_BRIEF_NOW = "Now read `BRIEF.md`, all of it, before you write anything.";
 /** BUILDER.md's line on the workspace's manifest: app.json, never a second one under its old name (manifest-names.ts). */
-// REMOVED IN 0.6.0: "never write a capability.json beside it" (manifest-names.ts).
+// REMOVED IN 0.6.0: "and never write a capability.json beside it …" (manifest-names.ts); the note stays without those words.
 const MANIFEST_NOTE = "The manifest in this workspace is `app.json`: change that one, and never write a `capability.json` beside it (its name before Hewn 0.5.0): a workspace with both fails.";
 
 /**
@@ -3466,9 +3466,9 @@ export function briefText(brief: string): string {
 
 /** BUILDER.md's request for a widgets build. */
 const widgetsRequest = (request: string) =>
-  `This is a **widgets build**: the capability works; add widgets to it (see "Widgets (ABI 2.8)" in \`BRIEF.md\`).
+  `This is a **widgets build**: the app works; add widgets to it (see "Widgets (ABI 2.8)" in \`BRIEF.md\`).
 
-${request ? `What the owner wants to see: ${request}` : "Propose 1–3 widgets from the capability's data: what the owner would want to see at a glance on Home (a count due, today's numbers, the top few items, a week's trend). Fewer, better widgets beat many."}
+${request ? `What the owner wants to see: ${request}` : "Propose 1–3 widgets from the data of the app: what the owner would want to see at a glance on Home (a count due, today's numbers, the top few items, a week's trend). Fewer, better widgets beat many."}
 
 Draw each widget yourself, in the tool's own look (\`ui/look.json\`, or its icon's hue): its palette, type and signature visual made small. A card template only if the request asks for a plain card. No Refresh button: Home redraws a widget after every write to the tool.
 

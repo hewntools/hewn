@@ -861,7 +861,8 @@ export class HewnDO extends DurableObject<Env> {
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(this.env.REMOTE_JOBS === "1" ? { builder: "remote", intake: "remote" } : {}) };
     const kept: Record<string, unknown> = {};
     for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) kept[r.key] = JSON.parse(r.value);
-    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts). REMOVED IN 0.6.0.
+    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames;
+    // the line stays as `Object.assign(out, kept)`, which carries every stored setting.
     Object.assign(out, newSettingNames(kept, KEPT));
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
     if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });
@@ -888,7 +889,7 @@ export class HewnDO extends DurableObject<Env> {
 
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
   private writeSettings(given: Record<string, unknown>): Settings {
-    // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0.
+    // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames; the line stays as `const change = given`.
     const change = newSettingNames(given, "The change");
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
     if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
