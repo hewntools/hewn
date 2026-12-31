@@ -551,13 +551,13 @@ describe("schedules approved with a build", () => {
     assert.ok(done.log.some((l) => /schedule .* set: site daily 07:00/.test(l)));
     assert.ok(done.log.some((l) => /schedule skipped \(nope hourly\)/.test(l)));
     // The builder is told the names: the intake's brief leaves operations to it.
-    assert.match(brief, /The owner approved schedules that Hewn sets up once the capability is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the capability an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
+    assert.match(brief, /The owner approved schedules that Hewn sets up once the app is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the app an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
     // A change that carries schedules says so too.
     let change = "";
     t.queue((ws) => void (change = readFileSync(join(ws, "BUILDER.md"), "utf8")));
     const c = await t.platform.settle((await t.platform.modify(USER, { capabilityId: "site-connection", request: "a note", schedules: [{ operation: "site", cadence: "hourly" }] })).buildId);
     assert.equal(c.status, "promoted", c.log.join("\n"));
-    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the capability must have an operation by each name after this change: read or write/);
+    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the app must have an operation by each name after this change: read or write/);
   });
 
   test("only the owner attaches schedules (agents propose them), and cadences are checked up front", async () => {

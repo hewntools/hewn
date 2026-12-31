@@ -104,7 +104,7 @@ describe("the owner's other capabilities' contracts", () => {
       throw new Error("the builder gave up");
     });
     assert.match(seen.index!, /read: `list_runs@1`, `get_summary@1`, `list_runs@2`/);
-    assert.match(seen.contracts["running-log.md"], /^## `list_runs@1` \(read; this tool calls it today; the newest is list_runs@2\)$/m);
+    assert.match(seen.contracts["running-log.md"], /^## `list_runs@1` \(read; this app calls it today; the newest is list_runs@2\)$/m);
     assert.match(seen.contracts["running-log.md"], /the newest version of each, and the ones this app calls today/);
     assert.ok(!("run-report.md" in seen.contracts), "never its own");
   });
@@ -240,8 +240,8 @@ describe("the owner's other capabilities' contracts", () => {
     assert.deepEqual(names(callableOperations(m)), ["list@3", "stats@1"], "in the manifest's order");
     assert.deepEqual(names(callableOperations(m, ["list@1", "old@1"])), ["list@1", "list@3", "old@1", "stats@1"], "and what the tool calls today, deprecated or not");
     const text = contractText({ id: "x", manifest: m, calls: ["old@1", "widget_today@1"] });
-    assert.match(text, /^## `old@1` \(read; this tool calls it today; deprecated: use list@3\)$/m);
-    assert.match(text, /^## `widget_today@1` \(read; this tool calls it today\)$/m, "no newer version is named that it isn't offered");
+    assert.match(text, /^## `old@1` \(read; this app calls it today; deprecated: use list@3\)$/m);
+    assert.match(text, /^## `widget_today@1` \(read; this app calls it today\)$/m, "no newer version is named that it isn't offered");
     const conn: CapabilityManifest = { id: "c", name: "C", purpose: "c", abi: "2.1", kind: "connection", operations: [op("health", 1), op("connect", 1, { sideEffect: "write" }), op("fetch", 1)] };
     assert.deepEqual(names(callableOperations(conn)), ["health@1", "fetch@1"], "a connection's sign-in is the owner's alone");
     const purpose = JSON.parse(contractsIndex([{ id: "x", manifest: m, calls: [] }]).match(/^- "X" \(`x`\): (".*")$/m)![1]) as string;

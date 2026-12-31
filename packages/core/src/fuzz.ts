@@ -401,7 +401,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
     const net = new Set<string>();
     for (const [i, f] of inputs.entries()) {
       if (now() >= opEnd) {
-        report.notes.push(`${key}: ${inputs.length - i} of its ${inputs.length} inputs not tried (the fuzz's ${opEnd === toolEnd ? `${FUZZ_TOOL_MS / 1000} s for the tool` : `${FUZZ_OPERATION_MS / 1000} s for an operation`})`);
+        report.notes.push(`${key}: ${inputs.length - i} of its ${inputs.length} inputs not tried (the fuzz's ${opEnd === toolEnd ? `${FUZZ_TOOL_MS / 1000} s for the app` : `${FUZZ_OPERATION_MS / 1000} s for an operation`})`);
         break;
       }
       await d.between();
@@ -409,7 +409,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       if (first.stop) return stopped(op, f);
       if (first.over) {
         over = true;
-        report.notes.push(`${key}: stopped on ${f.label}, at the fuzz's ${FUZZ_TOOL_MS / 1000} s for the tool`);
+        report.notes.push(`${key}: stopped on ${f.label}, at the fuzz's ${FUZZ_TOOL_MS / 1000} s for the app`);
         break;
       }
       if (first.problem) {
@@ -437,7 +437,7 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
       }
       if (second.over) {
         over = true;
-        report.notes.push(`${key}: stopped on ${f.label}, at the fuzz's ${FUZZ_TOOL_MS / 1000} s for the tool`);
+        report.notes.push(`${key}: stopped on ${f.label}, at the fuzz's ${FUZZ_TOOL_MS / 1000} s for the app`);
         break;
       }
       if (second.problem) {
@@ -445,12 +445,12 @@ export async function fuzz(operations: OperationManifest[], d: FuzzDeps): Promis
         break;
       }
       if (changed.length) {
-        problem(`${key} isn't idempotent: called again with ${f.label}, it changed the tool's rows (${changed.join("; ")})`);
+        problem(`${key} isn't idempotent: called again with ${f.label}, it changed the rows of the app (${changed.join("; ")})`);
         break;
       }
     }
-    if (net.size) report.notes.push(`${key} reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged`);
+    if (net.size) report.notes.push(`${key} reached for the network, a secret, a setting, another app or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged`);
   }
-  if (notReached.length) report.notes.push(`not reached within the fuzz's ${FUZZ_TOOL_MS / 1000} s for the tool: ${notReached.join(", ")}`);
+  if (notReached.length) report.notes.push(`not reached within the fuzz's ${FUZZ_TOOL_MS / 1000} s for the app: ${notReached.join(", ")}`);
   return report;
 }
